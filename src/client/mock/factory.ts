@@ -946,7 +946,15 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           ]
         }),
       ) as Record<ForemanKind, ForemanPast>
-      return { kinds, week: weekOf(p.project), fails: [] }
+      const alone = {
+        small: { n: mine.length && 21, undone: 0 },
+        usual: {
+          n: mine.length && 9,
+          undone: mine.length && 2,
+          ...(mine.length && { rests: Date.now() + 6 * 86_400_000 }),
+        },
+      }
+      return { kinds, alone, week: weekOf(p.project), fails: [] }
     },
     'factory.foreman_undo': (host, p) => {
       const n = fDid.findIndex((x) => x.id === p.id && x.project === p.project),

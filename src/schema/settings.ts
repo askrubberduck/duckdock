@@ -30,6 +30,7 @@ import {
   type Style,
 } from '../protocol.ts'
 import { isSite } from '../protocol/box.ts'
+import { MERGES_ALONE } from '../protocol/factory/size.ts'
 import {
   AGENTS_MODES,
   isTracker,
@@ -317,8 +318,9 @@ const factoryKindSettings = table({
 })
 // merge: hostd merges a pr item by itself once all its facts hold (M1–M9, hostd/factory/merge.ts mergeWait), checked each PR poll, the first one
 // missing on its ticket's status ("Merge: waits for M3 (...)"); then gh pr ready and gh pr merge --squash
-// --match-head-commit <sha> (--admin with admin). signoff: "protected" (default; the human's accept only where a
-// protected path changed, M5), "always" (the human's accept on every one, M6: the act sign on the pr item).
+// --match-head-commit <sha> (--admin with admin). alone: the biggest change that merges without the human's accept (M6, the
+// act sign on the pr item): "none" (default), "small" or "usual". small, usual: their most lines (SIZE_LINES). A change that
+// is bigger, touches a protected path (M5) or lies next to one undone lately always waits.
 // The human's accept is on a sha: a resolve to pr records it on that one. Unset: nothing merges by itself. A started
 // item's open blockers hold its merge. serial: a code item starts only while its project has no PR open. test: run on
 // the head's PR head once it is on the base's head, after its setup, in a checkout of its own (M3).
@@ -330,7 +332,14 @@ const factoryKindSettings = table({
 // Each included ticket's status says "Release: waits for R<n> (...)". Unset: nothing releases by itself.
 // A factory run of the project's own scripts: names of [scripts.run.*], run in order (scripts.ts runNamed).
 const scriptNames = z.array(str, { error: 'a list of [scripts.run] names' })
-const factoryMerge = table({ signoff: oneOf(['protected', 'always']), admin: bool, serial: bool, test: scriptNames })
+const factoryMerge = table({
+  alone: oneOf(MERGES_ALONE),
+  small: count,
+  usual: count,
+  admin: bool,
+  serial: bool,
+  test: scriptNames,
+})
 const factoryRelease = table({ test: scriptNames, recipe: str, signoff: bool })
 // [[factory.writes]]: the owner's rule for a line chat's write to pass without the gate. ops: which (move never: a
 // move, a close, is always the human's); parts: an edit's, all of its changed parts among them (unset: any); on: own

@@ -31,8 +31,6 @@ import {
   spawnBounds,
   taskRows,
   HostError,
-  keyMoved,
-  keyPatch,
   layoutOf,
   repoKey,
   type AgentId,
@@ -723,20 +721,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       observe(row)
       return {}
     },
-    // An edit is judged by the view as it is now, and written in the same synchronous turn: no write comes between.
     setLocal(p: Params<'settings.setLocal'>) {
-      const id = project(p.project).id
-      let patch = p.patch
-      if (p.edit) {
-        const { path, x, seen } = p.edit,
-          now = api.get({ project: id })
-        if (keyMoved(now, path, x, seen, snap(id).f.mode === 'unsafe'))
-          throw new HostError('stale', `factory.${path} changed since it was shown: look again`)
-        patch = keyPatch(now, path, 'local', x)
-      }
-      const scope = `local:${id}` as const,
-        { v, saved } = checked(scope, patch, (line) =>
-          checkProject(merge(db.settings(scope), patch), 'local', undefined, line),
+      const scope = `local:${project(p.project).id}` as const,
+        { v, saved } = checked(scope, p.patch, (line) =>
+          checkProject(merge(db.settings(scope), p.patch), 'local', undefined, line),
         )
       put(scope, v)
       saved()

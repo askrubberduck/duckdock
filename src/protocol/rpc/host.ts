@@ -122,8 +122,7 @@ export interface HostMethods {
   // The host's group's env and MCP servers, whole, over the app layer's (hostd/settings/settings.ts), from the kits' source:
   // a hub's member from its hub alone (else kind hub).
   'settings.group': {}
-  // JSON merge patch on the copy's local layer, or edit: one factory key's, refused (kind stale) when keyMoved by the
-  // settings as they are at the write. Returns the new local layer.
+  // JSON merge patch on the copy's local layer. Returns the new local layer.
   'settings.setLocal': ProjectSettings
   // hash: Trust.hash as shown by settings.get; refused if the file changed since.
   'settings.trust': Trust

@@ -61,7 +61,7 @@ export function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] }
     if (l.code === 'released')
       return [[`● ${t('factory.journal.released', { tag: r.split(' ')[2]! })}`, 'gh-done'], ...tail('')]
     const sha =
-      /^merged by rule at ([0-9a-f]{7,40})$/.exec(r)?.[1]
+      /^merged by rule at ([0-9a-f]{7,40})\b/.exec(r)?.[1]
       ?? (baseOf(l.to) === 'window' && !(l.from && baseOf(l.from) === 'window') ? r : null)
     if (sha != null)
       return [

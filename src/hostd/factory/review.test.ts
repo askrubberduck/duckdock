@@ -1035,7 +1035,11 @@ describe('protected paths', () => {
 
   test('reviewed: a protected change gets its reviewer; a fail goes back to the builder, the pass opens the PR with the table, and only its merge waits for the human (M5)', async () => {
     ghReset()
-    const { c, p, a, reach, item, list } = await line('commit', { ...seats(1), protected: ['f*.txt'], merge: {} })
+    const { c, p, a, reach, item, list } = await line('commit', {
+      ...seats(1),
+      protected: ['f*.txt'],
+      merge: { alone: 'usual' },
+    })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })
     const i = await reviewer(a.revs)
     expect((await item('ENG-2')).state).toBe('review')
@@ -1089,7 +1093,7 @@ describe('a PR head moved', () => {
 
   async function atPr() {
     ghReset()
-    const l = await line('commit', { ...seats(1), merge: {} })
+    const l = await line('commit', { ...seats(1), merge: { alone: 'usual' } })
     await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
     await l.enqueue('ENG-1')
     const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0]! : null), 10_000, "the reviewer's prompt")
@@ -1248,7 +1252,7 @@ describe('a PR head moved', () => {
 
   test('an origin off the approved one before the PR: parked for the human, nothing pushed there, no PR', async () => {
     ghReset()
-    const l = await line('commit', { ...seats(1), merge: {} })
+    const l = await line('commit', { ...seats(1), merge: { alone: 'usual' } })
     await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
     await l.enqueue('ENG-1')
     const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0]! : null), 10_000, "the reviewer's prompt")
@@ -1276,7 +1280,7 @@ describe('a PR head moved', () => {
   // same name in another directory) before the reviewer passes the item.
   async function passWith(config: (origin: string, other: string) => [string, string]) {
     ghReset()
-    const l = await line('commit', { ...seats(1), merge: {} })
+    const l = await line('commit', { ...seats(1), merge: { alone: 'usual' } })
     await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
     const origin = (await git(l.src, ['remote', 'get-url', 'origin'])).trim()
     const other = join(await temp(), basename(origin))

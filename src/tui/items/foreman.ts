@@ -1,19 +1,24 @@
 import {
+  aloneWords,
   factName,
   failWords,
   fixedName,
   fixedWord,
   type ForemanTab,
+  globsOf,
+  globsWord,
   type Key,
   keySet,
   levelWord,
   limitOf,
   limitWord,
+  mergeNote,
+  mergeWord,
   pastWords,
 } from '../../client/factory/foreman-settings.ts'
 import { flip } from '../../client/kits/look.ts'
 import { t } from '../../i18n/index.ts'
-import { levelsOf, type Result } from '../../protocol.ts'
+import { levelsOf, MERGES_ALONE, type Result } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import { note, type Item, type Run, type SetPop } from './pop.ts'
 
@@ -26,6 +31,28 @@ export function foremanItems(
 ): Item[] {
   const right = (word: string, k: Pick<Key<unknown>, 'from'>) => `${word} · ${t(`factorySettings.from.${k.from}`)}`
   const still = (left: string, word: string): Item => ({ left, right: word, fg: C.dim, keep: true })
+  // A value that is typed. ask: its question; q: what it is now.
+  const typed = <T>(
+    k: Key<T>,
+    left: string,
+    word: string,
+    ask: string,
+    q: string,
+    of: (v: string) => unknown,
+  ): Item => ({
+    ...{ left, right: right(word, k), keep: true },
+    ...(k.byFile
+      ? { fg: C.dim }
+      : {
+          run: () =>
+            setPop({
+              ...{ k: 'rename', text: `${ask}: `, q },
+              save: async (v) => run(write(keySet<unknown>(k, of(v)))),
+            }),
+        }),
+  })
+  const { alone, sizes, protected: globs } = tab.merge,
+    nextAlone = MERGES_ALONE[alone.own === undefined ? 0 : MERGES_ALONE.indexOf(alone.own) + 1] ?? null
   return [
     ...(tab.on ? [] : [note(t('foreman.lineOff'))]),
     ...(tab.noModel ? [note(t('foreman.noModel'))] : []),
@@ -40,6 +67,27 @@ export function foremanItems(
         keep: true,
       }
     }),
+    note(t('merge.title')),
+    ...(mergeNote(tab) ? [note(mergeNote(tab))] : []),
+    {
+      ...{ left: t('merge.alone'), right: right(mergeWord(alone.value), alone), keep: true },
+      ...(alone.byFile ? { fg: C.dim } : { run: () => run(write(keySet(alone, nextAlone))) }),
+    },
+    ...sizes.map((k) => {
+      const { rests, text } = aloneWords(past?.alone[k.id]),
+        own = k.own === undefined ? '' : String(k.own),
+        word = [String(k.value), rests ?? text].filter(Boolean).join(' · ')
+      return typed(k, t(`merge.size.${k.id}`), word, t('merge.linesAsk'), own, limitOf)
+    }),
+    still(t('merge.big'), t('foreman.level.human')),
+    typed(
+      globs,
+      t('merge.protected'),
+      globsWord(globs.value),
+      t('merge.protected'),
+      globs.own?.join(', ') ?? '',
+      globsOf,
+    ),
     note(t('foreman.yours')),
     ...tab.fixed.filter((x) => !x.line).map((x) => still(fixedName(x), fixedWord(x))),
     ...(tab.scripts.names.length ? [note(t('foreman.scripts'))] : []),
@@ -52,22 +100,16 @@ export function foremanItems(
       keep: true,
     })),
     ...(past?.fails.length ? [note(failWords(past.fails)!)] : []),
-    ...tab.limits.map((k): Item => ({
-      left: t(`foreman.limit.${k.id}`),
-      right: right(limitWord(k.value), k),
-      ...(k.byFile
-        ? { fg: C.dim }
-        : {
-            run: () =>
-              setPop({
-                k: 'rename',
-                text: `${t(k.id === 'weekUsd' ? 'foreman.limit.weekAsk' : 'foreman.limit.maxUsd')}: `,
-                q: k.own === undefined ? '' : k.own === false ? '-' : String(k.own),
-                save: async (v) => run(write(keySet(k, k.id === 'weekUsd' && v.trim() === '-' ? false : limitOf(v)))),
-              }),
-          }),
-      keep: true,
-    })),
+    ...tab.limits.map((k) =>
+      typed(
+        k,
+        t(`foreman.limit.${k.id}`),
+        limitWord(k.value),
+        t(k.id === 'weekUsd' ? 'foreman.limit.weekAsk' : 'foreman.limit.maxUsd'),
+        k.own === undefined ? '' : k.own === false ? '-' : String(k.own),
+        (v) => (k.id === 'weekUsd' && v.trim() === '-' ? false : limitOf(v)),
+      ),
+    ),
     ...tab.fixed.flatMap((x) => (x.from ? [still(fixedName(x), right(fixedWord(x), { from: x.from }))] : [])),
     ...tab.facts.map((x) => still(factName(x.id), right(x.value, x))),
   ]

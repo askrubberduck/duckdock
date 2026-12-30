@@ -5,6 +5,9 @@ import {
   FACTORY_DEFAULTS,
   FACTORY_PROTECTED,
   FOREMAN_KINDS,
+  type AlonePast,
+  type MergesAlone,
+  SIZE_LINES,
   foremanLevel,
   type ForemanKind,
   type ForemanLevel,
@@ -36,24 +39,34 @@ export interface Key<T> {
   from: From
   byFile: boolean
   over?: T
+  clears?: string // the table that goes with the layer's own value, which is its last one there
 }
 type LimitId = 'maxUsd' | 'weekUsd'
 const LIMITS = ['maxUsd', 'weekUsd'] as const satisfies readonly LimitId[]
 // A decision that the foreman never takes. line: the project's rules let the line take it without the human.
 interface Fixed {
-  id: 'merge' | 'release' | 'override' | 'criterion' | 'remove' | 'rights'
+  id: 'release' | 'override' | 'criterion' | 'remove' | 'rights'
   line: boolean
-  when?: true // only the tickets that the step's condition matches
   from?: From
+}
+// [factory.merge]: up to what size a change merges without the human, and what a size is. off: the line has no merge
+// step; when: only for the tickets that the step's condition matches.
+interface MergeKeys {
+  alone: Key<MergesAlone>
+  sizes: (Key<number> & { id: keyof typeof SIZE_LINES })[]
+  protected: Key<string[]>
+  off: boolean
+  when: boolean
 }
 export interface ForemanTab {
   on: boolean // the line runs in this copy
   noModel: boolean // factory.foreman.model is false: it advises on nothing, whatever the levels
   levels: (Key<ForemanLevel> & { kind: ForemanKind })[]
   fixed: Fixed[]
+  merge: MergeKeys
   limits: (Key<number | false> & { id: LimitId })[]
   scripts: Key<string[]> & { names: string[] } // what gives the foreman facts; names: all to pick from
-  facts: { id: 'protected' | 'code' | 'review' | 'steps'; value: string; from: From }[]
+  facts: { id: 'code' | 'review' | 'steps'; value: string; from: From }[]
 }
 
 // layer: the one edited, own its settings as its editor holds them (dock.json's may be ahead of the host's copy);
@@ -96,10 +109,13 @@ export function foremanTab(
       ...(over !== undefined && { over }),
     }
   }
-  const signoff = last((f) => f.merge?.signoff)?.x,
-    merge = last((f) => f.steps?.merge?.off)?.x ? undefined : last((f) => f.merge),
-    // hostd releases nothing without a test (releaseNext)
-    recipe = last((f) => f.release?.test)?.x?.length ? last((f) => f.release?.recipe) : undefined,
+  // An empty table would still give the line its merge step.
+  const ofMerge = <T>(path: string, get: (f: FactorySettings) => T | undefined, unset: T) => ({
+    ...key(path, get, unset),
+    ...(Object.keys(o.own?.factory?.merge ?? {}).join() === path.slice('merge.'.length) && { clears: 'merge' }),
+  })
+  // hostd releases nothing without a test (releaseNext)
+  const recipe = last((f) => f.release?.test)?.x?.length ? last((f) => f.release?.recipe) : undefined,
     row = last((f) => f.steps?.review?.row)?.x
   const models = (k: LineTask) => {
     const list = last((f) => f.tasks?.[k]),
@@ -122,7 +138,6 @@ export function foremanTab(
     }
   }
   const scripts = key<string[]>('foreman.facts', (f) => f.foreman?.facts, [])
-  const files = last((f) => f.protected)
   const names = new Set(layers.flatMap(([, s]) => Object.keys(s?.factory?.steps ?? {}))),
     steps = [...names].filter((n) => !LINE.some((s) => s.id === n) && !last((f) => f.steps?.[n]?.off)?.x),
     stepsFrom = layers.findLast(([, s]) => steps.some((n) => s?.factory?.steps?.[n]))?.[0]
@@ -136,19 +151,21 @@ export function foremanTab(
       ...key(`foreman.levels.${kind}`, (f) => f.foreman?.levels?.[kind], foremanLevel({ model, levels: wide }, kind)),
     })),
     fixed: [
-      merge && signoff !== 'always'
-        ? {
-            id: 'merge',
-            line: true,
-            ...(last((f) => f.steps?.merge?.when) && { when: true as const }),
-            from: merge.from,
-          }
-        : { id: 'merge', line: false },
       recipe && !last((f) => f.release?.signoff)?.x
         ? { id: 'release', line: true, from: recipe.from }
         : { id: 'release', line: false },
       ...(['override', 'criterion', 'remove', 'rights'] as const).map((id) => ({ id, line: false })),
     ],
+    merge: {
+      alone: ofMerge('merge.alone', (f) => f.merge?.alone, 'none'),
+      sizes: (['small', 'usual'] as const).map((id) => ({
+        id,
+        ...ofMerge(`merge.${id}`, (f) => f.merge?.[id], SIZE_LINES[id]),
+      })),
+      protected: key('protected', (f) => f.protected, [...FACTORY_PROTECTED]),
+      off: !!last((f) => f.steps?.merge?.off)?.x,
+      when: !!last((f) => f.steps?.merge?.when),
+    },
     limits: LIMITS.map((id) => ({ id, ...key<number | false>(id, (f) => f[id], FACTORY_DEFAULTS[id]) })),
     // a picked one that the project lost stays, to be left out
     scripts: {
@@ -156,7 +173,6 @@ export function foremanTab(
       names: [...new Set([...Object.keys(v.effective.scripts?.run ?? {}), ...scripts.value, ...(scripts.own ?? [])])],
     },
     facts: [
-      { id: 'protected', value: (files?.x ?? FACTORY_PROTECTED).join(', ') || '—', from: files?.from ?? 'default' },
       models('code'),
       models('review'),
       ...(steps.length ? [{ id: 'steps' as const, value: steps.join(', '), from: stepsFrom! }] : []),
@@ -210,16 +226,7 @@ export function weekWords(tab: ForemanTab, week: number) {
 }
 export const limitWord = (x: number | false) => (x === false ? t('spawn.noLimit') : trimDollars(x))
 // Who takes a decision that has no level, and why it has none.
-export const fixedWord = (x: Fixed) =>
-  t(
-    !x.line
-      ? 'foreman.level.human'
-      : x.when
-        ? 'foreman.fixed.byLineWhen'
-        : x.id === 'merge'
-          ? 'foreman.fixed.byLineMerge'
-          : 'foreman.fixed.byLine',
-  )
+export const fixedWord = (x: Fixed) => t(x.line ? 'foreman.fixed.byLine' : 'foreman.level.human')
 export const fixedName = (x: Fixed) => t(`foreman.fixed.${x.id}`)
 export const fixedHint = (x: Fixed) => t(`foreman.fixed.${x.id}Hint`)
 export const factName = (id: ForemanTab['facts'][number]['id']): string => t(`foreman.fact.${id}` satisfies MsgKey)
@@ -227,7 +234,26 @@ export const factName = (id: ForemanTab['facts'][number]['id']): string => t(`fo
 export const failWords = (xs: readonly FactFail[] | undefined) =>
   xs?.map((x) => t(x.late ? 'foreman.scripts.late' : 'foreman.scripts.failed', { name: x.name })).join(' ')
 // A merge patch of the key into its layer; null gives the value under it back.
-export const keySet = <T>(k: Key<T>, x: T | null) => patchAt(k.path, x)
+export const keySet = <T>(k: Key<T>, x: T | null) => patchAt((x === null && k.clears) || k.path, x)
+// How the merges of a size without the human went, in the row of that size.
+export function aloneWords(x: AlonePast[keyof AlonePast] | undefined) {
+  if (!x?.n) return { text: '' }
+  return {
+    text: t('merge.past', { n: x.n, undone: x.undone }),
+    ...(x.rests && { rests: t('merge.rests', { date: dayText(x.rests) }) }),
+  }
+}
+// What of the line keeps the rule from the merges; none: nothing.
+export const mergeNote = ({ merge: m }: ForemanTab) => (m.off ? t('merge.off') : m.when ? t('merge.when') : '')
+export const mergeWord = (x: MergesAlone) => t(`merge.${x}`)
+export const globsWord = (xs: readonly string[]) => xs.join(', ') || '—'
+export const globsOf = (text: string) =>
+  text.trim()
+    ? text
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean)
+    : null
 // What the human typed for a limit: nothing gives the value under it back.
 export const limitOf = (text: string): unknown => {
   const n = Number(text)

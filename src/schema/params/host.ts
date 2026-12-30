@@ -2,7 +2,7 @@
 import { z } from 'zod'
 
 import { hasInstall, INSTALLS, type Updatable } from '../../install-cmd.ts'
-import { ARCHIVE_CLEAN_MAX, FORGE_KINDS, isAcpId, ISSUE_METHODS, type Method, TABLE_KEY } from '../../protocol.ts'
+import { ARCHIVE_CLEAN_MAX, FORGE_KINDS, isAcpId, ISSUE_METHODS, type Method } from '../../protocol.ts'
 import { ISSUE_TRACKERS } from '../../trackers/shared.ts'
 import {
   autoUpdate,
@@ -111,12 +111,7 @@ export const HOST_PARAMS = {
     mcp: z.record(mcpName, mcpServer, { error: 'a table' }).optional(),
     autoUpdate: autoUpdate.optional(),
   }),
-  // edit: one factory key's (TABLE_KEY), judged by hostd as it writes (protocol.ts keyMoved); else a merge patch.
-  'settings.setLocal': P({
-    ...project,
-    patch: z.unknown().optional(),
-    edit: z.object({ path: z.string().regex(TABLE_KEY), x: z.unknown(), seen: bool }).optional(),
-  }).refine((p) => (p.patch === undefined) !== (p.edit === undefined), { error: 'patch or edit must be given' }),
+  'settings.setLocal': P({ ...project, patch: z.unknown() }),
   'settings.trust': P({ ...project, hash: str }),
   'settings.untrust': P(project),
   'settings.useRepo': P({ ...project, on: bool }),

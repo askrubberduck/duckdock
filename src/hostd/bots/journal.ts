@@ -16,7 +16,8 @@ export function createJournal(o: { db: Database; redact: (s: string) => string; 
   )
   db.run('CREATE INDEX IF NOT EXISTS helper_did_helper ON helper_did(helper, id)')
   return {
-    did(helper: HelperId, kind: HelperDeed['kind'], chat: { id: SessionId; title: string }, text: string) {
+    // chat: none is a task of the factory
+    did(helper: HelperId, kind: HelperDeed['kind'], chat: { id?: SessionId; title: string }, text: string) {
       const now = Date.now()
       db.query('DELETE FROM helper_did WHERE helper = ? AND ts < ?').run(helper, now - KEPT)
       db.query('INSERT INTO helper_did (helper, ts, kind, chat, title, text) VALUES (?, ?, ?, ?, ?, ?)').run(
@@ -24,7 +25,7 @@ export function createJournal(o: { db: Database; redact: (s: string) => string; 
           helper,
           now,
           kind,
-          chat.id,
+          chat.id ?? '',
           chat.title,
           o.redact(text.replace(/\s+/g, ' ').trim().slice(0, TEXT)),
         ] as const),
@@ -36,6 +37,6 @@ export function createJournal(o: { db: Database; redact: (s: string) => string; 
           `SELECT id, ts, kind, chat, title, text FROM helper_did WHERE helper = ? ORDER BY id DESC LIMIT ${SHOWN}`,
         )
         .all(helper)
-        .map(o.redactStored),
+        .map(({ chat, ...x }) => o.redactStored({ ...x, ...(chat && { chat }) })),
   }
 }

@@ -7,7 +7,6 @@ import { limits } from '../../node/limits.ts'
 import {
   because,
   whyText,
-  FACTORY_PROTECTED,
   mergeQueueOf,
   type FactoryMerge,
   type FactoryWhy,
@@ -15,12 +14,23 @@ import {
   placeOf,
   hasPr,
   isOwn,
+  FOREMAN_PAST_DAYS,
+  MERGED,
+  sizeOf,
 } from '../../protocol.ts'
 import type { Ticket } from '../../trackers/tickets.ts'
 import { namedRun, runCheck } from '../scripts.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { mergeBlockers, mergeFirstWait, mergeHead, shownWait, waitCode } from './policy/merge.ts'
-import { specNow, FP } from './policy/policy.ts'
+import {
+  acceptWait,
+  aloneRests,
+  mergeBlockers,
+  mergeFirstWait,
+  mergeHead,
+  shownWait,
+  waitCode,
+} from './policy/merge.ts'
+import { DAY, specNow, FP } from './policy/policy.ts'
 import { lastSeat } from './policy/verdict.ts'
 import type { Fetched } from './release.ts'
 import { keysOf, whyOf, type ItemRow } from './store/store.ts'
@@ -34,6 +44,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     get,
     gitEnv,
     halted,
+    helpers,
     leads,
     logHere,
     settings,
@@ -43,6 +54,27 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     verdictOf,
     walks,
   } = cx
+  // How big the change of a PR is, against the base as the remote has it: its commit of the last review would count what
+  // the base's update brought in. wait: the human's accept that it lacks.
+  async function sized(r: ItemRow, m: FactoryMerge, v: ForgePr) {
+    const base = v.base || db.workspace(r.workspace!)?.baseBranch || 'main',
+      sha = r.sha!,
+      x = await mods().sizeFacts(r, `${settings.remote(r.project)}/${base}`, sha),
+      size = sizeOf(x.lines ?? Infinity, m)
+    if (r.signed === sha) return { size, wait: null }
+    const by = r.bot && helpers.get(r.bot),
+      now = Date.now()
+    const wait = acceptWait({
+      ...{ ...x, sha, rule: m, deep: r.class === 'deep' },
+      // one that is paused, or gone, merges nothing
+      bot: r.bot && { name: by?.name ?? 'its bot', up: by ? helpers.merges(by.id) : 'none' },
+      rests:
+        size === 'big'
+          ? undefined
+          : aloneRests(store.aloneSince(r.project, MERGED[size], now - FOREMAN_PAST_DAYS * DAY), now),
+    })
+    return { size, wait }
+  }
   // [factory.merge]'s facts on a pr item, in order (protocol.ts FactoryMerge): the first missing one, as its ticket
   // shows it, else null. v: GitHub's view of its PR now. None is read from an agent's text.
   async function mergeWait(
@@ -66,15 +98,8 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     if (o.unresolved) return because('M4', { n: o.unresolved })
     if (o.changes.includes(sha)) return because('M4changes', { sha: at })
     if (r.signed !== sha) {
-      const hit = await mods().touched(
-        r,
-        r.base ?? db.workspace(r.workspace!)?.baseBranch,
-        sha,
-        c?.protected ?? FACTORY_PROTECTED,
-      )
-      if (hit?.code === 'protected') return because('M5', { paths: hit.args.paths!, sha: at })
-      if (hit) return because('M5unlisted', { sha: at })
-      if (m.signoff === 'always') return because('M6', { sha: at })
+      const { wait } = await sized(r, m, v)
+      if (wait) return wait
     }
     let links: Ticket[] = []
     if (!FP.test(r.key)) {
@@ -145,11 +170,16 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
         )
     }
     if (!wait && head && head !== r.key) wait = because('mergeQueue', { key: head })
-    if (!wait && current(r) && !halted(r.project)) {
+    // by the rule and the bot's right as they are now: the test took minutes
+    const rule = config(r.project)?.merge,
+      last = !wait && rule && (await sized(r, rule, v))
+    if (last && last.wait) wait = redacted(last.wait)
+    else if (last && current(r) && !halted(r.project)) {
       try {
         if (v.draft !== false) await f.ready(cx, r.reason!)
         await f.merge(cx, r.reason!, { squash: true, sha: r.sha!, admin: m.admin })
-        logHere(r, `merged by rule at ${r.sha}`, { by: 'rule merge' })
+        const by = r.signed === r.sha ? 'the human' : 'rule merge'
+        logHere(r, because(MERGED[last.size], { sha: r.sha! }), { by })
       } catch (e) {
         wait = because('ghFailed', { text: err(e) })
       }

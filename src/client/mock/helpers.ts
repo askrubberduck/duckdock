@@ -253,7 +253,9 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
       const at = (n: number, minutes: number) => ({ id: n, ts: born - minutes * 60_000 })
       return {
         deeds: [
-          { ...at(2, 12), kind: 'answer', chat: a.id, title: a.title, text: 'Which currency first? EUR (the ticket)' },
+          { ...at(4, 6), kind: 'merge', title: 'ENG-171 A dead link in the footer', text: '' },
+          { ...at(3, 12), kind: 'answer', chat: a.id, title: a.title, text: 'Which currency first? EUR (the ticket)' },
+          { ...at(2, 58), kind: 'build', title: 'ENG-171 A dead link in the footer', text: '' },
           { ...at(1, 95), kind: 'wake', chat: b.id, title: b.title, text: 'The network is back. Go on.' },
         ],
       }
@@ -268,6 +270,7 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
         : [],
     }),
     'helper.agent_ask': noAgents,
+    'helper.agent_build': noAgents,
     'helper.agent_answer': noAgents,
     'helper.agent_look': noAgents,
     'helper.agent_say': noAgents,
@@ -287,7 +290,11 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
       ]
       if (!hasJob(x)) {
         const helper = { ...x, name: titleOf(text) || x.name, prompt: text },
-          rules = { may: ['answer' as const], on: ['chat-waits' as const, 'chat-failed' as const], asks: ['money'] }
+          rules = {
+            may: ['answer' as const, 'build' as const],
+            on: ['chat-waits' as const, 'chat-failed' as const],
+            asks: ['money'],
+          }
         later(700, () => setState(host, x.id, { ...was, ask: { at: Date.now(), helper, rules, first: true } }))
         return say('This is how I understood it.')
       }
@@ -295,6 +302,11 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
         const helper: Helper = { ...x, permission: 'bypass', maxUsd: 20 }
         later(700, () => setState(host, x.id, { ...was, ask: { at: Date.now(), helper } }))
         return say('I need more for that. Say yes on the card.')
+      }
+      if (text === 'merge') {
+        const rules = { may: [...(was.may ?? []), 'merge-small' as const] }
+        later(700, () => setState(host, x.id, { ...was, ask: { at: Date.now(), helper: x, merged: 8, rules } }))
+        return say('My eighth small change is in the main branch.')
       }
       if (text === 'sentry') {
         const needs = { name: 'Sentry', why: 'I do not see why the cart fails for buyers. Sentry has these errors.' }
@@ -316,7 +328,7 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
         x = of(host).find((y) => y.id === EDITOR)!
       states.set(EDITOR, {
         every: LOOK_MINUTES.usual,
-        may: ['answer'],
+        may: ['answer', 'build'],
         on: ['chat-waits', 'chat-failed'],
         asks: ['money'],
         wakes: [{ id: asAutomationId('5e1f0000-0000-4000-8000-0000000000a1'), text: PROMPT, on: FRIDAY }],

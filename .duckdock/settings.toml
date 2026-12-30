@@ -80,10 +80,10 @@ weekUsd = false
 check = ["check"]
 protected = ["src/protocol.ts", "src/protocol/**", "AGENTS.md", "package.json", "scripts/**", ".github/**", ".duckdock/**"]
 
-# Merged by hostd once M1–M9 hold; protected paths wait for the human's accept. The org ruleset admits only admins.
+# Merged by hostd once M1–M9 hold; big changes and protected paths wait for the human's accept. The org ruleset admits only admins.
 # A head behind main is updated from it; one in conflict goes back to its builder.
 [factory.merge]
-signoff = "protected"
+alone = "usual"
 admin = true
 # The next code item starts once no PR is open; the head's PR runs the tests on the base's head before its merge.
 serial = true

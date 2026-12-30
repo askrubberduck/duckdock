@@ -617,6 +617,14 @@ export async function startServer(
   void settlePending(db.raw, hostAccount)
   // host.shutdown's hold: this start, once, starts no chat by itself and halts the factory lines.
   const held = !!db.settings('hold').on
+  // The project has a factory: none while its settings are broken.
+  const hasLine = (id: ProjectId) => {
+    try {
+      return !!db.project(id)?.git && !!settings.effective(id).factory
+    } catch {
+      return false
+    }
+  }
   const helpers = createHelpers({
     db: db.raw,
     on: settings.botsOn,
@@ -624,7 +632,11 @@ export async function startServer(
     redactStored: settings.redactStored,
     project: (id) => !!db.project(id),
     unsafe: settings.unsafe,
-    projects: () => db.projects().filter((p) => !settings.isAuto(p)),
+    projects: () =>
+      db
+        .projects()
+        .filter((p) => !settings.isAuto(p))
+        .map((p) => ({ ...p, factory: hasLine(p.id) })),
     kits: () => kits.helpers(),
   })
   const sessions = createSessions({
@@ -671,6 +683,7 @@ export async function startServer(
     fileTicket: trackers.create,
     tell: trackers.comment,
     answered: () => botTalk?.look(),
+    botItem: (e) => botLook?.onItem(e),
     ticketOf: trackers.get,
     released: trackers.release,
     listOf: trackers.list,
@@ -746,6 +759,7 @@ export async function startServer(
     ...{ db, home, settings, sessions, helpers, checkModel },
     changed: () => (botTalk?.meet(), broadcast('bots', {})),
     did: journal.did,
+    line: { has: hasLine, put: (t) => line!.putBot(t), of: (id) => line!.ofBot(id) },
   }))
   const looks = (botLook = createBotLook({
     ...{ db, settings, sessions, helpers, chats: bots },

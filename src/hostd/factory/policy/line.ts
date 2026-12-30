@@ -7,6 +7,7 @@ import {
   type WhenFacts,
   FACTORY_CLASS,
   classLimits,
+  type FactoryMerge,
   type FactoryWhy,
   because,
   FACTORY_LOOP,
@@ -14,6 +15,8 @@ import {
   isAfterMerge,
   FACTORY_PROTECTED,
   FACTORY_PROTECTED_CLASS,
+  sizeLines,
+  sizeOf,
 } from '../../../protocol.ts'
 import { isDoc } from '../store/rows.ts'
 import { type ItemRow, diffOf, wentOf, keysOf } from '../store/store.ts'
@@ -67,23 +70,32 @@ const whenFacts = (r: Reads): WhenFacts => {
     yet: { diff: !isDoc(r) },
   }
 }
-// The risk signals' bounds: a diff of more lines, an escape in its last days.
-export const RISK = { lines: 500, escapeMs: 30 * 86_400_000 }
+// How long an escape is a risk signal.
+export const RISK = { escapeMs: 30 * 86_400_000 }
 // A path's area: its directory; a file at the root is its own.
 const areaOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : path)
+// A change touches a directory that an escape changed.
+export const isNear = (paths: readonly string[], escaped: readonly string[]) => {
+  const hot = new Set(escaped.map(areaOf))
+  return paths.some((p) => hot.has(areaOf(p)))
+}
 // A review round's risk signals, a seat each: a protected path (or a diff git could not list) its class did not already
-// rise for (raiseClass), a diff over RISK.lines, an area an escape of the last RISK.escapeMs touched.
+// rise for (raiseClass), each size that a diff grew over its class's own (light: small, else usual), an area an escape of
+// the last RISK.escapeMs touched. rule: the project's sizes.
 export const risksOf = (x: {
   hit: 'protected' | 'unlisted' | null
   lines: number
   paths: string[]
   escaped: string[]
+  light: boolean
+  rule: FactoryMerge | undefined
 }) => {
-  const hot = new Set(x.escaped.map(areaOf))
+  const size = sizeOf(x.lines, x.rule)
   return [
     x.hit ?? false,
-    x.lines > RISK.lines && `${x.lines} lines`,
-    x.paths.some((p) => hot.has(areaOf(p))) && 'escape',
+    x.light && size !== 'small' && `${x.lines} lines`,
+    size === 'big' && `over ${sizeLines(x.rule).usual} lines`,
+    isNear(x.paths, x.escaped) && 'escape',
   ].filter((s) => s !== false)
 }
 // The entry seat n takes: order's entries not out (out: by index), in turn, n past their count starting over; null:

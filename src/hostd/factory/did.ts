@@ -1,5 +1,6 @@
 // What the foreman did by its rules, how each kind went, and the human's way back.
 import {
+  type AlonePast,
   because,
   didUndo,
   FOREMAN_KINDS,
@@ -11,11 +12,13 @@ import {
   type Params,
   placeOf,
   type ProjectId,
+  MERGED,
   type Result,
   titleOf,
 } from '../../protocol.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { restsTill } from './policy/foreman.ts'
+import { aloneRests } from './policy/merge.ts'
 import { DAY } from './policy/policy.ts'
 import type { RuledRow } from './store/store.ts'
 
@@ -88,7 +91,14 @@ export function createDid(cx: Deps, mods: () => Ctx) {
             ]
           }),
         ) as Result<'factory.foreman_past'>['kinds']
-        return { kinds, week: mods().weekSpent(p.project), fails: mods().factFails(p.project) }
+        const alone = Object.fromEntries(
+          (['small', 'usual'] as const).map((size) => {
+            const xs = store.aloneSince(p.project, MERGED[size], since),
+              rests = aloneRests(xs, now)
+            return [size, { n: xs.length, undone: xs.filter((x) => x.undone).length, ...(rests && { rests }) }]
+          }),
+        ) as AlonePast
+        return { kinds, alone, week: mods().weekSpent(p.project), fails: mods().factFails(p.project) }
       },
       async foreman_undo(p: Params<'factory.foreman_undo'>): Promise<Result<'factory.foreman_undo'>> {
         const x = store.ruled(p.id)

@@ -3,6 +3,7 @@ import { wilson } from '../../lib/stats.ts'
 import type { ProjectId, SessionId, WorkspaceId } from '../../schema/params/params.ts'
 import type { AgentConfig } from '../../schema/settings.ts'
 import type { AgentKind } from '../base.ts'
+import type { HelperId } from '../helper.ts'
 import { type FactoryKind, type FactoryWrite, type LineProject } from './line.ts'
 import type { FactoryClassBy } from './models.ts'
 import { type LineStep, type Place, placeOf, type Standing } from './steps.ts'
@@ -59,7 +60,8 @@ export interface FactoryItem extends Standing {
   // class: its class (FACTORY_CLASSES), set once: the default,
   // and raised to FACTORY_PROTECTED_CLASS when its branch touches a protected path; classBy says which. The human's (the acts go and class)
   // is never changed by the line. null: not set yet. limits: its class's.
-  source: 'human' | 'agent' | 'chat' | `tracker:${string}`
+  source: 'human' | 'agent' | 'chat' | 'bot' | `tracker:${string}`
+  bot?: HelperId // the bot that put it on the line
   spawnedFrom: string | null
   parent: string | null // its ticket's parent in the tracker (a subtask's, an epic child's), as read with the ticket
   parentTitle: string | null // that parent's title as the tracker gave it (untrusted text), null: none read

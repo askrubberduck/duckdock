@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { Method } from '../../protocol.ts'
 import { FORGE_AUTHORS, FORGE_EVENTS } from '../../protocol/automation.ts'
 import { FOREMAN_KINDS } from '../../protocol/factory/foreman.ts'
+import { SIZES } from '../../protocol/factory/size.ts'
 import { HELPER_CHARS, HELPER_EVENTS, HELPER_MAY, LOOK_MINUTES, MAX_WAKES } from '../../protocol/helper.ts'
 import { bool, str } from '../settings.ts'
 import { automationId, forge, schedule } from './automation.ts'
@@ -121,7 +122,9 @@ export const HELPER_PARAMS = {
     may: z
       .array(z.enum(HELPER_MAY, { error: `one of ${HELPER_MAY.join(', ')}` }))
       .max(HELPER_MAY.length)
-      .describe('answer: you may answer questions of the chats of the human with bot_answer. The whole list')
+      .describe(
+        'The whole list. answer: you may answer questions of the chats of the human with bot_answer. build: you may put small and usual tasks on the factory with bot_build. merge-small, merge-usual: your own tasks of the factory up to that size merge without the human, if the project lets them',
+      )
       .optional(),
     asks: z
       .array(chars(1, 100))
@@ -166,6 +169,24 @@ export const HELPER_PARAMS = {
       ),
     undo: z.enum(['easy', 'hard'], { error: 'easy or hard' }).describe('How hard a wrong answer is to undo'),
     human: bool.describe('Is it of taste, money, plans, a merge, or of what you leave to the human'),
+  }),
+  'helper.agent_build': P({
+    ...token,
+    where: chars(1, 200).describe('The name of one of your projects that has the factory'),
+    title: chars(1, 100).describe('What changes, short, in the language of the human'),
+    prompt: chars(1, MAX_SEND).describe(
+      'The whole task: what is wrong or missing, where, and why. Its builder does not see this conversation',
+    ),
+    criteria: z
+      .array(chars(1, 500))
+      .min(1)
+      .max(20)
+      .describe('What must hold when it is done. The reviewers check each one against the code'),
+    size: z
+      .enum(SIZES, { error: `one of ${SIZES.join(', ')}` })
+      .describe(
+        'small: a fix in one place; usual: a change with its tests; big: more than that, it waits for the human',
+      ),
   }),
   'helper.agent_task': P({
     ...token,

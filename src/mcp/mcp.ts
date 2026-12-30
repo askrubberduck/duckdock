@@ -653,6 +653,18 @@ const TOOLS = [
     text: (s) => `Started task ${s.id} in workspace ${s.workspace.label ?? s.workspace.name}.`,
   }),
   tool({
+    name: 'bot_build',
+    for: 'chat',
+    bot: 'task',
+    method: 'helper.agent_build',
+    description:
+      'Give a change of the code to the factory of a project: one agent builds it, others review it, then it becomes a pull request. A small or a usual one starts at once, a big one waits for the human. duckdock counts the size of the change itself, and the rule of the project says who merges it. One of your tasks works at a time. You hear when it ends: do not wait for it, end your turn.',
+    args: PARAMS['helper.agent_build'].omit(noToken),
+    send: withToken,
+    text: (r) =>
+      r.at === 'proposed' ? `${r.key} waits for the human: it is a big one.` : `${r.key} is on the factory.`,
+  }),
+  tool({
     name: 'bot_change',
     for: 'chat',
     bot: 'talk',

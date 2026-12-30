@@ -17,6 +17,7 @@ import {
   waitIdOf,
   waitOf,
 } from '../../protocol.ts'
+import { dayText } from '../look.ts'
 
 // Its title: the prompt's first line (draftOf's "KEY: title"), its key off.
 export const titleOf = (i: FactoryItem) => {
@@ -34,6 +35,7 @@ export const whyLine = (w: FactoryWhy | null | undefined) =>
         ...w.args,
         ...(w.args.by === 'the human' && { by: t('factory.why.who.human') }),
         ...(w.args.by === 'foreman' && { by: t('foreman.name') }),
+        ...(typeof w.args.till === 'number' && { till: dayText(w.args.till) }),
         ...((w.args.how === 'done' || w.args.how === 'canceled') && { how: t(`factory.why.how.${w.args.how}`) }),
       })
     : ''

@@ -372,7 +372,7 @@ function Journal({
       {!deeds.length && <p className="muted">{t('helper.journalNone')}</p>}
       <ul className="mem-notes">
         {deeds.map((d) => {
-          const chat = sessionOf(key(host, d.chat))
+          const chat = d.chat && sessionOf(key(host, d.chat))
           return (
             <li
               key={d.id}

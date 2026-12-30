@@ -14,7 +14,7 @@ export function factoryTables(raw: Database) {
   // spent: the run's dollars, as cost_usd but never reset by a resolve. pr_base: the base branch its PR merged into
   // (GitHub's); merged_at:
   // GitHub's merge time, the held window's start (windowEnd). source, spawned_from: FactoryItem's
-  // source, spawnedFrom.
+  // source, spawnedFrom. bot: the one that put it on the line.
   // file: a proposal let go, its ticket still to be made, or claimed under its key, before it starts. kind: FactoryItem's;
   // doc: a document kind's factory_results row handed in this working stint (none: not done yet). blocked_by: blockedBy,
   // a JSON list; blocked: blocked. asking: Asking, JSON; due: Due[], JSON, the
@@ -91,6 +91,7 @@ export function factoryTables(raw: Database) {
       merged_at INTEGER,
       source TEXT NOT NULL DEFAULT 'human',
       spawned_from TEXT,
+      bot TEXT,
       file INTEGER NOT NULL DEFAULT 0,
       kind TEXT NOT NULL DEFAULT 'code',
       doc INTEGER,

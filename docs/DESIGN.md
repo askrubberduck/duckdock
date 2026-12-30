@@ -1055,6 +1055,8 @@ The factory has four views: Floor, Board, Causes and Line. The foreman has its o
   time is named under the hint in `--warn`. In the card, its output is a quote named after the script.
 - The foreman's levels (`app/settings/foreman.tsx`): a row for each kind with its level, then a muted line (`.went`) with how
   often the human agreed and how the acts went. Always yours: rows without a control.
+- The merge rule is a section of the same tab, Merge: a `Seg` with what merges without the human, the lines of a small and
+  of a usual change with how their merges went (`.went`), the big change without a control, and the protected paths.
 - The foreman's proposal is a question on its page (`app/factory/offer.tsx`): the question, one line why, two options, own words,
   the folded quotes. A task's text is folded under them. After a yes to a rule, a card with the rule and Undo stays
   until the page closes.
@@ -1110,7 +1112,8 @@ The factory has four views: Floor, Board, Causes and Line. The foreman has its o
   The human never picks events, tools or rights there.
 - Later the card "Allow the changes?" comes only for what the human alone gives: more rights, dollars or projects,
   another goal, or less that it asks about. It has the lines that differ, with Allow, Change the rights and Keep as it
-  is. The card "Needs …" names a service that the bot's tasks lack and why: Connect opens the host's MCP Relay and
+  is. The card "May I merge small changes myself?" comes after eight small changes in a row that the human merged as
+  they were. It has one sentence and two answers. The card "Needs …" names a service that the bot's tasks lack and why: Connect opens the host's MCP Relay and
   leaves the card, It is connected and Do without it tell the bot so.
 - About (`app/bots/about.tsx`) is a panel at the right, over the page on a phone. In a window from 1200px it is open at
   first once the bot has a job. It has what the bot does now, what it does by itself, what it asks about, what it
