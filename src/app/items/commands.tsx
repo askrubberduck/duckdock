@@ -7,6 +7,7 @@ import { wsFeedOff } from '../../client/board/board.ts'
 import { reviewedOf } from '../../client/chat/children.ts'
 import { placeOf as forkPlace, type Handoff } from '../../client/chat/handoff.ts'
 import type { Ev } from '../../client/chat/transcript.ts'
+import { type Feedback, FEEDBACK } from '../../client/feedback.ts'
 import { placeOf } from '../../client/sidebar.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -101,6 +102,7 @@ type CommandItemsActions = {
   addHost: () => void
   hostItems: () => MenuItems
   checkUpdate: ToolActs['checkUpdate']
+  feedback: (kind: Feedback) => void
   hostCard: () => void
   putWs: WorkspaceActs['putWs']
   setFeed: SidebarMenuDeps['setFeed']
@@ -169,6 +171,7 @@ export const commandItems = (
     addHost,
     hostItems,
     checkUpdate,
+    feedback,
     hostCard,
     putWs,
     setFeed,
@@ -337,6 +340,12 @@ export const commandItems = (
     { id: 'addHost', label: t('cmd.addHost'), run: addHost, keywords: 'ssh' },
     { id: 'settings', key: ',', label: t('cmd.settings'), run: () => settings() },
     { id: 'checkUpdate', label: t('cmd.checkUpdate'), run: checkUpdate, keywords: 'update upgrade version brew' },
+    ...FEEDBACK.map((kind) => ({
+      id: `feedback.${kind}`,
+      label: t(`feedback.${kind}`),
+      run: () => feedback(kind),
+      keywords: 'feedback issue github help',
+    })),
     {
       id: 'notices',
       label: t('cmd.notices'),

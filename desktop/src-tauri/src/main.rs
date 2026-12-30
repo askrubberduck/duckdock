@@ -7,7 +7,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Mutex};
 use std::time::{Duration, Instant};
-use tauri::menu::{Menu, MenuItem, MenuItemKind};
+use tauri::menu::{Menu, MenuItem, MenuItemKind, HELP_SUBMENU_ID};
 use tauri::{webview::PageLoadEvent, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 
 mod clipboard;
@@ -150,6 +150,16 @@ fn main() {
                 m.insert(&MenuItem::with_id(app, "about", "About duckdock", true, None::<&str>)?, 0)?;
                 m.insert(&MenuItem::with_id(app, "check-update", "Check for Updates…", true, None::<&str>)?, 1)?;
             }
+            // Help: the page opens each one on GitHub (client/feedback.ts)
+            if let Some(MenuItemKind::Submenu(m)) = menu.get(HELP_SUBMENU_ID) {
+                for (id, text) in [
+                    ("feedback-bug", "Report a Bug…"),
+                    ("feedback-idea", "Suggest an Idea…"),
+                    ("feedback-question", "Ask a Question…"),
+                ] {
+                    m.append(&MenuItem::with_id(app, id, text, true, None::<&str>)?)?;
+                }
+            }
             app.set_menu(menu)?;
             notes::init(app.handle().clone());
             let (child, ep) = start();
@@ -221,8 +231,9 @@ fn main() {
         })
         .on_menu_event(|app, e| {
             if e.id() == "about" { about(app); }
-            if e.id() == "check-update" {
-                if let Some(w) = app.get_webview_window("main") { let _ = w.eval("window.ddMenu?.('check-update')"); }
+            let id = e.id().as_ref();
+            if id == "check-update" || id.starts_with("feedback-") {
+                if let Some(w) = app.get_webview_window("main") { let _ = w.eval(format!("window.ddMenu?.('{id}')")); }
             }
         })
         .invoke_handler(tauri::generate_handler![

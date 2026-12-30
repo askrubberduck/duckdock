@@ -5,6 +5,7 @@ import type { JSX, Dispatch, ReactNode, SetStateAction } from 'react'
 
 import type { Automations } from '../../client/automations/reads.ts'
 import type { Helpers } from '../../client/bots/helpers.ts'
+import type { Feedback } from '../../client/feedback.ts'
 import { movingName } from '../../client/hosts/move-project.ts'
 import { run, notify } from '../../client/notices.ts'
 import { localUrl } from '../../client/ports/loopback.ts'
@@ -125,6 +126,7 @@ export type DialogsActions = {
   openProject: WorkspaceActs['openProject']
   newWsIn: WorkspaceActs['newWsIn']
   addHost: () => void
+  feedback: (kind: Feedback) => void
   unpeek: () => void
 }
 
@@ -329,6 +331,7 @@ export const dialogs = (
     openProject,
     newWsIn,
     addHost,
+    feedback,
     unpeek,
   }: DialogsActions,
 ) => (
@@ -444,6 +447,7 @@ export const dialogs = (
           }}
           toAccounts={() => setScreen({ k: 'accounts' })}
           addHost={addHost}
+          feedback={feedback}
           reconnect={(h) => run(client.reconnectHost(h))}
           openFile={(host, path) => openEditor(host, ...split(path))}
           fileItems={(host, path) => editorItems(host, ...split(path))}

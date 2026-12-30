@@ -6,6 +6,7 @@
 - **A bug that you cannot fix:** open an issue with the "Bug" form.
 - **A new feature, a change of behaviour or a large refactor:** open an issue first. Wait for an answer before you
   write the code. The maintainer can close a PR without an agreed issue.
+- **A question:** ask it in [Discussions](https://github.com/askrubberduck/duckdock/discussions/new?category=q-a).
 - **A vulnerability:** do not open an issue. Read [SECURITY.md](SECURITY.md).
 
 [AGENTS.md](AGENTS.md) has the code rules. They apply to people and to agents. "Stacked PRs" and the feed

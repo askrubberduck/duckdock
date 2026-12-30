@@ -35,7 +35,7 @@ test('no host on: the chat pane says so and opens Settings; Settings lists the o
       events: [],
       waiting: [],
     } as never,
-    { settings: (...a: unknown[]) => void opened.push(a), addProject() {}, addHost() {} } as never,
+    { settings: (...a: unknown[]) => void opened.push(a), addProject() {}, addHost() {}, feedback() {} } as never,
   )
   expect(html(body)).toContain(t('empty.noHosts'))
   all(body)
@@ -58,6 +58,7 @@ test('no host on: the chat pane says so and opens Settings; Settings lists the o
       logout() {},
       install() {},
       addHost() {},
+      feedback() {},
       reconnect() {},
       openFile() {},
       fileItems: () => [],

@@ -112,6 +112,7 @@ test("the usage report, the diff view, a device's new-chat composer and Settings
         logout() {},
         install() {},
         addHost() {},
+        feedback() {},
         reconnect() {},
         openFile() {},
         fileItems: () => [],
