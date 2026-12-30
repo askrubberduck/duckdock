@@ -162,11 +162,11 @@
   color: var(--fg-muted);
   text-decoration: underline dotted var(--fg-muted);
 }
-/* a reply waiting in the draft, its quote in the transcript (sel-pop.tsx) */
+/* a reply waiting in the draft, its quote in the transcript (chat/sel-pop.tsx) */
 ::highlight(reply-pending) {
   background-color: color-mix(in srgb, var(--accent) 28%, transparent);
 }
-/* Inline attachments (attach.tsx AttChip, chat/quote.tsx ChipView): one height and frame for every kind, in the dock with
+/* Inline attachments (chat/attach.tsx AttChip, chat/quote.tsx ChipView): one height and frame for every kind, in the dock with
    its ×, in a sent message without; a thumbnail or a 12px kind icon left. */
 .att-chip-at {
   display: inline;

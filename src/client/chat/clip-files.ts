@@ -46,7 +46,7 @@ export function fileAtt(path: string): LocalAtt {
   return { name, data: buf.toString('base64'), bytes: buf.length }
 }
 // A picture the agents would not take (over MAX_IMAGE_BYTES, or HEIC) as a JPEG within it, its longest side at most
-// 2576, as the app's asJpeg (attach.tsx); macOS sips; null: no sips, or it came out too big.
+// 2576, as the app's asJpeg (app/chat/attach.tsx); macOS sips; null: no sips, or it came out too big.
 const PICTURE = /\.(png|jpe?g|gif|webp|heic|heif|tiff?|bmp)$/i
 function asJpeg(path: string): Buffer | null {
   if (process.platform !== 'darwin') return null

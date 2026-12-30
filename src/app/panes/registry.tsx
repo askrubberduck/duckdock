@@ -11,11 +11,11 @@ import { tmuxNew, termName } from '../../lib/tmux.ts'
 import type { TermTab } from '../acts/tabs.ts'
 import { lab } from '../agents/models.tsx'
 import type { WsClient } from '../app-types.ts'
-import { ChangesList, loadDiff } from '../changes.tsx'
-import { type Dock, type Docked, Ports, Scripts, TermState } from '../dock.tsx'
-import { FileView } from '../file-view.tsx'
+import { ChangesList, loadDiff } from '../files/changes.tsx'
+import { FileView } from '../files/file-view.tsx'
 import type { OpenTerm } from '../hooks/use-term-list.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
+import { type Dock, type Docked, Ports, Scripts, TermState } from '../layout/dock.tsx'
 import { Artifacts, Files } from '../panel/files.tsx'
 import type { PanelProps } from '../panel/panel.tsx'
 import { Status } from '../panel/status.tsx'
@@ -72,7 +72,7 @@ export function mainPane(
   const { comment, artComment, openEditor, patchTab, closeTab } = acts
   if (x.file) {
     const f = x.file
-    // its workspace's tabs stay mounted, a hidden one with its scroll and drafts (file-view.tsx active);
+    // its workspace's tabs stay mounted, a hidden one with its scroll and drafts (files/file-view.tsx active);
     // another workspace's unmount
     return (
       here && (

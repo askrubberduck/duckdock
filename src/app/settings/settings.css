@@ -1,4 +1,4 @@
-/* settings screen (settings/settings.tsx): the rail (style-shell.css), the content column, a footer for drafts */
+/* settings screen (settings/settings.tsx): the rail (layout/shell.css), the content column, a footer for drafts */
 .settings-screen {
   position: fixed;
   inset: 0;
@@ -6,7 +6,7 @@
   display: flex;
   background: var(--bg);
 }
-/* the rail is a column whose list scrolls; on a slim tablet its parts flow as one row of chips (style-phone.css) */
+/* the rail is a column whose list scrolls; on a slim tablet its parts flow as one row of chips (phone/phone.css) */
 .settings-nav {
   display: flex;
   flex-direction: column;

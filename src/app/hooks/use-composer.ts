@@ -12,7 +12,7 @@ import {
 } from '../../client/scope.ts'
 import { rows, type Slice } from '../../client/store.ts'
 import type { WsClient } from '../app-types.ts'
-import { useAttachments } from '../attach.tsx'
+import { useAttachments } from '../chat/attach.tsx'
 import type { TextBox } from '../chat/chip-text.tsx'
 import { useQuotes } from '../chat/quote.tsx'
 import { draftOf, setDraft, useDraftValue } from '../drafts.ts'

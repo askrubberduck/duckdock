@@ -15,7 +15,7 @@ import {
   type ScreenSpot,
   type ScreenState,
 } from '../../protocol.ts'
-import { ReplyBox } from '../sel-pop.tsx'
+import { ReplyBox } from '../chat/sel-pop.tsx'
 import type { Player } from './player.ts'
 
 type Spot = NonNullable<ScreenSpot['found']>

@@ -6,10 +6,10 @@ import { openGitLinks, openLinks } from '../agents/models.tsx'
 import type { WsClient } from '../app-types.ts'
 import type { TextBox } from '../chat/chip-text.tsx'
 import { links } from '../chat/markdown.tsx'
+import { linkVia } from '../dialogs/open-ask.tsx'
 import { sysOpen } from '../layout/overlays.tsx'
-import { linkVia } from '../open-ask.tsx'
 import type { Overlay } from '../overlay.ts'
-import { focusComposer } from '../phone.tsx'
+import { focusComposer } from '../phone/phone.tsx'
 // Links App opens: by Settings › Links, else asked; the asks wait in turn, a login's close with its pty.
 
 export function useLinkAsks({

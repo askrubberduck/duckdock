@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
 import { t } from '../../i18n/index.ts'
-import { AddMenu, AttChip, type useAttachments } from '../attach.tsx'
 import { useDraft } from '../drafts.ts'
 import { imeKey } from '../keys.ts'
 import { Icon } from '../ui/icons.tsx'
+import { AddMenu, AttChip, type useAttachments } from './attach.tsx'
 import { ChipText, type TextBox } from './chip-text.tsx'
 import { PlanBadge, PlanGlyph, type PlanToggle } from './perm-plan.tsx'
 import { ChipView, type useQuotes } from './quote.tsx'

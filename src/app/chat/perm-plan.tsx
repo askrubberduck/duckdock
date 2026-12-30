@@ -15,7 +15,7 @@ import {
   type SettingsView,
 } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
-import { usePhone } from '../phone.tsx'
+import { usePhone } from '../phone/phone.tsx'
 import { useLoad } from '../settings/kit.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton } from '../ui/menu.tsx'

@@ -10,7 +10,7 @@ import { t } from '../../i18n/index.ts'
 import { offHosts, syncLoadout } from '../agents/models.tsx'
 import { all } from '../factory/harness.tsx'
 import { chatBody } from '../panes/chat.tsx'
-import { host, html, noDock, text } from '../phone-harness.tsx'
+import { host, html, noDock, text } from '../phone/harness.tsx'
 import { HostsPage } from '../settings/fleet.tsx'
 import { Settings } from '../settings/settings.tsx'
 

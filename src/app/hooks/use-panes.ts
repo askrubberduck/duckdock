@@ -36,7 +36,7 @@ import {
 import { report, scope, useDomainValue } from '../../client/scope.ts'
 import { select, state } from '../../client/store.ts'
 import type { TabActs, TermTab } from '../acts/tabs.ts'
-import type { Docked } from '../dock.tsx'
+import type { Docked } from '../layout/dock.tsx'
 import type { PanelTab } from '../panes/registry.tsx'
 import { areaOf, childOf, DEFAULT, fitted, nearOf, paneGone, panelOf, refocused, reveal } from './panes-area.ts'
 import type { useLayout } from './use-layout.ts'

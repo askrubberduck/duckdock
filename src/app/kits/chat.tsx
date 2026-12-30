@@ -10,7 +10,7 @@ import type { Params, Project, ProjectId, Session } from '../../protocol.ts'
 import { fastOf, loadout, ModelMenu, type Slot, useAvailability } from '../agents/models.tsx'
 import type { WsClient } from '../app-types.ts'
 import { kbd } from '../keys.ts'
-import { usePhone } from '../phone.tsx'
+import { usePhone } from '../phone/phone.tsx'
 import { Chip } from '../ui/menu.tsx'
 import { Dialog } from '../ui/ui.tsx'
 

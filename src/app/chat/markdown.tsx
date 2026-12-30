@@ -31,7 +31,7 @@ import {
 import { t } from '../../i18n/index.ts'
 import type { FactoryItem, Standing } from '../../protocol.ts'
 import type { TicketAt } from '../../trackers/shared.ts'
-import type { TabFile } from '../file-view.tsx'
+import type { TabFile } from '../files/file-view.tsx'
 import { copy } from '../tauri.ts'
 import { Chev } from '../ui/icons.tsx'
 import { IconButton } from '../ui/ui.tsx'

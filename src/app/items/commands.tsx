@@ -18,10 +18,10 @@ import type { WorkspaceActs } from '../acts/workspace.ts'
 import { lab, terminals } from '../agents/models.tsx'
 import type { Row } from '../app-types.ts'
 import type { PlanPick } from '../chat/perm-plan.tsx'
-import { scriptTitle, type useDock } from '../dock.tsx'
 import type { HostTerms } from '../hooks/use-host-terms.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { SHIFT } from '../keys.ts'
+import { scriptTitle, type useDock } from '../layout/dock.tsx'
 import {
   isPage,
   type AddProject,

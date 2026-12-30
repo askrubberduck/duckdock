@@ -84,7 +84,7 @@ export function List({
 }
 
 // cells: one a column of the list's cols, the first its name; name: the row's name in words, in the chevron's label;
-// '—' is an empty one, which a phone leaves out (style-phone.css);
+// '—' is an empty one, which a phone leaves out (phone/phone.css);
 // action: the slot's one button (the list's act).
 export function ListRow({
   id,

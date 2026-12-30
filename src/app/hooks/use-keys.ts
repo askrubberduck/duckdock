@@ -16,7 +16,7 @@ import type { TextBox } from '../chat/chip-text.tsx'
 import type { Cmd } from '../items/palette.tsx'
 import { approvalKey, imeKey, isMod, keyChar, keyOf, MAC } from '../keys.ts'
 import type { Screen, Dialog, SetDialog, SetScreen } from '../overlay.ts'
-import { focusComposer } from '../phone.tsx'
+import { focusComposer } from '../phone/phone.tsx'
 type KeysModel = {
   view: string
   onChanges: boolean

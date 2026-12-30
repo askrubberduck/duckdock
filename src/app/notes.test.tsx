@@ -6,7 +6,7 @@ import { resetStore, state } from '../client/store.ts'
 import { asAutomationId } from '../protocol/ids.ts'
 import { all } from './factory/harness.tsx'
 import { NotesPanel } from './notes.tsx'
-import { host, html } from './phone-harness.tsx'
+import { host, html } from './phone/harness.tsx'
 
 afterEach(resetStore)
 

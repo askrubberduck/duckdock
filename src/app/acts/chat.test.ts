@@ -111,7 +111,7 @@ test('a send while a plan waits denies it with the text; its images go with the 
   expect(calls).toEqual([['session.shell', { session: 's1', command: 'ls' }]])
 })
 
-// Quotes from the transcript (sel-pop.tsx) go out as markdown, each chip in place; sent, they clear.
+// Quotes from the transcript (chat/sel-pop.tsx) go out as markdown, each chip in place; sent, they clear.
 test('a send expands its quotes and clears them immediately (optimistic)', async () => {
   const calls: [string, unknown][] = []
   let cleared = 0

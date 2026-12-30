@@ -30,7 +30,7 @@
 .tabs[data-more-l][data-more-r] {
   mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
 }
-/* positioned: the running sweep and the drop line (style-shell.css) sit on the tab's own box */
+/* positioned: the running sweep and the drop line (layout/shell.css) sit on the tab's own box */
 .tab {
   position: relative;
   display: inline-flex;
@@ -98,7 +98,7 @@
   min-width: 0;
   min-height: var(--h-tab);
 }
-/* on touch (phone.tsx: html.phone, html.tablet) a tab is 44px high: the row grows to hold it, as .topbar does */
+/* on touch (phone/phone.tsx: html.phone, html.tablet) a tab is 44px high: the row grows to hold it, as .topbar does */
 html:is(.phone, .tablet) .tabs {
   height: auto;
 }
@@ -120,7 +120,7 @@ html:is(.phone, .tablet) .tabs {
 .tab > button[role="tab"]:focus-visible {
   outline-offset: 2px;
 }
-/* close shows on the current tab, on hover and on keyboard focus, always on touch (its 44px floor: style-phone.css);
+/* close shows on the current tab, on hover and on keyboard focus, always on touch (its 44px floor: phone/phone.css);
    its slot stays, so no tab changes width */
 @media (hover: hover) {
   html:not(.phone, .tablet) .tabs .tab:not(.on, :hover, :focus-within) > .tab-x {

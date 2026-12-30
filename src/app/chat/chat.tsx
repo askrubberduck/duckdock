@@ -58,17 +58,16 @@ import {
   type SessionStatus,
 } from '../../protocol.ts'
 import { groupSteps } from '../agents/models.tsx'
-import type { LoadFile, LoadImage } from '../attach.tsx'
 import { DayLine, Greeting, Talk, TurnTime } from '../bots/talk.tsx'
 import { ItemView, ThreadRow } from '../factory/item-body.tsx'
 import { useChatScroll } from '../hooks/use-chat-scroll.ts'
 import { turnMenu } from '../items/turn.tsx'
 import { prefs, reduced } from '../prefs.ts'
-import { type QuoteActs, SelPop } from '../sel-pop.tsx'
 import { Elapsed } from '../ui/elapsed.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton } from '../ui/menu.tsx'
 import { Stat } from '../ui/ui.tsx'
+import type { LoadFile, LoadImage } from './attach.tsx'
 import { HostDown } from './cards.tsx'
 import { TodoList } from './chat-composer.tsx'
 import { GroupRow } from './group.tsx'
@@ -86,6 +85,7 @@ import {
   Opens,
   since,
 } from './rows.tsx'
+import { type QuoteActs, SelPop } from './sel-pop.tsx'
 
 // A turn's Fork (to: session.fork, a subchat, or copyChat to another host) at its end's seq, and its ⋯ (session.rewind
 // at seq, workspace.review at the turn number). hosts: where a copy can go (copyHosts). canSub: the human's chat, not a
@@ -419,7 +419,7 @@ export function Chat({
   session?: Pick<Session, 'bg' | 'todos' | 'planSeq' | 'poolWait' | 'turnStat'> // its turn line's: background commands, task list, plan, files so far
   asides?: ReactNode // its /btw cards (panes/aside.tsx), under the transcript, above its working row
   pendingSend?: PendingSend | null // optimistic user message while upload / session.send is in flight
-  quote?: QuoteActs // a selection in it: Add to chat, Reply (sel-pop.tsx)
+  quote?: QuoteActs // a selection in it: Add to chat, Reply (chat/sel-pop.tsx)
   advised?: Foreman | null // the foreman's advice on it
   asking?: Session['asking'] // a factory builder's open question (its card takes the answer: answerAsk)
   answerAsk?: (text: string) => unknown

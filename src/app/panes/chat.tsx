@@ -33,25 +33,25 @@ import type { TermTab, TabActs } from '../acts/tabs.ts'
 import type { ToolActs } from '../acts/tools.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { WsClient, Row } from '../app-types.ts'
-import type { useChanges } from '../changes.tsx'
 import { HostDown, SaveRule } from '../chat/cards.tsx'
 import { ApprovalStrip, QuestionCard } from '../chat/chat-composer.tsx'
 import { Chat } from '../chat/chat.tsx'
 import { LinkHost, OpenFile, TicketScope } from '../chat/markdown.tsx'
 import { ReviewAct } from '../chat/rows-review.tsx'
 import { ChatFiles, Deliver, OpenEvent, PendingBubble, QuestionShown } from '../chat/rows.tsx'
-import type { Focus } from '../diff.tsx'
+import type { QuoteActs } from '../chat/sel-pop.tsx'
 import { LineItem } from '../factory/item-body.tsx'
 import { KindPin, laneFeed, LanePin, type Lane } from '../factory/lane.tsx'
-import type { FileView, TabFile } from '../file-view.tsx'
+import type { useChanges } from '../files/changes.tsx'
+import type { Focus } from '../files/diff.tsx'
+import type { FileView, TabFile } from '../files/file-view.tsx'
 import { useRow, useTranscript } from '../hooks/use-slice.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import type { FileMenus } from '../items/files.tsx'
 import { kbd } from '../keys.ts'
 import type { AddProject, OpenBot, OpenSettings, Overlay, ShowChanges } from '../overlay.ts'
-import { isPhone } from '../phone.tsx'
+import { isPhone } from '../phone/phone.tsx'
 import type { PrActs } from '../pr/parts.tsx'
-import type { QuoteActs } from '../sel-pop.tsx'
 import { dismissLost, lostOf } from '../shared.ts'
 import { copy, isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
@@ -154,7 +154,7 @@ export type ChatBodyModel = {
   connecting: boolean
   localSt: HostStatus | null | undefined
   composerEl: ReactNode
-  place?: ReactNode // the New workspace screen's place (new-place.tsx): a project without a workspace
+  place?: ReactNode // the New workspace screen's place (chat/new-place.tsx): a project without a workspace
   pendingSend?: PendingSend | null
   beside?: boolean // a child's (panes/sub.tsx): its chat is on screen beside the open one
   asides?: ReactNode // the open chat's /btw cards (aside.tsx)
