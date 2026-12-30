@@ -177,6 +177,9 @@ files in its place the same way. The file is a trust boundary (`src/node/setting
 - Trust does not cover git. The filters and hooks of the repository's git setup run in each project. See
   [hosts.md](hosts.md#what-git-runs-from-the-repository).
 
+duckdock's own programs also start in a project's folder. They load no `bunfig.toml` and no `.env` from there: the build
+turns that off (`--no-compile-autoload-bunfig`, `--no-compile-autoload-dotenv`).
+
 ## Commands in containers
 
 A chat can run its commands in a container, on its own host or on another one. An automation can run
