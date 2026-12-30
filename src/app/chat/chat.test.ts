@@ -10,9 +10,9 @@ import type { HostState } from '../../client/types.ts'
 import { CODEX_PLAN, REFS_HEAD, type AgentEvent, type BgTask, type SessionEvent } from '../../protocol.ts'
 import { handoffText } from '../../protocol/handoff.ts'
 import { asSessionId, asWorkspaceId } from '../../protocol/ids.ts'
-import { ItemView } from '../factory/item-body.tsx'
 import { ApprovalStrip } from './chat-composer.tsx'
 import { Chat } from './chat.tsx'
+import { ItemView } from './item.tsx'
 import { OpenEvent, Deliver, Omitted } from './rows.tsx'
 
 // Events one second apart from ts 1000.

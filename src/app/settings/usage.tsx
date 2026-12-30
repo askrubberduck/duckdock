@@ -13,9 +13,10 @@ import {
   windowLabel,
 } from '../../client/agents/models.ts'
 import { useElapsed, useSlowTick } from '../../client/clock.ts'
+import { tokens } from '../../client/format.ts'
 import { AGENT_NAME, clock, ctxHint, ctxParts, usd } from '../../client/look.ts'
 import { loadUsage, useDomainValue, useUp } from '../../client/scope.ts'
-import { ctxLevel, ctxPct, tokens } from '../../client/store.ts'
+import { ctxLevel, ctxPct } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { AgentId, AgentKind, AgentUsage, Session, UsageWindow } from '../../protocol.ts'

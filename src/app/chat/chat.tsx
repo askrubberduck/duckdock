@@ -30,6 +30,7 @@ import {
 import { spinFrame, useTick } from '../../client/clock.ts'
 import type { PendingSend } from '../../client/domains/composer.ts'
 import type { Foreman } from '../../client/factory/foreman.ts'
+import { timer } from '../../client/format.ts'
 import { type copyHosts, fmtTime, fullTime, prevModels, statFoot, turnFoot, agentName } from '../../client/look.ts'
 import {
   hasOlder as olderOf,
@@ -42,7 +43,6 @@ import {
   seeBeside,
   state,
   type Key,
-  timer,
   setInView,
   taskRuns,
   compactOf,
@@ -58,7 +58,6 @@ import {
   type SessionStatus,
 } from '../../protocol.ts'
 import { DayLine, Greeting, Talk, TurnTime } from '../bots/talk.tsx'
-import { ItemView, ThreadRow } from '../factory/item-body.tsx'
 import { useChatScroll } from '../hooks/use-chat-scroll.ts'
 import { turnMenu } from '../items/turn.tsx'
 import { prefs, reduced } from '../prefs.ts'
@@ -71,6 +70,7 @@ import type { LoadFile, LoadImage } from './attach.tsx'
 import { HostDown } from './cards.tsx'
 import { TodoList } from './chat-composer.tsx'
 import { GroupRow } from './group.tsx'
+import { ItemView, ThreadRow } from './item.tsx'
 import {
   LiveRows,
   OpenEvent,

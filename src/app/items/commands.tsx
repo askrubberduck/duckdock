@@ -20,7 +20,8 @@ import type { PlanPick } from '../chat/perm-plan.tsx'
 import type { HostTerms } from '../hooks/use-host-terms.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { SHIFT } from '../keys.ts'
-import { scriptTitle, type useDock } from '../layout/dock.tsx'
+import { scriptTitle } from '../layout/dock-tabs.tsx'
+import { type useDock } from '../layout/dock.tsx'
 import {
   isPage,
   type AddProject,

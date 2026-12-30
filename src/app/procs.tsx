@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 import { useState, type CSSProperties } from 'react'
 
-import { byteParts } from '../client/archive/rule.ts'
 import { boxCount, boxKey, boxLook, boxName, endBox } from '../client/box/box.ts'
+import { byteParts } from '../client/format.ts'
 import { cpuParts, cpuText, procNames, procRows, type ProcSort, type ProcView } from '../client/procs.ts'
 import { useHostLoad } from '../client/scope.ts'
 import { msg, type Client, type HostState } from '../client/types.ts'

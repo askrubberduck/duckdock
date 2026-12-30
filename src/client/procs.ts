@@ -22,7 +22,7 @@ export const procNames = (h?: Pick<HostState, 'sessions' | 'workspaces'>): Names
   workspace: (id) => h?.workspaces.find((w) => w.id === id)?.name,
 })
 
-// a figure and its unit, apart: the app sets the unit in a lighter face (a size: archive/rule.ts byteParts)
+// a figure and its unit, apart: the app sets the unit in a lighter face (a size: format.ts byteParts)
 export const cpuParts = (n: number): [string, string] => [n.toFixed(1), '%']
 export const cpuText = (n: number) => cpuParts(n).join('')
 

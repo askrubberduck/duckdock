@@ -20,8 +20,9 @@ import {
   withWho,
 } from '../../client/chat/steps.ts'
 import { ctxKey, planKey, rowKey, type OpenKey } from '../../client/chat/transcript.ts'
+import { imgExt, kb, summary } from '../../client/format.ts'
 import { msgHead, msgState, stepLook, agentName } from '../../client/look.ts'
-import { imgExt, kb, noticeLine, report, summary, switchLine } from '../../client/store.ts'
+import { noticeLine, report, switchLine } from '../../client/store.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { type SessionId } from '../../protocol.ts'
 import { QChip, ReviewCard } from '../cards.tsx'

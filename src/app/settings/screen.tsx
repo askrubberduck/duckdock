@@ -2,7 +2,7 @@
 // Settings › Screen, a host's row: its Chrome and adb, HostSettings.screen, and the projects' Chrome profiles.
 import { useState } from 'react'
 
-import { bytes } from '../../client/archive/rule.ts'
+import { bytes } from '../../client/format.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { Updatable } from '../../install-cmd.ts'

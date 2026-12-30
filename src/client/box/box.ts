@@ -17,10 +17,9 @@ import {
   type WorkspaceId,
 } from '../../protocol.ts'
 import type { BoxChoice, PeerHost } from '../../schema/settings.ts'
-import { bytes } from '../archive/rule.ts'
+import { bytes, ago, timer } from '../format.ts'
 import type { Role } from '../look.ts'
 import { labOn, scope } from '../scope.ts'
-import { ago, timer } from '../store.ts'
 import type { Client, HostState } from '../types.ts'
 
 const ROLE: Record<BoxRow['state'], Role> = { run: 'ok', build: 'warn', idle: 'muted', stopped: 'muted' }

@@ -5,6 +5,7 @@ import { useState } from 'react'
 import type { AutoRow } from '../../client/automations/automations.ts'
 import { openTodos, todoCount } from '../../client/chat/steps.ts'
 import { renameChat, renameValue } from '../../client/ducks.ts'
+import { ago, summary } from '../../client/format.ts'
 import { agentName } from '../../client/look.ts'
 import {
   type ArchivedRow,
@@ -18,7 +19,6 @@ import {
   type waitingOf,
 } from '../../client/sidebar.ts'
 import {
-  ago,
   askOf,
   factoryKind,
   key,
@@ -27,7 +27,6 @@ import {
   pendingApproval,
   pendingQuestion,
   setupText,
-  summary,
   ticketOf,
   wsActive,
   wsLabel,

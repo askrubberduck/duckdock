@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 // Settings › Containers, a host's row: what the containers of chats' commands may take here, whether Docker can
 // run them, gVisor's install, the containers there are and the hosts whose chats run commands here.
-import { bytes } from '../../client/archive/rule.ts'
 import {
   BOX_LIMITS,
   boxKey,
@@ -12,6 +11,7 @@ import {
   engineName,
   poolGiver,
 } from '../../client/box/box.ts'
+import { bytes } from '../../client/format.ts'
 import { useHostLoad } from '../../client/scope.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'

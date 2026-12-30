@@ -1,5 +1,4 @@
 // Containers that chats run commands in: /run's chooser and the host popup's section.
-import { bytes } from '../../client/archive/rule.ts'
 import {
   BOX_LIMITS,
   boxFoot,
@@ -16,6 +15,7 @@ import {
   poolRunText,
   poolSize,
 } from '../../client/box/box.ts'
+import { bytes } from '../../client/format.ts'
 import { installKey, installOf } from '../../client/installs/installs.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'

@@ -6,11 +6,11 @@ import { autoNeeds, type AutoRow } from '../../client/automations/automations.ts
 import { inText } from '../../client/automations/when.ts'
 import { botDot, botEnd, botNeeds, type HelperRow } from '../../client/bots/helpers.ts'
 import { useSlowTick } from '../../client/clock.ts'
+import { ago } from '../../client/format.ts'
 import { agentName } from '../../client/look.ts'
 import { run } from '../../client/notices.ts'
 import { urgentChat } from '../../client/sidebar.ts'
 import {
-  ago,
   chatMark,
   key,
   marksOf,

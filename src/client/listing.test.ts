@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 
 import { asProjectId } from '../protocol/ids.ts'
-import { LIST_RETRY, LIST_TTL, modelsOf } from './scope.ts'
+import { modelsOf } from './agents/models.ts'
+import { LIST_RETRY, LIST_TTL } from './scope.ts'
 import type { Client } from './types.ts'
 
 test('a refused listing is not asked again on every render, only after LIST_RETRY; a loaded one after LIST_TTL', async () => {

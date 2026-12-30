@@ -4,11 +4,11 @@
 import { type Dispatch, type SetStateAction, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
+import { ago } from '../../client/format.ts'
 import { REVIEW_ROLE } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import { forgeName } from '../../client/prs/prs.ts'
 import { prLineThread } from '../../client/prs/threads.ts'
-import { ago } from '../../client/store.ts'
 import { t, tn } from '../../i18n/index.ts'
 import type { Params, PrCommit, PrDetail, PrNote, PrThread, PullRequest } from '../../protocol.ts'
 import { Markdown } from '../chat/markdown.tsx'

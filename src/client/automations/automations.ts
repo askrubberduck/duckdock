@@ -20,9 +20,10 @@ import {
 } from '../../protocol.ts'
 import { asAutomationId } from '../../protocol/ids.ts'
 import { boxPickName } from '../box/box.ts'
+import { ago } from '../format.ts'
 import { groupsWord } from '../kits/look.ts'
 import { AGENT_NAME, fmtTime } from '../look.ts'
-import { ago, waits } from '../store.ts'
+import { waits } from '../store.ts'
 import { type HostState, key } from '../types.ts'
 import { atText, inText, scheduleText } from './when.ts'
 

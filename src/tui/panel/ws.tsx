@@ -1,10 +1,10 @@
 import { rowless } from '../../client/chat/children.ts'
+import { ago } from '../../client/format.ts'
 import { hostLook, RELEASED_GLYPH, TRUST_LOOK } from '../../client/look.ts'
 import { prOf } from '../../client/prs/prs.ts'
 import { peekPrs } from '../../client/scope.ts'
 import { archivedRows, hostProjects, wsOrder } from '../../client/sidebar.ts'
 import {
-  ago,
   changed,
   askOf,
   chatMark,
