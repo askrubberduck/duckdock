@@ -338,6 +338,7 @@ export interface Notifications {
   bots: {} // a messenger bot of this host changed: read bot.list again
   hostOps: { ops: HostOp[] } // the host's queue (host.ops) after any op's change
   load: { load: HostLoad } // each LOAD_EVERY_MS, to the connections that asked (host.load)
+  terms: object // a terminal's program said something new (HostTerm status, call): read host.terms again
   here: { here: boolean } // the human is at some connection's computer (host.here), or no more
   post: Post & { new?: true } // a board post: new on its first broadcast (written); again when it wakes, hides, shows
   channel: Channel // a private channel made, its members changed, closed

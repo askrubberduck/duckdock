@@ -534,19 +534,21 @@ export const scriptPhase = (s: ScriptState): SetupState['state'] | undefined =>
   s.running ? 'running' : s.code == null ? undefined : s.code === 0 ? 'ok' : 'failed'
 // A run script's own word on its state (OSC 7501, Workspace.scriptStatus) and its role: blocked and error as a chat's
 // wait and error. idle says nothing.
-export const PROGRAM_ROLE: Record<ProgramStatus['state'], Role> = {
+export type Said = ProgramStatus | { state: 'note'; kind?: undefined } // note: a terminal's notification
+export const PROGRAM_ROLE: Record<Said['state'], Role> = {
+  note: 'accent',
   idle: 'muted',
   working: 'accent',
   done: 'ok',
   blocked: 'warn',
   error: 'err',
 }
-export const programWord = (p?: ProgramStatus) =>
+export const programWord = (p?: Said, lang?: Lang) =>
   !p || p.state === 'idle'
     ? ''
     : p.kind
-      ? t('program.blockedKind', { kind: t(`program.kind.${p.kind}`) })
-      : t(`program.${p.state}`)
+      ? t('program.blockedKind', { kind: t(`program.kind.${p.kind}`, undefined, lang) }, lang)
+      : t(`program.${p.state}`, undefined, lang)
 // A terminal by the human's name for it, else its program's, with its number where another of the list has that name.
 export const termLabel = (list: HostTerm[], x: HostTerm) =>
   x.label ?? (list.some((y) => !y.label && y.name === x.name && y.n !== x.n) ? `${x.name} ${x.n}` : x.name)

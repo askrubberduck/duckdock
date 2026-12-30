@@ -8,7 +8,7 @@ import { checkOf, checkTitle } from '../../client/chat/children.ts'
 import { renameChat, renameValue } from '../../client/ducks.ts'
 import { chatNamed } from '../../client/hosts/rows.ts'
 import { chatOf, chatPane } from '../../client/layout.ts'
-import { tabRole, agentName } from '../../client/look.ts'
+import { agentName, type Said as Word, tabRole } from '../../client/look.ts'
 import { askOf, chatMark, isUnread, lastActive, rows, tilde, wsLabel } from '../../client/store.ts'
 import { ago } from '../../client/time.ts'
 import { t } from '../../i18n/index.ts'
@@ -32,6 +32,7 @@ import { PrBadge } from '../pr/parts.tsx'
 import { TrustIcon } from '../settings/project.tsx'
 import { Rename } from '../sidebar/row.tsx'
 import { copy } from '../tauri.ts'
+import { Said } from '../term/calls.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton, Popover, type MenuItems } from '../ui/menu.tsx'
 import { IconButton, ProjectIcon, Stat, Tab, Tabs } from '../ui/ui.tsx'
@@ -59,6 +60,7 @@ export type BarModel = {
     pane: string
     title: ReactNode
     mark?: string
+    said?: Word // its program's (term/calls.tsx)
     panel?: boolean
     run?: boolean
     close?: () => void
@@ -561,6 +563,10 @@ export const tabRow = (
                 />
               )}
               {x.title}
+              <Said
+                s={x.said}
+                className="meta"
+              />
             </Tab>
           ),
         ]),

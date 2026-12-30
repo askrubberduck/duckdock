@@ -1,10 +1,10 @@
 import { type useRenderer } from '@opentui/react'
 import { useRef, useEffect } from 'react'
 
-import { watchAttention } from '../../client/attention.ts'
+import { noteOfCall, watchAttention, watchCalls } from '../../client/attention.ts'
 import { onTick, TICK_MS } from '../../client/clock.ts'
 import { scriptDone } from '../../client/ports/scripts.ts'
-import { prefsRead } from '../../client/scope.ts'
+import { prefsRead, readTerms } from '../../client/scope.ts'
 import { type Mark, rows, chatMark, state } from '../../client/store.ts'
 import { type Client, key } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -51,6 +51,17 @@ export function useTitle(m: TitleModel) {
       }),
     [client],
   )
+  useEffect(() => {
+    const { off } = watchCalls(
+      client,
+      (host) => readTerms(client.call, host),
+      (pane, x) => {
+        const { title, body } = noteOfCall(pane, x)
+        if (!now.current.away) ring(`${title}: ${body}`)
+      },
+    )
+    return () => void off()
+  }, [client])
   useEffect(
     () =>
       client.on((u) => {

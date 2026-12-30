@@ -169,7 +169,7 @@ test.skipIf(!Bun.which('tmux'))(
   "a terminal's program says its status (OSC 7501): it shows while it runs, and done stays after it",
   async () => {
     const dir = await repo()
-    const { call } = await client((await start(dir)).path)
+    const { call, notes } = await client((await start(dir)).path)
     const p = await call<Project>('project.add', { path: dir })
     const ws = await call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
     const name = termName(ws.id, 1)
@@ -187,10 +187,13 @@ test.skipIf(!Bun.which('tmux'))(
       'working',
     )
     expect(working).toMatchObject({ busy: true })
+    expect(working!.call).toBeUndefined()
+    await until(async () => notes.splice(0).some((x) => x.method === 'terms'), 5000, 'told')
     writeFileSync(join(tmp, 'end'), '')
     await until(async () => (await list())?.status?.state === 'done', 10_000, 'done')
     await until(async () => !(await list())?.busy, 5000, 'at the prompt')
-    expect((await list())?.status).toEqual({ state: 'done' })
+    expect(await list()).toMatchObject({ status: { state: 'done' }, call: { at: expect.any(Number) } })
+    await until(async () => notes.some((x) => x.method === 'terms'), 5000, 'told again, by nobody asking')
   },
   60_000,
 )

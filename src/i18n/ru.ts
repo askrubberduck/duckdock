@@ -1144,8 +1144,9 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.app.customCommand': 'Своя команда',
   'settings.app.commandHint':
     'Запускается на этой машине без shell; слова делятся по пробелам; {dir}, {file}, {host} подставляются',
-  'settings.app.notificationsNote': 'Десктоп-приложение, когда чат не на экране',
-  'settings.app.notificationsPushNote': 'Когда чат не на экране. Они же управляют пушем на это устройство.',
+  'settings.app.notificationsNote': 'Десктоп-приложение, когда чат или терминал не на экране',
+  'settings.app.notificationsPushNote':
+    'Когда чат или терминал не на экране. Они же управляют пушем на это устройство.',
   'settings.app.notifyApproval': 'Запросы подтверждения',
   'settings.app.notifyTurn': 'Ход: готово',
   'settings.app.notify': 'Ошибки агента',
@@ -1244,6 +1245,7 @@ export const ru: Record<keyof typeof en, string> = {
   'panel.stop': 'Стоп',
   'script.notRun': 'не запускался',
   'program.working': 'занят',
+  'program.note': 'уведомление',
   'program.done': 'готово',
   'program.blocked': 'ждёт вас',
   'program.error': 'ошибка',
@@ -6215,6 +6217,7 @@ export const ru: Record<keyof typeof en, string> = {
   'space.toTerms': 'В «Терминалы»',
   'space.zoom': 'Развернуть',
   'space.unzoom': 'Вернуть панели',
+  'space.next': 'К ожидающему',
   'space.keep': 'Оставить',
   'space.hide': 'Скрыть',
   'cmd.quickTerm': 'Быстрый терминал',

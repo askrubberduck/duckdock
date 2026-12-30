@@ -27,6 +27,7 @@ import { useScriptPorts } from '../client/ports/scripts.ts'
 import { defaultPick } from '../client/prs/prs.ts'
 import { keepHidden, peekStatus, useHostReads, useListReads, usePorts } from '../client/scope.ts'
 import { hostProjects } from '../client/sidebar.ts'
+import { isShell } from '../client/spaces.ts'
 import { key, marksOf, rows, waitingAfter, select, state, type Key } from '../client/store.ts'
 import { inTree, taskTrees, type TaskRepo } from '../client/task-folder.ts'
 import { ticketIdIn } from '../client/tickets/links.ts'
@@ -528,6 +529,7 @@ function App({ client }: { client: WsClient }) {
     const go = () => {
       const auto = clicked && autoOfNote(clicked)
       if (auto) return ((clicked = null), setScreen({ k: 'automations', id: auto }))
+      if (clicked && isShell(clicked)) return void (hostTerms.goTo(clicked) && (clicked = null))
       const r = clicked && rows().find((x) => x.key === clicked)
       if (r) ((clicked = null), pickChat(r.host.name, r.session))
     }

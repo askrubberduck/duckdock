@@ -180,6 +180,8 @@ TUI, or `duckdock remote terminal <id> on`.
 - It opens no sign-in, no install and no agent's own terminal.
 - `off` closes its open terminals within a quarter of a second. The programs in them continue to run.
 - The journal has each terminal that the device opens or ends. It never has what you type.
+- If the device takes push, it also hears from terminals: a program waits, is done, failed or sent a notification. The
+  push has the terminal's name, the host and the state. It never has the program's words.
 
 ## Screens
 

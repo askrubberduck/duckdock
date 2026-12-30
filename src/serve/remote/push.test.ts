@@ -8,7 +8,7 @@ import { runInNewContext } from 'node:vm'
 import { createMockClient } from '../../client/mock.ts'
 import { type ClientUpdate, key as chatKey } from '../../client/types.ts'
 import { secretStore } from '../../hostd/settings/secrets.ts'
-import type { Session } from '../../protocol.ts'
+import type { HostTerm, Session } from '../../protocol.ts'
 import { openDevices, type PushSub } from './devices.ts'
 import {
   chatPush,
@@ -171,6 +171,12 @@ test('a chat tells at once, or once the human leaves: what it waits for then, no
   const k = chatKey(h.name, base.id)
   let host = { ...h, connected: true, sessions: [{ ...base, status: 'idle', replySeq: 1 } as Session] },
     here = true
+  let terms: HostTerm[] = []
+  const term = async (call?: HostTerm['call'], status?: HostTerm['status']) => {
+    terms = [{ n: 1, id: '7-1', name: 'claude', busy: true, at: 0, status, call }]
+    emit({ type: 'terms', host: h.name })
+    await Bun.sleep(0)
+  }
   const fns: ((u: ClientUpdate) => void)[] = []
   const emit = (u: ClientUpdate) => fns.forEach((f) => f(u))
   const all = { endpoint: '', p256dh: '', auth: '', lang: 'en', ...KINDS }
@@ -181,13 +187,14 @@ test('a chat tells at once, or once the human leaves: what it waits for then, no
     client: {
       hosts: () => [host],
       on: (f) => (fns.push(f), () => {}),
-      call: (async () => ({ here })) as never,
+      call: (async (_: string, m: string) => (m === 'host.terms' ? { terms } : { here })) as never,
     },
     subs: () => [
       { ...all, device: 'a' },
       { ...all, device: 'b', turn: 0 },
     ],
     pageOn: (d) => open.has(d),
+    termOn: (d) => d === 'a',
     seen: (c) => seen.get(c),
     send: (s, p) => void sent.push(`${s.device} ${p.body.split('\n')[0]}`),
   })
@@ -233,6 +240,25 @@ test('a chat tells at once, or once the human leaves: what it waits for then, no
   row({ status: 'working' })
   row({ status: 'error', replySeq: 10 })
   expect(told()).toEqual(['a error', 'b error']) // away: at once
+  // a terminal's program, to the device where terminals are allowed alone
+  host = { ...host, connected: true }
+  emit({ type: 'hosts', host: h.name })
+  await term()
+  mac(false)
+  settle()
+  await term({ at: 1 }, { state: 'blocked' })
+  await term({ at: 1 }, { state: 'blocked' })
+  expect(told()).toEqual(['a waits for you'])
+  mac(true)
+  const leave = async () => (mac(false), settle(), await Bun.sleep(0))
+  await term({ at: 2, note: true })
+  await leave()
+  expect(told()).toEqual(['a notification']) // held till then
+  mac(true)
+  await term({ at: 3, note: true })
+  terms = [] // it ended
+  await leave()
+  expect(told()).toEqual([])
 })
 
 test('a revoked or unsubscribed device gets none; a gone subscription is dropped, a failure a log note', async () => {

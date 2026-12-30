@@ -24,6 +24,8 @@ import {
   tmuxOpen,
   tmuxPipe,
   tmuxRename,
+  tmuxStatus,
+  tmuxWait,
 } from '../lib/tmux.ts'
 import { self } from '../node/bridge.ts'
 import { limits } from '../node/limits.ts'
@@ -36,7 +38,9 @@ import {
   type Result,
   type SessionId,
   outlives,
-  statusOf,
+  type ProgramSaid,
+  readSaid,
+  saidText,
   type WorkspaceId,
 } from '../protocol.ts'
 import type { End } from './splice.ts'
@@ -113,9 +117,21 @@ async function running() {
 const busyIn = (rows: { pid: string; name: string }[], front: Awaited<ReturnType<typeof inFront>>) =>
   rows.map((x) => !SHELL.test(x.name) || front.get(x.pid)?.own === false)
 
-// A terminal's reader (term-status.ts), in place of any it has.
+// A terminal's reader (term-status.ts), in place of any it has: an older duckdock's too, on the first list of this one.
+const readBy = new Set<string>() // terminals' ids
 const readStatus = (session: string) =>
   run(tmuxPipe(session, [...self(), 'hostd', '--osc', session].map(quote).join(' ')))
+
+// A program that ended without a last word leaves its status on the pane: once its shell stays at the prompt (between two
+// commands of a loop it is there for a moment), the pane and the reader forget it, or the next program would take it over.
+const idle = new Map<string, number>() // since, by terminal's id
+function stale(session: string, id: string, rest: ProgramSaid) {
+  const since = idle.get(id) ?? Date.now()
+  idle.set(id, since)
+  if (Date.now() - since < 3000) return
+  idle.delete(id)
+  void run(tmuxStatus(session, saidText(rest))).then(() => readStatus(session))
+}
 
 // The terminals of these workspaces and the host's own.
 async function termsOf(
@@ -128,15 +144,17 @@ async function termsOf(
   })
   // A terminal not read yet gets its reader (term-status.ts): its program's status shows from the next list on.
   // ponytail: a status said before the first list is missed; a tmux hook at the session's start if that bites.
-  for (const x of rows) if (!x.piped) void readStatus(x.session)
+  for (const x of rows) if (!x.piped || !readBy.has(x.id)) (readBy.add(x.id), void readStatus(x.session))
   const front = await inFront(rows.map((x) => x.pid))
   const busy = busyIn(rows, front)
   const leaders = rows.map((x, i) => (busy[i] && front.get(x.pid)?.leader) || '')
   const args = await argsOf(leaders.filter((x) => Number(x) > 0))
   return rows
-    .map(({ workspace, n, id, label, dir, at, status, name }, i) => {
-      const said = statusOf(status),
+    .map(({ session, workspace, n, id, label, dir, at, status, name }, i) => {
+      const { status: said, call } = readSaid(status),
         shown = said && (busy[i] || outlives(said)) ? said : undefined // at the shell's prompt its program ended
+      if (said && !shown) stale(session, id, call?.note ? { call } : {})
+      else idle.delete(id)
       return {
         ...(workspace !== undefined && { workspace }),
         n,
@@ -147,6 +165,7 @@ async function termsOf(
         busy: busy[i]!,
         at,
         ...(shown && { status: shown }),
+        ...(call && (call.note || shown) && { call }),
       }
     })
     .sort((a, b) => a.n - b.n)
@@ -157,6 +176,27 @@ export async function hostTerms(workspaces: ReadonlySet<WorkspaceId>): Promise<R
   return {
     terms: await termsOf(all, workspaces),
     sessions: all.flatMap((x) => nativeOf(x.session) ?? []), // a removed chat's too: its agent runs
+  }
+}
+
+// told: some terminal's program said something new. One wait on tmux, from the first terminal on (watch) till tmux's
+// server ends with the last one.
+const TOLD_MS = 300 // a program that says a lot is told of at most this often
+export function termsWatch(told: () => void) {
+  let child: Bun.Subprocess | undefined,
+    waits = false,
+    over = false
+  const wait = async () => {
+    while (!over) {
+      child = Bun.spawn(tmuxWait(), { env: process.env, stdio: ['ignore', 'ignore', 'ignore'] })
+      if ((await child.exited) !== 0 || over) return
+      told()
+      await Bun.sleep(TOLD_MS)
+    }
+  }
+  return {
+    watch: () => void (waits || over || ((waits = true), wait().finally(() => (waits = false)))),
+    stop: () => ((over = true), child?.kill()),
   }
 }
 
@@ -196,7 +236,10 @@ export async function termOpen(p: Params<'term.open'>, dir?: string): Promise<Re
   const { n, out } = await numbered(p.workspace, (name) =>
     runFile(tmuxOpen(name, p.dir ?? dir), { cwd: homedir(), env: loginEnv(), timeoutMs: 5000 }),
   )
-  return { n, id: termId(out) }
+  const id = termId(out)
+  readBy.add(id)
+  void readStatus(termName(p.workspace, n))
+  return { n, id }
 }
 // A chat's own TUI: none running is no error.
 export async function killNative(id: SessionId) {

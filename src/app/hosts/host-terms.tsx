@@ -6,7 +6,7 @@ import { type DragEvent, type ReactNode, useState } from 'react'
 
 import { useTick } from '../../client/clock.ts'
 import { panesOf } from '../../client/layout.ts'
-import { programWord } from '../../client/look.ts'
+import { programWord, type Said as Word } from '../../client/look.ts'
 import { type SpaceRow, urgent } from '../../client/spaces.ts'
 import { ago } from '../../client/time.ts'
 import { t, tn } from '../../i18n/index.ts'
@@ -19,16 +19,23 @@ import { tabNote } from '../panes/chat.tsx'
 import { commandPane } from '../panes/registry.tsx'
 import { terminals } from '../shared-prefs.ts'
 import { Rename } from '../sidebar/row.tsx'
+import { Said } from '../term/calls.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { Boundary, IconButton } from '../ui/ui.tsx'
 import { QuickTerm } from './quick-term.tsx'
-import { Said, SpacePage } from './space-page.tsx'
+import { SpacePage } from './space-page.tsx'
 
 // A terminal's row's end: its program's own word, else that it runs, else how long ago it printed.
-function Meta({ row }: { row?: HostTerm }) {
+function Meta({ row, said }: { row?: HostTerm; said?: Word }) {
   useTick(!!row && !row.busy, true)
   if (!row) return null
-  if (row.status && programWord(row.status)) return <Said s={row.status} />
+  if (programWord(said))
+    return (
+      <Said
+        s={said}
+        className="meta"
+      />
+    )
   return <span className="meta">{row.busy ? t('dock.busy') : ago(Date.now() - row.at)}</span>
 }
 
@@ -117,9 +124,15 @@ export function SideTerms({ m, menuOn }: { m: Spaces; menuOn: MenuOn }) {
         {away ? (
           <span className="meta">{t('space.away')}</span>
         ) : more ? (
-          <Said s={urgent(panes.map((p) => m.term(p)?.status))} />
+          <Said
+            s={urgent(panes.map(m.said))}
+            className="meta"
+          />
         ) : (
-          <Meta row={m.term(one!)} />
+          <Meta
+            row={m.term(one!)}
+            said={m.said(one!)}
+          />
         )}
       </button>
     )
@@ -133,6 +146,12 @@ export function SideTerms({ m, menuOn }: { m: Spaces; menuOn: MenuOn }) {
       >
         <span className="rail-lbl">{t('dock.terms')}</span>
         <div className="hrow">
+          {m.quick && !m.quick.open && (
+            <Said
+              s={m.said(m.quick.pane)}
+              className="meta"
+            />
+          )}
           <IconButton
             icon="zap"
             label={t('cmd.quickTerm')}

@@ -32,7 +32,7 @@ import type { Sessions } from '../sessions/sessions.ts'
 import type { Broadcast, Settings } from '../settings/settings.ts'
 import { type End, splice } from '../splice.ts'
 import { hostProcs, hostSystem } from '../system.ts'
-import { hostTerms, termEnd, termKill, termMove, termOpen, termProcess, termRename } from '../terms.ts'
+import { hostTerms, termEnd, termKill, termMove, termOpen, termProcess, termRename, type termsWatch } from '../terms.ts'
 import { issuesApi } from '../trackers/issues-api.ts'
 import type { createScanner } from '../usage/scan.ts'
 import { usageByBranch, usageReport } from '../usage/usage.ts'
@@ -64,6 +64,7 @@ type HostDeps = Pick<
   presence: () => { here: boolean }
   outLast: ReturnType<typeof ttlCache<Promise<AgentKind[]>>>
   broadcast: Broadcast
+  terms: ReturnType<typeof termsWatch>
   stop: () => Promise<void> // the server's: it is made after the handlers
   onShutdown: () => void
   drop: (s: Sock) => void
@@ -104,6 +105,7 @@ export function hostHandlers(d: HostDeps) {
     stop,
     outLast,
     broadcast,
+    terms,
     onShutdown,
     drop,
     raw,
@@ -134,6 +136,13 @@ export function hostHandlers(d: HostDeps) {
       return { machine: library.id() }
     } catch {}
   }
+  const listTerms = async () => {
+    const live = db.workspaces().filter((w) => !w.archivedAt)
+    const r = await hostTerms(new Set(live.map((w) => w.id)))
+    if (r.terms.length) terms.watch()
+    return r
+  }
+  void listTerms().catch(() => {}) // those that outlived the last hostd
   const info = async () => {
     const members = hub.members()
     const joined = db.settings('host').hub
@@ -225,15 +234,7 @@ export function hostHandlers(d: HostDeps) {
         scripts: scripts.pids(),
       }),
     }),
-    'host.terms': () =>
-      hostTerms(
-        new Set(
-          db
-            .workspaces()
-            .filter((w) => !w.archivedAt)
-            .map((w) => w.id),
-        ),
-      ),
+    'host.terms': listTerms,
     'term.attach': (p, s) => {
       // No await up to the spawn: a chat taken back meanwhile starts no agent here. Not open: one that runs is attached
       // whatever became of its workspace, and tmux says if it is gone.
@@ -253,7 +254,11 @@ export function hostHandlers(d: HostDeps) {
         throw new Error(`no workspace ${p.workspace}`)
       return termKill(p)
     },
-    'term.open': (p) => termOpen(p, p.workspace === undefined ? undefined : sessions.workspaceTerm(p.workspace).dir),
+    'term.open': async (p) => {
+      const r = await termOpen(p, p.workspace === undefined ? undefined : sessions.workspaceTerm(p.workspace).dir)
+      terms.watch()
+      return r
+    },
     'term.rename': termRename,
     'term.move': (p) => {
       if (p.to !== undefined) sessions.workspaceTerm(p.to) // it takes a new terminal

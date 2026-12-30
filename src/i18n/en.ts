@@ -1139,8 +1139,9 @@ export const en = {
   'settings.app.customCommand': 'Custom command',
   'settings.app.commandHint':
     'Runs on this machine without a shell; words split on spaces; {dir}, {file}, {host} are replaced',
-  'settings.app.notificationsNote': 'Desktop app, when the chat is not in view',
-  'settings.app.notificationsPushNote': 'When the chat is not in view. They also control push to this device.',
+  'settings.app.notificationsNote': 'Desktop app, when the chat or terminal is not in view',
+  'settings.app.notificationsPushNote':
+    'When the chat or terminal is not in view. They also control push to this device.',
   'settings.app.notifyApproval': 'Approval requests',
   'settings.app.notifyTurn': 'Turn done',
   'settings.app.notify': 'Agent errors',
@@ -1239,6 +1240,7 @@ export const en = {
   'panel.stop': 'Stop',
   'script.notRun': 'not run',
   'program.working': 'busy',
+  'program.note': 'notification',
   'program.done': 'done',
   'program.blocked': 'waits for you',
   'program.error': 'error',
@@ -6204,6 +6206,7 @@ export const en = {
   'space.toTerms': 'Move to Terminals',
   'space.zoom': 'Zoom',
   'space.unzoom': 'Show all splits',
+  'space.next': 'Go to waiting',
   'space.keep': 'Keep',
   'space.hide': 'Hide',
   'cmd.quickTerm': 'Quick terminal',
