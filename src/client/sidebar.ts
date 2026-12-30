@@ -1,6 +1,7 @@
 // The sidebar's model: projects across hosts (one repo on several hosts is one project), what waits on each host.
 import { originKey, type Project, type Session, type Workspace } from '../protocol.ts'
 import { isSubchat, ofBot, parentOf, rowless, tabbed, withChecks } from './chat/children.ts'
+import type { Space } from './spaces.ts'
 import { chatMark, key, lastActive, MARKS } from './store.ts'
 import type { Client, HostState } from './types.ts'
 
@@ -219,7 +220,9 @@ export interface Shelf {
   pins: string[]
   chatOrder: Record<string, string[]>
   chatPins: string[]
+  spaces: Space[] // the sidebar's terminals (spaces.ts), in order
 }
+export const NO_SHELF: Shelf = { groups: [], pins: [], chatOrder: {}, chatPins: [], spaces: [] }
 export type Place = 'pin' | string | null // a group's id; null: its project
 export const placeOf = (s: Shelf, k: string): Place =>
   s.pins.includes(k) ? 'pin' : (s.groups.find((g) => g.members.includes(k))?.id ?? null)

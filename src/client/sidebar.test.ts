@@ -158,7 +158,7 @@ test("a group's workspaces: the dragged by rank, the main one, then host and cre
 
 test('groups and pins: one place per workspace; a drop moves it, a move to another host keeps it; counts per host', () => {
   const g = (id: string, members: string[]) => ({ id, name: id, color: 1, members }),
-    chats = { chatOrder: { 'local/w1': ['local/c'] }, chatPins: ['local/c'] }
+    chats = { chatOrder: { 'local/w1': ['local/c'] }, chatPins: ['local/c'], spaces: [] }
   let s: Shelf = { groups: [g('a', ['local/w1']), g('b', [])], pins: [], ...chats }
   expect(placeOf(s, 'local/w1')).toBe('a')
   s = place(s, 'local/w1', 'pin')
