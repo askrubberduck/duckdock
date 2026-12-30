@@ -2,7 +2,7 @@
 // past the first), then segments, each its text and role ('text': the plain colour). The words read hostd's reasons
 // (hostd/factory/*.ts); a reason none of them names reads as a move: from → to  reason · by who.
 import { t } from '../../i18n/index.ts'
-import { type FactoryLog, hasPr, baseOf } from '../../protocol.ts'
+import { type FactoryLog, hasPr, baseOf, HUMAN_BY } from '../../protocol.ts'
 import {
   CRITERION_LOOK,
   FACTORY_LOOK,
@@ -30,7 +30,7 @@ export function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] }
     if (!l.from && (m = /^from (\S+) run \d+$/.exec(r)))
       return [[`└ ${t('factory.journal.followUp', { key: m[1]! })}`, 'muted']]
     // put on by the human: you → its state
-    if (!l.from && l.by === 'the human')
+    if (!l.from && l.by === HUMAN_BY)
       return [
         [`${t('factory.by.human')} → `, 'muted'],
         [word(l.to), placeLook(l.to).role],

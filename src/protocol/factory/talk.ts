@@ -5,6 +5,7 @@ import type { AgentKind } from '../base.ts'
 import { FOREMAN_BY } from './foreman.ts'
 import type { FactoryLog, FactoryVerdict, ItemChat } from './item.ts'
 import { hasPr, isEnd } from './steps.ts'
+import { HUMAN_BY } from './why.ts'
 
 // Each kind's own data. Agents' text is untrusted: stored redacted, shown, never run. by: as FactoryLog.by.
 interface TalkData {
@@ -33,4 +34,4 @@ export type TalkSaid = Exclude<TalkKind, 'verdict' | 'move' | 'foreman'>
 export type TalkBody<K extends TalkSaid> = TalkData[K]
 // The moves that the thread shows: the human's, a rule's of the foreman, a stop, and from the PR on. The rest are the journal's.
 export const talkMove = (l: Pick<FactoryLog, 'from' | 'to' | 'by'>) =>
-  l.from !== l.to && (l.by === 'the human' || l.by === FOREMAN_BY || l.to === 'hold' || isEnd(l.to) || hasPr(l.to))
+  l.from !== l.to && (l.by === HUMAN_BY || l.by === FOREMAN_BY || l.to === 'hold' || isEnd(l.to) || hasPr(l.to))

@@ -15,6 +15,7 @@ import {
   type ScreenRest,
   type ScreenState,
 } from '../../protocol.ts'
+import { SLOWS, STOPS, TELL_MS } from './glide.ts'
 
 const OWN_MS = 3000, // for the host's word on a scroll of ours; what it says of that element till then is of before
   OFF_MAX = 2, // px between a box here and there
@@ -22,10 +23,7 @@ const OWN_MS = 3000, // for the host's word on a scroll of ours; what it says of
   TRIES = 4,
   LINES_MS = 100,
   LOADS_MS = 2000, // a file came so lately: more are on their way
-  PATCH_MS = 100,
-  TELL_MS = 100, // between two words to the host while a finger moves
-  SLOWS = 0.998, // a let go page's speed, each ms, as iOS has it
-  STOPS = 0.02 // px a ms
+  PATCH_MS = 100
 const RULES = [
   '* { scrollbar-width: none !important }', // the host has none, and one here would take the page's width
   '::-webkit-scrollbar { display: none !important }',

@@ -1,14 +1,12 @@
 // What an agent reads of a page and does on it (createHands), over CDP: the accessibility tree with a ref for
 // each element, the console and the network, and clicks, text and keys that land on a ref.
-import { HostError, type ScreenDo, type ScreenLog } from '../../protocol.ts'
+import { HostError, type ScreenDo, type ScreenLog, SCREEN_LOGS_MAX, SCREEN_LOG_MAX } from '../../protocol.ts'
 import type { ScreenAct } from './screens.ts'
 
 const TREE_MAX = 40_000, // characters: about 10k tokens
   TEXT_MAX = 500, // of one name or value
-  LOGS_MAX = 300,
   REQUESTS_MAX = 100, // of them, that went well
   SHOWN_MAX = 100, // that a viewer gets at once
-  LOG_MAX = 1500, // characters of one; kept twice as long, so that a secret at the cut is whole when it is redacted
   ASKS_MAX = 1000, // requests on the way
   STILL_MS = 50, // an element that stands so long where it was is at rest
   MOVES_MAX = 20 // looks at one that does not
@@ -159,11 +157,12 @@ export function createHands(o: {
   let lines = 0, // ever
     errors = 0 // of this page
   const log = (kind: ScreenLog['kind'], text: string) => {
-    logs.push({ n: lines++, kind, text: cut(text, 2 * LOG_MAX) })
+    // twice as long, so that a secret at the cut is whole when it is redacted
+    logs.push({ n: lines++, kind, text: cut(text, 2 * SCREEN_LOG_MAX) })
     // a page that polls pushes no error out: its requests make room for each other
     const asked = kind === 'request' ? logs.filter((l) => l.kind === kind) : []
     if (asked.length > REQUESTS_MAX) logs.splice(logs.indexOf(asked[0]!), 1)
-    else if (logs.length > LOGS_MAX) logs.shift()
+    else if (logs.length > SCREEN_LOGS_MAX) logs.shift()
     if (kind === 'page') errors = 0
     else if (kind === 'error' || kind === 'failed') errors++
     o.logged()
@@ -374,7 +373,7 @@ export function createHands(o: {
 
   return {
     tree,
-    logs: (clean: <T>(v: T) => T) => clean(logs).map(({ kind, text }) => ({ kind, text: cut(text, LOG_MAX) })),
+    logs: (clean: <T>(v: T) => T) => clean(logs).map(({ kind, text }) => ({ kind, text: cut(text, SCREEN_LOG_MAX) })),
     errors: () => errors,
     // For the human, from the line n on, counted from the tab's first; requests that went well stay out.
     linesFrom: (n: number) => ({
@@ -382,7 +381,7 @@ export function createHands(o: {
       lines: logs
         .filter((l) => l.n >= n && l.kind !== 'request')
         .slice(-SHOWN_MAX)
-        .map(({ kind, text }) => ({ kind, text: cut(text, LOG_MAX) })),
+        .map(({ kind, text }) => ({ kind, text: cut(text, SCREEN_LOG_MAX) })),
     }),
     dialog: (type: string, text: string, accepted: boolean) =>
       log('log', `${type} ${quoted(text)}: duckdock ${accepted ? 'accepted' : 'dismissed'} it`),

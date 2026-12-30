@@ -2,7 +2,15 @@
 // separators, and a table of the rounds. The texts are the agents': untrusted, shown as text.
 import { steersNow } from '../../agents.ts'
 import { t } from '../../i18n/index.ts'
-import { type AgentKind, type FactoryItem, midTurn, type Session, type SessionId, type Talk } from '../../protocol.ts'
+import {
+  type AgentKind,
+  type FactoryItem,
+  midTurn,
+  type Session,
+  type SessionId,
+  type Talk,
+  HUMAN_BY,
+} from '../../protocol.ts'
 import { AGENT_NAME, CRITERION_LOOK } from '../look.ts'
 import { prefsRead } from '../scope.ts'
 import { byText, type shownNeed } from './lane.ts'
@@ -32,7 +40,7 @@ const chatName = (role: FactoryItem['chats'][number]['role'], seat: number, agen
   role === 'builder' ? t('talk.builder') : seatName(seat, agent)
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const you = () => cap(t('factory.by.human'))
-const byName = (by: string) => (by === 'the human' ? you() : byText(by))
+const byName = (by: string) => (by === HUMAN_BY ? you() : byText(by))
 const arrow = (from: string, to: string) => `${from} → ${to}`
 const failsOf = (v: Talk<'verdict'>) => v.criteria.filter((c) => !c.pass)
 

@@ -2,6 +2,7 @@
 // channel has no threads: a dialog there is a chain of replies. On a server it is a thread that the bot opens.
 import type { z } from 'zod'
 
+import { SITE } from '../lib/product.ts'
 import {
   discordAny,
   discordError,
@@ -92,7 +93,7 @@ export function discordBot(token: string): BotPort {
       method,
       headers: {
         Authorization: `Bot ${token}`,
-        'User-Agent': 'DiscordBot (https://duckdock.dev, 1)',
+        'User-Agent': `DiscordBot (${SITE}, 1)`,
         ...(body && { 'Content-Type': 'application/json' }),
       },
       ...(body && { body: JSON.stringify(body) }),

@@ -18,6 +18,8 @@ export const remoteHostOk = (v: string) =>
 // How phones reach the panel (client/prefs.ts readRemote).
 export const WAYS = ['proxy', 'rtc'] as const
 export type WayId = (typeof WAYS)[number]
+// The letters of a device's pairing code (serve/remote/devices.ts): no 0/O, 1/I/L.
+export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 // The loadout's slots at most (client/agents/models.ts).
 export const MAX_SLOTS = 8
 // Prepare server's steps (client/hosts/prep.ts).

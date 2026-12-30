@@ -1,9 +1,9 @@
 // The way from duckdock to its GitHub: a bug or an idea as an issue form (.github/ISSUE_TEMPLATE), a question as a
 // discussion. duckdock sends nothing itself: it opens the page, and the human reads, writes and submits there.
+import { REPO } from '../lib/product.ts'
 import { VERSION } from '../protocol.ts'
 import type { HostState } from './types.ts'
 
-export const REPO = 'https://github.com/askrubberduck/duckdock'
 export const FEEDBACK = ['bug', 'idea', 'question'] as const
 export type Feedback = (typeof FEEDBACK)[number]
 

@@ -6,11 +6,9 @@ import { CodeView, type CodeViewFileItem, type CodeViewHandle } from '@pierre/di
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import type { LineRange, LineThread } from '../../client/line-threads.ts'
+import { QUOTE_MAX } from '../../protocol.ts'
 import { prefs } from '../prefs.ts'
 import { type Acts, type Box, CSS, type Focus, lineThreads, type Mark, NO_THREADS, Pool, THEME, VIEW } from './diff.tsx'
-
-// artComment's cap (files/file-view.tsx): a longer quote keeps its start
-const QUOTE = 2000
 
 // a send's outcome: an artifact's chat or thread answers (false: failed); the chat's draft takes it at once
 type Sent = Promise<boolean> | void | undefined
@@ -20,7 +18,7 @@ const linesOf = (text: string, r: LineRange) =>
     .split('\n')
     .slice(Math.min(r.start, r.end) - 1, Math.max(r.start, r.end))
     .join('\n')
-    .slice(0, QUOTE)
+    .slice(0, QUOTE_MAX) // a longer quote keeps its start
 
 export default function CodeFile({
   path,

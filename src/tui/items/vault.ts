@@ -13,6 +13,7 @@ import {
 import { dateText } from '../../client/time.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
+import { ENV_NAME } from '../../lib/env-over.ts'
 import type { GroupId, HostGroups, Result, VaultEntry, VaultHostState } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import { groupsPick } from './groups.ts'
@@ -51,8 +52,6 @@ type VaultActions = {
   run: Run
   setPop: SetPop
 }
-
-const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
 
 // /env, as the app's Environment: Shared (the groups' variables, the vault's secrets: a add NAME=value or a secret's
 // NAME, e edit, d remove, g its groups, space into all chats, o own for a host, x delete a host's copy while the source does not
@@ -100,7 +99,7 @@ export function envItems(m: VaultModel, a: VaultActions): Item[] {
     ask(t('tui.env.addShared'), async (line) => {
       const i = line.indexOf('='),
         name = (i < 0 ? line : line.slice(0, i)).trim()
-      if (!NAME.test(name)) throw new Error(t('tui.env.addShared'))
+      if (!ENV_NAME.test(name)) throw new Error(t('tui.env.addShared'))
       if (i < 0) return secretAsk(name, t('env.shared').toLowerCase(), (v) => putShared(name, v))
       if (!can.vars) throw new Error(t('settings.dockCopy'))
       return a.write.setVar(name, line.slice(i + 1).trimStart())
@@ -198,7 +197,7 @@ export function envItems(m: VaultModel, a: VaultActions): Item[] {
       ask(t('tui.env.addPrompt', { host: h.name }), async (line) => {
         const i = line.indexOf('=')
         const key = line.slice(0, i).trim()
-        if (i < 1 || !NAME.test(key)) throw new Error(t('tui.env.addPrompt', { host: h.name }))
+        if (i < 1 || !ENV_NAME.test(key)) throw new Error(t('tui.env.addPrompt', { host: h.name }))
         await a.setEnv(h.name, key, line.slice(i + 1).trimStart() || null) // an empty value removes it
       })
     // the host's own values: over the shared ones first, then its own names (a group's own line is in Shared)

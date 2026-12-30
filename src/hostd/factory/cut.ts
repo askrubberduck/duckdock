@@ -10,6 +10,7 @@ import {
   type Params,
   type ProjectId,
   placeOf,
+  HUMAN_BY,
 } from '../../protocol.ts'
 import { runNamed } from '../scripts.ts'
 import type { Effects } from './acts.ts'
@@ -169,7 +170,7 @@ export function createCut(cx: Deps, mods: () => Ctx) {
         if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
         const signed = p.sha.trim().toLowerCase()
         const cand = switches(p.project).rel?.cand
-        store.putEvent(p.project, cand?.startsWith(signed) ? 'signed' : 'signed-other', signed, 'the human')
+        store.putEvent(p.project, cand?.startsWith(signed) ? 'signed' : 'signed-other', signed, HUMAN_BY)
         flip(p.project, { signed, ...(switches(p.project).awaiting?.startsWith(signed) && { awaiting: undefined }) })
         setTimeout(mods().prPoll)
         return {}
@@ -179,7 +180,7 @@ export function createCut(cx: Deps, mods: () => Ctx) {
       settle(it) {
         const r = placeOf(it) === 'escaped' ? it : store.escapedRun(it.project, it.key)
         if (!r) throw new Error(`${it.key} has no escaped run to settle`)
-        log(r, 'escaped', 'escaped', { code: 'settled', text: 'settled by the human' }, { by: 'the human' })
+        log(r, 'escaped', 'escaped', { code: 'settled', text: 'settled by the human' }, { by: HUMAN_BY })
         flip(it.project, { blocking: (switches(it.project).blocking ?? []).filter((k) => k !== it.key) })
         setTimeout(mods().prPoll)
       },

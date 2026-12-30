@@ -13,6 +13,7 @@ import {
   type SessionId,
   placeOf,
   standsFast,
+  HUMAN_BY,
 } from '../../protocol.ts'
 import { human } from '../sessions/approval-review.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -127,7 +128,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     // an answer to a question from before a restart too
     if (e.type === 'answered' && e.answers) {
       const r = builtBy(bindings.bindingOf(e.session))
-      if (r) store.talk(r, 'answer', { by: 'the human', text: e.answers.map((x) => x.join(', ')).join('\n') })
+      if (r) store.talk(r, 'answer', { by: HUMAN_BY, text: e.answers.map((x) => x.join(', ')).join('\n') })
     }
     if (e.type === 'user' && human(e)) {
       const to = bindings.bindingOf(e.session)?.b

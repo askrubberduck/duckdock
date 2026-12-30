@@ -27,6 +27,7 @@ import {
   isJudging,
   type Place,
   isOffLine,
+  HUMAN_BY,
 } from '../../protocol.ts'
 import { KEY } from '../../schema/params/base.ts'
 import { issueTracker } from '../../trackers/shared.ts'
@@ -844,7 +845,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           throw new Error(
             `${it.key} is ${r ? 'past its held window' : placeOf(it)}; only a merged run in its held window escapes`,
           )
-        decide(r, 'escaped', because('other', { text: reason.trim() }), { by: 'the human' })
+        decide(r, 'escaped', because('other', { text: reason.trim() }), { by: HUMAN_BY })
       },
     } satisfies Partial<Effects>,
     owed,

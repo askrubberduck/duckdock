@@ -3,6 +3,7 @@ import { extend } from '@opentui/react'
 
 import { termLabel } from '../../client/look.ts'
 import { t } from '../../i18n/index.ts'
+import { SCROLLBACK } from '../../lib/term-control.ts'
 import { type PaneAt, paneId, type TermPane } from '../hooks/use-term-pane.ts'
 import { width } from '../keys.ts'
 import { C } from '../views.tsx'
@@ -13,7 +14,6 @@ declare module '@opentui/react' {
     vt: typeof EmbeddedTerminalRenderable
   }
 }
-const SCROLLBACK = 10_000
 
 // The terminal pane (use-term-pane.ts): the workspace's terminals, the one shown, the keys that leave it.
 export function termView(at: PaneAt, m: TermPane) {

@@ -1,6 +1,7 @@
 // The newer duckdock's offer, bottom right (app toasts.tsx updateToast, TUI screen/update.tsx): install now, or wait
 // for the chats to go quiet. Kept by this window's process only: closed, the wait is gone and the next start offers again.
 import { t } from '../../i18n/index.ts'
+import { SITE } from '../../lib/product.ts'
 import { atWork } from '../../protocol.ts'
 import { changed, state } from '../store.ts'
 import type { HostState, SelfUpdate } from '../types.ts'
@@ -41,4 +42,4 @@ export function offerOf(u: SelfUpdate | null | undefined, remote: boolean, hosts
 export const HAND_CMD = 'brew update && brew upgrade duckdock'
 export const byHand = (version: string) => t('selfUpdate.byHand', { version, cmd: HAND_CMD })
 // The version's notes on the site's changelog, by its anchor.
-export const notesUrl = (version: string) => `https://duckdock.dev/changelog#v${version.split('+')[0]}`
+export const notesUrl = (version: string) => `${SITE}/changelog#v${version.split('+')[0]}`

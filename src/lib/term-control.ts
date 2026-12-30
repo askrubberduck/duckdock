@@ -18,7 +18,8 @@ type ControlEvents = {
   exit: (code: number | null, error?: string) => void
 }
 
-const HISTORY = 10_000
+// A terminal's lines to scroll back to: an apt or cargo install passes xterm's 1000.
+export const SCROLLBACK = 10_000
 const CHUNK = 800 // characters of one send-keys: tmux reads a command line whole
 const arg = (s: string) => `'${s.replaceAll("'", `'"'"'`)}'`
 // %output's data: octal for a control byte and a backslash, the rest as it is
@@ -128,7 +129,7 @@ export function termControl(
     live = false
     const cap = (o: string) => `capture-pane -p -e -t ${at} ${o}`
     send(
-      `display-message -p -t ${at} ${arg(STATE)} ; ${cap(`-J -S -${HISTORY} -E -1`)} ; ${cap('-q -a')} ; ${cap('')}`,
+      `display-message -p -t ${at} ${arg(STATE)} ; ${cap(`-J -S -${SCROLLBACK} -E -1`)} ; ${cap('-q -a')} ; ${cap('')}`,
       4,
       (r) => {
         if (!r) return exit(-1, 'tmux: the terminal cannot be read')

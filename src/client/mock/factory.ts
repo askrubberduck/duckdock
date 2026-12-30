@@ -65,6 +65,7 @@ import {
   actOfAnswer,
   askedBy,
   wordsIn,
+  HUMAN_BY,
 } from '../../protocol.ts'
 import type {
   ActId,
@@ -103,7 +104,7 @@ const seenOf = (
   { id, project, name, fails, trail }: FactoryCause,
   x: Pick<FactoryCauseSeen, 'state' | 'form' | 'landed'> & { item?: string },
 ): FactoryCauseSeen => ({ id, project, name, fails, trail, item: null, ...x })
-const HUMAN = because('by', { by: 'the human' })
+const HUMAN = because('by', { by: HUMAN_BY })
 
 export function createFactory(cx: Deps, mods: () => Ctx) {
   const { H } = cx
@@ -166,7 +167,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
   }
   // hostd's toLine: the human's go queues it; its reason then its blockers', if any
   const toLine = (i: LineItem) => {
-    fMove(i, 'queued', HUMAN, 'the human')
+    fMove(i, 'queued', HUMAN, HUMAN_BY)
     i.why = i.blocked ? because('blockers', { keys: i.blockedBy.join(', '), off: '' }) : null
   }
   const openPr = (i: LineItem) => {
@@ -218,7 +219,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       from: 'proposed',
       to: 'queued',
       reason: whyText(HUMAN),
-      by: 'the human',
+      by: HUMAN_BY,
     })
     return key
   }
@@ -247,7 +248,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     return [...verdict, ...kept, ...said, ...moves].sort((a, b) => a.ts - b.ts)
   }
   // A step of the human's that leaves the item where it is, in its journal.
-  const said = (i: LineItem, why: FactoryLogWhy, by: string | null = 'the human') =>
+  const said = (i: LineItem, why: FactoryLogWhy, by: string | null = HUMAN_BY) =>
     fLog.push({
       project: i.project,
       key: i.key,
@@ -270,7 +271,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       note = text?.trim()
     said(i, `dispute ${verdict === 'keep' ? 'kept' : 'dropped'} by the human${note ? `: ${note}` : ''}`)
     if (verdict === 'drop') said(i, `criterion dropped: ${d.text}`, null)
-    talk(i, 'ruling', { by: 'the human', criterion: d.criterion, verdict, ...(note && { note }) })
+    talk(i, 'ruling', { by: HUMAN_BY, criterion: d.criterion, verdict, ...(note && { note }) })
     const s = H(host).sessions.find((x) => x.id === i.session)
     if (s) {
       const body =
@@ -308,7 +309,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         code: 'humanAnswered',
         text: `answered by human after ${Math.round((Date.now() - i.asking!.ts) / Duration.Minute)}m: ${gist(text)}`,
       })
-      talk(i, 'answer', { by: 'the human', text: text.trim() })
+      talk(i, 'answer', { by: HUMAN_BY, text: text.trim() })
       const s = H(host).sessions.find((x) => x.id === i.session && x.asking?.key === i.key)
       if (s) {
         // its chat's question closed, the answer the builder's next message (hostd's answerIn)
@@ -330,22 +331,22 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (fHalted.has(i.project)) throw new Error(`the line is halted: ${i.key} waits for it to run again`)
       const note = a.note?.trim() ?? ''
       if (a.outcome === 'accept') {
-        fMove(i, 'accepted', note ? because('byNote', { by: 'the human', note }) : HUMAN, 'the human')
+        fMove(i, 'accepted', note ? because('byNote', { by: HUMAN_BY, note }) : HUMAN, HUMAN_BY)
         i.acceptedBy = 'human'
       } else {
         const { to, spends } = nextOf(stepsIn(i), 'accept', 'reject', factsOf(i))
-        fMove(i, to, because(note ? 'rejectedNote' : 'rejected', { by: 'the human', note }), 'the human')
+        fMove(i, to, because(note ? 'rejectedNote' : 'rejected', { by: HUMAN_BY, note }), HUMAN_BY)
         if (spends) i.attempts++
       }
     },
     go: (host, i, a) => {
       gateKind(i, a)
       if (a.class !== undefined) setClass(host, i, a.class)
-      fMove(i, 'queued', noteWhy(a.note), 'the human')
+      fMove(i, 'queued', noteWhy(a.note), HUMAN_BY)
       if (a.blockedBy?.length) Object.assign(i, { blockedBy: a.blockedBy, blocked: true })
     },
-    kill: (_, i, { note }) => fMove(i, 'dropped', noteWhy(note), 'the human'),
-    defer: (_, i, a) => (gateKind(i, a), fMove(i, 'deferred', noteWhy(a.note), 'the human')),
+    kill: (_, i, { note }) => fMove(i, 'dropped', noteWhy(note), HUMAN_BY),
+    defer: (_, i, a) => (gateKind(i, a), fMove(i, 'deferred', noteWhy(a.note), HUMAN_BY)),
     clarify: (_, i, a) => {
       if (placeOf(i) !== 'proposed') throw new Error(`${i.key} is deferred; go it first`)
       const note = a.note?.trim()
@@ -384,9 +385,9 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         from: null,
         to: 'queued',
         reason: `research for ${i.key}`,
-        by: 'the human',
+        by: HUMAN_BY,
       })
-      if (placeOf(i) === 'proposed') fMove(i, 'deferred', because('after', { key }), 'the human')
+      if (placeOf(i) === 'proposed') fMove(i, 'deferred', because('after', { key }), HUMAN_BY)
     },
     split: (_, i, { note }) => {
       const key = fpNext(),
@@ -401,13 +402,13 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       })
       const at = { project: i.project, key, run: 1, ts: now, by: null }
       fLog.push({ ...at, from: null, to: 'proposed', reason: `from ${i.key}` })
-      fMove(i, 'deferred', because('split', { keys: key }), 'the human')
+      fMove(i, 'deferred', because('split', { keys: key }), HUMAN_BY)
     },
     sign: (_, i, { note }) => {
       said(i, `accepted by the human at ${i.sha!.slice(0, 12)}${noteText(note)}`)
       Object.assign(i, { signed: i.sha, mergeWhy: null })
     },
-    rerun: (_, i) => fMove(i, i.step!, i.why, 'the human'),
+    rerun: (_, i) => fMove(i, i.step!, i.why, HUMAN_BY),
     skip: (_, i) => {
       // hostd's: its first outcome that goes forward
       const line = stepsIn(i),
@@ -416,17 +417,17 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         .map((w) => nextOf(line, i.step!, w, factsOf(i)).to)
         .find((x) => line.findIndex((s) => s.id === x) > n)
       if (!to) throw new Error(`no outcome of the step ${nameOf(i.step!)} goes on`)
-      fMove(i, to, i.why, 'the human')
+      fMove(i, to, i.why, HUMAN_BY)
     },
     rework: (_, i) => {
       if (!offers(i, 'rework')) throw new Error(`${i.key}'s builder chat is gone: queue it again`)
       refuse(i)
-      fMove(i, 'build', HUMAN, 'the human')
+      fMove(i, 'build', HUMAN, HUMAN_BY)
     },
-    swap: (_, i) => (refuse(i), fMove(i, 'build', HUMAN, 'the human'), (i.attempts = 0)),
+    swap: (_, i) => (refuse(i), fMove(i, 'build', HUMAN, HUMAN_BY), (i.attempts = 0)),
     already: (_, i) => {
       if (i.why?.code !== 'already') throw new Error(`${i.key} claims nothing done already`)
-      fMove(i, 'already', HUMAN, 'the human')
+      fMove(i, 'already', HUMAN, HUMAN_BY)
     },
     reviewAgain: (_, i) => {
       if (i.doc && !i.result) throw new Error(`${i.key} has no document handed in: queue it again`)
@@ -434,7 +435,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (!offers(i, 'reviewAgain')) throw new Error(`${i.key} has no commits ahead of the base branch`)
       const { to } = nextOf(stepsIn(i), 'build', 'pass', factsOf(i)) // judged as its builder's claim is
       if (to === 'pr') return openPr(i)
-      fMove(i, to, HUMAN, 'the human')
+      fMove(i, to, HUMAN, HUMAN_BY)
       if (to === 'review') i.review = { round: (i.verdict?.round ?? 0) + 1, seat: 0, seats: 1 }
     },
     amend: (host, i, a) => {
@@ -453,14 +454,14 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       said(i, `criterion ${id} changed: ${to}`)
       talk(i, 'amend', { criterion: id, from, to })
     },
-    requeue: (_, i) => (refuse(i), fMove(i, 'queued', HUMAN, 'the human'), (i.attempts = 0)),
+    requeue: (_, i) => (refuse(i), fMove(i, 'queued', HUMAN, HUMAN_BY), (i.attempts = 0)),
     toPr: (_, i) => {
       if (i.doc) throw new Error(`${i.key} is a ${i.kind} item: its document waits for your accept, not for a PR`)
       if (!i.workspace) throw new Error(`${i.key} has no workspace branch`)
       openPr(i)
     },
-    drop: (_, i) => fMove(i, 'dropped', HUMAN, 'the human'),
-    stop: (_, i) => (fMove(i, 'hold', because('stopped', {}), 'the human'), (i.ask = null)),
+    drop: (_, i) => fMove(i, 'dropped', HUMAN, HUMAN_BY),
+    stop: (_, i) => (fMove(i, 'hold', because('stopped', {}), HUMAN_BY), (i.ask = null)),
     settle: (_, i) => {
       if (placeOf(i) !== 'escaped') throw new Error(`${i.key} has no escaped run to settle`)
       said(i, { code: 'settled', text: 'settled by the human' })
@@ -471,7 +472,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         throw new Error(
           `${i.key} is ${hasWindow(placeOf(i)) ? 'past its held window' : placeOf(i)}; only a merged run in its held window escapes`,
         )
-      fMove(i, 'escaped', because('other', { text: reason }), 'the human')
+      fMove(i, 'escaped', because('other', { text: reason }), HUMAN_BY)
     },
     class: (host, i, a) => setClass(host, i, a.class),
     rank: (_, i, { before }) => {
@@ -549,9 +550,9 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           ts: Date.now(),
           what: p.on ? 'halt' : 'resume',
           text: null,
-          by: 'the human',
+          by: HUMAN_BY,
         })
-      if (p.on) fHalted.set(p.project, { at: Date.now(), by: 'the human' })
+      if (p.on) fHalted.set(p.project, { at: Date.now(), by: HUMAN_BY })
       else fHalted.delete(p.project)
       return {}
     },
@@ -966,7 +967,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         throw new HostError('stale', `${d.key} has gone on: this cannot be taken back now`)
       if (d.undo === 'answer') {
         if (!p.text?.trim()) throw new Error('text is empty: it is the right answer')
-        talk(i, 'answer', { by: 'the human', text: p.text.trim() })
+        talk(i, 'answer', { by: HUMAN_BY, text: p.text.trim() })
       } else if (d.undo === 'return') fMove(i, 'proposed', HUMAN)
       else run(host, i, { do: 'stop' }, 'stop')
       const { undo: _, ...kept } = d

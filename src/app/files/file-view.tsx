@@ -7,7 +7,15 @@ import type { LineRange, LineThread } from '../../client/line-threads.ts'
 import { notify, clear } from '../../client/notices.ts'
 import type { Client } from '../../client/types.ts'
 import { locale, t } from '../../i18n/index.ts'
-import { type Artifact, type SessionId, byteType, type FileContent, isHtml, type Workspace } from '../../protocol.ts'
+import {
+  type Artifact,
+  type SessionId,
+  byteType,
+  type FileContent,
+  isHtml,
+  type Workspace,
+  QUOTE_MAX,
+} from '../../protocol.ts'
 import { OriginalLink } from '../chat/markdown.tsx'
 import { ReplyBox, type QuoteActs, SelPop } from '../chat/sel-pop.tsx'
 import { type HtmlClient, useHtmlPage } from '../hooks/use-html-page.ts'
@@ -76,7 +84,7 @@ export function FileView({
   const newThread = (quote: string | undefined, text: string) =>
     tActs.start({
       session: comment!.session,
-      ...(quote && { quote: quote.slice(0, 2000) }), // hostd's cap: a longer selection keeps its start
+      ...(quote && { quote: quote.slice(0, QUOTE_MAX) }), // hostd's cap: a longer selection keeps its start
       text,
     })
   // A line comment (file-view.html, the gutter "+"): an artifact's to its chat (as a selection's Reply) or a thread

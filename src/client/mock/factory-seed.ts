@@ -1,6 +1,6 @@
 // The demo factory line's seed (p1): its items, journal, events, decisions and causes as it starts.
 import { Duration } from '../../lib/time.ts'
-import { because, loggedAs, atGate, hasPr, placeOf, titleOf } from '../../protocol.ts'
+import { because, loggedAs, atGate, hasPr, placeOf, titleOf, HUMAN_BY } from '../../protocol.ts'
 import type {
   FactoryDecision,
   FactoryEvent,
@@ -265,7 +265,7 @@ export function seedFactory(
       turns: 3,
       costUsd: 0.7,
       acceptedBy: 'human',
-      why: because('byNote', { by: 'the human', note: 'covers the migration' }),
+      why: because('byNote', { by: HUMAN_BY, note: 'covers the migration' }),
       prompt: 'ENG-168: plan the v2 export',
       result: '## Plan\n\n1. Add the v2 writer beside v1.\n2. Switch the default after a release.',
     }),
@@ -630,7 +630,7 @@ export function seedFactory(
       from: 'build' as const,
       to: 'build' as const,
       reason,
-      by: n ? 'the human' : null,
+      by: n ? HUMAN_BY : null,
     })),
     {
       project: asProjectId('p1'),
@@ -676,7 +676,7 @@ export function seedFactory(
       ts: m(4),
       text: 'May the export drop `legacy_id`?',
     },
-    { kind: 'answer', run: 1, ts: m(6), by: 'the human', text: 'No. Two customers still import it.' },
+    { kind: 'answer', run: 1, ts: m(6), by: HUMAN_BY, text: 'No. Two customers still import it.' },
     done(m(18), 'The v2 writer is in. It keeps the v1 columns.'),
     round(1, 0, m(23), { c2: 'timed 2.4 s on the fixture', c3: 'legacy_id is missing from src/export.ts:41' }),
     round(1, 1, m(26), { c3: 'the header test does not cover legacy_id' }),

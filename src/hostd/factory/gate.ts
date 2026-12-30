@@ -33,6 +33,7 @@ import {
   baseOf,
   isOwn,
   nameOf,
+  HUMAN_BY,
 } from '../../protocol.ts'
 import { blockerCleared, draftOf, ticketOpen, rankOf, type TicketView } from '../../trackers/tickets.ts'
 import { still, type Effects } from './acts.ts'
@@ -346,7 +347,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       if (placeOf(r) === 'deferred') (transition(r, 'proposed', whyOf(r.why)), mods().status(project, key)) // its wait: recheck's
       return mods().view(must(project, key))
     }
-    return toLine(r, because('by', { by: 'the human' }), { by: 'the human' })
+    return toLine(r, because('by', { by: HUMAN_BY }), { by: HUMAN_BY })
   }
   // A tracker key's put under this host's hub's claim (hub/member.ts): f gets the fence its put calls with no await
   // between, which refuses it once the hub moved (another epoch) or, claimed with no hub, once one joined (its room
@@ -549,7 +550,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     if (regate(now, v)) return
     const human = store.humanGate(now)
     if (human?.verdict === 'go' && !isDrafted(now.prompt))
-      return void toLine(now, because('readyHuman', {}), { by: 'the human' }) // the human's go, waiting for the ticket
+      return void toLine(now, because('readyHuman', {}), { by: HUMAN_BY }) // the human's go, waiting for the ticket
     logHere(now, 'ready: back to the gate')
     ready(now)
   }
@@ -588,7 +589,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     const same = sameAs(project, prompt)
     if (same) throw new Error(`the same task is ${same.key} (${placeOf(same)})`)
     const key = putFp({ project, key: from }, prompt, 'code', 'commits', by),
-      w = { by: 'the human' }
+      w = { by: HUMAN_BY }
     go(must(project, key), because('by', w), {}, w)
     store.journalHuman(must(project, key), 'gate', titleOf(prompt), 'go', null, null, '', Date.now())
     return key
@@ -627,7 +628,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     if (p.rows !== undefined && (!r.writes || p.verdict !== 'go'))
       throw new Error('rows go with go on a batch of tracker writes')
     const note = p.note?.trim() || null,
-      w = { by: 'the human' }
+      w = { by: HUMAN_BY }
     const byWhy = (code: 'deferred' | 'killed') => (note ? because('other', { text: note }) : because(code, w))
     if (!atGate(placeOf(r)))
       throw new Error(`${r.key} is at ${placeOf(r)}; only a proposed or deferred item is at the gate`)
@@ -892,7 +893,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         raw.transaction(() => {
           const key = putFp(r, a.note.trim(), 'code', 'commits', `from ${r.key}`)
           store.journalHuman(r, 'gate', titleOf(r.prompt), 'defer', `split into ${key}`, null, '', Date.now())
-          transition(r, 'deferred', because('split', { keys: key }), {}, { by: 'the human' })
+          transition(r, 'deferred', because('split', { keys: key }), {}, { by: HUMAN_BY })
         })()
       },
     } satisfies Partial<Effects>,

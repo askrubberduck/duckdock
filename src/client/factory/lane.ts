@@ -64,6 +64,7 @@ import {
   type OwnStep,
   walkOf,
   type LineStep,
+  HUMAN_BY,
 } from '../../protocol.ts'
 import { asProjectId } from '../../protocol/ids.ts'
 import { acceptanceOf, type Ticket, type TicketAt, ticketId, type TicketView } from '../../trackers/shared.ts'
@@ -814,7 +815,7 @@ export const runsOf = (i?: FactoryItem, log: FactoryLog[] = []) =>
 // A journal move's by as the screens say it: the human → you, foreman (a rule of its level) → the foreman, a rule as is.
 // null, the line's own move: ''.
 export const byText = (by: string | null): string =>
-  by === 'the human' ? t('factory.by.human') : by === FOREMAN_BY ? t('foreman.name') : (by ?? '')
+  by === HUMAN_BY ? t('factory.by.human') : by === FOREMAN_BY ? t('foreman.name') : (by ?? '')
 
 // The gate's verdict a journal row says (hostd's gate): a move out of the gate; a kill of a queued item; research
 // (deferred "after <its FP key>", or logged where it stands); a clarify (it stays proposed); an epic's go (it leaves,

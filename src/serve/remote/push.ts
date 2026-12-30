@@ -19,6 +19,7 @@ import { lateAsks, needsYou } from '../../client/factory/lane.ts'
 import { type Client, type Key, key } from '../../client/types.ts'
 import { secretStore } from '../../hostd/settings/secrets.ts'
 import { langOf, tn } from '../../i18n/index.ts'
+import { REPO } from '../../lib/product.ts'
 import { Duration } from '../../lib/time.ts'
 import { duckdockHome } from '../../node/home.ts'
 import type { Session } from '../../protocol.ts'
@@ -28,8 +29,6 @@ export const PUSH_MS = Duration.Minute // at most one push a minute per device
 // The browsers' push services; a subscription elsewhere is refused (the panel posts to it).
 export const PUSH_HOSTS =
   /^(?:[a-z0-9-]+\.)*(?:push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/
-// VAPID's contact claim (Apple requires one): the project's, not the owner's or the node's.
-const SUB = 'https://github.com/askrubberduck/duckdock'
 const b64u = (b: Uint8Array) => Buffer.from(b).toString('base64url')
 const hkdf = (ikm: Uint8Array, salt: Uint8Array, info: Uint8Array | string, n: number) =>
   Buffer.from(hkdfSync('sha256', ikm, salt, info, n))
@@ -102,7 +101,8 @@ function encrypt(plain: string, p256dh: string, auth: string) {
 
 function vapidAuth(endpoint: string, v: { pub: string; priv: string }) {
   const part = (o: object) => b64u(Buffer.from(JSON.stringify(o)))
-  const data = `${part({ typ: 'JWT', alg: 'ES256' })}.${part({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: SUB })}`
+  // sub: VAPID's contact claim (Apple requires one): the project's, not the owner's or the node's.
+  const data = `${part({ typ: 'JWT', alg: 'ES256' })}.${part({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: REPO })}`
   const sig = sign('sha256', Buffer.from(data), {
     key: createPrivateKey({ key: JSON.parse(v.priv), format: 'jwk' }),
     dsaEncoding: 'ieee-p1363',

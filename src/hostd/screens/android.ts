@@ -3,10 +3,10 @@
 
 import { quote } from '../../lib/shell-words.ts'
 import { runFile } from '../../node/proc.ts'
-import { HostError, type ScreenLog } from '../../protocol.ts'
+import { HostError, type ScreenLog, SCREEN_LOG_MAX } from '../../protocol.ts'
 import { toolPath } from '../tool-path.ts'
 import { readDump } from './android-tree.ts'
-import { createDeviceScreen, LOG_LINES, LOG_MAX, OPEN_MS } from './device.ts'
+import { createDeviceScreen, LOG_LINES, OPEN_MS } from './device.ts'
 import { type Adb, createAdb, createJar, startScrcpy } from './scrcpy.ts'
 import type { DevicePort, Screen } from './screens.ts'
 
@@ -156,7 +156,7 @@ async function createScreen(o: {
         const kinds: Record<string, ScreenLog['kind']> = { E: 'error', F: 'error', W: 'warning' }
         return (await a.shell(`logcat -d -v tag -t ${LOG_LINES} --pid=${pid}`)).split('\n').flatMap((l) => {
           const m = /^([VDIWEF])\/(.*)/.exec(l)
-          return m ? [{ kind: kinds[m[1]!] ?? 'log', text: m[2]!.slice(0, 2 * LOG_MAX) }] : []
+          return m ? [{ kind: kinds[m[1]!] ?? 'log', text: m[2]!.slice(0, 2 * SCREEN_LOG_MAX) }] : []
         })
       },
       async dump() {

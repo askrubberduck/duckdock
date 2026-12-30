@@ -2,13 +2,14 @@
 // Settings › the app's own pages: General, Appearance, Notifications (with this device's push), Editor.
 import { useEffect, useState } from 'react'
 
-import { type Feedback, FEEDBACK, REPO } from '../../client/feedback.ts'
+import { type Feedback, FEEDBACK } from '../../client/feedback.ts'
 import { langLabel, linksLabel, profileLabel } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import { msg } from '../../client/store.ts'
 import { locale, t } from '../../i18n/index.ts'
 import { BROWSER_PROFILES, OPEN_LINKS, PREF_LANGS } from '../../lib/client-choices.ts'
 import { isBeta, SHARED_LABS, toggled } from '../../lib/labs.ts'
+import { REPO } from '../../lib/product.ts'
 import type { WsClient } from '../app-types.ts'
 import { links } from '../chat/markdown.tsx'
 import { MOD } from '../keys.ts'

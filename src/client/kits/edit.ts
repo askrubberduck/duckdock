@@ -60,7 +60,6 @@ export const textPath = (p: string) => (p.startsWith('skills/') ? `${p}/SKILL.md
 export const WRITE_KINDS = ['skills', 'agents', 'commands', 'bots', 'instructions'] as const
 export const pathFor = (kind: (typeof WRITE_KINDS)[number], name: string) =>
   kind === 'skills' ? `skills/${name}/SKILL.md` : kind === 'instructions' ? 'instructions.md' : `${kind}/${name}.md`
-export const PART_NAME = /^[A-Za-z0-9][\w.-]{0,63}$/ // as src/kits/kit.ts PART
 // Picked names as kit paths (a skill: its dir).
 export const picksPaths = (p: Picks) => [
   ...p.skills.map((n) => `skills/${n}`),

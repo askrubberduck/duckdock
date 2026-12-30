@@ -6,9 +6,9 @@ import { join } from 'node:path'
 
 import { self } from '../../node/bridge.ts'
 import { exitOf, pipeWrite, runFile } from '../../node/proc.ts'
-import { HostError, type ScreenLog } from '../../protocol.ts'
+import { HostError, type ScreenLog, SCREEN_LOG_MAX } from '../../protocol.ts'
 import { kept } from '../download.ts'
-import { createDeviceScreen, LOG_LINES, LOG_MAX, OPEN_MS } from './device.ts'
+import { createDeviceScreen, LOG_LINES, OPEN_MS } from './device.ts'
 import { readSimNodes } from './ios-tree.ts'
 import type { DevicePort, Screen } from './screens.ts'
 import { SIM_FRAME, type SimAsk, type SimFront, type SimNode } from './sim-helper.ts'
@@ -336,7 +336,7 @@ function readLog(ndjson: string): ScreenLog[] {
     .flatMap((l) => {
       const x = JSON.parse(l) as { eventMessage?: string; messageType?: string } // its last line only counts them
       return x.eventMessage
-        ? [{ kind: KINDS[x.messageType ?? ''] ?? 'log', text: x.eventMessage.slice(0, 2 * LOG_MAX) }]
+        ? [{ kind: KINDS[x.messageType ?? ''] ?? 'log', text: x.eventMessage.slice(0, 2 * SCREEN_LOG_MAX) }]
         : []
     })
     .slice(-LOG_LINES)

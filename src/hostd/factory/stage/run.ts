@@ -8,6 +8,7 @@ import { sha256 } from '../../../kits/kit.ts'
 import { Duration } from '../../../lib/time.ts'
 import { detached, GIT_SHA } from '../../../node/git.ts'
 import { limits } from '../../../node/limits.ts'
+import { EX_TEMPFAIL } from '../../../node/proc.ts'
 import {
   baseOf,
   because,
@@ -22,6 +23,7 @@ import {
   wordsIn,
   type Place,
   type StepRow,
+  HUMAN_BY,
 } from '../../../protocol.ts'
 import { runNamed } from '../../scripts.ts'
 import { still, type Effects } from '../acts.ts'
@@ -31,9 +33,8 @@ import { OUT_MAX, outOf } from '../steps.ts'
 import { isDoc } from '../store/rows.ts'
 import { wentOf, whyOf, type By, type ItemRow } from '../store/store.ts'
 
-const NOT_YET = 75 // a command's exit code: ask again later (EX_TEMPFAIL)
 const EVERY_S = 60
-const HUMAN = { by: 'the human' }
+const HUMAN = { by: HUMAN_BY }
 
 export function createStepRun(cx: Deps, mods: () => Ctx) {
   const { current, advance, apply, config, db, get, gitEnv, halted, hold, leads, log, patch } = cx
@@ -169,7 +170,7 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
       const now = current(r)
       if (!now || now.sha !== r.sha || halted(r.project)) return
       if (takesWip(at.id) && !apply(r)) return
-      if (out.failed?.code === NOT_YET) return void later()
+      if (out.failed?.code === EX_TEMPFAIL) return void later()
       if (out.failed?.code === null) return late()
       const x = text === null ? { error: '$DUCKDOCK_OUT must be a plain file' } : outOf(text, wordsIn(at)),
         outcome = out.failed ? 'fail' : 'error' in x ? null : (x.outcome ?? 'pass')

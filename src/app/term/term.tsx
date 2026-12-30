@@ -10,7 +10,7 @@ import { notify } from '../../client/notices.ts'
 import { reattach } from '../../client/reattach.ts'
 import type { Pty } from '../../client/ws.ts'
 import { t } from '../../i18n/index.ts'
-import { typed } from '../../lib/term-control.ts'
+import { typed, SCROLLBACK } from '../../lib/term-control.ts'
 import { tmuxAttach } from '../../lib/tmux.ts'
 import { isKind } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
@@ -216,7 +216,6 @@ function joined(shown: string, text: string) {
     if (text.startsWith(shown.slice(p))) return shown.length - p // the first is the longest overlap
   return -1
 }
-const SCROLLBACK = 10_000 // a log's lines kept to scroll back to: an apt or cargo install passes xterm's 1000
 
 // A URL wrapped over rows (isWrapped) is one string: the logical line's rows joined at full width, so a string index
 // maps to a cell. ponytail: a wide character (CJK, emoji) before a URL shifts its hit area left; map by cell width if
