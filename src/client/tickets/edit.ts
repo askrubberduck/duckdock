@@ -3,7 +3,14 @@
 // since the edit opened (what changed instead), else one edit for title and description, a move for the status and a
 // link per link change. The owner's: no approval asked (an agent's ticket_edit asks).
 import { FACTORY_KINDS, type FactorySettings } from '../../protocol.ts'
-import { acceptanceOf, kindOfBody, otherRepo, type Tracker, type TicketView } from '../../trackers/shared.ts'
+import {
+  acceptanceOf,
+  kindOfBody,
+  otherRepo,
+  sectionsOf,
+  type Tracker,
+  type TicketView,
+} from '../../trackers/shared.ts'
 
 // The kinds to pick: the built-in ones, then the project's own.
 export const kindsFor = (c?: FactorySettings) => [
@@ -13,44 +20,10 @@ export const kindsFor = (c?: FactorySettings) => [
     .sort(),
 ]
 
-const KIND = /^Kind:[ \t]*(\S+)[ \t]*$/,
-  FENCE = /^[ \t]*(```|~~~)/
-const HEAD = /^\s*(#+\s*)?(\*\*|__)?acceptance criteria\s*:?\s*(\*\*|__)?\s*:?\s*$/i
-
-// The description's lines, its first Kind line (kindAt) and its criteria section ([at, end): the heading to its list's
-// end as acceptanceOf reads it, blank lines after it not its own), outside fenced code both; -1: none.
-function parse(body: string) {
-  const lines = body.split('\n')
-  let fence = '',
-    kindAt = -1,
-    at = -1,
-    end = -1
-  for (const [i, l] of lines.entries()) {
-    const f = FENCE.exec(l)?.[1]
-    if (f && (!fence || fence === f)) {
-      fence = fence ? '' : f
-      continue
-    }
-    if (fence) continue
-    if (kindAt < 0 && KIND.test(l)) kindAt = i
-    if (at < 0 && HEAD.test(l)) at = i
-  }
-  if (at >= 0) {
-    let items = 0
-    for (end = at + 1; end < lines.length; end++) {
-      const l = lines[end]!
-      if (/^\s*#/.test(l) || /^\s*(\*\*|__).+(\*\*|__):?\s*$/.test(l)) break
-      if (/^\s*(?:[-*+]|\d+[.)])\s+/.test(l)) items++
-      else if (items && l.trim() && !/^\s/.test(l)) break
-    }
-    while (end > at + 1 && !lines[end - 1]!.trim()) end--
-  }
-  return { lines, kindAt, at, end }
-}
 // The description for a view that shows these criteria apart: less its section, unless that says more than they do
 // (an introduction, an item of several lines).
 export function textLess(body: string, crits: readonly string[]): string {
-  const { lines, at, end } = parse(body)
+  const { lines, at, end } = sectionsOf(body)
   const plain = lines.slice(at + 1, end).every((l) => !l.trim() || /^\s*(?:[-*+]|\d+[.)])\s+/.test(l))
   return at < 0 || !plain || !acceptanceOf(body).every((c) => crits.includes(c))
     ? body
@@ -61,7 +34,7 @@ const blankEdges = (s: string) => s.replace(/^([ \t]*\n)+/, '').replace(/(\n[ \t
 // kind: "" none; crits: acceptanceOf's; rest: the text without the Kind line and the criteria section (and a blank
 // line after each), every other line as it is (blank lines at its two ends aside).
 export function splitBody(body: string): { kind: string; crits: string[]; rest: string } {
-  const { lines, kindAt, at, end } = parse(body)
+  const { lines, kindAt, at, end } = sectionsOf(body)
   // each one gone with the blank line after it, as written
   const gone = (i: number) => i === kindAt || (i >= at && i < end),
     drop = (i: number) => gone(i) || (i > 0 && gone(i - 1) && !lines[i]!.trim())
@@ -89,7 +62,7 @@ export function bodyOf(body: string, kind: string, crits: string[], rest: string
     k = kind.trim()
   const sameCrits = cs.length === s.crits.length && cs.every((c, i) => c === s.crits[i])
   if (rest === s.rest && k === s.kind && sameCrits) return body
-  const { lines, at, end } = parse(body)
+  const { lines, at, end } = sectionsOf(body)
   const items = sameCrits && at >= 0 ? blankEdges(lines.slice(at + 1, end).join('\n')) : undefined
   return joinBody(k, cs, rest, items) + (rest === s.rest && body.endsWith('\n') ? '\n' : '')
 }
