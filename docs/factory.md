@@ -221,7 +221,8 @@ that has full access to your host.
 
 `protected` in `[factory]` lists paths that need you before the merge. A task that changes one gets its review and its
 PR without you. The merge waits for you. The default list has `.github/` and the files that duckdock reads as the
-project's settings: `.duckdock/`, `.conductor/settings.toml` and `conductor.json`.
+project's settings: `.duckdock/`, `.conductor/settings.toml` and `conductor.json`. A new link
+in place of `.duckdock` or `.conductor` counts too. If you keep such a link, add the folder behind it to `protected`.
 
 A CI file on that list, such as one in `.github/`, waits for you before the push. The reason is that a pushed branch can
 run its CI files with the repository's secrets. If a task that changes a listed path has no reviewer, it waits before
@@ -232,7 +233,15 @@ repeat the default paths. The default has no CI file of another service, such as
 
 ```toml
 [factory]
-protected = [".github/**", ".duckdock/**", ".conductor/settings.toml", "conductor.json", "scripts/**"]
+protected = [
+  ".github/**",
+  ".duckdock",
+  ".duckdock/**",
+  ".conductor",
+  ".conductor/settings.toml",
+  "conductor.json",
+  "scripts/**",
+]
 ```
 
 ### Outcomes

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { placeOf, type FactoryReady, type Project, type Result, waitOf } from '../../protocol.ts'
+import { FACTORY_PROTECTED, placeOf, type FactoryReady, type Project, type Result, waitOf } from '../../protocol.ts'
 import { openDb } from '../db.ts'
 import { putAt, act, aTick, cleanup, fakeGh, line, polls, temp, until, worded } from '../hostd-harness.ts'
 
@@ -333,7 +333,7 @@ describe('the readiness card', () => {
         wip: 1,
         queued: 0,
         halted: false,
-        protected: ['.github/**', '.duckdock/**', '.conductor/settings.toml', 'conductor.json'],
+        protected: FACTORY_PROTECTED,
       },
     })
     expect(facts(one.rows[0]!)).toEqual({

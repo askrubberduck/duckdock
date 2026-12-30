@@ -35,7 +35,15 @@ export const FACTORY_DEFAULTS = {
   weekUsd: 20 as number | false,
 }
 // FactorySettings.protected when unset: the CI and each file that hostd reads as a project's settings (settings/file.ts).
-export const FACTORY_PROTECTED = ['.github/**', '.duckdock/**', '.conductor/settings.toml', 'conductor.json']
+// A folder's bare name is a link in its place: git lists the link, not what is behind it.
+export const FACTORY_PROTECTED = [
+  '.github/**',
+  '.duckdock',
+  '.duckdock/**',
+  '.conductor',
+  '.conductor/settings.toml',
+  'conductor.json',
+]
 // An item's loop: retries, defects (no commits, uncommitted work, no result document), failed checks, reviews or
 // acceptances sent back to its builder before the human; stallTurns, a code item's turns in a row that change no file
 // before the human; rounds, a run's failed review rounds before the human, over every
