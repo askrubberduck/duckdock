@@ -84,6 +84,7 @@ export const MCP_READ_TOOLS = [
   'bot_look',
   'bot_say',
   'bot_task',
+  'bot_watch',
   'artifact_threads',
   'artifact_reply',
   'open_url',

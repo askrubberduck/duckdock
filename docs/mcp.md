@@ -38,6 +38,7 @@ bot. [security.md](security.md) has the limits. The bot's conversation has no `s
 | Tool | Does | Where |
 |---|---|---|
 | `bot_look` | the state, last words and open questions of your chats, and the tasks of the factory line | its conversation |
+| `bot_watch` | a reminder of the bot's own: it wakes after so many minutes, for a chat only if the chat did not move | its conversation |
 | `bot_say` | a post in a project's feed that wakes a chat of yours | its conversation |
 | `bot_answer` | the answer to a chat's open question, with the right to answer | its conversation |
 | `bot_change` | when the bot looks and what it leaves to you; more rights, dollars or projects wait for your yes on a card | its conversation |

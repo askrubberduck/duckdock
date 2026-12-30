@@ -6,7 +6,14 @@ import type { Method } from '../../protocol.ts'
 import { FORGE_AUTHORS, FORGE_EVENTS } from '../../protocol/automation.ts'
 import { FOREMAN_KINDS } from '../../protocol/factory/foreman.ts'
 import { SIZES } from '../../protocol/factory/size.ts'
-import { HELPER_CHARS, HELPER_EVENTS, HELPER_MAY, LOOK_MINUTES, MAX_WAKES } from '../../protocol/helper.ts'
+import {
+  HELPER_CHARS,
+  HELPER_EVENTS,
+  HELPER_MAY,
+  LOOK_MINUTES,
+  MAX_WAKES,
+  WATCH_MINUTES,
+} from '../../protocol/helper.ts'
 import { bool, str } from '../settings.ts'
 import { automationId, forge, schedule } from './automation.ts'
 import { MAX_SEND, P, chars, chatAgent, helperId, overZero, permission, projectId, sessionId, token } from './base.ts'
@@ -145,6 +152,18 @@ export const HELPER_PARAMS = {
       .optional(),
   }),
   'helper.agent_look': P({ ...token }),
+  'helper.agent_watch': P({
+    ...token,
+    after: z
+      .int({ error: `${WATCH_MINUTES.least} to ${WATCH_MINUTES.most} minutes` })
+      .min(WATCH_MINUTES.least, { error: `${WATCH_MINUTES.least} to ${WATCH_MINUTES.most} minutes` })
+      .max(WATCH_MINUTES.most, { error: `${WATCH_MINUTES.least} to ${WATCH_MINUTES.most} minutes` })
+      .describe('The minutes from now'),
+    text: chars(1, 500).describe('What you check then, and what you do if it still holds'),
+    chat: sessionId
+      .describe('A chat from bot_look: you are woken only if it did not move till then. None: you are woken anyway')
+      .optional(),
+  }),
   'helper.agent_say': P({
     ...token,
     chat: sessionId.describe('The id of the chat, from bot_look'),

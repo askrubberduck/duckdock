@@ -44,6 +44,8 @@ export interface HelperMethods {
   // project of its. build: a task of the factory; at: queued, or proposed, where it waits for the human.
   'helper.agent_ask': { asks: boolean }
   'helper.agent_look': { text: string }
+  // A reminder of its own: hostd wakes the bot at that time; of a chat, only if the chat did not move since.
+  'helper.agent_watch': { at: number }
   'helper.agent_say': {}
   'helper.agent_answer': {}
   'helper.agent_build': { key: string; at: Place }

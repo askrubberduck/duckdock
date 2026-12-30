@@ -274,6 +274,7 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
     'helper.agent_build': noAgents,
     'helper.agent_answer': noAgents,
     'helper.agent_look': noAgents,
+    'helper.agent_watch': noAgents,
     'helper.agent_say': noAgents,
     'helper.agent_task': noAgents,
   }

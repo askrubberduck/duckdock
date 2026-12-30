@@ -688,6 +688,17 @@ const TOOLS = [
     text: (r) => r.text,
   }),
   tool({
+    name: 'bot_watch',
+    for: 'chat',
+    bot: 'talk',
+    method: 'helper.agent_watch',
+    description:
+      'Set a reminder for yourself: duckdock wakes you after so many minutes with your text. With a chat, it wakes you only if that chat did not move till then (no message, no end of a turn, no question or answer): use it for what must not stand still, like a chat that waits or works too long. A look by itself shows only what changed, never what stands still. bot_look lists your reminders.',
+    args: PARAMS['helper.agent_watch'].omit(noToken),
+    send: withToken,
+    text: (r) => `Set for ${new Date(r.at).toString()}. End your turn: duckdock wakes you then.`,
+  }),
+  tool({
     name: 'bot_say',
     for: 'chat',
     bot: 'talk',
