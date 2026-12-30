@@ -8,9 +8,9 @@ import { data, gist } from './policy.ts'
 // for. No I/O.
 
 export const OFFER_DAYS = 14, // how far back it looks
-  OFFERS_A_DAY = 3, // proposals of a project, and those open at one time
   OFFER_TIMES = 3 // the human said it so many times: a rule may spare them
-const FACTS = 80,
+const OFFERS_A_DAY = 3, // proposals of a project, and those open at one time
+  FACTS = 80,
   RULE = 300,
   WAITED = 2 // tasks that wait for the one that goes first
 export const SAID_CHARS = 200, // of a message: a longer one is a task, not a habit

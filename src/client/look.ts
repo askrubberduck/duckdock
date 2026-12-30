@@ -684,12 +684,12 @@ export const devicePlaces = (hosts: string[], at: string) => [...new Set(['local
 export const moveNote = (st: RemoteStatus) =>
   [
     st.at && st.at !== 'local' ? t('devices.where.stopsAt', { host: st.at }) : t('devices.where.stops'),
-    anywhere(st)?.on // the relay leads a device to the certificate, which moves too
+    anywhere(st).on // the relay leads a device to the certificate, which moves too
       ? t(st.own.proxy ? 'devices.where.noteFarProxy' : 'devices.where.noteFar')
       : t(st.own.proxy ? 'devices.where.noteProxy' : 'devices.where.note'),
   ].join(' ')
 // What another port means for the devices.
-export const portNote = (st: RemoteStatus) => t(anywhere(st)?.on ? 'devices.port.hintFar' : 'devices.port.hint')
+export const portNote = (st: RemoteStatus) => t(anywhere(st).on ? 'devices.port.hintFar' : 'devices.port.hint')
 type Way = RemoteStatus['ways'][number]
 // A device whose way is off, in words: it stays paired and can't connect. None: it is on, or not known:
 // before the status is.
@@ -716,13 +716,11 @@ function relayTrouble(r: RelayTrouble) {
     ? t('devices.anywhere.day', { gb: r.limit.gb, time: clock(r.limit.until) })
     : t('devices.anywhere.month', { date: dayText(r.limit.until) })
 }
-// Access from any network: its row, in both UIs. able: it needs direct access. None: a panel before 0.16.0 has no such.
+// Access from any network: its row, in both UIs. able: it needs direct access.
 export function anywhere(st: RemoteStatus) {
-  const on = st.own.anywhere
-  if (on === undefined) return
   const able = st.ways.some((w) => w.way === 'rtc' && w.on)
   return {
-    on: on && able,
+    on: st.own.anywhere && able,
     able,
     hint: t(able ? 'devices.anywhere.hint' : 'devices.anywhere.off'),
   }

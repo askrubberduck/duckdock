@@ -216,8 +216,8 @@ const NO_ANSWERS: Partial<HostEntry> = {
   okAt: {},
 }
 // A known answer goes after FAILS failed reads in a row, or at a failed read when it is older than STALE_MS.
-export const FAILS = 3,
-  STALE_MS = 5 * Duration.Minute
+export const FAILS = 3
+const STALE_MS = 5 * Duration.Minute
 // agent.models is asked again LIST_TTL after an answer (hostd caches 10 min too) and LIST_RETRY after a failure.
 export const LIST_TTL = 10 * Duration.Minute,
   LIST_RETRY = 30_000

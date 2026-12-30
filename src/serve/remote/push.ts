@@ -75,7 +75,7 @@ export function chatPush(host: string, s: Session, kind: Attention, lang: string
   // an ask stops the chat till the human answers (the human, 2026-12-23)
   return { title, body, tag: key, open: `/?chat=${encodeURIComponent(key)}`, loud: switchOf(kind) === 'approval' }
 }
-export function callPush(pane: string, x: TermCall, lang: string): Push {
+function callPush(pane: string, x: TermCall, lang: string): Push {
   const { title, body } = noteOfCall(pane, x, langOf(lang))
   return { title, body, tag: pane, open: `/?chat=${encodeURIComponent(pane)}`, loud: callSwitch(x) === 'approval' }
 }

@@ -328,7 +328,13 @@ test("/devices: access off, then on; pair shows the code and the link as text; a
 // Access turned on returns while the panel still starts: the popup polls, so Add comes with no key pressed (it stayed
 // "pairs once access works" until /devices was opened again).
 test('/devices: not serving, then serving with no key pressed: the Add row comes', async () => {
-  const base = { on: true, running: true, port: 7787, own: {}, ways: [{ way: 'rtc' as const, on: true }] }
+  const base = {
+    on: true,
+    running: true,
+    port: 7787,
+    own: { anywhere: false },
+    ways: [{ way: 'rtc' as const, on: true }],
+  }
   let up = false
   const h = await appHarness({
     remoteStatus: async () => (up ? base : { ...base, cause: { kind: 'stopped' as const, log: '/x/remote.log' } }),
@@ -346,7 +352,7 @@ test('/devices: not serving, then serving with no key pressed: the Add row comes
 // it the poll).
 test('/devices: a slow status answer after access went off does not bring "not serving" back', async () => {
   const cause = { kind: 'stopped' as const, log: '/x/remote.log' }
-  const down = { on: true, running: true, port: 7787, own: {}, ways: [], cause }
+  const down = { on: true, running: true, port: 7787, own: { anywhere: false }, ways: [], cause }
   let calls = 0,
     answer = () => {}
   const h = await appHarness({
