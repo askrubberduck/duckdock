@@ -135,7 +135,8 @@ flowchart LR
 - If two hosts of the pool cannot reach each other, the machine that gave the list joins their connections: the hub, or
   the client's computer.
 - In a chat of the pool, the agent uses its own shell. hostd times each test and check program. It runs the program on
-  another host if that is faster by the times of earlier runs or if this one is full, and here if not.
+  another host if that is faster by the times of earlier runs, and here if not. If this one is full, the program goes to
+  a host that is no slower. A slower one gets it only after a wait here.
 - The host that runs the commands counts its places: the free cores and memory against what a command took before. With no
   place anywhere, the command waits at each host that fits it and takes the first place.
 - A sandbox of the pool stays on one host. Its changed files come back to the chat's host after each command, so that it can

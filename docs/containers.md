@@ -75,8 +75,11 @@ host where they end first.
 - A host that you add to duckdock comes into the pool by itself. It takes commands of all chats at once, the open ones
   too. Host groups do not matter.
 - The agent keeps its own shell: you and the agent change nothing. duckdock times each test and check program. It sends
-  the program to another host if earlier runs say that it ends sooner there, or if the chat's host has no place. The first
-  run is on the chat's host, unless that host has no place.
+  the program to another host if earlier runs say that it ends sooner there. The first run is on the chat's host, unless
+  that host has no place.
+- If the chat's host has no place, the program goes at once to a free host that ends it no later. A slower host gets it
+  only after a wait on the chat's host: for the time that the program would lose there. If that is two minutes or more,
+  the program does not go there.
 - Commands of one project can wait for each other on one host, for example at a lock of the project's own. duckdock learns
   this from earlier runs, and sends the next one to another host.
 - duckdock measures the cores and the memory of each run in a container. A host has a place for a command only if this
@@ -85,9 +88,9 @@ host where they end first.
   no more. A command that no container has measured yet runs alone on a host.
 - A command can wait for a host that is not ready yet: for half of the time that this host saves. It waits
   a minute at most for all such hosts together.
-- If no host has a place, the command waits at each host that fits it, and takes the first place. The chat shows what is
-  missing. On the chat's own host it waits two minutes at most, because the agent's shell has a limit. Then it runs there
-  without a place.
+- If none of these hosts has a place, the command waits at each host that fits it, and takes the first place. At a
+  slower host its wait begins later, by the rule above. The chat shows what is missing. On the chat's own host it
+  waits two minutes at most, because the agent's shell has a limit. Then it runs there without a place.
 - Settings › Containers shows for each host what is free, how many commands run and about how many more fit. Open a row to
   see the commands. **Memory** and **Cores** there are all that the host gives to commands.
 - `duckdock pool explain "<command>"`, run in the folder of a project, says where the command would go now and why.
