@@ -62,7 +62,7 @@ paired on. If you turn a way off, its devices stay paired but cannot connect.
 
 The panel runs as you. On a Mac, it is a LaunchAgent. On Linux, it is a systemd user unit. When the machine sleeps, its
 panel stops. To move the panel to a host that stays on, use **Runs on** in Settings › Remote access. The pairings stay,
-but a device that connects directly needs a new link. **The move copies your client's settings to that host, tracker
+but a device that connects directly needs a new link, unless [access from anywhere](#access-from-anywhere) is on. **The move copies your client's settings to that host, tracker
 tokens included.**
 
 A device names itself when it pairs. To change the name, use `duckdock remote rename <id> <name>` or the device's row.

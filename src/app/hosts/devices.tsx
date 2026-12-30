@@ -16,6 +16,7 @@ import {
   deviceWhere,
   type Down,
   moveNote,
+  portNote,
   pairNote,
   panelDown,
   servingWays,
@@ -517,7 +518,7 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
             <ConnField
               id="port"
               title={t('devices.port')}
-              desc={t('devices.port.hint')}
+              desc={portNote(st)}
               s={saves.port}
               name="remote-port"
               inputMode="numeric"

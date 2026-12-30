@@ -4537,6 +4537,7 @@ export const en = {
   'devices.conn': 'Connection',
   'devices.port': 'Port',
   'devices.port.hint': 'After a change, direct devices need a new link.',
+  'devices.port.hintFar': 'After a change, direct devices find the new port by themselves.',
   'devices.port.bad': 'Port: 1024 to 65535.',
   'devices.proxy': 'Own domain',
   'devices.proxy.hint':
@@ -4552,6 +4553,9 @@ export const en = {
   'devices.where.stopsAt': 'Access on {host} stops.',
   'devices.where.note': 'Pairings stay. Direct devices need a new link.',
   'devices.where.noteProxy': 'Pairings stay. Direct devices need a new link, the proxy a new address.',
+  'devices.where.noteFar': 'Pairings stay. Devices find the new place by themselves.',
+  'devices.where.noteFarProxy':
+    'Pairings stay. Direct devices find the new place by themselves, the proxy needs a new address.',
   'devices.where.move': 'Move',
   'tui.pairKeys': 'c copy the link · esc close',
   'devices.where': 'Runs on',
