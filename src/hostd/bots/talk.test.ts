@@ -7,7 +7,7 @@ import { git } from '../../node/git.ts'
 import type { AdapterFactory, Bot, Helper, Project, Result, Session, SessionEvent, SessionId } from '../../protocol.ts'
 import { asHelperId } from '../../protocol/ids.ts'
 import { cleanup, client, repo, start, temp, until } from '../hostd-harness.ts'
-import { type AskEvent, askOut } from './asks.ts'
+import { type AskEvent, askOut, plainQuestion } from './asks.ts'
 import { mailPace } from './mail.ts'
 import { fakeSlack, type Posted } from './slack-fixture.ts'
 
@@ -32,13 +32,11 @@ async function rig(names: string[], own: Partial<Helper> = {}, adapter?: Adapter
     await c.call<Project>('project.add', { path })
   }
   const duck: Helper = {
-    ...{
-      id: asHelperId(crypto.randomUUID()),
-      name: 'Duck',
-      prompt: 'You help.',
-      agent: 'claude',
-      permission: 'bypass',
-    },
+    id: asHelperId(crypto.randomUUID()),
+    name: 'Duck',
+    prompt: 'You help.',
+    agent: 'claude',
+    permission: 'bypass',
     ...own,
   }
   await c.call('helper.put', { helper: duck })
@@ -209,6 +207,8 @@ test('an approval counts only from the human, for what the message shows whole; 
     await press(third, 'Allow')
     await until(() => /Answer in duckdock/.test(shown(third)))
     expect(await status()).toBe('needs-approval')
+    const form = [{ text: 'Run it?', options: [{ label: 'Accept' }], form: true as const }] // stands for an approval too
+    expect([true, false].map((approve) => !!plainQuestion(form, approve))).toEqual([true, false])
   } finally {
     slack.stop()
   }
