@@ -5,7 +5,7 @@ import { z } from 'zod'
 import type { Method } from '../../protocol.ts'
 import { FORGE_AUTHORS, FORGE_EVENTS } from '../../protocol/automation.ts'
 import { FOREMAN_KINDS } from '../../protocol/factory/foreman.ts'
-import { HELPER_CHARS, LOOK_MINUTES, MAX_WAKES } from '../../protocol/helper.ts'
+import { HELPER_CHARS, HELPER_EVENTS, HELPER_MAY, LOOK_MINUTES, MAX_WAKES } from '../../protocol/helper.ts'
 import { bool, str } from '../settings.ts'
 import { automationId, forge, schedule } from './automation.ts'
 import { MAX_SEND, P, chars, chatAgent, helperId, overZero, permission, projectId, sessionId, token } from './base.ts'
@@ -53,6 +53,7 @@ export const wake = z
 export type Wake = z.infer<typeof wake>
 export const wakes = z.array(wake).max(MAX_WAKES)
 
+const MAX_ASKS = 20
 const MINUTES = `${LOOK_MINUTES.least} to ${LOOK_MINUTES.most} minutes`
 const wakeAsked = z
   .strictObject(
@@ -86,8 +87,10 @@ export const HELPER_PARAMS = {
   'helper.remove': P({ id: helperId }),
   'helper.new': P({ helper }),
   'helper.talk': P({ id: helperId, anew: bool.optional() }),
-  'helper.decide': P({ id: helperId, at: z.number(), helper: helper.optional() }),
+  'helper.decide': P({ id: helperId, at: z.number(), helper: helper.optional(), rules: bool.optional() }),
   'helper.set': P({ id: helperId, off: bool.optional(), quiet: bool.optional(), every: every.optional() }),
+  'helper.did': P({ id: helperId }),
+  'helper.offers': P({}),
   'helper.call': P({ id: helperId, session: sessionId, text: chars(1, MAX_SEND) }),
   'helper.agent_ask': P({
     ...token,
@@ -108,12 +111,61 @@ export const HELPER_PARAMS = {
       .max(MAX_WAKES)
       .describe('Every exact time and event of GitHub or GitLab that starts you, those that stay too')
       .optional(),
+    on: z
+      .array(z.enum(HELPER_EVENTS, { error: `one of ${HELPER_EVENTS.join(', ')}` }))
+      .max(HELPER_EVENTS.length)
+      .describe(
+        'What makes you look at once, all that stay too: a chat of the human asks a question, stopped with an error, or is done',
+      )
+      .optional(),
+    may: z
+      .array(z.enum(HELPER_MAY, { error: `one of ${HELPER_MAY.join(', ')}` }))
+      .max(HELPER_MAY.length)
+      .describe('answer: you may answer questions of the chats of the human with bot_answer. The whole list')
+      .optional(),
+    asks: z
+      .array(chars(1, 100))
+      .max(MAX_ASKS)
+      .describe(
+        'What you always leave to the human, the whole list. Each is one to three words in the language of the human that go after "about": money, search',
+      )
+      .optional(),
+    needs: z
+      .strictObject(
+        {
+          name: chars(1, 60).describe('The service, like Sentry'),
+          why: chars(1, 300).describe('What you cannot see or do without it, and what you would do with it'),
+        },
+        { error: 'a table' },
+      )
+      .describe('A service that your tasks lack. Give it alone')
+      .optional(),
   }),
   'helper.agent_look': P({ ...token }),
   'helper.agent_say': P({
     ...token,
     chat: sessionId.describe('The id of the chat, from bot_look'),
     text: chars(1, 4000).describe('What you tell its agent'),
+  }),
+  'helper.agent_answer': P({
+    ...token,
+    chat: sessionId.describe('The id of the chat, from bot_look'),
+    id: chars(1, 200).describe('The id of its question, from bot_look'),
+    answers: z
+      .array(z.array(chars(1, 4000)).min(1).max(20))
+      .min(1)
+      .max(20)
+      .describe('For each question the label of the option, or your words if it has no options'),
+    why: chars(1, 500).describe('Where the answer comes from: the ticket, the code, a decision of the human'),
+    sure: z
+      .number()
+      .min(0)
+      .max(1)
+      .describe(
+        'How sure you are that the human would answer the same, from 0 to 1. Be honest: a wrong one costs more',
+      ),
+    undo: z.enum(['easy', 'hard'], { error: 'easy or hard' }).describe('How hard a wrong answer is to undo'),
+    human: bool.describe('Is it of taste, money, plans, a merge, or of what you leave to the human'),
   }),
   'helper.agent_task': P({
     ...token,

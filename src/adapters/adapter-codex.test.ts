@@ -860,7 +860,7 @@ test("codex: another server's form elicitation is a question, also in bypass; a 
   expect(q).toEqual({
     type: 'question',
     id: expect.any(String),
-    questions: [{ text: 'Allow the user-owned MCP server to run tool "wipe"?', options: [{ label: 'Accept' }] }],
+    questions: schemaQuestions({}, 'Allow the user-owned MCP server to run tool "wipe"?'),
   })
   a.answer!(q.id, null)
   const replies = async () =>

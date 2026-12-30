@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback } from 'react'
 
-import { botRows, taskAsks } from '../../client/bots/helpers.ts'
+import { botRows, taskAsks, useOffers } from '../../client/bots/helpers.ts'
 import { talkEvents } from '../../client/bots/talk.ts'
 import { useCleared } from '../../client/chat/cleared.ts'
 import { planOf } from '../../client/chat/tools.ts'
@@ -25,6 +25,7 @@ export function useChat(m: ChatModel) {
   const bot = cur?.session.talk
     ? botRows().find((r) => r.host === cur.host.name && r.talk?.id === cur.session.id)
     : undefined
+  const offers = useOffers(call, bot)
   // The chat that the prompt answers: this one; in a bot's conversation else its first task that asks (a plan is read in its task).
   const task =
       bot && !cur?.session.approval && !cur?.session.question
@@ -71,6 +72,7 @@ export function useChat(m: ChatModel) {
 
   return {
     bot,
+    offers,
     asker,
     pending,
     quest,

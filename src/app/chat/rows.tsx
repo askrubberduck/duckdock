@@ -176,7 +176,9 @@ export function QuestionBlock({ e, end }: { e: Ev<'question'>; end?: Ev<'answere
         ) : (
           <>
             <span className={ans ? 'ok' : 'muted'}>{ans ? '✓' : '✕'}</span>
-            {t(ans ? 'q.answered' : end.by === 'agent' ? 'perm.withdrawn' : 'q.declined')}
+            {end.bot && ans
+              ? t('q.answeredBy', { name: end.bot })
+              : t(ans ? 'q.answered' : end.by === 'agent' ? 'perm.withdrawn' : 'q.declined')}
           </>
         )}
       </div>

@@ -2,10 +2,16 @@ import { botLack, healthText, lackText, unsentText } from '../../client/bots/bot
 import {
   advises,
   askLines,
+  asksLines,
+  askTitle,
   botDot,
   botEnd,
   botStatus,
   canAdvise,
+  deedText,
+  doesLines,
+  doneToday,
+  firstCard,
   type HelperForm,
   helperForm,
   helperFrom,
@@ -25,14 +31,23 @@ import {
   rhythmText,
   setAdvice,
   takeNew,
-  wakeWhen,
   works,
 } from '../../client/bots/helpers.ts'
 import { type ForemanRow, foremenNeeds } from '../../client/factory/foremen.ts'
 import { lineDiff } from '../../client/kits/look.ts'
+import { fmtTime } from '../../client/look.ts'
 import type { Notes } from '../../client/notes.ts'
 import { t } from '../../i18n/index.ts'
-import { hasJob, type Helper, type HelperId, PERMISSIONS, type SessionId, type Wake } from '../../protocol.ts'
+import {
+  hasJob,
+  type Helper,
+  type HelperAsk,
+  type HelperDeed,
+  type HelperId,
+  PERMISSIONS,
+  type SessionId,
+  type Wake,
+} from '../../protocol.ts'
 import { C } from '../views.tsx'
 import { addNote, noteList, numbered } from './notes.ts'
 import { closeBoth, heading, type Item, note, type Pop, type Run, type SetPop } from './pop.ts'
@@ -44,6 +59,7 @@ type HelperModel = {
   open?: HelperId // the one that the sheet is about; none: the list
   row?: HelperRow // it, while it is there
   notes: Notes // of that one
+  deeds: readonly HelperDeed[] // its
   wide: number // a wrapped text's width
 }
 type HelperActions = {
@@ -196,13 +212,19 @@ function change({ host, x }: HelperRow, m: HelperModel, a: HelperActions) {
   }))
 }
 
+const DEEDS = 5 // of the journal's, the last ones
+const askRows = (r: HelperRow, ask: HelperAsk) => {
+  if (ask.needs) return [ask.needs.why, t('helper.needWhere')]
+  if (!ask.first) return askLines(r, ask).map(([name, value]) => `${name}: ${value}`)
+  const { job, does, asks, foot } = firstCard(r, ask)
+  return [job, ...does.map((l) => `✓ ${l}`), `? ${asks}`, foot]
+}
 // About a bot: the change that it asks for, its instruction, when it starts by itself, its notes with keys of their own
 // (noteList), what it may do and the messenger; then its acts.
 function sheet(r: HelperRow, m: HelperModel, a: HelperActions, text: (s: string, fg?: string) => Item[]): Item[] {
   const { host, x, state, up, talk } = r,
     ask = state?.ask,
     next = renewed(r),
-    wakes = state?.wakes ?? [],
     mail = mailOf(r),
     lack = mail && botLack(mail),
     busy = [talk, ...r.tasks].flatMap((s) => (s && works(s) ? [s.id] : []))
@@ -211,14 +233,16 @@ function sheet(r: HelperRow, m: HelperModel, a: HelperActions, text: (s: string,
   const out: Item[] = [
     ...(ask
       ? [
-          heading(t('helper.changeAsk')),
-          ...askLines(r, ask).flatMap(fact),
-          ...(up
-            ? [
-                act(t('helper.allow'), () => a.run(a.decide(r, true)), ASK_ROW),
-                act(t('helper.refuse'), () => a.run(a.decide(r, false))),
-              ]
-            : []),
+          heading(askTitle(ask)),
+          ...askRows(r, ask).flatMap((l) => text(l)),
+          ...(!up
+            ? []
+            : ask.first
+              ? [act(t('helper.begin'), () => a.run(a.decide(r, true)), ASK_ROW)]
+              : [
+                  act(t(ask.needs ? 'helper.connected' : 'helper.allow'), () => a.run(a.decide(r, true)), ASK_ROW),
+                  act(t(ask.needs ? 'helper.without' : 'helper.refuse'), () => a.run(a.decide(r, false))),
+                ]),
         ]
       : []),
     heading(t('helper.what')),
@@ -227,6 +251,20 @@ function sheet(r: HelperRow, m: HelperModel, a: HelperActions, text: (s: string,
       ? [
           ...text(`${t('helper.kitChanged')} ${t('helper.kitFormer')}`, C.warn),
           ...(up ? [act(t('helper.compare'), () => compare(r, a, next))] : []),
+        ]
+      : []),
+    ...(state && hasJob(x)
+      ? [
+          heading(t('helper.doesAlone')),
+          ...doesLines(host, state, 'does').flatMap((l) => text(l)),
+          heading(t('helper.asksYou')),
+          ...asksLines(state).flatMap((l) => text(l)),
+        ]
+      : []),
+    ...(m.deeds.length
+      ? [
+          heading(`${t('helper.journal')} · ${t('helper.todayTitle')}: ${doneToday(m.deeds).length}`),
+          ...m.deeds.slice(0, DEEDS).flatMap((d) => text(`${fmtTime(d.ts)}  ${deedText(d)}`)),
         ]
       : []),
     ...noteList({ title: t('helper.remembers'), host, notes: m.notes, none: t('helper.noteNone') }, a, text),
@@ -253,7 +291,6 @@ function sheet(r: HelperRow, m: HelperModel, a: HelperActions, text: (s: string,
                     ]),
               ]
             : []),
-          ...wakes.flatMap((w) => text(`${wakeWhen(host, w)} · ${w.text.split('\n')[0]!}`)),
         ]
       : []),
     heading(t('helper.may')),

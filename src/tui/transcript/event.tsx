@@ -407,7 +407,7 @@ export function eventEntry({
             ) : a && !ans ? (
               `✕ ${t(a.by === 'agent' ? 'perm.withdrawn' : 'q.declined')}`
             ) : a ? (
-              `✓ ${t('q.answered')}`
+              `✓ ${a.bot ? t('q.answeredBy', { name: a.bot }) : t('q.answered')}`
             ) : (
               `? ${tn('q.asked', e.questions.length)}`
             )}

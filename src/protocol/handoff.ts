@@ -126,7 +126,7 @@ function line(e: AgentEvent, agent?: string, full = false): string | null {
     case 'answered':
       return e.by === 'agent'
         ? '[question withdrawn by the agent]'
-        : `[answered: ${e.answers ? short(e.answers.map((a) => a.join(', ')).join('; ')) : 'declined'}]`
+        : `[answered${e.bot ? ' by a bot' : ''}: ${e.answers ? short(e.answers.map((a) => a.join(', ')).join('; ')) : 'declined'}]`
     case 'turn_start':
       return `--- turn ${e.turn} ---`
     case 'turn_end':

@@ -85,6 +85,7 @@ export const seedHelpers = (): HelperSeed[] => [
 ]
 // Friday, 17:00.
 const FRIDAY = { kind: 'schedule' as const, cron: '0 17 * * 5', tz: Intl.DateTimeFormat().resolvedOptions().timeZone }
+const BEGUN = 'I looked around. Two chats wait for an answer. I take the first one now.'
 const PROMPT = 'Every Friday tell me what changed in the project.'
 export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSeed[] = []) {
   const born = Date.now()
@@ -214,8 +215,10 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
       const { ask, ...was } = stateOf(id)
       if (!ask || ask.at !== at) throw new HostError('stale', 'the bot asks for something else now')
       if (helper) put(host, helper)
-      setState(host, id, was)
+      setState(host, id, helper ? { ...was, ...ask.rules } : was)
       cx.emit({ type: 'hosts', host })
+      const s = helper && ask.first && talkOf(host, id)
+      if (s) mods().play(host, s.id, turnOf(s.lastSeq + 1, [[600, { type: 'assistant_text', text: BEGUN }]]))
       return {}
     },
     'helper.set': (host, { id, off, quiet, every }) => {
@@ -243,14 +246,36 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
       later(1200, () => mods().push(host, at.id, { type: 'bot_said', ...by, text: answer, task: task.id }))
       return { id: call }
     },
+    'helper.did': (host, { id }) => {
+      must(host, id)
+      const [a, b] = cx.H(host).sessions.filter((s) => s.kind === 'chat' && !s.helper && !s.parent)
+      if (id !== EDITOR || !a || !b) return { deeds: [] }
+      const at = (n: number, minutes: number) => ({ id: n, ts: born - minutes * 60_000 })
+      return {
+        deeds: [
+          { ...at(2, 12), kind: 'answer', chat: a.id, title: a.title, text: 'Which currency first? EUR (the ticket)' },
+          { ...at(1, 95), kind: 'wake', chat: b.id, title: b.title, text: 'The network is back. Go on.' },
+        ],
+      }
+    },
+    'helper.offers': (host) => ({
+      offers: seed.some((s) => s.host === host)
+        ? [
+            { kind: 'chats', n: 3 },
+            { kind: 'checks', n: 4, project: 'shop' },
+            { kind: 'issues', n: 6, project: 'site' },
+          ]
+        : [],
+    }),
     'helper.agent_ask': noAgents,
+    'helper.agent_answer': noAgents,
     'helper.agent_look': noAgents,
     'helper.agent_say': noAgents,
     'helper.agent_task': noAgents,
   }
   return {
     handlers,
-    // A message in a bot's conversation. One without a job takes what the human wrote and begins; "more" asks for
+    // A message in a bot's conversation. One without a job tells how it understood the human, and begins on their yes; "more" asks for
     // more rights; "task <what>" starts one.
     talkTurn(host: string, s: Session, text: string, images?: ImageRef[], files?: FileRef[]): Step[] {
       const x = must(host, s.helper!),
@@ -261,16 +286,20 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
         ...turnOf(n, [[600, { type: 'assistant_text', text: words }]]),
       ]
       if (!hasJob(x)) {
-        later(700, () => {
-          put(host, { ...x, name: titleOf(text) || x.name, prompt: text })
-          changed(host)
-        })
-        return say('I take it. I look at the projects first, and tell you what I see.')
+        const helper = { ...x, name: titleOf(text) || x.name, prompt: text },
+          rules = { may: ['answer' as const], on: ['chat-waits' as const, 'chat-failed' as const], asks: ['money'] }
+        later(700, () => setState(host, x.id, { ...was, ask: { at: Date.now(), helper, rules, first: true } }))
+        return say('This is how I understood it.')
       }
       if (text === 'more') {
         const helper: Helper = { ...x, permission: 'bypass', maxUsd: 20 }
         later(700, () => setState(host, x.id, { ...was, ask: { at: Date.now(), helper } }))
         return say('I need more for that. Say yes on the card.')
+      }
+      if (text === 'sentry') {
+        const needs = { name: 'Sentry', why: 'I do not see why the cart fails for buyers. Sentry has these errors.' }
+        later(700, () => setState(host, x.id, { ...was, ask: { at: Date.now(), helper: x, needs } }))
+        return say('I miss one service for that.')
       }
       const title = /^task (.+)$/.exec(text)?.[1],
         at = cx.H(host).workspaces.find((w) => worksIn(x, w.projectId) && !w.archivedAt)
@@ -287,6 +316,9 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
         x = of(host).find((y) => y.id === EDITOR)!
       states.set(EDITOR, {
         every: LOOK_MINUTES.usual,
+        may: ['answer'],
+        on: ['chat-waits', 'chat-failed'],
+        asks: ['money'],
         wakes: [{ id: asAutomationId('5e1f0000-0000-4000-8000-0000000000a1'), text: PROMPT, on: FRIDAY }],
       })
       const t = talk(host, EDITOR),

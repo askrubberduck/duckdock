@@ -1,11 +1,11 @@
 /** @jsxImportSource react */
 // The composer under the chat (or All changes): a new chat's with its agent, model and permission, or the chat's;
 // and the missing-agent banner over it.
-import { Fragment, type Dispatch, type SetStateAction } from 'react'
+import { Fragment, type Dispatch, type SetStateAction, useContext } from 'react'
 
 import { canSteerQueued, permissionFixed, steersNow, traitsOf, isAgent } from '../../agents.ts'
 import { otherAgent, rereadNote } from '../../client/agents/models.ts'
-import { callable } from '../../client/bots/helpers.ts'
+import { callable, talkPlaceholder } from '../../client/bots/helpers.ts'
 import type { BoxPick } from '../../client/box/box.ts'
 import { fromChat, type Handoff } from '../../client/chat/handoff.ts'
 import type { Ev } from '../../client/chat/transcript.ts'
@@ -32,6 +32,7 @@ import type { ToolActs } from '../acts/tools.ts'
 import { loginTip } from '../agents/hosts.tsx'
 import { ModelMenu, type Slot } from '../agents/models.tsx'
 import type { WsClient, Row } from '../app-types.ts'
+import { Talk } from '../bots/talk.tsx'
 import { BoxChip, useChatBox } from '../chat/box-chip.tsx'
 import { ChildrenChip, type ChildActs } from '../chat/children.tsx'
 import { DraftComposer } from '../chat/composer.tsx'
@@ -304,6 +305,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
   const box = useChatBox(call, cur.host.name, cur.session)
   const held = !pending ? lastHeld : undefined
   const isBusy = midTurn(cur.session.status),
+    bot = useContext(Talk)?.row,
     talk = !!cur.session.talk // a bot's: a pick of a model or rights changes the bot
   // hostd's queue: Enter steers into the running turn, else it queues behind the turn (or the queue)
   const now = steersNow(steers(), cur.session, cur.session.queue?.filter((q) => !q.sending).length ?? 0)
@@ -318,7 +320,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
       rows={phone ? 1 : 2}
       placeholder={
         talk
-          ? t('helper.write')
+          ? talkPlaceholder(bot)
           : phone
             ? t('chat.placeholderPhone')
             : isBusy

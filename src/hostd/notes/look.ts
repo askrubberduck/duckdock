@@ -45,7 +45,7 @@ function talkOf(events: readonly SessionEvent[], opened: number | undefined, cle
       case 'question':
         return by('agent', ...e.questions.map((q) => q.text))
       case 'answered':
-        return by('human', ...(e.answers ?? []).map((a) => a.join(', ')))
+        return by(e.bot ? 'agent' : 'human', ...(e.answers ?? []).map((a) => a.join(', ')))
       case 'approval_resolved':
         return e.by ? [] : by('human', e.message)
       case 'user':

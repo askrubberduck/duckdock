@@ -1103,17 +1103,25 @@ The factory has four views: Floor, Board, Causes and Line. The foreman has its o
   name and Open the task, and the change that the bot asks for. The answer goes to the task. While a task is open
   beside, its question is there alone. A task's plan is read and
   answered in the task.
-- A new bot has no job. Its page asks what to take on. From the human's first words the bot takes its name, goal and
-  projects and begins in the same turn: no card, no start button. The card "Allow the changes?" comes only for what the
-  human alone gives: more rights, dollars or projects, or another goal. It has the lines that differ, with Allow,
-  Change the rights and Keep as it is.
-- About (`app/bots/about.tsx`) is a panel at the right, open at first in a window from 1200px, over the page on a phone. It
-  has the goal, what the bot thinks, its plans, what it remembers (three notes, then All), the switch "Works by itself"
-  with the rhythm of its looks and its exact times, what it may do, the messenger and, with the factory on, the switch
-  "Advise the foreman". Stop, Start the talk anew and Remove are at the end. The form (`BotForm`) changes the name, the
+- A new bot has no job. Its page says what the last week shows and offers three jobs (`.bot-idea`), More examples has the
+  rest. A click says the job for the human, and the composer takes other words. The answer is one card with the bot's
+  name: its job, what it will do by itself (`check`), what it asks about (`messageSquare`), and a muted line with the
+  projects, the rights and the dollars a day. Begin starts it, Change opens the form, and words in the composer correct the card.
+  The human never picks events, tools or rights there.
+- Later the card "Allow the changes?" comes only for what the human alone gives: more rights, dollars or projects,
+  another goal, or less that it asks about. It has the lines that differ, with Allow, Change the rights and Keep as it
+  is. The card "Needs …" names a service that the bot's tasks lack and why: Connect opens the host's MCP Relay and
+  leaves the card, It is connected and Do without it tell the bot so.
+- About (`app/bots/about.tsx`) is a panel at the right, over the page on a phone. In a window from 1200px it is open at
+  first once the bot has a job. It has what the bot does now, what it does by itself, what it asks about, what it
+  remembers (three notes, then All), today's count of things done and dollars with the Journal, and the switch "Works by
+  itself". The human changes the rest by words. Then come the messenger and, with the factory on, the switch "Advise the
+  foreman". Stop, Start the talk anew and Remove are at the end. The form (`BotForm`) changes the name, the
   instruction, the model, the permission, the projects and the dollars a day. If a kit changed the instruction, the
   panel has Compare (a line diff) and Take the new one. On a paired device you
   can answer the tasks, Stop, and Start the talk anew. It changes nothing else.
+- The Journal is a dialog: each thing that the bot did by itself, its time, and Not like that, which says so in the
+  conversation. A chat's question that a bot answered says "answered by the bot …".
 - Remove asks. The toast after it brings the bot back with its memory.
 - `@` in a chat lists the bots and the foreman first, then the chats and the files. A message with a bot's name goes to that bot. Its
   answer comes into the chat under its name with the muted word "bot". The chat's agent does not run.

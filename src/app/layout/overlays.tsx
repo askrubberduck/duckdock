@@ -279,6 +279,7 @@ export const boards = (
           nav={nav}
           dialog={dialog}
           openChat={(h, s) => (setScreen(null), pickChat(h, s))}
+          toMcp={() => settings('mcp', { host: screen.host })}
           confirm={confirm}
           left={() => setScreen(null)}
         />

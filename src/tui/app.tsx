@@ -798,6 +798,7 @@ export function App({ deps }: { deps: AppDeps }) {
             opened: chat.opened,
             asker: chat.asker,
             bot: chat.bot,
+            offers: chat.offers,
             pending: chat.pending,
             quest: chat.quest,
             started: chat.started,
