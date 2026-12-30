@@ -238,6 +238,8 @@ export type Ctx = Deps & {
   turnStatOf(id: SessionId): { turn: number; stat: DiffStat[] } | undefined
   workspaceDiff(p: Params<'workspace.diff'>): Promise<Result<'workspace.diff'>>
   // sessions/box.ts: where the chats' commands run.
+  boxTerm: ReturnType<typeof createSessionBox>['boxTerm']
+  boxed: ReturnType<typeof createSessionBox>['boxed']
   boxFor(s: Session): BoxChoice | undefined // sessions/agent.ts: its agent has box_run
   boxWay(s: Session): 'tool' | 'auto' | undefined // sessions/agent.ts: what its agent gets of the choice
   boxPool(s: Session): PeerHost[] | undefined // sessions/heavy.ts: where its heavy programs may go; none: not in the pool
@@ -400,7 +402,8 @@ export function createSessions({
     boxPicked: (c: BoxChoice) => cx.boxPicked(c), // an automation's
     dropFiles: (s: Session) => cx.dropFiles(s), // the prune's
     liveSecrets: (id: SessionId) => cx.liveSecrets(id), // the screen's tools
-    boxed: (s: Session) => !!cx.boxFor(s), // the terminals'
+    boxed: (s: Session) => cx.boxed(s), // the terminals'
+    boxTerm: (...a: Parameters<Ctx['boxTerm']>) => cx.boxTerm(...a),
     async stopAll() {
       cx.down = true
       endWaits() // a turn that waits for a subchat gets its answer as a message after the restart

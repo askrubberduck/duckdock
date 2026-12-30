@@ -6222,7 +6222,7 @@ export const en = {
   'term.take': 'Take control',
   'term.driven': '{agent} controls the terminal: {chat}',
   'perm.termsHint':
-    'What a chat’s agent does in the terminals of its workspace. It types in those that it opened and in those that you gave it. The command rules above hold for what it types, in every mode. A command there runs outside a sandbox. Less access works at once. An open chat gets more after its agent restarts.',
+    'What a chat’s agent does in the terminals of its workspace. It types in those that it opened and in those that you gave it. The command rules above hold for what it types, in every mode. A chat whose commands run in a container gets its terminals inside it. For other chats, a command there runs on the host. Less access works at once. An open chat gets more after its agent restarts.',
   'term.old': 'duckdock on {host} is older and cannot do this with a terminal. Update it.',
   'queue.tuiMove': 'J/K move',
   'queue.tuiResume': 'r resume',

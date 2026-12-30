@@ -65,6 +65,8 @@ export function termVerdict(rules: readonly PermissionRule[], x: unknown) {
   const v = found.find((y) => y.decision === 'deny') ?? found.find((y) => y.decision === 'ask') ?? found[0]
   return v && { ...v, ...(ran.length && { command: all }) }
 }
+// Whether it ends a line: a command may begin.
+export const termStarts = (x: unknown) => read(x).ran.length > 0
 export function termTyped(x: unknown) {
   const { id, lines } = read(x)
   if (lines.length) open.set(id, lines)

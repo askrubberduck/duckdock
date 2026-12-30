@@ -7,7 +7,7 @@ import { join } from 'node:path'
 
 import { rpcLine } from '../../lib/lines.ts'
 import { type BoxEngineState, HostError, type PoolRoom } from '../../protocol.ts'
-import { type BoxAsk, boxAsk } from '../../schema/params/box.ts'
+import { type BoxAsk, boxAsk, boxTyped } from '../../schema/params/box.ts'
 import { parse } from '../../schema/settings.ts'
 import { type End, taker, toFile } from '../splice.ts'
 import type { BoxExec, BoxNeed } from './engine.ts'
@@ -31,6 +31,7 @@ export type Answers = {
   commit: {}
   leave: {}
   exec: BoxExec
+  tty: {}
   out: {}
   net: {}
   netImage: {}
@@ -161,6 +162,26 @@ export function createBoxServe(o: {
       if (!cut.aborted) check(owner, name)
       return r
     },
+    async tty({ name, argv, op: _, ...x }, { owner, raw }) {
+      const t = await o.boxes.tty(owner, name, argv, x)
+      return raw(async (s) => {
+        const { line } = taker(s.read)
+        const typed = async () => {
+          for (;;) {
+            const m = parse(boxTyped, JSON.parse(await line()), '')
+            if ('typed' in m) t.type(Buffer.from(m.typed, 'base64'))
+            else t.size(m.cols, m.rows)
+          }
+        }
+        typed().catch(() => (t.kill(), s.kill())) // it closed, or broke the rules
+        try {
+          for await (const b of t.shows) await s.write(b)
+          await s.end()
+        } finally {
+          t.ended()
+        }
+      })
+    },
     out: ({ name, argv, dir, stdin }, { owner, e, take, raw }) =>
       new Promise((answer, fail) => {
         check(owner, name)
@@ -195,7 +216,7 @@ export function createBoxServe(o: {
             .catch(() => {})
             .finally(() => cut.abort())
         }
-        if (!left && a.op !== 'out' && a.op !== 'net' && a.op !== 'netImage') watch()
+        if (!left && a.op !== 'out' && a.op !== 'tty' && a.op !== 'net' && a.op !== 'netImage') watch()
         const cx: Cx = {
           owner,
           e: o.boxes.engineOf(owner),

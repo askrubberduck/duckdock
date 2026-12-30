@@ -357,6 +357,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
     'screen.logs': noAgents,
     'screen.open': noAgents,
     'screen.act': noAgents,
+    'term.box': noAgents,
     'term.agent_list': noAgents,
     'term.agent_open': noAgents,
     'term.agent_send': noAgents,

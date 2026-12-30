@@ -95,12 +95,16 @@ export interface HostMethods {
   // The human lets a chat's agent type in a terminal of its workspace; no session: takes it back. kind refused: this
   // host's settings give agents no such access.
   'term.give': {}
+  // The program of a terminal that runs in a chat's container (HostTerm.box), once for the token that hostd gave it. Then
+  // a raw stream: a BoxTyped a line there (schema/params/box.ts), and what the terminal shows back.
+  'term.box': {}
   // The MCP tools of an agent, on its own workspace's terminals, by HostTerm.id. kind refused: this host's settings give
   // agents no such access, a chat that only reads or plans would act, or the terminal is the human's; absent: it ended.
   // mine: this chat's agent types there. text: as plain lines, the newest last. why: why the wait ended.
+  // old: its container is busy with another call, so the files there may be older than the workspace's.
   'term.agent_list': { terms: AgentTerm[] }
   'term.agent_open': AgentTerm
-  'term.agent_send': {}
+  'term.agent_send': { old?: true }
   'term.agent_read': { term: AgentTerm; text: string }
   'term.agent_wait': { term: AgentTerm; text: string; why: 'idle' | 'text' | 'said' | 'time' }
   // on: this connection gets the load notification; hostd samples its load while one connection has it on.

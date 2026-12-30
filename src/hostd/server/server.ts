@@ -83,6 +83,7 @@ import { createBotLook } from '../bots/look.ts'
 import { createBotMail } from '../bots/mail.ts'
 import { createOffers } from '../bots/offers.ts'
 import { type BotTalk, createBotTalk } from '../bots/talk.ts'
+import { createBoxTerms } from '../box-terms.ts'
 import { appleThere } from '../box/apple.ts'
 import { createBoxes } from '../box/box.ts'
 import { boxDocker } from '../box/docker.ts'
@@ -1369,6 +1370,8 @@ export async function startServer(
       rules: (s) => settings.commandRules(s.workspace.projectId),
       ask: (s, input) => sessions.hostAsk(s.id, 'mcp__duckdock__term_send', input),
       boxed: sessions.boxed,
+      boxes: createBoxTerms({ home, open: sessions.boxTerm, redact }),
+      raw,
       dir: (s) => sessions.workspaceTerm(s.workspace.id).dir,
       clean: (s, x) => redact(x, sessions.liveSecrets(s.id) ?? {}),
       watch: terms.watch,

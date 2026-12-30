@@ -13,9 +13,11 @@ import {
   TERM_WAIT_MAX,
 } from '../../protocol.ts'
 import type { PermissionRule } from '../../schema/settings.ts'
-import { termForget, termTyped, termVerdict } from '../term-rules.ts'
+import { boxTermOf, type createBoxTerms } from '../box-terms.ts'
+import type { End } from '../splice.ts'
+import { termForget, termStarts, termTyped, termVerdict } from '../term-rules.ts'
 import { hostTerms, termGive, termOpen, termRename, termText, termType } from '../terms.ts'
-import type { Handlers } from './server.ts'
+import type { Handlers, Sock } from './server.ts'
 
 const TEXT_MAX = 40_000, // characters of one answer: about 10k tokens
   OWN_MAX = 8, // terminals one chat keeps open
@@ -28,20 +30,20 @@ export const termHandlers = (o: {
   reads: (s: Session) => boolean // a chat that changes nothing
   rules: (s: Session) => PermissionRule[] // its project's command rules
   ask: (s: Session, input: unknown) => Promise<string | undefined> // the human's answer to a term_send (sessions hostAsk)
-  boxed: (s: Session) => boolean // its commands run in a container
+  boxed: (s: Session) => { sandbox: boolean; key: string } | undefined // its commands run in a container
+  boxes: ReturnType<typeof createBoxTerms>
+  raw: (s: Sock) => End
   dir: (s: Session) => string // its workspace's folder, for a new terminal
   clean: <T>(s: Session, v: T) => T // the secrets go out
   watch: () => void // what their programs say is heard
   changed: () => void // the clients read the list again
 }) => {
-  const off = (s: Session) =>
+  const off = () =>
     o.agents() === 'off'
       ? 'agents have no access to the terminals on this host: the human allows it in Settings, Permissions'
-      : o.boxed(s)
-        ? 'the commands of this chat run in a container, and the terminals run on the host: use box_run'
-        : undefined
+      : undefined
   const mayAct = (s: Session) =>
-    off(s)
+    off()
     ?? (o.reads(s)
       ? 'a chat that only reads does not type in a terminal'
       : o.agents() === 'look'
@@ -52,7 +54,7 @@ export const termHandlers = (o: {
   }
   const looker = (token: string) => {
     const s = o.caller(token)
-    refuse(off(s))
+    refuse(off())
     return s
   }
   const actor = (token: string) => {
@@ -61,8 +63,15 @@ export const termHandlers = (o: {
     if (planning(s)) refuse('this chat is in plan mode: it only looks at the terminals. Put the command in the plan')
     return s
   }
+  // A chat whose commands run in a container finds its own terminals there alone: one of the host is the way out.
+  // The one of its choice now: one of the choice before may reach more.
+  const its = (s: Session, x: HostTerm) => {
+    const box = o.boxed(s),
+      at = boxTermOf(x.id!)
+    return !box || (at?.chat.id === s.id && at.key === box.key)
+  }
   const termsOf = async (s: Session) =>
-    (await hostTerms(new Set([s.workspace.id]))).terms.filter((x) => x.workspace === s.workspace.id)
+    (await hostTerms(new Set([s.workspace.id]))).terms.filter((x) => x.workspace === s.workspace.id && its(s, x))
   const find = async (s: Session, id: string) => {
     const x = (await termsOf(s)).find((y) => y.id === id)
     if (!x) throw new HostError('absent', 'no such terminal in this workspace: it ended, or it moved. See term_list')
@@ -88,13 +97,16 @@ export const termHandlers = (o: {
     return all.slice(from + 1).join('\n')
   }
   return {
+    'term.box': (p, s) => o.boxes.attach(p, () => o.raw(s)),
     'term.give': async (p) => {
+      const x = (await hostTerms(new Set([p.workspace]))).terms.find((y) => y.workspace === p.workspace && y.n === p.n)
       if (p.session !== undefined) {
         const s = o.chat(p.session)
         if (!s || s.workspace.id !== p.workspace) throw new HostError('refused', 'no such chat in this workspace')
         refuse(mayAct(s))
+        if (x && !its(s, x))
+          refuse('the commands of that chat run in a container: it gets only a terminal that it opened there itself')
       }
-      const x = (await hostTerms(new Set([p.workspace]))).terms.find((y) => y.workspace === p.workspace && y.n === p.n)
       if (x?.id) termForget(x.id) // what the human left on its line is not the agent's
       const r = await termGive(p)
       o.changed()
@@ -109,7 +121,10 @@ export const termHandlers = (o: {
         workspace = s.workspace.id
       if ((await termsOf(s)).filter((x) => x.agent === s.id).length >= OWN_MAX)
         refuse(`this chat has ${OWN_MAX} terminals: use one of them again, or ask the human to end one`)
-      const { n, id } = await termOpen({ workspace }, o.dir(s))
+      const box = o.boxed(s),
+        begun = box && o.boxes.begin(s, box)
+      const { n, id } = await termOpen({ workspace }, begun?.dir ?? o.dir(s), begun?.cmd)
+      begun?.done(id)
       await termGive({ workspace, n, session: s.id })
       if (name) await termRename({ workspace, n, label: name })
       o.watch()
@@ -134,8 +149,9 @@ export const termHandlers = (o: {
         refuse(await o.ask(s, o.clean(s, { description, ...typed, ...(command && { command }) })))
         ;({ s, x } = await look()) // the human's answer may have taken long
       }
+      const fresh = termStarts(typed) ? await boxTermOf(terminal)?.fill?.() : undefined
       termTyped(typed)
-      if (await termType(x, s.id, text, keys)) return {}
+      if (await termType(x, s.id, text, keys)) return fresh === false ? { old: true } : {}
       termForget(terminal)
       refuse(taken)
       return {}

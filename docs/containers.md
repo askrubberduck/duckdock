@@ -63,6 +63,9 @@ setup = "npm ci"
   this image from the default branch.
 - A container stops after 15 minutes without a command, and Apple's after a minute. duckdock removes it after a day without a command, or when you
   archive its workspace on the same host. The next command makes a new one.
+- A terminal that an agent opens in such a chat runs in the same container. The container stays up while the terminal is
+  open. The container ends with its terminals if you stop a command, a command runs out of time, or the image or the setup changes. A host keeps terminals in
+  as many containers at one time as it runs commands. A server in a sandbox cannot be opened from outside it.
 - The settings of a host hold its limits: memory, cores, commands at one time outside the pool, work on battery, days to
   keep.
 - If the disk under the containers has less than 2 GB free, duckdock stops what runs in them.

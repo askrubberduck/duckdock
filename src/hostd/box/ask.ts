@@ -63,6 +63,8 @@ export type BoxAt = {
     argv: string[],
     x: { env?: Record<string, string>; stdin?: Blob; ms: number; signal?: AbortSignal },
   ): Promise<BoxExec>
+  // argv in a terminal, until either end goes: a BoxTyped a line there, what it shows back.
+  tty(argv: string[], x: { cols: number; rows: number }): Promise<End>
   // What argv writes, as it comes; a failure or a cut throws.
   out(argv: string[], stdin: Blob, signal: AbortSignal): Promise<AsyncIterable<Uint8Array>>
   // Its files as an image, which image finds: those of tree.
@@ -191,6 +193,23 @@ export function boxPort(open: () => Promise<End>): BoxPort {
             s.kill()
           }
         })()
+      },
+      async tty(argv, x) {
+        const s = await open()
+        begin(s, { op: 'tty', name, argv, dir, ...x })
+        const read = afterAnswer(s.read)
+        try {
+          const first = await read.next()
+          if (first.done) throw new HostError('disconnected', 'the host gave no answer')
+          const all = async function* () {
+            yield first.value
+            yield* read
+          }
+          return { ...s, read: all() }
+        } catch (e) {
+          s.kill()
+          throw e
+        }
       },
       async exec(argv, { env = {}, stdin, ms, signal }) {
         const a = { op: 'exec' as const, name, argv, env, ms, dir }

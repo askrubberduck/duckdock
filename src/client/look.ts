@@ -543,6 +543,9 @@ export const PROGRAM_ROLE: Record<Said['state'], Role> = {
   blocked: 'warn',
   error: 'err',
 }
+// Where a terminal runs, if not on its own host: a chat's container.
+export const termPlace = ({ box }: Pick<HostTerm, 'box'>) =>
+  box ? [box.sandbox && t('box.sandbox'), box.host].filter(Boolean).join(' · ') : ''
 export const programWord = (p?: Said, lang?: Lang) =>
   !p || p.state === 'idle'
     ? ''

@@ -47,6 +47,7 @@ import {
   type WorkspaceId,
 } from '../protocol.ts'
 import { asSessionId } from '../protocol/ids.ts'
+import { boxTermOf } from './box-terms.ts'
 import type { End } from './splice.ts'
 
 const run = (argv: string[]) => runFile(argv, { timeoutMs: 5000 })
@@ -131,8 +132,8 @@ async function running() {
 }
 
 // Whether a program runs in each terminal: one of its own, or one its shell has in front.
-const busyIn = (rows: { pid: string; name: string }[], front: Awaited<ReturnType<typeof inFront>>) =>
-  rows.map((x) => !SHELL.test(x.name) || front.get(x.pid)?.own === false)
+const busyIn = (rows: { id: string; pid: string; name: string }[], front: Awaited<ReturnType<typeof inFront>>) =>
+  rows.map((x) => boxTermOf(x.id)?.busy ?? (!SHELL.test(x.name) || front.get(x.pid)?.own === false))
 
 // A terminal's reader (term-status.ts), in place of any it has: an older duckdock's too, on the first list of this one.
 const readBy = new Set<string>() // terminals' ids
@@ -169,6 +170,7 @@ async function termsOf(
   return rows
     .map(({ session, workspace, n, id, label, agent, dir, at, status, name }, i) => {
       const { status: said, call } = readSaid(status),
+        box = boxTermOf(id)?.box,
         shown = said && (busy[i] || outlives(said)) ? said : undefined // at the shell's prompt its program ended
       if (said && !shown) stale(session, id, call?.note ? { call } : {})
       else idle.delete(id)
@@ -178,8 +180,8 @@ async function termsOf(
         id,
         ...(label && { label }),
         ...(agent && { agent }),
-        ...(dir && { dir }),
-        name: shownName(args.get(leaders[i]!) ?? '', name),
+        ...(box ? { box } : dir && { dir }),
+        name: box ? 'sh' : shownName(args.get(leaders[i]!) ?? '', name),
         busy: busy[i]!,
         at,
         ...(shown && { status: shown }),
@@ -276,10 +278,10 @@ export async function termMove(p: Params<'term.move'>): Promise<Result<'term.mov
   void readStatus(termName(p.to, n)) // its reader writes by the name it was given
   return { n }
 }
-// dir: the workspace's own, for one of a workspace.
-export async function termOpen(p: Params<'term.open'>, dir?: string): Promise<Result<'term.open'>> {
+// dir: the workspace's own, for one of a workspace. cmd: what runs there, no shell.
+export async function termOpen(p: Params<'term.open'>, dir?: string, cmd?: string[]): Promise<Result<'term.open'>> {
   const { n, out } = await numbered(p.workspace, (name) =>
-    runFile(tmuxOpen(name, p.dir ?? dir), { cwd: homedir(), env: loginEnv(), timeoutMs: 5000 }),
+    runFile(tmuxOpen(name, p.dir ?? dir, cmd), { cwd: homedir(), env: loginEnv(), timeoutMs: 5000 }),
   )
   const id = termId(out)
   readBy.add(id)

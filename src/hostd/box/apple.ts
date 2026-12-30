@@ -75,7 +75,7 @@ type Listed = { id: string; configuration: { labels: Record<string, string> }; s
 type Notes = { images: Record<string, Record<string, string>>; base: Record<string, number> }
 
 export function boxApple({ id, pulls, home }: { id: string; pulls: boolean; home: string }): BoxEngine {
-  const { cli, must, quietly, net, over, exec, out } = engineCli('container')
+  const { cli, must, quietly, net, over, exec, tty, out } = engineCli('container')
   const own = ownRoot(home)
   mkdirSync(own, { recursive: true, mode: 0o700 })
   const box = (name: string) => `duckdock-${sha(id, name)}`,
@@ -358,6 +358,7 @@ export function boxApple({ id, pulls, home }: { id: string; pulls: boolean; home
       for (const f of [file, ...allTools()]) rmSync(f, { force: true })
     },
     exec: (name, argv, o) => exec(user(name), argv, o),
+    tty: (name, argv, o) => tty(user(name), argv, o),
     out: (name, argv, dir, stdin, source) => out(user(name), argv, dir, stdin, source),
   }
   return self
