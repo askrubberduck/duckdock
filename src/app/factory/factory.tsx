@@ -5,7 +5,7 @@
 // settings, factory/metrics.tsx; M too). Then
 // the YOU strip: one entry per thing the human owes (a gate proposal, an agent's question, a document, a dispute, a
 // merge's accept M5/M6, a project's release to sign off, a repeated cause), a line of its question and
-// one button. A chip, a card or an entry opens the ticket card (factory/card.tsx) with its answer form on top: the
+// one button (factory/you.tsx). A chip, a card or an entry opens the ticket card (factory/card.tsx) with its answer form on top: the
 // forms are factory/needs.tsx's and factory/gate.tsx's. Each item's words are factory/codes.ts's: board codes, not translated.
 // Motion is a change of state only (motion.ts); a ticket the line dropped by itself (done or canceled outside) says
 // so in one toast at the bottom, 4 s.
@@ -20,34 +20,19 @@ import { foremanOf } from '../../client/factory/foreman.ts'
 import { gateAct } from '../../client/factory/gate.ts'
 import { heldBy } from '../../client/factory/held-by.ts'
 import {
-  actsFor,
   backlogOf,
-  type CardAct,
   type PlainAct,
-  CLASS_NAMES,
   dropAsk,
   GATE_KEYS,
   gateVerdicts,
   refine,
-  resolveActs,
-  failedReview,
   short,
-  PUSH,
   whyLine,
-  outcomeText,
   titleOf,
 } from '../../client/factory/lane.ts'
 import { useMetrics } from '../../client/factory/metrics.ts'
 import { onLanded, readFactory, useFactoryLists } from '../../client/factory/reads.ts'
-import {
-  failing,
-  factoryScreen,
-  haltLine,
-  projectName,
-  questionOf,
-  signoffText,
-  type ScreenTok,
-} from '../../client/factory/screen.ts'
+import { factoryScreen, haltLine, projectName, signoffText, type ScreenTok } from '../../client/factory/screen.ts'
 import { placeWord, providerOut } from '../../client/look.ts'
 import { noteOf, peekTickets, pickGate, picksOf, readSettings, useItemDrafts } from '../../client/scope.ts'
 import { msg, state, ticketIdOf } from '../../client/store.ts'
@@ -63,7 +48,6 @@ import {
   type Session,
   type SessionId,
   needOf,
-  perKind,
   waitIdOf,
   waitOf,
   placeOf,
@@ -72,7 +56,7 @@ import {
 } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
 import { useAsk } from '../hooks/use-ask.ts'
-import { chipMenu, lineMenu, rankMenu } from '../items/factory.ts'
+import { chipMenu, itemActs, lineMenu, rankMenu } from '../items/factory.ts'
 import { keyOf, letter } from '../keys.ts'
 import { JustKept } from '../notes.tsx'
 import { Menu, Popover, Select, type Anchor, type MenuItems } from '../ui/menu.tsx'
@@ -101,6 +85,7 @@ import { formNeed, inboxOf } from './needs.tsx'
 import { justTaken, type TakenRule } from './offer.tsx'
 import { type FactoryProject } from './parts.tsx'
 import { enqueueAt, fitting, originOf } from './pool.ts'
+import { yousOf, youStrip } from './you.tsx'
 
 export interface Enqueue {
   host: string
@@ -115,20 +100,6 @@ export type FactoryView = 'floor' | 'board' | 'causes' | 'line'
 // A project's colour (its stripe), by its place on the screen.
 const pcOf = (n: number) => `var(--series-${(n % 8) + 1})`
 const TOAST_MS = 4000
-
-// A YOU strip entry: its key, the action (board code), its question in a line, its one button; k: the card it opens.
-type You = {
-  k: string
-  key: string
-  pc?: string
-  action: string
-  q: string
-  btn: { label: string; act: () => unknown }
-  where?: string // project · host
-  fail?: boolean // it waits for you on a failure (a failed review, a dispute, a run back from its limits)
-  ts?: number // since when
-  open?: () => void // its key's click, else its card
-}
 
 export function Factory({
   client,
@@ -329,120 +300,32 @@ export function Factory({
     },
   }
 
-  // An item's acts: its card's buttons and its chip's menu, client/factory/lane.ts actsFor's (a note's own: its card opens on its
-  // form); then its ticket, chat and its project's halt.
+  // An item's acts (app/items/factory.ts): its card's buttons (own) and its chip's menu; then its ticket, its chat and
+  // its project's halt.
   const call = (x: Tok, a: FactoryAct) => () => send(x.p.host, x.i, a)
-  // own: the open card's own row, where a note's act has its form below it already
   const actsOf = (x: Tok, own = false): InspectAct[] => {
-    const { p, i } = x,
+    const { p, i, k } = x,
       chat = chatOf(p.host, i)
-    const card = () => setOpen(x.k)
-    const ACT: Record<CardAct, () => InspectAct[]> = {
-      answer: () => (own ? [] : [{ label: t('factory.answer'), act: card }]),
-      keep: () => [{ label: t('factory.keep'), act: call(x, { do: 'keep' }) }],
-      dropCriterion: () => [{ label: t('factory.dropCriterion'), act: call(x, { do: 'dropCriterion' }) }],
-      choose: () =>
-        (waitOf(i, 'step')?.outcomes ?? []).map((outcome, n) => ({
-          label: outcomeText(outcome),
-          act: call(x, { do: 'choose', outcome }),
-          ...(!n && { primary: true }),
-        })),
-      go: () => [{ label: t('factory.go'), act: () => verdict(x, 'go'), primary: true }],
-      goAll: () => [
-        {
-          label: t('factory.writes.goAll'),
-          act: call(x, { do: 'go', rows: (i.writes ?? []).map((_, n) => n) }),
-        },
-      ],
-      kill: () => [{ label: t('factory.kill'), act: () => verdict(x, 'kill'), danger: true }],
-      defer: () => [{ label: t('factory.defer'), act: () => verdict(x, 'defer') }],
-      research: () => [{ label: t('factory.research'), act: () => verdict(x, 'research') }],
-      clarify: () => (own ? [] : [{ label: t('factory.clarify'), act: card }]),
-      sign: () => [
-        {
-          label: t('factory.accept.sha', { sha: short(i.sha!) }),
-          title: i.sha!,
-          act: call(x, { do: 'sign' }),
-          primary: true,
-        },
-      ],
-      signoff: () => [signoff(p)],
-      refine: () => [
-        {
-          label: t('factory.refine'),
-          title: t('factory.refineTip'),
-          act: () =>
-            act(
-              p.host,
-              refine(client.call, p.host, i).then((s) => openChat(p.host, s)),
-            ),
-        },
-      ],
-      rework: () => (own ? [] : [{ label: t('factory.rework'), act: card }]),
-      rerun: () => [{ label: t('factory.rerun'), act: () => resolve(p.host, x.k, i, 'rerun'), primary: true }],
-      skip: () => [{ label: t('factory.skip'), act: () => resolve(p.host, x.k, i, 'skip') }],
-      swap: () => [{ label: t('factory.swap'), act: () => resolve(p.host, x.k, i, 'swap') }],
-      already: () => [{ label: t('factory.doneAlready'), act: () => resolve(p.host, x.k, i, 'already') }],
-      reviewAgain: () => [{ label: t('factory.reviewAgain'), act: () => resolve(p.host, x.k, i, 'reviewAgain') }],
-      amend: () => (own ? [] : [{ label: t('factory.amend'), title: t('factory.amendTip'), act: card }]),
-      requeue: () => [{ label: t('factory.requeue'), act: () => resolve(p.host, x.k, i, 'requeue') }],
-      toPr: () => [
-        {
-          label: t(failedReview(i) ? 'factory.toPrAnyway' : 'factory.toPr'),
-          act: () => resolve(p.host, x.k, i, 'toPr'),
-        },
-      ],
-      drop: () => [{ label: t('factory.drop'), act: () => resolve(p.host, x.k, i, 'drop'), danger: true }],
-      stop: () => [
-        {
-          label: t('factory.stop'),
-          act: () =>
-            ask(x.k, {
-              text: t('factory.stopAsk', { key: i.key }),
-              label: t('factory.stop'),
-              act: call(x, { do: 'stop' }),
-            }),
-          danger: true,
-        },
-      ],
-      settle: () => [{ label: t('factory.settle'), title: t('factory.settleWhy'), act: call(x, { do: 'settle' }) }],
-      // its reason's field, on its card
-      escape: () => [
-        {
-          label: t('factory.escape'),
-          act: () => (setEscaping(escaping.k === x.k ? { k: '', why: '' } : { k: x.k, why: '' }), setOpen(x.k)),
-        },
-      ],
-      class: () =>
-        CLASS_NAMES.filter((c) => c !== i.class).map((c) => ({
-          label: t('factory.classSet', { cls: c }),
-          act: call(x, { do: 'class', class: c }),
-          cls: c,
-        })),
-    }
-    // a To PR under way here is busy before its list says so
-    const acts = actsFor(
-      going === x.k ? { ...i, waits: [PUSH] } : i,
-      { signoff: x.f.phase === 'RELEASE' && !!p.signoff },
-      Date.now(),
-    )
-      // the foreman's card below has them
-      .filter((k) => !own || !foremanOf(i)?.act || !resolveActs(i).some((a) => a === k))
-      .flatMap((k) => ACT[k]())
-      // one primary: the first
-      .map((y, n, all) => (y.primary && all.findIndex((z) => z.primary) !== n ? { ...y, primary: false } : y))
-    return [
-      ...acts,
-      ...(openTicket && i.url
-        ? [{ label: t('work.menu.openTicket'), act: () => openTicket(ticketIdOf(p.host, i.project, i.key)) }]
-        : []),
-      // the card has its own in its head
-      ...(chat && !own ? [{ label: t('work.openChat'), act: () => openChat(p.host, chat) }] : []),
+    return itemActs(
+      { i, own, going: going === k, halted: !!p.halted, release: x.f.phase === 'RELEASE' && !!p.signoff },
       {
-        label: t(p.halted ? 'factory.resume' : 'factory.halt'),
-        act: () => halt([p], !p.halted),
+        open: () => setOpen(k),
+        send: (a) => send(p.host, i, a),
+        resolve: (a) => resolve(p.host, k, i, a),
+        verdict: (v) => verdict(x, v),
+        signoff: () => signoff(p),
+        refine: () =>
+          act(
+            p.host,
+            refine(client.call, p.host, i).then((s) => openChat(p.host, s)),
+          ),
+        stop: (go) => ask(k, { text: t('factory.stopAsk', { key: i.key }), label: t('factory.stop'), act: go }),
+        escape: () => (setEscaping(escaping.k === k ? { k: '', why: '' } : { k, why: '' }), setOpen(k)),
+        openTicket: openTicket && (() => openTicket(ticketIdOf(p.host, i.project, i.key))),
+        openChat: chat && (() => openChat(p.host, chat)),
+        halt: () => halt([p], !p.halted),
       },
-    ]
+    )
   }
   const menu = (k: string, at: { x: number; y: number }) => {
     const x = toks.find((y) => y.k === k)
@@ -539,77 +422,29 @@ export function Factory({
     return parts.length ? parts : null
   }
 
-  // The YOU strip: an entry per YOU item, a release's sign-off one a project, then the entries on no item (a repeated cause,
-  // a chat's approval, broken settings…): as many as Needs you counts; a one-click act as its button where it needs no words, else Answer, opening its card.
-  const answer = (k: string) => ({ label: t('factory.you.open'), act: () => setOpen(k) })
-  const mine = s.yous.map((x) => byK.get(x.k)!)
-  const yous: You[] = [
-    ...mine.map((x): You => {
-      const { p, i } = x,
-        n = needOf(i),
-        held = heldBy(x),
-        card = () => (held ? { label: t('factory.you.open'), act: () => toForeman(x.k) } : answer(x.k))
-      // the one click of what it waits for; a kind that needs words or a choice opens its card
-      const btn =
-        n
-        && perKind(
-          {
-            question: card,
-            dispute: card,
-            approval: card,
-            step: card,
-            hold: card,
-            go: () => (i.writes ? card() : { label: t('factory.enqueue'), act: () => verdict(x, 'go') }),
-            watch: card,
-            merge: () => ({ label: t('factory.accept.sha', { sha: short(i.sha!) }), act: call(x, { do: 'sign' }) }),
-          },
-          n,
-        )
-      return {
-        k: x.k,
-        key: i.key,
-        pc: x.pc,
-        action: x.f.detail,
-        q: held?.question ?? questionOf(x),
-        where: where(p),
-        btn: btn ?? card(),
-        fail: failing(i),
-        ts: i.updatedAt,
-      }
-    }),
-    ...s.signoffs.map((p): You => ({
-      k: `${p.host}/${p.id}/signoff`,
-      key: p.releases?.next ?? p.name,
-      pc: pc.get(p),
-      action: 'sign off',
-      q: signoffText(p),
-      where: where(p),
-      btn: signoff(p),
-      open: () => setRel(`${p.host}/${p.id}`),
-    })),
-    ...s.others.map((e): You => {
-      const p = every.find((p) => p.host === e.host && p.id === e.project),
-        chat =
-          e.what === 'approval' && state.hosts.find((h) => h.name === e.host)?.sessions.find((x) => x.id === e.chat.id)
-      const btn = chat
-        ? { label: t('work.openChat'), act: () => openChat(e.host, chat) }
-        : inbox.some((x) => x.k === e.k)
-          ? answer(e.k)
-          : { label: t('factory.settingsOpen'), act: () => openProject(e.host, e.project) } // no form here: its settings do not read
-      return {
-        k: e.k,
-        key: e.key,
-        pc: p && pc.get(p),
-        action: e.what,
-        q: e.q,
-        where: p ? where(p) : e.host,
-        btn,
-        open: btn.act,
-        ...(e.what === 'cause' && { ts: e.cause.updatedAt }),
-        ...(e.what === 'offer' && { ts: e.offer.updatedAt }),
-      }
-    }),
-  ].sort((a, b) => +!!b.fail - +!!a.fail || (a.ts ?? Infinity) - (b.ts ?? Infinity)) // a failure's first, then the oldest
+  // The YOU strip's entries (factory/you.tsx).
+  const yous = yousOf(
+    {
+      mine: s.yous.map((x) => byK.get(x.k)!),
+      signoffs: s.signoffs,
+      others: s.others,
+      projects: every,
+      pc,
+      forms: new Set(inbox.map((e) => e.k)),
+      chatIn: (host, id) => state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === id),
+    },
+    {
+      open: setOpen,
+      toForeman,
+      verdict,
+      call,
+      signoff,
+      openRelease: (p) => setRel(`${p.host}/${p.id}`),
+      openChat,
+      openProject,
+      where,
+    },
+  )
 
   const rank = (host: string, i: FactoryItem, before: string | null) => send(host, i, { do: 'rank', before })
 
@@ -1058,60 +893,7 @@ export function Factory({
               </div>
             ),
           )}
-          {yous.length > 0 && (
-            <div
-              className="vstack"
-              role="region"
-              aria-label={t('factory.you.title')}
-            >
-              {(allYou ? yous : yous.slice(0, 1)).map((y, n) => (
-                <div
-                  key={y.k}
-                  className="decision"
-                  data-you={y.key}
-                >
-                  <div className="decision-head">
-                    <b>
-                      <button
-                        className="link mono"
-                        onClick={() => (y.open ? y.open() : setOpen(y.k))}
-                      >
-                        {y.key}
-                      </button>
-                      {' · '}
-                      {y.action}
-                    </b>
-                    {y.where && <span className="meta">{y.where}</span>}
-                  </div>
-                  <span
-                    className="xs muted trunc"
-                    title={y.q}
-                  >
-                    {y.q}
-                  </span>
-                  <div className="decision-actions">
-                    <button
-                      className="btn accent sm"
-                      onClick={() => y.btn.act()}
-                    >
-                      {y.btn.label}
-                    </button>
-                    {n === 0 && yous.length > 1 && (
-                      // the count: the rest in place, and back
-                      <button
-                        className="btn ghost sm"
-                        aria-expanded={allYou}
-                        data-you-more
-                        onClick={() => setAllYou((v) => !v)}
-                      >
-                        {t(allYou ? 'factory.you.less' : 'factory.you.count', { n: yous.length })}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          {youStrip({ yous, all: allYou }, { open: setOpen, toggle: () => setAllYou((v) => !v) })}
           {rules}
           {form && (
             <EnqueueForm

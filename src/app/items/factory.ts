@@ -1,10 +1,26 @@
-// The Factory's menu (⋯ in its bar): the enqueue form, then a submenu a project (Halt or Resume,
-// its settings).
-import { haltText, queueIn, rankBefore } from '../../client/factory/lane.ts'
+// The Factory page's menus and an item's acts.
+import { foremanOf } from '../../client/factory/foreman.ts'
+import {
+  actsFor,
+  type CardAct,
+  CLASS_NAMES,
+  failedReview,
+  haltText,
+  outcomeText,
+  type PlainAct,
+  PUSH,
+  queueIn,
+  rankBefore,
+  resolveActs,
+  short,
+} from '../../client/factory/lane.ts'
 import { t } from '../../i18n/index.ts'
-import { rankable, type FactoryItem } from '../../protocol.ts'
+import { type FactoryAct, type FactoryItem, type GateVerdict, rankable, waitOf } from '../../protocol.ts'
+import type { InspectAct } from '../factory/inspect.tsx'
 import { type FactoryProject } from '../factory/parts.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
+
+// The bar's menu (⋯): the enqueue form, then a submenu a project (Halt or Resume, its settings).
 
 type LineMenuModel = {
   projects: FactoryProject[]
@@ -63,5 +79,95 @@ export const rankMenu = (
     { label: t('menu.moveDown'), disabled: down === undefined, act: () => rank(down ?? null) },
     { label: t('factory.moveTop'), disabled: top === i, act: () => rank(top.key) },
     null,
+  ]
+}
+
+type ItemActsModel = {
+  i: FactoryItem
+  own: boolean // the open card's own row, where a note's act has its form below it already
+  going: boolean // a To PR under way here: busy before its list says so
+  halted: boolean // its project
+  release: boolean // its project's release waits for a sign-off
+}
+type ItemActsActions = {
+  open: () => unknown // its card, for an act with a form there
+  send: (a: FactoryAct) => unknown
+  resolve: (a: PlainAct) => unknown
+  verdict: (v: GateVerdict) => unknown
+  signoff: () => InspectAct
+  refine: () => unknown
+  stop: (go: () => unknown) => unknown // asked first
+  escape: () => unknown // its reason's field, on its card
+  openTicket?: () => unknown
+  openChat?: () => unknown
+  halt: () => unknown
+}
+// An item's acts: its card's buttons and its chip's menu, client/factory/lane.ts actsFor's; then its ticket, its chat
+// and its project's halt.
+export const itemActs = (
+  { i, own, going, halted, release }: ItemActsModel,
+  { open, send, resolve, verdict, signoff, refine, stop, escape, openTicket, openChat, halt }: ItemActsActions,
+): InspectAct[] => {
+  const call = (a: FactoryAct) => () => send(a),
+    plain = (a: PlainAct) => () => resolve(a)
+  const ACT: Record<CardAct, () => InspectAct[]> = {
+    answer: () => (own ? [] : [{ label: t('factory.answer'), act: open }]),
+    keep: () => [{ label: t('factory.keep'), act: call({ do: 'keep' }) }],
+    dropCriterion: () => [{ label: t('factory.dropCriterion'), act: call({ do: 'dropCriterion' }) }],
+    choose: () =>
+      (waitOf(i, 'step')?.outcomes ?? []).map((outcome, n) => ({
+        label: outcomeText(outcome),
+        act: call({ do: 'choose', outcome }),
+        ...(!n && { primary: true }),
+      })),
+    go: () => [{ label: t('factory.go'), act: () => verdict('go'), primary: true }],
+    goAll: () => [
+      { label: t('factory.writes.goAll'), act: call({ do: 'go', rows: (i.writes ?? []).map((_, n) => n) }) },
+    ],
+    kill: () => [{ label: t('factory.kill'), act: () => verdict('kill'), danger: true }],
+    defer: () => [{ label: t('factory.defer'), act: () => verdict('defer') }],
+    research: () => [{ label: t('factory.research'), act: () => verdict('research') }],
+    clarify: () => (own ? [] : [{ label: t('factory.clarify'), act: open }]),
+    sign: () => [
+      {
+        label: t('factory.accept.sha', { sha: short(i.sha!) }),
+        title: i.sha!,
+        act: call({ do: 'sign' }),
+        primary: true,
+      },
+    ],
+    signoff: () => [signoff()],
+    refine: () => [{ label: t('factory.refine'), title: t('factory.refineTip'), act: refine }],
+    rework: () => (own ? [] : [{ label: t('factory.rework'), act: open }]),
+    rerun: () => [{ label: t('factory.rerun'), act: plain('rerun'), primary: true }],
+    skip: () => [{ label: t('factory.skip'), act: plain('skip') }],
+    swap: () => [{ label: t('factory.swap'), act: plain('swap') }],
+    already: () => [{ label: t('factory.doneAlready'), act: plain('already') }],
+    reviewAgain: () => [{ label: t('factory.reviewAgain'), act: plain('reviewAgain') }],
+    amend: () => (own ? [] : [{ label: t('factory.amend'), title: t('factory.amendTip'), act: open }]),
+    requeue: () => [{ label: t('factory.requeue'), act: plain('requeue') }],
+    toPr: () => [{ label: t(failedReview(i) ? 'factory.toPrAnyway' : 'factory.toPr'), act: plain('toPr') }],
+    drop: () => [{ label: t('factory.drop'), act: plain('drop'), danger: true }],
+    stop: () => [{ label: t('factory.stop'), act: () => stop(call({ do: 'stop' })), danger: true }],
+    settle: () => [{ label: t('factory.settle'), title: t('factory.settleWhy'), act: call({ do: 'settle' }) }],
+    escape: () => [{ label: t('factory.escape'), act: escape }],
+    class: () =>
+      CLASS_NAMES.filter((c) => c !== i.class).map((c) => ({
+        label: t('factory.classSet', { cls: c }),
+        act: call({ do: 'class', class: c }),
+        cls: c,
+      })),
+  }
+  return [
+    ...actsFor(going ? { ...i, waits: [PUSH] } : i, { signoff: release }, Date.now())
+      // the foreman's card below has them
+      .filter((k) => !own || !foremanOf(i)?.act || !resolveActs(i).some((a) => a === k))
+      .flatMap((k) => ACT[k]())
+      // one primary: the first
+      .map((y, n, all) => (y.primary && all.findIndex((z) => z.primary) !== n ? { ...y, primary: false } : y)),
+    ...(openTicket && i.url ? [{ label: t('work.menu.openTicket'), act: openTicket }] : []),
+    // the card has its own in its head
+    ...(openChat && !own ? [{ label: t('work.openChat'), act: openChat }] : []),
+    { label: t(halted ? 'factory.resume' : 'factory.halt'), act: halt },
   ]
 }
