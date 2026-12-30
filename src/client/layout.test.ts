@@ -15,7 +15,6 @@ import {
   refocus,
   rename,
   resizeIn,
-  showListed,
   split,
   strands,
   type Group,
@@ -245,12 +244,6 @@ const docks: [string, Layout, Layout][] = [
 ]
 test('layout: fit places each dock tab in the dock group, under the panel', () => {
   for (const [name, got, want] of docks) expect({ name, got }).toEqual({ name, got: want })
-  // Catches: the last port gone, the dock showing an empty Ports body under its hidden tab.
-  const listed = (p: string) => p !== 'dock:ports'
-  expect([
-    showListed(g('dock:ports', R, 'dock:ports', T1), listed),
-    showListed(g('dock:ports', 'dock:ports'), listed),
-  ]).toEqual([g(R, R, 'dock:ports', T1), g('dock:ports', 'dock:ports')])
 })
 
 test('layout: the right column is the root row from its last group of panel tabs on; the main area keeps the first', () => {

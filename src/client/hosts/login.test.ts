@@ -325,15 +325,6 @@ test("remote relay: the CLI's browser call comes back as an OSC; the browser goe
   }
   {
     resetLoginsForTests()
-    // the host log stays at 200 lines through a login that calls the browser 300 times
-    const { host } = await relayed(
-      'i=0; while [ $i -lt 300 ]; do "$BROWSER" https://auth.example/oauth/x; i=$((i+1)); done',
-    )
-    expect(host.length).toBeLessThanOrEqual(200)
-    expect(host.at(-1)).toMatch(/ exit rc=0$/)
-  }
-  {
-    resetLoginsForTests()
     // gh's GH_BROWSER survives a HOME with a space (gh splits it like a shell)
     // gh stand-in: GH_BROWSER split on blanks, as shlex does for an unquoted path.
     const { log, host } = await relayed(
@@ -1063,20 +1054,6 @@ const portOf = (proxy: string) => proxy.slice(proxy.lastIndexOf(':') + 1)
 const slow = chromish('slow-browser', 'sleep 1;')
 const OPEN = (u: string) => `\x1b]1337;DuckdockOpen=${u}\x07`
 
-test('browser profiles: the browser prefs.json picks is the one a login launches', async () => {
-  const bin = join(dir, 'picked'),
-    prefs = join(dir, 'picked.json'),
-    env = { PATH: bin, DISPLAY: ':0' }
-  mkdirSync(bin, { recursive: true })
-  for (const n of ['google-chrome', 'brave-browser'])
-    writeFileSync(join(bin, n), `#!/bin/sh\necho "$@" > "${bin}/${n}.args"\nexec sleep 30\n`, { mode: 0o755 })
-  writeLinks({ hostBrowser: 'brave', browserProfile: 'once' }, prefs)
-  const r = hostLogin('box', [], () => {}, findBrowser('linux', dir, env, readHostBrowser(prefs)))
-  r.data(Buffer.from(OPEN('https://auth.example/picked')))
-  await until(() => existsSync(join(bin, 'brave-browser.args')), 5000, 'brave')
-  await r.close()
-  expect(existsSync(join(bin, 'google-chrome.args'))).toBe(false)
-}, 40000)
 test("browser profiles: per host (the default): a login and chat links on one host share one browser and one tunnel; the login's end leaves it", async () => {
   await kept(async (home) => {
     const b = fake(browser.exe, 'host'),

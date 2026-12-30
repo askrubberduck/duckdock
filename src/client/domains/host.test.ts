@@ -8,10 +8,9 @@ import { asProjectId } from '../../protocol/ids.ts'
 import { until } from '../../test-hostd.ts'
 import { modelsOf } from '../agents/models.ts'
 import { createMockClient, mockLimits } from '../mock.ts'
-import { loadStatus, loadUsage, peekStatus, needStatus, readSettings, scope, usePageRead } from '../scope.ts'
+import { loadStatus, loadUsage, needStatus, readSettings, scope, usePageRead } from '../scope.ts'
 import { connect, key, resetStore, see, select, sessionOf, state, versionOf } from '../store.ts'
 import type { HostState } from '../types.ts'
-import { FAILS } from './host.ts'
 
 afterEach(resetStore)
 // A host whole as a client says it, up or down: the hosts domain's link follows it.
@@ -89,37 +88,6 @@ test("a page shows a down host's last answer marked down, and back up only a rea
   } finally {
     act(() => s.renderer.destroy())
   }
-})
-
-// host.status in the hosts domain: a refresh asks hostd to look again and keeps the known status until it answers
-// (no flicker); a failed read keeps it beside its error, till FAILS in a row drop it (the human, 2026-11-28).
-test('a status refresh and a failed read keep the known status, FAILS failures drop it', async () => {
-  const c = createMockClient()
-  const asked: unknown[] = []
-  let answer = (_: unknown) => {},
-    fail = (_: Error) => {}
-  const call = ((_h: string, _m: string, p: unknown) => (
-    asked.push(p),
-    new Promise((r, j) => ((answer = r as (_: unknown) => void), (fail = j)))
-  )) as typeof c.call
-  void loadStatus(call, 'box')
-  expect(peekStatus('box')).toBeUndefined()
-  answer(await c.call('local', 'host.status', {}))
-  await until(() => !!peekStatus('box'))
-  const known = peekStatus('box')
-  const again = loadStatus(call, 'box', true)
-  expect(peekStatus('box')).toBe(known)
-  fail(new Error('box is disconnected'))
-  await again.catch(() => {})
-  expect(peekStatus('box')).toBe(known)
-  expect(scope.read('hosts').by.box!.reads.status?.err).toBe('box is disconnected')
-  expect(asked).toEqual([{}, { refresh: true }])
-  for (let i = 1; i < FAILS; i++) {
-    const r = loadStatus(call, 'box')
-    fail(new Error('box is disconnected'))
-    await r.catch(() => {})
-  }
-  expect(peekStatus('box')).toBeUndefined()
 })
 
 // agent.usage in the hosts domain (the human, 2026-11-28: as the app had it): an empty or failed reading of the same

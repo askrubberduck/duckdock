@@ -78,7 +78,7 @@ export interface InspectSection {
   note?: string
   inline?: true
 }
-export interface InspectData {
+interface InspectData {
   items: FactoryItem[]
   log: FactoryLog[]
   config?: FactorySettings

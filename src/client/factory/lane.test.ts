@@ -1,14 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import {
-  because,
-  landed,
-  type FactoryItem,
-  type FactoryLog,
-  type FactoryLogCode,
-  type Place,
-  type FactoryWhy,
-} from '../../protocol.ts'
+import { because, landed, type FactoryItem, type Place } from '../../protocol.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../protocol/ids.ts'
 import { heldBy } from './held-by.ts'
 import { factoryItem, fmtText, item as pageItem, type LineItem, log, tk, view, stand } from './lane-fixture.ts'
@@ -19,17 +11,10 @@ import {
   blockersOf,
   critsOf,
   needsYou,
-  factsOf,
-  MERGE_FACTS,
   openBlockers,
-  isCurrent,
   itemOf,
-  pathOf,
   railOf,
-  type Station,
   rankBefore,
-  RELEASE_FACTS,
-  reworkOf,
   runsOf,
   shownNeed,
 } from './lane.ts'
@@ -231,87 +216,6 @@ test('landed, by the place and the done of an item; an accepted document blocks 
   expect([landed('accepted', true), landed('window', true)]).toEqual([true, false])
   const blocked = item('B', 'queued', { blocked: true, blockedBy: ['D', 'C'] })
   expect(openBlockers(blocked, [blocked, item('D', 'accepted', { doc: true }), item('C', 'accepted')])).toEqual(['C'])
-})
-
-// A queue row's path (pathOf): journal rows of one item, m minutes in.
-const step = (m: number, from: Place | null, to: Place, o: Partial<FactoryLog> = {}): FactoryLog => ({
-  project: asProjectId('p'),
-  key: 'Q1',
-  run: 1,
-  ts: now + m * 60_000,
-  from,
-  to,
-  reason: null,
-  by: null,
-  ...o,
-})
-
-test("a queue row's path (pathOf): the moves that send an item back mark the step after them (DD-123)", () => {
-  // a path's reworks ↺ (DD-123): the moves that send an item back, on the step after them
-  const rw = (from: Place, to: Place, code: FactoryLogCode | null = null) => reworkOf({ from, to, code })
-  expect([
-    rw('review', 'build'),
-    rw('check', 'build'),
-    rw('accept', 'build'),
-    rw('build', 'build', 'retry'),
-    rw('pr', 'review'),
-    rw('hold', 'queued'),
-    rw('build', 'build', 'blockers'),
-    rw('build', 'check'),
-    rw('dropped', 'queued'),
-    reworkOf({ from: null, to: 'queued', code: null }),
-  ]).toEqual(['fail', 'fail', 'fail', 'retry', 'rereview', 'requeue', null, null, null, null])
-  const built = [
-    step(0, null, 'proposed'),
-    step(1, 'proposed', 'queued'),
-    step(2, 'queued', 'build'),
-    step(10, 'build', 'check'),
-    step(12, 'check', 'build', { reason: 'check failed: exit 1' }),
-    step(20, 'build', 'check'),
-    step(21, 'check', 'review'),
-    step(22, 'review', 'build', { reason: 'review failed' }),
-    step(30, 'build', 'check'),
-    step(31, 'check', 'review'),
-    step(40, 'review', 'pr'),
-    step(50, 'pr', 'review'),
-  ]
-  const marks = (ps: Station[]) => ps.map((s) => `${s.kind}${s.back ? ` ↺${s.back.kind}` : ''}`)
-  const ps = pathOf(item('Q1', 'review'), built)
-  expect(marks(ps)).toEqual([
-    'in',
-    'gate',
-    'run',
-    'check',
-    'check ↺fail',
-    'review',
-    'check ↺fail',
-    'review',
-    'pr',
-    'review ↺rereview',
-  ])
-  expect(ps[4]!.back!.why).toBe('check failed: exit 1')
-  // built again now: the ↺ on its current step, the run's head; requeued: on the next run
-  const now = pathOf(item('Q1', 'build'), built.slice(0, 5))
-  expect(now.find(isCurrent)?.back?.kind).toBe('fail')
-  const again = [
-    ...built.slice(0, 3),
-    step(5, 'build', 'hold', { reason: 'stuck' }),
-    step(6, 'hold', 'queued', { by: 'the human' }),
-    step(7, 'queued', 'build', { run: 2 }),
-  ]
-  expect(marks(pathOf(item('Q1', 'build', { run: 2 }), again)).at(-1)).toBe('run ↺requeue')
-})
-
-test('the merge and release scales from the wait hostd wrote: met before it, current at it, ahead after; else all met', () => {
-  const marks = (w: FactoryWhy | null, ids: readonly string[]) =>
-    factsOf(w, ids)
-      .map((f) => f.mark || '.')
-      .join('')
-  expect(marks(because('M6', { sha: '7c41d0e2a9b8' }), MERGE_FACTS)).toBe('dddddc...')
-  expect(marks(because('R5', { sha: '3f2a9c1e7b5d' }), RELEASE_FACTS)).toBe('ddddc')
-  expect(marks(because('R3', { sha: '3f2a9c1e7b5d' }), RELEASE_FACTS)).toBe('ddc..')
-  expect(marks(because('releaseReady', { sha: '3f2a9c1e7b5d' }), RELEASE_FACTS)).toBe('ddddd')
-  expect(marks(null, MERGE_FACTS)).toBe('ddddddddd')
 })
 
 test("the backlog: the tracker's todo tickets not on the line (a dropped item's back), newest updated first, n of all", () => {

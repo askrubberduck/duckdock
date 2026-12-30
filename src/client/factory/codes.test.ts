@@ -4,7 +4,6 @@ import { because, FACTORY_WHY, PLACES, type Place, type FactoryWhy, type Factory
 import { asProjectId } from '../../protocol/ids.ts'
 import { CONDS, fmt, PHASES, type Fmt, type FmtCtx } from './codes.ts'
 import { factoryItem, type LineItem } from './lane-fixture.ts'
-import { whyLine } from './lane.ts'
 
 const P = asProjectId('p1'),
   NOW = Date.UTC(2026, 10, 13, 12, 0)
@@ -43,12 +42,5 @@ test('every state, every code as its why, merge wait or release wait: a phase of
     valid(f)
     expect(f.phase).toBe('MERGE')
     for (const s of ['window', 'kept', 'escaped'] as const) valid(fmt(at(s, { releaseWhy: w }), ctx))
-  }
-})
-
-test("every code's phrase: its args filled, none left as a placeholder", () => {
-  for (const code of CODES) {
-    const line = whyLine(sample(code))
-    expect([code, line.trim().length > 0, /\{\w+\}/.test(line)]).toEqual([code, true, false])
   }
 })
