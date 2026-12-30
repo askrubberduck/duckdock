@@ -11,10 +11,10 @@ import {
   type FactoryCriterion,
 } from '../../../protocol.ts'
 import { acceptanceOf } from '../../../trackers/tickets.ts'
-import type { VerdictRow } from '../store/rows.ts'
+import { type VerdictRow, isDoc } from '../store/rows.ts'
 import { amendedOf, droppedOf, type ItemRow, whyOf, wentOf } from '../store/store.ts'
 import { seatsOf } from './line.ts'
-import { isDoc, type FactoryConfig } from './policy.ts'
+import { type FactoryConfig } from './policy.ts'
 
 // A working item's claim of done, as its worktree has it (st): null when it is the candidate (a document handed in;
 // commits ahead and a clean tree), else the defect it is sent back with.

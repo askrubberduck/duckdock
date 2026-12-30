@@ -9,7 +9,8 @@ import { t } from '../../i18n/index.ts'
 import type { VaultEntry } from '../../protocol.ts'
 import { asGroupId } from '../../protocol/ids.ts'
 import { all, label, settle } from '../factory/harness.tsx'
-import { useVault, VaultPage } from './vault.tsx'
+import { useVault } from './env-fields.tsx'
+import { VaultPage } from './vault.tsx'
 
 const G = asGroupId('00000000-0000-4000-8000-000000000000')
 const GL = { main: G, groups: { [G]: { name: 'Main', env: {}, mcp: {}, at: 1 } } } // group.list

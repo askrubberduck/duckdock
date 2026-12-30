@@ -2,7 +2,7 @@
 // Not for the app bundle (zod): the app imports the types alone.
 import { z } from 'zod'
 
-import { MAX_SLOTS } from '../client/agents/models.ts'
+import { MAX_SLOTS } from '../lib/client-choices.ts'
 import { type AgentId, AGENTS, isAgentId } from '../protocol/base.ts'
 import { agentConfig, rule } from './settings.ts'
 

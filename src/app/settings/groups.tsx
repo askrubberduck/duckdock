@@ -16,9 +16,9 @@ import { List, ListRow, ListStatus } from '../ui/list.tsx'
 import { Toggles } from '../ui/menu.tsx'
 import { ConfirmDialog } from '../ui/ui.tsx'
 import { AutoUpdateRow } from './auto-update.tsx'
+import { useVault } from './env-fields.tsx'
 import { GroupFolders } from './folders.tsx'
 import { AutoField, Ctx, Err, Mark, Row, Sec, useSave } from './kit.tsx'
-import { useVault } from './vault.tsx'
 
 const names = (xs: string[], mono = false) =>
   xs.length ? <span className={`trunc${mono ? ' mono' : ''}`}>{xs.join(', ')}</span> : '—'

@@ -9,8 +9,9 @@ import { Database } from 'bun:sqlite'
 import { chmodSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-import { PREFS, type WayId } from '../../client/prefs.ts'
+import { PREFS } from '../../client/prefs.ts'
 import { table } from '../../hostd/schema.ts'
+import type { WayId } from '../../lib/client-choices.ts'
 
 export const CODE_MS = 5 * 60_000
 export const JOURNAL = { ms: 90 * 24 * 3600_000, rows: 10_000 }

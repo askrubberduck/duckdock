@@ -15,8 +15,9 @@ import {
   FACTORY_PROTECTED,
   FACTORY_PROTECTED_CLASS,
 } from '../../../protocol.ts'
+import { isDoc } from '../store/rows.ts'
 import { type ItemRow, diffOf, wentOf, keysOf } from '../store/store.ts'
-import { type FactoryConfig, isDoc } from './policy.ts'
+import { type FactoryConfig } from './policy.ts'
 
 // How many reviewers pass the item in turn: its class's, a document's at least one, plus its risk (risksOf, kept at its
 // highest). Never fewer than the class's; a class with none stays unreviewed.

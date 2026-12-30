@@ -1,5 +1,6 @@
 import { t } from '../i18n/index.ts'
 import type { SetupSelection } from '../kits/setup-kit.ts'
+import type { WayId } from '../lib/client-choices.ts'
 // Client over `duckdock serve` (wire.ts), for the web UI and tests. Browser-safe: global WebSocket only.
 // Its socket is hosts/link.ts's: a dropped one rejects pending calls (never retried) and is opened again; what a chat missed
 // meanwhile its store reads again (store.ts).
@@ -39,7 +40,7 @@ import { createLink } from './hosts/link.ts'
 import { applyRow } from './hosts/rows.ts'
 import type { Batch } from './journal.ts'
 import type { CopyOpts, CopyResult, MoveChatOpts, MoveChatResult, MoveOpts, MoveResult } from './move.ts'
-import type { DockRead, Links, WayId } from './prefs.ts'
+import type { DockRead, Links } from './prefs.ts'
 import { RTC_OPEN_MS, type SocketLike } from './rtc-socket.ts'
 import type { MoveOk } from './scope.ts'
 import {

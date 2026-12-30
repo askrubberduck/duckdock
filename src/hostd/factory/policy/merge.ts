@@ -11,8 +11,9 @@ import {
   whyText,
 } from '../../../protocol.ts'
 import { type Ticket, blockerCleared } from '../../../trackers/tickets.ts'
+import { isDoc } from '../store/rows.ts'
 import type { ItemRow } from '../store/store.ts'
-import { isDoc, FP } from './policy.ts'
+import { FP } from './policy.ts'
 import { reviewPassed } from './verdict.ts'
 
 // [factory.merge]'s first facts on a pr item (protocol.ts FactoryMerge), from its candidate sha, the review's

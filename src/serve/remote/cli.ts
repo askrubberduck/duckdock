@@ -6,7 +6,8 @@ import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeF
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { PREFS, dockCopied, dockCopyMark, readRemote, type WayId, WAYS, writePrefs } from '../../client/prefs.ts'
+import { PREFS, dockCopied, dockCopyMark, readRemote, writePrefs } from '../../client/prefs.ts'
+import { type WayId, WAYS } from '../../lib/client-choices.ts'
 import { bareHost } from '../../lib/https-origin.ts'
 import { self } from '../../node/bridge.ts'
 import { configHome } from '../../node/proc.ts'

@@ -21,7 +21,7 @@ import {
   type SessionId,
 } from '../../../protocol.ts'
 import type { Ctx, Deps } from '../factory.ts'
-import { chatNext, inRound, gist, isDoc, type FactoryConfig } from '../policy/policy.ts'
+import { chatNext, inRound, gist, type FactoryConfig } from '../policy/policy.ts'
 import {
   checkCriteria,
   failedRounds,
@@ -34,6 +34,7 @@ import {
 } from '../policy/verdict.ts'
 import { createPrompt, REMIND } from '../prompt.ts'
 import { claimOf, reviewOf } from '../steps.ts'
+import { isDoc } from '../store/rows.ts'
 import {
   alreadyOf,
   askedAt,

@@ -3,6 +3,7 @@
 // checks are GitHub's own colours (the gh- roles, tokens.css --gh-*): words on their emphasis fill, glyphs in the plain one.
 import { isAgent } from '../agents.ts'
 import { type Lang, locale, t, tn, type MsgKey } from '../i18n/index.ts'
+import type { PrefLang, OpenLinks, BrowserProfile, WayId } from '../lib/client-choices.ts'
 import { bareHost } from '../lib/https-origin.ts'
 import type {
   AgentEvent,
@@ -58,7 +59,6 @@ import { checkTitle, subchatAsks } from './chat/children.ts'
 import type { Step, StepKind } from './chat/steps.ts'
 import { capped } from './chat/tools.ts'
 import type { GitOp } from './domains/git-ops.ts'
-import type { WayId } from './prefs.ts'
 import { ago, type Ask, timer, tokens, type Mark } from './store.ts'
 import type { HostState } from './types.ts'
 
@@ -617,23 +617,15 @@ export const providerOut = (p: ProviderOut) => ({
 })
 export const fullTime = (ts: number) => fmt({ dateStyle: 'full', timeStyle: 'medium' }, ts)
 
-// Settings › General's choices in prefs.json (prefs.ts reads them), and their words in the app and the TUI.
-// lang auto: the system's (the browser's, the TUI's locale env). openLinks: asked each time, the system browser, or
-// through the link's host. A browser profile through the host: one-time, per host, or one shared by every host.
-export type PrefLang = 'auto' | 'en' | 'ru'
-export const PREF_LANGS: PrefLang[] = ['auto', 'en', 'ru']
+// The words of Settings › General's choices (lib/client-choices.ts) in the app and the TUI.
 export const langLabel = (l: PrefLang) =>
   l === 'auto' ? t('settings.app.langAuto') : l === 'en' ? 'English' : 'Русский' // each in its own language
-export type OpenLinks = 'ask' | 'system' | 'host'
-export const OPEN_LINKS: OpenLinks[] = ['ask', 'system', 'host']
 const LINKS_KEY: Record<OpenLinks, MsgKey> = {
   ask: 'settings.app.linksAsk',
   system: 'settings.app.linksSystem',
   host: 'settings.app.linksHost',
 }
 export const linksLabel = (v: OpenLinks) => t(LINKS_KEY[v])
-export type BrowserProfile = 'once' | 'host' | 'shared'
-export const BROWSER_PROFILES: BrowserProfile[] = ['once', 'host', 'shared']
 const PROFILE_KEY: Record<BrowserProfile, MsgKey> = {
   once: 'settings.app.profileOnce',
   host: 'settings.app.profileHost',

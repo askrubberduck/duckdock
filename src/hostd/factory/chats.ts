@@ -13,7 +13,8 @@ import {
 import { human } from '../sessions/approval-review.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { overOf } from './policy/line.ts'
-import { inRound, actAfter, backoff, chargeOf, isDoc, paid, watchLog, watchNote, type Act } from './policy/policy.ts'
+import { inRound, actAfter, backoff, chargeOf, paid, watchLog, watchNote, type Act } from './policy/policy.ts'
+import { isDoc } from './store/rows.ts'
 import { askOf, said, whyOf, type ChatRow, type ItemRow } from './store/store.ts'
 
 // The line's chats as they run, the turn router: each event of a chat the line started goes by its binding

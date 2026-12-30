@@ -1,4 +1,4 @@
-import { prOfWhy } from '../../hostd/factory/policy/policy.ts'
+import { prOfWhy } from '../../hostd/factory/store/rows.ts'
 import { asksOf, waitsOf, type WaitFacts } from '../../hostd/factory/waits.ts'
 // A ticket on the line for the lane tests (client, app, TUI), and factoryItem, the mock's and the tests' items: DD-29, run 1 dropped after a failed review, run 2
 // building after another, its builder asking the human; blocked by DD-27 (open) and DD-28 (done).

@@ -12,7 +12,8 @@ import {
 } from '../../protocol.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { fallbackOf, RISK, risksOf, seatOf, seatsOf } from './policy/line.ts'
-import { isDoc, type FactoryConfig } from './policy/policy.ts'
+import { type FactoryConfig } from './policy/policy.ts'
+import { isDoc } from './store/rows.ts'
 import { type diffOf, type ItemRow } from './store/store.ts'
 
 // The review seats: the protected paths a diff touches, the risk seats a round adds (riskOf), and the review entry each

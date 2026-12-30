@@ -63,12 +63,13 @@ import {
   stopText,
 } from './policy/foreman.ts'
 import { limitsOf, overWeek } from './policy/line.ts'
-import { cut, DAY, descOf, isDoc } from './policy/policy.ts'
+import { cut, DAY, descOf } from './policy/policy.ts'
 import { signalFacts } from './policy/signals.ts'
 import { repeatOf } from './policy/verdict.ts'
 import { createRoles } from './roles.ts'
 import { createScriptFacts } from './scripts.ts'
 import { nearest } from './similar.ts'
+import { isDoc } from './store/rows.ts'
 import { adviceOf, askingOf, closing, disputeOf, keysOf, whyOf, type AdviceRow, type ItemRow } from './store/store.ts'
 import { clarifying, holdId } from './waits.ts'
 

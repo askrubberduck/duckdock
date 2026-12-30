@@ -12,7 +12,6 @@ import {
   configOf,
   gateClaude,
   gateHead,
-  MAX_SLOTS,
   listedName,
   modelLabel,
   offered,
@@ -43,6 +42,7 @@ import {
 import { changed, msg } from '../../client/store.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { locale, t } from '../../i18n/index.ts'
+import { MAX_SLOTS } from '../../lib/client-choices.ts'
 import {
   AGENTS,
   isAcpId,

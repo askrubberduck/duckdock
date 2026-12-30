@@ -11,11 +11,11 @@ import {
   troubles,
   wayOff,
 } from '../../client/look.ts'
-import type { WayId } from '../../client/prefs.ts'
 import { typedDomain, typedPort, typedRelay } from '../../client/remote-access.ts'
 import { labOn } from '../../client/scope.ts'
 import { ago, msg } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
+import type { WayId } from '../../lib/client-choices.ts'
 import { bareHost } from '../../lib/https-origin.ts'
 import { deviceName, type RemoteAddr, remoteAddr } from '../../schema/serve.ts'
 import { parse } from '../../schema/settings.ts'

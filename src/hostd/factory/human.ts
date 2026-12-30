@@ -12,9 +12,9 @@ import {
 } from '../../protocol.ts'
 import { still, type Effects } from './acts.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { isDoc } from './policy/policy.ts'
 import { goneOf, ownAsked, ownOf } from './policy/verdict.ts'
 import { amendNote, createPrompt } from './prompt.ts'
+import { isDoc } from './store/rows.ts'
 import {
   alreadyOf,
   amendedOf,

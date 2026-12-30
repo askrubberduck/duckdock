@@ -37,7 +37,6 @@ import {
   type FactoryLogCode,
 } from '../../../protocol.ts'
 import { sqlIn } from '../../schema.ts'
-import { prOfWhy, isDoc } from '../policy/policy.ts'
 
 // A row's place (protocol.ts placeOf) in SQL: an item's, t its alias; a run's, which no one parks. STANDING: its columns.
 // A project's step reads as the built-in one that it shares its place with (baseOf).
@@ -451,6 +450,10 @@ export const keysOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as
 export const droppedOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // dropped_criteria
 export const amendedOf = (s: string | null | undefined) =>
   JSON.parse(s ?? '[]') as { id: string; from: string; to: string }[] // amended
+export const isDoc = (r: Pick<ItemRow, 'done'>) => r.done === 'document' // its kind's done, fixed as it was put on the line
+// The PR its why names (FactoryItem.pr).
+export const prOfWhy = (w: FactoryWhy | null): FactoryItem['pr'] =>
+  w?.code === 'pr' ? { url: String(w.args.url), ...(Number(w.args.n) && { n: Number(w.args.n) }) } : undefined
 // The run's builder chain (ItemRow.chain): its first step alone till another builder took it or the human queued it again.
 export const chainOf = (r: Pick<ItemRow, 'chain'>): ChainStep[] => (r.chain ? JSON.parse(r.chain) : [{}])
 // The round after which the human last queued the run or asked for its review.

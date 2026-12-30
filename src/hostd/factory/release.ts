@@ -31,9 +31,10 @@ import { blockerCleared, COMMENT_MAX, type Ticket } from '../../trackers/tickets
 import type { Effects } from './acts.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { blockerWhy } from './policy/merge.ts'
-import { descOf, statusText, unready, isDoc, FP } from './policy/policy.ts'
+import { descOf, statusText, unready, FP } from './policy/policy.ts'
 import { heldOf, landedOutside, windowEnd } from './policy/release.ts'
 import { tableOf } from './policy/verdict.ts'
+import { isDoc } from './store/rows.ts'
 import { keysOf, said, wentAt, whyOf, type By, type ItemRow, type RunRow, type TicketRow } from './store/store.ts'
 
 const REVIEWS_MS = 60_000 // factory.reviews asks GitHub at most once a minute per PR

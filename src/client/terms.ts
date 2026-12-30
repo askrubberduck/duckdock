@@ -8,9 +8,8 @@ import { termControl, typed } from '../lib/term-control.ts'
 import { nativeOf, termGone, termOf, tmuxControl, tmuxHas, tmuxName, tmuxVerb } from '../lib/tmux.ts'
 import { exitOf, pipeWrite, userScope } from '../node/proc.ts'
 import type { Result } from '../protocol.ts'
-import { terminalArgv } from './hosts/conn.ts'
 import { remoteBin } from './hosts/hosts.ts'
-import { routeOf } from './hosts/route.ts'
+import { routeOf, terminalArgv } from './hosts/route.ts'
 import type { Terminal, TerminalOpts } from './types.ts'
 
 // tmux's control mode, whatever carries it.
