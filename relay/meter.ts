@@ -1,5 +1,6 @@
-// Who may have TURN keys, by the traffic Cloudflare counted: a machine's day, all machines' month. No traffic is paid
-// for, so with no fresh count nobody gets keys. Pure: index.ts keeps the state and calls Cloudflare.
+// Who may have TURN keys, by the traffic Cloudflare counted: a machine's day, all machines' month. A network has so many
+// machines a day. The month's limit leaves room below what is free: the count comes minutes late. With no fresh count
+// nobody gets keys. Pure: index.ts keeps the state and calls Cloudflare.
 import type { RelayLimit } from '../src/schema/relay.ts'
 
 const GB = 1e9
@@ -9,10 +10,21 @@ export const KEY_S = 2 * 60 * 60 // a key lives: the phone connects again with a
 // A day and a month as Cloudflare counts them, UTC.
 export const dayOf = (now: number) => new Date(now).toISOString().slice(0, 10)
 export const monthOf = (now: number) => `${dayOf(now).slice(0, 7)}-01`
-const nextDay = (now: number) => Date.parse(dayOf(now)) + 86_400_000
+export const nextDay = (now: number) => Date.parse(dayOf(now)) + 86_400_000
 const nextMonth = (now: number) => {
   const d = new Date(now)
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)
+}
+
+// Whose an address is: IPv4 whole, of IPv6 the first groups, for one place has many addresses.
+export function netOf(ip: string, groups: number) {
+  if (!ip.includes(':')) return ip
+  const [head = [], tail] = ip.split('::').map((x) => (x ? x.split(':') : []))
+  const all = tail ? [...head, ...Array<string>(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail] : head
+  return all
+    .slice(0, groups)
+    .map((x) => parseInt(x, 16).toString(16))
+    .join(':')
 }
 
 // day: each room's bytes that day, the largest first.

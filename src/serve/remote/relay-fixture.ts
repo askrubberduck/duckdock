@@ -38,6 +38,7 @@ export async function relayFixture() {
           url.searchParams.get('as') === 'machine' ? 'machine' : 'phone',
           url.host,
           url.pathname.slice(6),
+          '',
         )
         socks.add(sock)
       },
