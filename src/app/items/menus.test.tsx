@@ -417,6 +417,7 @@ test("a terminal's menu names where it can go: the other groups and spaces, or a
     move: did('move'),
     place: did('place'),
     apart: did('apart'),
+    zoom: did('zoom'),
     send: async (p: string, w: { id: string }) => did('send')(p, w.id),
   }
   const menu = (pane: string, phone = false) =>
@@ -428,6 +429,7 @@ test("a terminal's menu names where it can go: the other groups and spaces, or a
         rowName: (r) => r.name || r.id,
         hostsOf: () => ['box'],
         ended: () => false,
+        zoomed: false,
         placesOf: () => [{ w: h.workspaces[0]!, project: 'site' }],
       },
       { ...a, restart: async () => {}, close: did('close'), setRenaming: did('rename') },

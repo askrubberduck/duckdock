@@ -564,9 +564,12 @@ the window is hidden, under Settings, and in a closed drawer.
 - The right column folds to a 42px strip of vertical tabs. A dock group folds to its tab row and keeps its terminals.
 - Pane groups split in rows or columns. To make a new group, drag a tab to a half of a group's body.
   Split on a terminal's tab starts a new terminal beside it.
-- A space's page (Terminals) uses the same groups. Its top bar has the space's name, its hosts, Split right and Split
-  down. Each group has `+` and ⋯ after its tabs. A split starts a new terminal on the same host, in the same folder. A
+- A space's page (Terminals) uses the same groups. Its top bar has the space's name, its hosts, Split right, Split
+  down and the quick terminal. Each group has `+`, Zoom and ⋯ after its tabs. Zoom shows the group alone, and the top
+  bar then has Show all splits. A split starts a new terminal on the same host, in the same folder. A
   tab of another host names it. A phone shows one group of all the tabs.
+- The quick terminal (`.quick-term`) floats over any page: 90% wide, 45% high, `--shadow-dialog`, under a dialog. ⌃`
+  shows and hides it, and its program runs on. On a phone it takes 60% of what the keyboard leaves. Keep makes it a row of Terminals.
 - Chat width is a setting (`data-chat-width`): narrow 780, medium 1100, or none.
 - No client of the app has a status bar. Hosts are in the host popover. Limits, processes, keys and settings are in the
   rail foot.
@@ -603,7 +606,7 @@ square caps and miter joins. Pass `size` only for an exception: 12px in rows and
 | Navigation | `chevronRight` (`Chev`), `chevronDown`, `arrowUp`, `arrowDown`, `arrowLeft`, `arrowUpRight`, `panelLeft`, `panelRight`, `columns2`, `rows2`, `widthNarrow`, `widthMedium`, `widthFull`, `menu` |
 | Objects | `server`, `folder`, `file`, `terminal`, `layers`, `archive`, `history`, `pin`, `key`, `lock`, `plug`, `puzzle`, `globe`, `brain`, `chart`, `gauge`, `activity`, `board`, `listChecks`, `paperclip`, `image`, `braces`, `binary`, `phone`, `keyboard`, `messageSquare`, `quote` |
 | Git | `github`, `gitlab`, `pullRequest`, `gitMerge`, `prClosed`, `gitBranch`, `gitFork`, `diff` |
-| Actions | `plus`, `minus`, `pencil`, `copy`, `refresh`, `undo`, `reply`, `forward`, `search`, `listFilter`, `settings`, `more`, `grip`, `play`, `stop`, `x`, `trash`, `zap`, `wrench`, `eye`, `squareEqual`, `volumeX`, `logIn` |
+| Actions | `plus`, `minus`, `pencil`, `copy`, `refresh`, `undo`, `maximize`, `minimize`, `reply`, `forward`, `search`, `listFilter`, `settings`, `more`, `grip`, `play`, `stop`, `x`, `trash`, `zap`, `wrench`, `eye`, `squareEqual`, `volumeX`, `logIn` |
 | Feedback | `check`, `info`, `alert`, `circleX`, `bell`, `circle`, `clock`, `shieldCheck`, `shieldAlert`, `shieldOff` |
 
 `Chev` points right. It turns 90° when its button has `aria-expanded="true"` or its `<details>` is open.

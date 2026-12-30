@@ -6,8 +6,13 @@ import { t } from '../../i18n/index.ts'
 import type { Spaces } from '../hooks/use-spaces.ts'
 import type { MenuItems } from '../ui/menu.tsx'
 
-type Model = Pick<Spaces, 'rows' | 'rowName' | 'nameOf' | 'ended' | 'hostsOf' | 'placesOf'> & { phone: boolean }
-type Actions = Pick<Spaces['acts'], 'split' | 'join' | 'move' | 'place' | 'apart' | 'send' | 'restart' | 'close'> & {
+type Model = Pick<Spaces, 'rows' | 'rowName' | 'nameOf' | 'ended' | 'hostsOf' | 'placesOf' | 'zoomed'> & {
+  phone: boolean
+}
+type Actions = Pick<
+  Spaces['acts'],
+  'split' | 'join' | 'move' | 'place' | 'apart' | 'zoom' | 'send' | 'restart' | 'close'
+> & {
   setRenaming: (k: string) => void
 }
 
@@ -36,6 +41,9 @@ export function termMenu(m: Model, a: Actions, pane: string): MenuItems {
       : [
           { label: t('pane.splitRight'), act: () => a.split(pane, 'row') },
           { label: t('pane.splitDown'), act: () => a.split(pane, 'col') },
+          ...(groups(row.tree).length > 1
+            ? [{ label: t(m.zoomed ? 'space.unzoom' : 'space.zoom'), act: () => a.zoom(pane) }]
+            : []),
         ]),
     ...(m.phone || tabs.length < 2
       ? []

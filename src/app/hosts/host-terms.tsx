@@ -21,6 +21,7 @@ import { terminals } from '../shared-prefs.ts'
 import { Rename } from '../sidebar/row.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { Boundary, IconButton } from '../ui/ui.tsx'
+import { QuickTerm } from './quick-term.tsx'
 import { Said, SpacePage } from './space-page.tsx'
 
 // A terminal's row's end: its program's own word, else that it runs, else how long ago it printed.
@@ -131,12 +132,21 @@ export function SideTerms({ m, menuOn }: { m: Spaces; menuOn: MenuOn }) {
         onDrop={(e) => drag.on && (e.preventDefault(), drag.order(0))}
       >
         <span className="rail-lbl">{t('dock.terms')}</span>
-        <IconButton
-          icon="plus"
-          label={t('cmd.hostShell', { host: m.host })}
-          disabled={!m.up}
-          onClick={() => void m.add()}
-        />
+        <div className="hrow">
+          <IconButton
+            icon="zap"
+            label={t('cmd.quickTerm')}
+            aria-pressed={!!m.quick?.open}
+            disabled={!m.up && !m.quick}
+            onClick={acts.quick}
+          />
+          <IconButton
+            icon="plus"
+            label={t('cmd.hostShell', { host: m.host })}
+            disabled={!m.up}
+            onClick={() => void m.add()}
+          />
+        </div>
       </div>
       {m.rows.map(space)}
       {m.cmds.map((x) => (
@@ -186,6 +196,7 @@ export function HostTermPages({
         phone={phone}
         menuOn={menuOn}
       />
+      {m.quick?.open && <QuickTerm m={m} />}
       {m.cmds.map((x) => {
         const pane = `t${x.id}`,
           close = () => m.closeTab(x.id)
