@@ -201,8 +201,9 @@ export function boxOptions({
         ? t('box.m.gvisor', { host: target! })
         : undefined
   const net = there?.limits.network === false ? t('box.m.netOff') : open && t(`box.m.net.${open}`)
-  // The pool has them all: one that the chat names already stays to be seen.
-  const shown = fixed || !mine ? others : others.filter((h) => h === at)
+  // The pool has them all: one that the chat names already stays to be seen. Not even until source answers: a row that
+  // goes takes the human's pick with it.
+  const shown = fixed ? others : others.filter((h) => h === at)
   return {
     ...((pool || n || (!fixed && others.length && mine)) && {
       pool: {

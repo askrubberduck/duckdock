@@ -497,7 +497,7 @@ test('/statusline: host on and moved first leads the line, prefs keep it, r rest
   expect(saved()).toEqual(DEFAULT)
 })
 
-// The break: a choice in /run does not reach the chat, or the chat does not show where its commands run.
+// The break: a choice in /run does not reach the chat, the chat does not show it, or the menu has a row that goes.
 test('/run: the chat runs its commands in the pool picked, its line says so, and goes back', async () => {
   const [by, machine, client] = [asMachineId('a'), asMachineId('b'), createMockClient()]
   await client.call('local', 'box.pool', { set: { by, hosts: [{ machine, name: 'server-1' }] } })
@@ -505,7 +505,7 @@ test('/run: the chat runs its commands in the pool picked, its line says so, and
   const pool = (on: boolean) => (s: string) => s.includes('─ Commands: Pool · ') === on && !s.includes('[ ] Sandbox')
   const open = async (row: string) => {
     await h.keys('C-k', ...'/run', 'Enter') // the pool's note comes with the host's answer: a key before it takes another row
-    await h.until(row, (s) => s.includes(row) && s.includes('run on one of 2 hosts'))
+    await h.until(row, (s) => (expect(s).not.toMatch(/│ {4}server-1/), s.includes(row) && /one of 2 hosts/.test(s)))
   }
   await open('│› ✓ local (this host)')
   await h.keys('Up', 'Up', 'Enter') // past the note
