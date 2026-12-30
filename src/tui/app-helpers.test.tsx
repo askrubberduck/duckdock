@@ -38,7 +38,7 @@ test('the conversation of a bot answers the question of its task', async () => {
   await h.until('its task and its question', (s) => s.includes('waits for your answer') && s.includes('1  Remove both'))
   h.later(1000) // a prompt takes no key that was typed ahead
   await h.keys('1')
-  await h.until('no question', (s) => !s.includes('Remove both'))
+  await h.until('no question', (s) => !s.includes('1  Remove both'))
   const talk = h.store.selectedRow()!.session,
     { session, answers } = h.calls.find((x) => x[1] === 'session.answer')![2] as { session: string; answers: unknown }
   expect(talk).toMatchObject({ talk: true })

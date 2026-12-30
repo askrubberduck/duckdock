@@ -1,4 +1,4 @@
-import { afterAll, afterEach, setSystemTime } from 'bun:test'
+import { afterAll, onTestFinished, setSystemTime } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -46,10 +46,6 @@ function press(k: MockInput, name: string) {
 }
 
 let mounts = 0
-const live = new Set<() => Promise<void>>()
-afterEach(async () => {
-  for (const done of live) await done()
-})
 // prefs: the mock's prefs.json for this mount (labs, remote); last: the chat the last-open store remembers; client: a
 // real one (a hostd of the test's own) in the mock's place.
 export async function appHarness(
@@ -126,12 +122,14 @@ export async function appHarness(
       return x
     }) as Client['call'],
   }
+  let undone = false
   // Undone after its test whatever got set up: a failure past this point still resets the store.
   let t: Awaited<ReturnType<typeof testRender>> | undefined, unwatch: (() => void) | undefined
   const stateDir = join(home, `state-${++mounts}`),
     stateDb = openState(stateDir),
     shared = synced(stateDb, logActivity)
-  live.add(done)
+  // Not an afterEach of this module: that holds for the first file alone of those that one process runs.
+  onTestFinished(done)
   store.connect(client, shared.seen)
   unwatch = stateDb.watch(shared.remote)
   offs.push(followPrefs(logActivity, store.changed)) // as main.tsx's
@@ -226,9 +224,10 @@ export async function appHarness(
     store,
     done,
   }
-  // Each mount is undone after its test (afterEach), passed or not. Module caches outlive it: use-slash's slashCache.
+  // Each mount is undone after its test (onTestFinished), passed or not. Module caches outlive it: use-slash's slashCache.
   async function done() {
-    if (!live.delete(done)) return
+    if (undone) return
+    undone = true
     offs.forEach((off) => off())
     unwatch?.()
     await t?.dispose()
