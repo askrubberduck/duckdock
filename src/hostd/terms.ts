@@ -198,7 +198,7 @@ export async function hostTerms(workspaces: ReadonlySet<WorkspaceId>): Promise<R
 }
 
 // told: some terminal's program said something new. One wait on tmux, from the first terminal on (watch) till tmux's
-// server ends with the last one.
+// server ends with the last one. With no tmux to run, nothing is told.
 const TOLD_MS = 300 // a program that says a lot is told of at most this often
 export function termsWatch(told: () => void) {
   let child: Bun.Subprocess | undefined,
@@ -213,7 +213,15 @@ export function termsWatch(told: () => void) {
     }
   }
   return {
-    watch: () => void (waits || over || ((waits = true), wait().finally(() => (waits = false)))),
+    watch: () =>
+      void (
+        waits
+        || over
+        || ((waits = true),
+        wait()
+          .finally(() => (waits = false))
+          .catch(() => {}))
+      ),
     stop: () => ((over = true), child?.kill()),
   }
 }
