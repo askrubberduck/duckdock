@@ -361,7 +361,7 @@ test("a host removed from duckdock: its shared secrets go and stay gone, its own
   const kept = (n: string) => readFileSync(join(homes[n]!, 'secrets.json'), 'utf8').includes('own-value')
 
   // The breaks: the hub opens the hosts to each other though nobody turned the pool on, or to a host that is removed.
-  const pool = async (m: typeof c) => (await m.call<BoxList>('box.list', {})).pool!.hosts.map((x) => x.name).sort()
+  const pool = async (m: typeof c) => (await m.call<BoxList>('box.list', {})).pool.hosts.map((x) => x.name).sort()
   expect([await pool(m6), await pool(m7)]).toEqual([[], []])
   const { machine } = await m6.call<Result<'box.pool'>>('box.pool', {})
   await c.call('box.pool', { set: { by: 'client', hosts: [{ machine, name: 'm6', host: 'm6' }], away: [] } })

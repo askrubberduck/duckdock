@@ -266,7 +266,7 @@ export function createAutomations(
       'automation.run': ({ id, rid = randomUUID(), item }: Params<'automation.run'>) => {
         const a = specs().find((x) => x.id === id)
         if (!a) throw new HostError('absent', `no automation ${id} on this host`)
-        // before 0.16.0: its app still has the button; bot-move.ts made a bot of it
+        // before 0.16.0: a messenger's bot was an automation, and a library may still have one
         if (botOf(a)) throw new HostError('refused', `${a.name} is a bot now: write to it in its messenger`)
         if (asleep(a)) throw new HostError('refused', 'the bots are off: turn them on in Labs')
         const now = Date.now()

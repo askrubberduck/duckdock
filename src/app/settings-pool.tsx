@@ -97,7 +97,7 @@ export function PoolHosts({
   const s = useSave()
   const by = useDomainValue('hosts', (x) => x.by),
     on = hosts.flatMap((h) => (h.connected && by[h.name]?.boxes?.pool.room ? [by[h.name]!.boxes!] : []))
-  const runs = on.reduce((n, l) => n + l.pool!.room!.running, 0)
+  const runs = on.reduce((n, l) => n + l.pool.room!.running, 0)
   return (
     <Sec
       id="hosts"

@@ -151,7 +151,7 @@ export function hostBoxItems(
             putIn('apple-container', t('box.f.apple'), t('box.appleInstall'), t('box.f.appleHint')),
             ...wrapped('box/apple', t('box.f.appleHint'), '  '),
           ]),
-    ...(l.pool ? flag('give', true) : []),
+    ...flag('give', true),
     ...(l.pool.room
       ? [
           {

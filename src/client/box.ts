@@ -133,14 +133,12 @@ export async function boxesNow(
 // The projects that say what a sandbox of the workspace may reach: its own, and a task's repositories.
 export const boxProjects = (h: HostState | undefined, ws: WorkspaceId): ProjectId[] =>
   h?.workspaces.filter((w) => w.id === ws || w.parent === ws).map((w) => w.projectId) ?? []
-// What they open to it. A host before 0.16.0 says nothing: its sandboxes have all the internet.
+// What they open to it.
 export const boxNet = async (call: Call, host: string, projects: ProjectId[]) =>
   openToAll(
     await Promise.all(
       projects.map((project) =>
-        call(host, 'settings.get', { project }).then(
-          ({ effective: { sandbox: x } }) => ({ network: 'all', ...x }) as const,
-        ),
+        call(host, 'settings.get', { project }).then(({ effective }) => effective.sandbox ?? {}),
       ),
     ),
   )

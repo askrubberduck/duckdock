@@ -101,7 +101,6 @@ export type KitScript = {
 // A kit's tool or install.sh that waits its turn, runs or asks: its run has not ended.
 export const KIT_BUSY: ReadonlySet<KitTool['state'] | KitScript['state']> = new Set(['queued', 'running', 'asks'])
 // A kit's parts by count (instructions: lines).
-// bots: none, or a hub before 0.16.0.
 export type KitParts = { skills: number; agents: number; commands: number; bots?: number; instructions: number }
 // A kit's [tools] by kind, their names (a bin's: its command; items: setup items' ids).
 export type KitTools = { pkg?: string[]; npm?: string[]; bin?: string[]; items?: string[]; plugin?: string[] }

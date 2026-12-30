@@ -235,7 +235,7 @@ export const effective = (
   )
   const said = [repo, project, local].flatMap((l) => l?.agentRules ?? [])
   if (said.length) e.agentRules = [...new Set(said)]
-  e.sandbox = { network: BOX_NET, ...e.sandbox } // absent: a hostd before 0.16.0, whose sandboxes have all the internet
+  e.sandbox = { network: BOX_NET, ...e.sandbox }
   const { decide: _d, ...base } = hostLayersFactory(app, host)
   const f = merge(base, own ?? {})
   // every layer's rules hold together (deny wins, rules.ts): keyed by layer, so no layer's rule of a name replaces another's,
