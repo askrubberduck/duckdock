@@ -8,10 +8,10 @@ import type { LocalAtt } from '../../client/chat/clip-files.ts'
 import { bigPaste, finderMatches, type MsgSeg, msgSegs } from '../../client/chat/quotes.ts'
 import { freeN, kept, replaceAttachmentTags, type Seg, segments, tag } from '../../client/chat/tags.ts'
 import { type Att, attOf } from '../../client/domains/composer.ts'
+import { imgExt, kb } from '../../client/format.ts'
 import { newId } from '../../client/journal.ts'
 import { notify } from '../../client/notices.ts'
 import { composerOf, putComposer, useComposerSlot } from '../../client/scope.ts'
-import { imgExt, kb } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import {
   cleanFileName,

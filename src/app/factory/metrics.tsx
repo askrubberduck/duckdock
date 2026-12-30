@@ -3,8 +3,8 @@
 // settings. A popover at the top right; a drawer on a tablet, the whole screen on a phone (CSS).
 import { useState, type CSSProperties } from 'react'
 
-import { byteParts } from '../../client/archive/rule.ts'
 import { metricsSections, type MetFact, type MetProject, type MetricsData } from '../../client/factory/metrics.ts'
+import { byteParts } from '../../client/format.ts'
 import { fmtTime } from '../../client/look.ts'
 import { cpuParts, procNames, procRows } from '../../client/procs.ts'
 import { state } from '../../client/store.ts'

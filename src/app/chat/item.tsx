@@ -1,13 +1,31 @@
 /** @jsxImportSource react */
-// One feed item as a row: its body by kind, its omitted-event lines, a board thread; and the rows only it shows.
+// One feed item as a row: its body by kind, its omitted-event lines, a board thread; and the rows only it shows. A tool
+// call is here too: an agent's call holds its steps, items again.
 
-import { type CSSProperties, type ReactNode, createContext, useContext, useState } from 'react'
+import { type CSSProperties, type ReactNode, createContext, useContext, useState, useMemo } from 'react'
 
 import { artName } from '../../client/artifacts.ts'
 import { sentRefs } from '../../client/chat/complete.ts'
 import { type ContextLine, contextLine, forkLine } from '../../client/chat/context.ts'
 import { factoryNote, heldNote, originNote, postNote, sentNote } from '../../client/chat/note.ts'
-import { agentWho, bgEnd, doneStep, doneTitle, quietOut, todoCount } from '../../client/chat/steps.ts'
+import {
+  agentWho,
+  bgEnd,
+  doneStep,
+  doneTitle,
+  quietOut,
+  todoCount,
+  agentNow,
+  callRuns,
+  agentUses,
+  saidBySub,
+  denied,
+  deniedBy,
+  exitCode,
+  failReason,
+  readNote,
+  stepOf,
+} from '../../client/chat/steps.ts'
 import {
   type Item,
   type Ev,
@@ -19,29 +37,32 @@ import {
   openKey,
   ctxKey,
   type OpenKey,
+  type Tool,
+  callOf,
 } from '../../client/chat/transcript.ts'
+import { summary, timer } from '../../client/format.ts'
 import { FROM_LOOK, fmtTime, fullTime, msgHead, msgState, stepLook, agentName } from '../../client/look.ts'
 import { loopback } from '../../client/ports/loopback.ts'
-import { isAgentTool, noticeLine, key, report, switchLine, sessionOf, summary, type Key } from '../../client/store.ts'
-import { t, tn } from '../../i18n/index.ts'
-import { type FactoryItem, type SessionId } from '../../protocol.ts'
+import { answeredBy } from '../../client/settings/rules-edit.ts'
+import { isAgentTool, noticeLine, key, report, switchLine, sessionOf, type Key, taskRuns } from '../../client/store.ts'
+import { t, tn, locale } from '../../i18n/index.ts'
+import type { FactoryItem, SessionId } from '../../protocol.ts'
 import { BotAnswer, Talk, TaskRow } from '../bots/talk.tsx'
-import { type LoadFile, type LoadImage, MsgText, remember } from '../chat/attach.tsx'
-import { AskCard, Verdict, HostDown } from '../chat/cards.tsx'
-import { TodoList } from '../chat/chat-composer.tsx'
-import type { ForkAt } from '../chat/chat.tsx'
-import {
-  ActLink,
-  Link as WebLink,
-  LinkHost,
-  links,
-  Markdown,
-  OpenFile,
-  OriginalLink,
-  TicketText,
-} from '../chat/markdown.tsx'
-import { NoteBlock } from '../chat/note.tsx'
-import { ReviewCard } from '../chat/rows-review.tsx'
+import { ShutSites } from '../box-net.tsx'
+import { linkVia } from '../dialogs/open-ask.tsx'
+import { FilePreview, rendered } from '../files/viewer.tsx'
+import { lab, openLinks } from '../shared-prefs.ts'
+import { copy, isRemote } from '../tauri.ts'
+import { Elapsed } from '../ui/elapsed.tsx'
+import { Chev, Icon } from '../ui/icons.tsx'
+import { Stat } from '../ui/ui.tsx'
+import { type LoadFile, type LoadImage, MsgText, remember } from './attach.tsx'
+import { AskCard, Verdict, HostDown, FileDiffs } from './cards.tsx'
+import { TodoList, str } from './chat-composer.tsx'
+import type { ForkAt } from './chat.tsx'
+import { ActLink, Link as WebLink, LinkHost, links, Markdown, OpenFile, OriginalLink, TicketText } from './markdown.tsx'
+import { NoteBlock } from './note.tsx'
+import { ReviewCard } from './rows-review.tsx'
 import {
   CopyBtn,
   Deliver,
@@ -60,13 +81,15 @@ import {
   STEP_ICON,
   SWITCH_ICON,
   ThinkRow,
-  ToolRow,
   type Link,
-} from '../chat/rows.tsx'
-import { linkVia } from '../dialogs/open-ask.tsx'
-import { lab, openLinks } from '../shared-prefs.ts'
-import { copy, isRemote } from '../tauri.ts'
-import { Chev, Icon } from '../ui/icons.tsx'
+  ChatFiles,
+  ChatKey,
+  headOf,
+  LiveRows,
+  liveOf,
+  RunEnd,
+  since,
+} from './rows.tsx'
 
 // A message from another chat, held for the user: its text and Deliver / Discard; once resolved, one line. Sent from
 // here: one line that follows its resolution.
@@ -714,6 +737,227 @@ function ItemBody({
       )
     }
   }
+}
+
+// An Agent call: one line with its step count and state; open, its steps and the report (hand-back frame dropped).
+// compact, running (a closed group's row): who and what, its step now and its age.
+function AgentRow({ x, running, compact }: { x: Tool; running: boolean; compact: boolean }) {
+  const k = useContext(ChatKey)
+  const r = x.result,
+    sub = x.sub ?? [],
+    last = sub.findLast((i): i is Tool => i.k === 'tool' && !!i.call)?.call
+  const now = agentNow(x.step, last),
+    uses = agentUses(sub.filter((i) => i.k === 'tool').length, x.step)
+  const out = r ? report(r.output).trim() : '',
+    dup = !r?.isError && saidBySub(sub.findLast((i) => i.k === 'text')?.e.text, out) // an error shows always
+  const runs = callRuns(r, running, { bg: !!k && taskRuns(k, x.id) }),
+    l = stepLook({ kind: 'agent', isError: !!r?.isError, done: !!r }, runs, false),
+    no = deniedBy(r), // duckdock's check denied its start
+    who = agentWho(x.call?.input),
+    brief = compact && runs
+  const head = (
+    <>
+      <span className="hstack">
+        <Mark l={l} />
+        <b className="flex-none">{(brief && who) || t('step.agent')}</b>
+        <span className="mono trunc">
+          {!brief && who && `${who} · `}
+          <TicketText s={summary(x.call?.input)} />
+        </span>
+      </span>
+      {no ? (
+        <span className="meta err trunc">{t('sub.denied')}</span>
+      ) : brief ? (
+        <>
+          <span className="meta trunc">{now}</span>
+          {x.call && (
+            <span className="meta">
+              <Elapsed
+                from={since(x.call.ts)}
+                whole
+              />
+            </span>
+          )}
+        </>
+      ) : (
+        <span className="meta trunc">
+          {tn('count.toolUses', uses)}
+          {(l.state === 'run' || l.state === 'cut') && ` · ${t(l.state === 'run' ? 'ev.running' : 'chat.interrupted')}`}
+          {runs && now && ` · ${now}`}
+          {!compact && out && (
+            <span className={quietOut(r) ? 'out' : 'err'}>{` · ${out.split('\n')[0]!.replace(/^#+\s*/, '')}`}</span>
+          )}
+        </span>
+      )}
+    </>
+  )
+  if (no)
+    return (
+      <div
+        className="vstack gap-1"
+        data-tool={x.id}
+      >
+        <div className="tool-line">{head}</div>
+        <div className="err deny-why">{no}</div>
+      </div>
+    )
+  return (
+    <Row
+      at={openKey(x)}
+      className="tool-step"
+      tool={x.id}
+      head={head}
+    >
+      <div className="group-body">
+        {sub.map((i) => (
+          <ItemView
+            key={i.seq}
+            i={i}
+            running={running}
+          />
+        ))}
+        {runs && k && x.call && (
+          <LiveRows
+            k={k}
+            parent={x.call.id}
+          />
+        )}
+        {out && !dup && (r!.isError ? <pre className="log">{out}</pre> : <Markdown text={out} />)}
+      </div>
+    </Row>
+  )
+}
+
+// One step, one line: [kind icon or state] title preview … hint, and a file edit's +/- at the right. Open: its input
+// in full, then its diff or output. Its step (an edit's diff) worked out once per event, the body only while open:
+// a hundred closed edits would otherwise hold tens of thousands of diff lines in the page.
+export function ToolRow({ x, running, compact = false }: { x: Tool; running: boolean; compact?: boolean }) {
+  const open = useContext(Opens).isOpen(openKey(x), false)
+  const k = useContext(ChatKey)
+  const at = useContext(ChatFiles)
+  const input = x.call?.input ?? x.ask?.input
+  const asking = !x.call && !!x.ask && !x.decision
+  const spin = callRuns(x.result, running, { asking, bg: !!k && taskRuns(k, x.id) })
+  const s = useMemo(
+    () => stepOf(callOf(x), x.result, x.call?.ts, compact ? undefined : spin),
+    [x.call, x.ask, x.result, compact, spin],
+  )
+  const bad = s.isError || denied(x.decision)
+  const out = x.result?.output ?? ''
+  // what the closed line says of the output, read once for each result (locale: read is text)
+  const { first, more, read, code } = useMemo(
+    () => ({ ...headOf(out), read: x.result ? readNote(s, out, bad) : '', code: exitCode(out) }),
+    [s, x.result, bad, locale()],
+  )
+  if (x.sub || isAgentTool(x.call?.name ?? ''))
+    return (
+      <AgentRow
+        x={x}
+        running={running}
+        compact={compact}
+      />
+    )
+  const ch = s.change
+  const cmd = str((input as { command?: unknown } | null)?.command)
+  const shell = s.kind === 'shell',
+    live = liveOf(compact ? undefined : k, x.id, x.call?.ts, spin)
+  const why = failReason(s.error, shell && x.result && s.ms !== undefined ? code : undefined)
+  const decision = x.decision && ((x.ans && answeredBy(x.ans)) ?? t(`decision.${x.decision}`))
+  const l = stepLook(s, spin, asking, bad)
+  // a read of one file with a rendered view (an image, a pdf, html, md): open, it shows as its tab does
+  const shown = s.kind === 'read' && s.done && !bad && s.files?.length === 1 && rendered(s.files[0]!) && s.files[0]
+  const head = (
+    <>
+      <span className="hstack mono">
+        <Mark l={l} />
+        {/* a shell step's description is its title and has no preview: it is the part that gives way */}
+        <span className={s.preview ? 'flex-none' : 'trunc'}>{s.title}</span>
+        <b className="trunc">
+          <TicketText s={s.preview} />
+        </b>
+        {denied(x.decision) && <span className="err flex-none">{decision}</span>}
+        {!compact && x.ans?.by && x.ans.message && <span className="muted trunc">· {x.ans.message}</span>}
+      </span>
+      {live.age
+        ?? (l.state === 'cut' ? (
+          <span className="meta trunc">{t('chat.interrupted')}</span>
+        ) : (
+          !compact
+          && !ch
+          && !(s.act && !s.error)
+          && !(s.error && !why)
+          && (why || read || out) && (
+            <span className={`meta trunc${why || read ? '' : ' out'}`}>
+              {why ? (
+                <>
+                  <span className="err">{why}</span>
+                  {shell && x.result && ' ·'}
+                </>
+              ) : read ? (
+                read
+              ) : (
+                <>
+                  {first}
+                  {more ? ` ${tn('count.lines', more)}` : ''}
+                </>
+              )}
+            </span>
+          )
+        ))}
+      {shell && x.result && (
+        <RunEnd
+          ms={s.ms}
+          ok={!s.isError}
+          code={code}
+        />
+      )}
+      {s.on && <span className="meta trunc">{`· ${s.on}`}</span>}
+      {ch && (
+        <Stat
+          className="meta flex-none"
+          title={ch.path}
+          add={ch.add}
+          del={ch.del}
+        />
+      )}
+    </>
+  )
+  return (
+    <>
+      <Row
+        at={openKey(x)}
+        className="tool-step"
+        title={
+          [!denied(x.decision) && decision, s.ms !== undefined && timer(s.ms)].filter(Boolean).join(' · ') || undefined
+        }
+        head={head}
+      >
+        {open && decision && !denied(x.decision) && <div className="decided">{decision}</div>}
+        {/* a read shown as its view: the head names the file, its input says no more */}
+        {open && !ch && !(at && shown) && input !== undefined && (
+          <pre className="log args">{cmd ?? (typeof input === 'string' ? input : JSON.stringify(input, null, 2))}</pre>
+        )}
+        {open
+          && (ch ? (
+            <FileDiffs ch={ch} />
+          ) : at && shown ? (
+            <FilePreview
+              at={at}
+              path={shown}
+            />
+          ) : (
+            out && <pre className="log">{out}</pre>
+          ))}
+        {open && at && s.shut && (
+          <ShutSites
+            at={at}
+            sites={s.shut}
+          />
+        )}
+      </Row>
+      {live.lines}
+    </>
+  )
 }
 
 // A run of board posts with one chat (DD-178): one line, the chat a link, the post count, the newest post's start and

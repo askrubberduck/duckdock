@@ -1,11 +1,10 @@
 // A chat's events in memory: live and read events merged by seq, older pages on demand, the tail kept bounded, and the
 // jump to a search hit.
-// store.ts imports this module back: read its imports inside functions only, never at load.
 import { t } from '../i18n/index.ts'
 import type { Params, SessionEvent, SessionId } from '../protocol.ts'
 import { notify, clear } from './notices.ts'
-import { beside, bump, rows, state, taskRuns, type Slice } from './store.ts'
 import { key, type Client, type Key } from './types.ts'
+import { beside, bump, rows, state, taskRuns, type Slice } from './ui-state.ts'
 
 // When a live turn_start reached this UI ("host/session#seq"), for the running-turn timer. The latest turn per chat.
 const received = new Map<string, number>()

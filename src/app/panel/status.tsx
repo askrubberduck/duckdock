@@ -3,10 +3,11 @@
 import { type ReactNode, useEffect, useState } from 'react'
 
 import type { GitOp } from '../../client/domains/git-ops.ts'
+import { ago } from '../../client/format.ts'
 import { gitRefusal, syncState, usd, agentName } from '../../client/look.ts'
 import { notify, clear } from '../../client/notices.ts'
 import { runGit, useGitBusy } from '../../client/scope.ts'
-import { ago, key, select, state, msg } from '../../client/store.ts'
+import { key, select, state, msg } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { isKind, type Workspace, type WorkspaceStatus } from '../../protocol.ts'

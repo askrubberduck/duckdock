@@ -14,9 +14,9 @@ import {
   windowLabel,
 } from '../../client/agents/models.ts'
 import { useSlowTick } from '../../client/clock.ts'
+import { span } from '../../client/format.ts'
 import { AGENT_NAME } from '../../client/look.ts'
 import { loadStatus, useDomainValue } from '../../client/scope.ts'
-import { span } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { AGENTS, type AgentKind, type AgentUsage, type UsageWindow } from '../../protocol.ts'

@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { byEffort, isAgent } from '../agents.ts'
 import { t } from '../i18n/index.ts'
 import { flights, ttlCache } from '../lib/cache.ts'
-import { type Lab } from '../lib/labs.ts'
+import type { Lab } from '../lib/labs.ts'
 import {
   isKind,
   silentSource,
@@ -22,7 +22,6 @@ import {
   type WorkspaceStatus,
   type HostTerm,
 } from '../protocol.ts'
-import { offered } from './agents/models.ts'
 import { kept } from './chat/tags.ts'
 import { answers, type AnswerDraft } from './domains/answers.ts'
 import { board } from './domains/board.ts'
@@ -40,9 +39,8 @@ import { notices } from './domains/notices.ts'
 import { prefs, type Prefs } from './domains/prefs.ts'
 import { stackSyncs } from './domains/stack-sync.ts'
 import { termEnds } from './domains/term-ends.ts'
-import { notify } from './notices.ts'
 import { portForwards } from './ports/forwards.ts'
-import { portUrl, wsPorts } from './ports/ports.ts'
+import { wsPorts } from './ports/ports.ts'
 import { scriptPorts } from './ports/script-ports.ts'
 import { key, msg, type Client } from './types.ts'
 
@@ -459,11 +457,6 @@ export function peekModels(
     ...(asked && { asking: true as const }),
   }
 }
-// A render's read of a listing (the TUI's menus): asks it as loadModels does, shows what is there.
-export const modelsOf = (call: Client['call'], host: string, agent: AgentId, project?: ProjectId, at?: number) => (
-  loadModels(call, host, agent, project, at),
-  offered(agent, peekModels(host, agent, project))
-)
 // The host's tool updates (hostd caches them 1 h), asked when a page that offers them opens; refresh after an update.
 export async function loadUpdates(client: Pick<Client, 'call'>, host: string, refresh = false) {
   const r = await client
@@ -539,15 +532,3 @@ export const waitPort = (host: string, ws: WorkspaceId, name: string) =>
         .map((p) => p.pid),
     })
     .catch(report)
-// A toast for each heard port; open: the link as this frontend opens a host's.
-export function useScriptPorts(open: (url: string, host: string) => void) {
-  const heard = useDomainValue('scriptPorts', (s) => s.heard)
-  useEffect(() => {
-    if (!heard.length) return
-    for (const x of heard)
-      notify(t('ports.listening', { name: x.name, port: x.port.port }), 'ok', {
-        act: { label: t('ports.open'), run: () => open(portUrl(x.port), x.host) },
-      })
-    scope.emit('scriptPorts.said', { n: heard.length }).catch(report)
-  }, [heard])
-}

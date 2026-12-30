@@ -1,5 +1,6 @@
 import { restoreTargets } from '../../client/archive/pick.ts'
-import { bytes, ownOr } from '../../client/archive/rule.ts'
+import { ownOr } from '../../client/archive/rule.ts'
+import { bytes } from '../../client/format.ts'
 import { archiveLook, cpWord, daysWord } from '../../client/look.ts'
 import { hubOf } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'

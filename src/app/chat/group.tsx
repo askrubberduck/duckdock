@@ -3,11 +3,11 @@ import { useContext } from 'react'
 
 import { foldPreview, type Group, groupLine, openKey } from '../../client/chat/transcript.ts'
 import { taskRuns } from '../../client/store.ts'
-import { ItemView } from '../factory/item-body.tsx'
 import { Chev, Icon } from '../ui/icons.tsx'
 import { Stat } from '../ui/ui.tsx'
+import { ItemView, ToolRow } from './item.tsx'
 import { TicketText } from './markdown.tsx'
-import { ChatKey, type Link, Opens, Row, ToolRow } from './rows.tsx'
+import { ChatKey, type Link, Opens, Row } from './rows.tsx'
 
 export function GroupRow({ g, running, link }: { g: Group; running: boolean; link?: Link }) {
   const k = useContext(ChatKey),

@@ -564,7 +564,7 @@ html:is(.phone, .tablet) .run-details {
 .scripts .script-out {
   overflow-wrap: anywhere;
 }
-/* an open script's command and log, under its row (dock.tsx ScriptRow) */
+/* an open script's command and log, under its row (dock-tabs.tsx ScriptRow) */
 .script-out {
   display: flex;
   flex-direction: column;

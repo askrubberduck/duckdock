@@ -8,10 +8,10 @@ import {
   type Slot,
   same,
   nextEffort,
+  modelsOf,
 } from '../../client/agents/models.ts'
 import { agentName } from '../../client/look.ts'
 import { configure } from '../../client/pick.ts'
-import { modelsOf } from '../../client/scope.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { midTurn, PERMISSIONS } from '../../protocol.ts'

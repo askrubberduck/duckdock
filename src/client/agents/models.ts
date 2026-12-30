@@ -2,6 +2,7 @@
 import { agentHeld, type AgentHeld, AGENT_TRAITS, isAgent, builtIn } from '../../agents.ts'
 import { locale, type MsgKey, t, tn } from '../../i18n/index.ts'
 import {
+  type ProjectId,
   configText,
   TYPESAFE_MODEL,
   providerOf,
@@ -18,6 +19,8 @@ import {
 } from '../../protocol.ts'
 import type { Slot } from '../../schema/client.ts'
 import { AGENT_NAME, ctxSize, TYPESAFE_NAME, usd, agentName } from '../look.ts'
+import { loadModels, peekModels } from '../scope.ts'
+import type { Client } from '../types.ts'
 import { acpAuth } from './acp.ts'
 
 // One loadout slot: a model of one agent with its effort and fast mode, picked together.
@@ -43,6 +46,11 @@ export const offered = (
   list && !list.error && !list.models.length && !isAgent(agent)
     ? [{ id: '', name: agentName(agent), efforts: [] }]
     : (list?.models ?? [])
+// A render's read of a listing (the TUI's menus): asks it as loadModels does, shows what is there.
+export const modelsOf = (call: Client['call'], host: string, agent: AgentId, project?: ProjectId, at?: number) => (
+  loadModels(call, host, agent, project, at),
+  offered(agent, peekModels(host, agent, project))
+)
 // Why a slot cannot run on this host, or null. Unknown (nothing loaded yet) counts as available. keep: a running chat's
 // own agent, which goes on when turned off (only its new chats are refused).
 export function unavailable(

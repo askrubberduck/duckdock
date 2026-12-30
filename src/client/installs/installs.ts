@@ -8,6 +8,7 @@ import { INSTALLABLE, type Updatable } from '../../install-cmd.ts'
 import { type AcpId, type HostOp, isAcpId, isV1, OP_DONE, type Tool, toolOn, type ToolStatus } from '../../protocol.ts'
 import { acpName, agentsOf } from '../agents/acp.ts'
 import type { OpAt } from '../domains/installs.ts'
+import { ANSI } from '../format.ts'
 import { clear, notify } from '../notices.ts'
 import {
   peekStatus,
@@ -19,7 +20,7 @@ import {
   report,
   scope,
 } from '../scope.ts'
-import { ANSI, changed, msg } from '../store.ts'
+import { changed, msg } from '../store.ts'
 import type { Client } from '../types.ts'
 import { upgradeCmd } from './install.ts'
 

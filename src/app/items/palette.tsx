@@ -1,11 +1,12 @@
 /** @jsxImportSource react */
 import { loginName, type LoginKind } from '../../client/agents/native.ts'
+import { ago } from '../../client/format.ts'
 import { prRole, prWords, agentName } from '../../client/look.ts'
 import { run } from '../../client/notices.ts'
 import { holderOf } from '../../client/prs/prs.ts'
 import { peekStatus } from '../../client/scope.ts'
 import { hostProjects } from '../../client/sidebar.ts'
-import { ago, find, hitPath, key, marksOf, state, wsLabel, type WsParams } from '../../client/store.ts'
+import { find, hitPath, key, marksOf, state, wsLabel, type WsParams } from '../../client/store.ts'
 import { reposIn } from '../../client/task-folder.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'

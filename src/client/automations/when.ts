@@ -1,8 +1,8 @@
 // An automation's schedule: cron and the fields that the form shows of it, and its words.
 import { locale, t } from '../../i18n/index.ts'
 import { type Automation, type ForgeSource } from '../../protocol.ts'
+import { span } from '../format.ts'
 import { clock } from '../look.ts'
-import { span } from '../store.ts'
 
 // A schedule as the form shows it; cron: the rest. n divides the hour, or the last step of each hour is short.
 export const EVERY = [5, 10, 15, 20, 30] as const

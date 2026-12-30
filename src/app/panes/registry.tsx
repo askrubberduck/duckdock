@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // What a pane shows, and for each kind its title, when it is there, and its body: the main area's tabs
-// (panes/chat.tsx), the right panel's (panel/panel.tsx) and the dock's (dock.tsx).
+// (panes/chat.tsx), the right panel's (panel/panel.tsx) and the dock's (layout/dock-tabs.tsx).
 import { lazy, type ReactNode, Suspense } from 'react'
 
 import type { DockKind as DockTabKind } from '../../client/layout.ts'
@@ -14,7 +14,8 @@ import { ChangesList, loadDiff } from '../files/changes.tsx'
 import { FileView } from '../files/file-view.tsx'
 import type { OpenTerm } from '../hooks/use-term-list.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
-import { type Dock, type Docked, Ports, Scripts, TermState } from '../layout/dock.tsx'
+import { Ports, Scripts, TermState } from '../layout/dock-tabs.tsx'
+import { type Dock, type Docked } from '../layout/dock.tsx'
 import { Artifacts, Files } from '../panel/files.tsx'
 import type { PanelProps } from '../panel/panel.tsx'
 import { Status } from '../panel/status.tsx'

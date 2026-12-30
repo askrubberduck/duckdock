@@ -103,6 +103,8 @@ To add a project setting, follow the list in `.agents/rules/settings.md`.
   files, sockets), `src/schema` (zod), `src/protocol` (the wire).
 - A lower layer never imports a higher one. `no-restricted-imports` in `.oxlintrc.json` holds the rule and names each
   exception. That list only shrinks. Move the shared code down instead of a new exception.
+- Two modules never import each other, directly or through others. `import/no-cycle` refuses it. Types and `import()`
+  are excepted. Move what both need to a module below them.
 
 ## Code rules
 

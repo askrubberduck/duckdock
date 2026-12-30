@@ -25,6 +25,7 @@ import { spinFrame, useElapsed, useTick } from '../../client/clock.ts'
 import { type PendingSend, sendPct } from '../../client/domains/composer.ts'
 import { kindLine } from '../../client/factory/kind-line.ts'
 import { needText } from '../../client/factory/lane.ts'
+import { imgExt, kb } from '../../client/format.ts'
 import { childChip, mcpName, shortModel, subMarks, usageLimitText, agentName } from '../../client/look.ts'
 import { type StatusField } from '../../client/prefs.ts'
 import { prOf } from '../../client/prs/prs.ts'
@@ -36,8 +37,6 @@ import {
   state,
   outputOf,
   turnSince,
-  imgExt,
-  kb,
   asksHuman,
   key,
   liveBlocks,

@@ -4,9 +4,11 @@ import { useEffect, useRef, useState } from 'react'
 
 import { t } from '../../i18n/index.ts'
 import type { Notifications, WorkspaceId } from '../../protocol.ts'
-import { readHost, readKey, scope, useDomainValue } from '../scope.ts'
-import { tail } from '../store.ts'
+import { tail } from '../format.ts'
+import { notify } from '../notices.ts'
+import { report, readHost, readKey, scope, useDomainValue } from '../scope.ts'
 import { type Client, wsLabel } from '../types.ts'
+import { portUrl } from './ports.ts'
 
 export const readScripts = (call: Client['call'], host: string, ws: WorkspaceId) =>
   readHost(call, host, 'scripts', { ws })
@@ -83,4 +85,17 @@ export function useScriptLogs(
     }
   }, [host, ws, names, again])
   return logs
+}
+
+// A toast for each heard port; open: the link as this frontend opens a host's.
+export function useScriptPorts(open: (url: string, host: string) => void) {
+  const heard = useDomainValue('scriptPorts', (s) => s.heard)
+  useEffect(() => {
+    if (!heard.length) return
+    for (const x of heard)
+      notify(t('ports.listening', { name: x.name, port: x.port.port }), 'ok', {
+        act: { label: t('ports.open'), run: () => open(portUrl(x.port), x.host) },
+      })
+    scope.emit('scriptPorts.said', { n: heard.length }).catch(report)
+  }, [heard])
 }

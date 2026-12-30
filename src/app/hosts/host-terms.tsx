@@ -4,8 +4,8 @@
 import type { ReactNode } from 'react'
 
 import { useTick } from '../../client/clock.ts'
+import { ago } from '../../client/format.ts'
 import { PROGRAM_ROLE, programWord } from '../../client/look.ts'
-import { ago } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { HostTerm } from '../../protocol.ts'
 import type { HostTerms } from '../hooks/use-host-terms.ts'

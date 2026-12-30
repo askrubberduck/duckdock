@@ -8,8 +8,8 @@ import { connect, resetStore } from '../../client/store.ts'
 import type { SessionEvent } from '../../protocol.ts'
 import { asSessionId } from '../../protocol/ids.ts'
 import { until } from '../../test-hostd.ts'
+import { ItemView } from '../chat/item.tsx'
 import { LinkHost } from '../chat/markdown.tsx'
-import { ItemView } from '../factory/item-body.tsx'
 import { asRemote } from '../tauri.ts'
 
 afterEach(resetStore)

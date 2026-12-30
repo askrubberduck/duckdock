@@ -23,8 +23,9 @@ import {
   type UserOrigin,
   waitOf,
 } from '../../protocol.ts'
+import { summary } from '../format.ts'
 import type { Role } from '../look.ts'
-import { rows, summary } from '../store.ts'
+import { rows } from '../store.ts'
 import { trackerLabel } from '../tickets/links.ts'
 import type { Client } from '../types.ts'
 import { uploaded } from './attach.ts'
@@ -256,7 +257,6 @@ export interface FactorySay {
   criterion?: string
   verdict?: Disputed['verdict']
 }
-export const capped = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 export function factorySayOf(
   c: { name: string; input: unknown; seq: number },
   evs: readonly SessionEvent[],
