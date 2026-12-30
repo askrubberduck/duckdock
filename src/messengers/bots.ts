@@ -1,3 +1,4 @@
+// The messengers behind one port (port.ts), one module each. hostd/bots runs the bots over it.
 import type { BotKind } from '../protocol/bot.ts'
 import { discordBot } from './discord.ts'
 import type { BotPort } from './port.ts'

@@ -1,7 +1,7 @@
-import type { RefObject } from 'react'
-
 // A host's tools from the app: an agent's login and logout, an MCP server's sign-in, a tool's install or update
 // (hidden first, a terminal tab when asked), a kit's admin install, and duckdock's own update.
+import type { RefObject } from 'react'
+
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
 import { loginName, type LoginKind } from '../../client/agents/native.ts'
 import {

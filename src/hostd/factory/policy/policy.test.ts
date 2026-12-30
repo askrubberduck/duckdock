@@ -1,7 +1,7 @@
+// The factory's pure decisions (factory/policy/policy.ts), each on its inputs alone: no hostd, no git, no clock.
 import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 
-// The factory's pure decisions (factory/policy/policy.ts), each on its inputs alone: no hostd, no git, no clock.
 import { stand } from '../../../client/factory/lane-fixture.ts'
 import {
   answerParts,

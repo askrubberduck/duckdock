@@ -1,3 +1,5 @@
+// What App's modules share without React: focus and tab names, workspaces rows, the popup chain, and the
+// host and project lookups on the store.
 import { type TextareaRenderable, type KeyBinding as TextareaKeyBinding } from '@opentui/core'
 
 import { chatRows } from '../client/sidebar.ts'
@@ -5,8 +7,6 @@ import { state } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { Project, Session } from '../protocol.ts'
-// What App's modules share without React: focus and tab names, workspaces rows, the popup chain, and the
-// host and project lookups on the store.
 import type { FormPop, Pop } from './items/pop.ts'
 
 export const NEW = () => t('tui.new')

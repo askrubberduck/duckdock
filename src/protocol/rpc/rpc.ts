@@ -1,5 +1,5 @@
-import type { FolderOpen } from '../../schema/params/folders.ts'
 // JSON-RPC: the methods and their results, notifications, the agent-callable set, error kinds. Free of zod and node imports: the app bundles it.
+import type { FolderOpen } from '../../schema/params/folders.ts'
 import type {
   ParamsOf,
   ProjectId,

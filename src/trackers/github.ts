@@ -1,3 +1,4 @@
+// GitHub Issues' side of the tickets' ops (trackers/port.ts TrackerPort), over its REST API: github.com or an Enterprise Server.
 import type { z } from 'zod'
 
 import { github as GH, type GithubIssue } from '../schema/external/tracker.ts'
@@ -11,7 +12,6 @@ import {
   progressLabels,
   repoOn,
 } from './issues.ts'
-// GitHub Issues' side of the tickets' ops (trackers/port.ts TrackerPort), over its REST API: github.com or an Enterprise Server.
 import { isAbsent, type Rel, type Req, type TrackerPort } from './port.ts'
 import { otherRepo, type Ticket } from './shared.ts'
 

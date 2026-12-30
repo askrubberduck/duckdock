@@ -1,3 +1,6 @@
+// hostd's server: the socket, its connections, and the dispatch that parses a method's params and calls its handler.
+// Start at startServer: it builds each domain and joins their handlers. A domain's handlers are in its own file here
+// (server/<domain>.ts), and the domain itself is in hostd/<domain>.
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, unlinkSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'

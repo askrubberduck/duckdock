@@ -1,3 +1,4 @@
+// What the TUI's keys do. acts() joins the groups of this folder by binding id, and keys.ts says which key each one has.
 import { traitsOf } from '../../agents.ts'
 import { boxesOn } from '../../client/box/box.ts'
 import { liveTurn } from '../../client/changes.ts'

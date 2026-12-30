@@ -1,8 +1,8 @@
+// What the app's screens and dialogs share with main.tsx: the two slots (hooks/use-overlay.ts) and their helpers.
 import type { MouseEvent } from 'react'
 
 import type { BoardFilter } from '../client/board/board.ts'
 import type { Moving } from '../client/hosts/move-project.ts'
-// What the app's screens and dialogs share with main.tsx: the two slots (hooks/use-overlay.ts) and their helpers.
 import type {
   AgentId,
   AgentKind,

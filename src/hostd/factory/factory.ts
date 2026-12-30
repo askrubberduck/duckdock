@@ -1,5 +1,3 @@
-import type { Changes } from 'bun:sqlite'
-
 // The factory line (protocol.ts factory.*): a human enqueues a ticket by key (or its tracker status brings it in,
 // [factory.intake]), each source's checked by the same facts at the gate; hostd reads it and runs it in its own worktree
 // chat and judges the chat's claim of done by artifacts (commits ahead, a clean tree), never by what the agent says.
@@ -9,6 +7,8 @@ import type { Changes } from 'bun:sqlite'
 // reviewer, accepted by the human). A builder's question goes to the human; the
 // builder waits, unjudged, for the answer as its next message; so it does for the human's verdict on a criterion it
 // disputes (factory_dispute).
+import type { Changes } from 'bun:sqlite'
+
 import type { ForgeCx, ForgePort, ForgePr } from '../../forges/forges.ts'
 import { lifetime } from '../../lib/lifetime.ts'
 import { netEnv } from '../../node/git.ts'

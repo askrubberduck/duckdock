@@ -1,7 +1,7 @@
-import type { CheckStep, SshKey } from '../client/hosts/deploy.ts'
-import type { StateMsg } from '../client/journal.ts'
 // `duckdock serve` WebSocket messages (JSON text frames), shared by serve and the web UI.
 // Requests with an id get exactly one {id, result} | {id, error}; pty.input/resize/close have no reply.
+import type { CheckStep, SshKey } from '../client/hosts/deploy.ts'
+import type { StateMsg } from '../client/journal.ts'
 import type { ClientUpdate, HostState, Passthrough, RowChange } from '../client/types.ts'
 import type { Resolved } from '../lib/sshconfig.ts'
 import type { Method } from '../protocol.ts'

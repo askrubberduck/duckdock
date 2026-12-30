@@ -1,5 +1,5 @@
-import { notify, run } from '../../client/notices.ts'
 // How App opens things outside it: an editor.
+import { notify, run } from '../../client/notices.ts'
 import { t } from '../../i18n/index.ts'
 import type { WsClient } from '../app-types.ts'
 import { prefs } from '../prefs.ts'

@@ -1,3 +1,5 @@
+// The open chat as App shows it: the composer's draft, model, plan and permission, what waits for an answer (an
+// approval, a question, a held message), the turn's retry, and whether Send can go.
 import { useEffect, type RefObject } from 'react'
 
 import { boxDefault, traitsOf } from '../../agents.ts'
@@ -20,8 +22,6 @@ import type { SlashOf } from '../chat/slash.tsx'
 import type { Screen } from '../overlay.ts'
 import { useComposer } from './use-composer.ts'
 import { useSelect } from './use-slice.ts'
-// The open chat as App shows it: the composer's draft, model, plan and permission, what waits for an answer (an
-// approval, a question, a held message), the turn's retry, and whether Send can go.
 import type { WorkspaceState, WsRow } from './use-workspace.ts'
 
 // App's composer is the new chat's form: asked for, or no chat is open in a workspace; a project picked without one

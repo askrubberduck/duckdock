@@ -261,6 +261,26 @@
                   "!**/client/types.ts"
                 ],
                 "message": "A lower layer never imports a higher one (AGENTS.md, Folders). Move the shared code down."
+              },
+              {
+                "group": ["**/factory/stage/**", "**/factory/store/**"],
+                "message": "The inside of the factory (AGENTS.md, Find the code). Import src/hostd/factory or its policy."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/hostd/factory/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/client/**", "**/serve/**", "**/app/**", "**/tui/**"],
+                "message": "A lower layer never imports a higher one (AGENTS.md, Folders). Move the shared code down."
               }
             ]
           }
@@ -277,6 +297,10 @@
               {
                 "group": ["**/client/**", "**/app/**", "**/tui/**"],
                 "message": "A lower layer never imports a higher one (AGENTS.md, Folders). Move the shared code down."
+              },
+              {
+                "group": ["**/factory/stage/**", "**/factory/store/**"],
+                "message": "The inside of the factory (AGENTS.md, Find the code). Import src/hostd/factory or its policy."
               }
             ]
           }
@@ -293,6 +317,10 @@
               {
                 "group": ["**/app/**", "**/tui/**"],
                 "message": "A lower layer never imports a higher one (AGENTS.md, Folders). Move the shared code down."
+              },
+              {
+                "group": ["**/factory/stage/**", "**/factory/store/**"],
+                "message": "The inside of the factory (AGENTS.md, Find the code). Import src/hostd/factory or its policy."
               }
             ]
           }

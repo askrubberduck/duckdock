@@ -1,3 +1,4 @@
+// GitLab Issues' side of the tickets' ops (trackers/port.ts TrackerPort), over its REST API v4: gitlab.com or your own server.
 import type { z } from 'zod'
 
 import { gitlab as GL, type GitlabIssue } from '../schema/external/tracker.ts'
@@ -11,7 +12,6 @@ import {
   progressLabels,
   repoOn,
 } from './issues.ts'
-// GitLab Issues' side of the tickets' ops (trackers/port.ts TrackerPort), over its REST API v4: gitlab.com or your own server.
 import type { Kind, Rel, Req, TrackerPort } from './port.ts'
 import type { Ticket } from './shared.ts'
 

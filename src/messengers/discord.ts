@@ -1,3 +1,5 @@
+// Discord's side of a messenger bot: the REST API to write, the Gateway to listen, so the host opens no port. A direct
+// channel has no threads: a dialog there is a chain of replies. On a server it is a thread that the bot opens.
 import type { z } from 'zod'
 
 import {
@@ -14,8 +16,6 @@ import {
   discordReady,
   discordSent,
 } from '../schema/external/discord.ts'
-// Discord's side of a messenger bot: the REST API to write, the Gateway to listen, so the host opens no port. A direct
-// channel has no threads: a dialog there is a chain of replies. On a server it is a thread that the bot opens.
 import { ANSWER_MS, ask, BotError, type BotPort, type Inbound, type Outbound, type Place } from './port.ts'
 
 // mutable for tests

@@ -1,3 +1,6 @@
+// The factory line's tables: the facade. The factory's modules import from here. Its parts: rows.ts (types and decoders),
+// tables.ts (the schema), line.ts (items, runs, log, events, verdicts, results, providers), chats.ts (chat bindings),
+// journal.ts (search, tickets, causes, decisions). Own data: rows are typed, never checked.
 import type { Database, SQLQueryBindings } from 'bun:sqlite'
 
 import { notStarted } from '../../../protocol.ts'
@@ -8,9 +11,6 @@ import { lineStore } from './line.ts'
 import { type CauseRow, inPlaces, type ItemPatch, type ItemRow, type LineTalkRow, type OfferRow } from './rows.ts'
 import { factoryTables } from './tables.ts'
 
-// The factory line's tables (factory/factory.ts): the facade. Callers import from here. Its parts: factory-store-rows (types and
-// decoders), -tables (schema), -line (items, runs, log, events, verdicts, results, providers), -chats (chat bindings),
-// -journal (search, tickets, causes, decisions). Own data: rows are typed, never checked.
 export {
   adviceOf,
   alreadyOf,

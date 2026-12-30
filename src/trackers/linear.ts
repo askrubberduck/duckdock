@@ -1,7 +1,7 @@
+// Linear's side of the tickets' ops (trackers/port.ts TrackerPort), over its GraphQL API.
 import type { z } from 'zod'
 
 import { linear as LIN, linearOk, type LinearNode, type LinearRelations } from '../schema/external/tracker.ts'
-// Linear's side of the tickets' ops (trackers/port.ts TrackerPort), over its GraphQL API.
 import type { Kind, Rel, Req, TrackerPort } from './port.ts'
 import type { Category, Ticket } from './shared.ts'
 

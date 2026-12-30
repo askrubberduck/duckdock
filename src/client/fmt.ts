@@ -1,3 +1,7 @@
+// The board's vocabulary (the Factory screen's and the TUI's): every item as PHASE, at most one COND and one DETAIL, a
+// projection of its Place and fields (no protocol of its own). COND by priority FAIL > YOU > STOP > WAIT <its
+// object>; none while it runs normally. DETAIL is one "name value" fact, never a sentence. The words are board codes,
+// not translated; phrases (the YOU strip's question, the history) are the screens' own, through i18n.
 import {
   agentOf,
   reviewerOf,
@@ -16,10 +20,6 @@ import {
   baseOf,
 } from '../protocol.ts'
 import { heldWindow, openBlockers, queueIn } from './factory/lane.ts'
-// The board's vocabulary (the Factory screen's and the TUI's): every item as PHASE, at most one COND and one DETAIL, a
-// projection of its Place and fields (no protocol of its own). COND by priority FAIL > YOU > STOP > WAIT <its
-// object>; none while it runs normally. DETAIL is one "name value" fact, never a sentence. The words are board codes,
-// not translated; phrases (the YOU strip's question, the history) are the screens' own, through i18n.
 import { clock, usageLimitText } from './look.ts'
 
 export const PHASES = [

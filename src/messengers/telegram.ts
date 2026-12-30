@@ -1,3 +1,6 @@
+// Telegram's side of a messenger bot: the Bot API, with long polls to listen, so the host opens no port. Telegram keeps
+// what came for a day, till the next poll says that it is here. In the bot's private chat alone: a dialog there is a chain
+// of replies, or a topic where the human turned them on.
 import type { z } from 'zod'
 
 import {
@@ -9,9 +12,6 @@ import {
   telegramSent,
   telegramUpdates,
 } from '../schema/external/telegram.ts'
-// Telegram's side of a messenger bot: the Bot API, with long polls to listen, so the host opens no port. Telegram keeps
-// what came for a day, till the next poll says that it is here. In the bot's private chat alone: a dialog there is a chain
-// of replies, or a topic where the human turned them on.
 import { ANSWER_MS, ask, BotError, type BotPort, type Inbound, type Outbound } from './port.ts'
 
 // mutable for tests

@@ -1,3 +1,5 @@
+// The TUI's panels: here the bordered list that a side panel is, and a changed file's line. tabs.tsx, info.tsx and
+// ws.tsx draw the right panel of the open workspace.
 import type { ChangedFile } from '../../client/changes.ts'
 import { FILE_ROLE } from '../../client/look.ts'
 import { cut, cutStart, width as cols, windowStart } from '../keys.ts'

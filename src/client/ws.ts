@@ -1,9 +1,9 @@
-import { t } from '../i18n/index.ts'
-import type { SetupSelection } from '../kits/setup-kit.ts'
-import type { WayId } from '../lib/client-choices.ts'
 // Client over `duckdock serve` (wire.ts), for the web UI and tests. Browser-safe: global WebSocket only.
 // Its socket is hosts/link.ts's: a dropped one rejects pending calls (never retried) and is opened again; what a chat missed
 // meanwhile its store reads again (store.ts).
+import { t } from '../i18n/index.ts'
+import type { SetupSelection } from '../kits/setup-kit.ts'
+import type { WayId } from '../lib/client-choices.ts'
 import { type DockSettings, HostError, type Method, type Params, type Result } from '../protocol.ts'
 import type { ArchiveStatus, WorkspaceId } from '../protocol.ts'
 import type { ClipboardFiles } from '../schema/client.ts'

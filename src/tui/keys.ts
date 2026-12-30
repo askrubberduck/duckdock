@@ -1,10 +1,10 @@
+// Keymap and layout rules for the TUI shell. One table drives key dispatch, the footer and the ? menu.
 import { limitLevel, primaryWindows, windowLabel } from '../client/agents/models.ts'
 import { placeOf } from '../client/chat/handoff.ts'
 import { TODO_GLYPH, todoCount } from '../client/chat/steps.ts'
 import { changeOf, toolLabel, type Answer } from '../client/chat/tools.ts'
 import { SPIN } from '../client/clock.ts'
 import { MARK_LOOK, usd, agentName } from '../client/look.ts'
-// Keymap and layout rules for the TUI shell. One table drives key dispatch, the footer and the ? menu.
 import { type StatusField } from '../client/prefs.ts'
 import { ctxLevel, ctxPct, MARKS, span, summary, tokens, type Mark } from '../client/store.ts'
 import { t, tn, type MsgKey } from '../i18n/index.ts'

@@ -1,3 +1,6 @@
+// The chats of this host. createSessions builds the modules of this folder: read it first. Deps is what
+// they get, and Ctx what they give each other. turns.ts runs an agent's turn, workspaces.ts owns the worktrees, and
+// peers.ts carries the messages between chats.
 import { lifetime } from '../../lib/lifetime.ts'
 import { mark } from '../../node/watchdog.ts'
 import type {
