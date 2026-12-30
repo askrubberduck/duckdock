@@ -3,6 +3,7 @@
 // form the human answers it with (the YOU strip's and the ticket card's).
 import type { ReactNode } from 'react'
 
+import type { ItemDraft } from '../../client/domains/answers.ts'
 import { doAct, askForeman } from '../../client/factory/act.ts'
 import { foremanOf, mainAct } from '../../client/factory/foreman.ts'
 import {
@@ -20,6 +21,7 @@ import {
   outcomeText,
 } from '../../client/factory/lane.ts'
 import { offerText } from '../../client/factory/offer.ts'
+import { noteOf } from '../../client/scope.ts'
 import { t } from '../../i18n/index.ts'
 import {
   builderOf,
@@ -55,7 +57,7 @@ type NeedEntry = {
 }
 type NeedsModel = {
   client: WsClient
-  notes: Record<string, string>
+  drafts: Record<string, ItemDraft>
   going: string
   needs: { p: FactoryProject; i: FactoryItem; k: string; n: Shown }[] // n: its formNeed
   causes: { p: FactoryProject; c: FactoryCause }[]
@@ -82,7 +84,7 @@ export const formNeed = (i: FactoryItem): Shown | undefined =>
   waitOf(i, 'push') ?? needOf({ waits: i.waits.filter((w) => !OWN_FORM.includes(w.kind)) })
 
 export const inboxOf = (
-  { client, notes, going, needs, causes, offers }: NeedsModel,
+  { client, drafts, going, needs, causes, offers }: NeedsModel,
   { openChat, act, send, sendNoted, resolve, chatOf, prim, note, taken, where, openItem }: NeedsActions,
 ): NeedEntry[] => [
   ...causes.map(({ p, c }) => ({
@@ -124,9 +126,9 @@ export const inboxOf = (
         main = mainAct(i),
         press = (x: PlainAct, f: () => unknown) =>
           x === main ? { className: 'btn sm solid', onClick: prim(f) } : { className: 'btn sm', onClick: f },
-        noted = (k: string) => (notes[k]?.trim() ? { note: notes[k] } : {}),
+        noted = (k: string) => (drafts[k]?.note?.trim() ? { note: drafts[k].note } : {}),
         advised = n === need ? foremanOf(i) : null, // a To PR under way hides it
-        words = notes[k] ?? advised?.note ?? '', // the foreman's draft, till the human writes
+        words = noteOf(drafts[k], waitIdOf(i, 'rework')) ?? advised?.note ?? '', // the foreman's draft, till the human writes
         reworks = () => sendNoted(p.host, k, i, { do: 'rework', ...(words.trim() && { note: words }) }),
         noteProps = {
           'aria-label': t('factory.reworkNote'),

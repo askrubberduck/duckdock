@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { writeEditOf, writeText } from '../../client/chat/tools.ts'
+import { flipId } from '../../client/factory/gate.ts'
 import { refusalText, whyLine } from '../../client/factory/lane.ts'
 import { readReady } from '../../client/factory/reads.ts'
 import { briefParts, fixesOf, fixLine, lineTags, position } from '../../client/factory/ready.ts'
 import { state, msg } from '../../client/store.ts'
 import { kindName, t, tn } from '../../i18n/index.ts'
-import { type FactoryItem, type FactoryReady, type FactoryReadyRow, type FactoryWrite, waitOf } from '../../protocol.ts'
+import { type FactoryItem, type FactoryReady, type FactoryReadyRow, waitOf } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
 import { DiffLines } from '../chat/cards.tsx'
 import { Link } from '../chat/markdown.tsx'
@@ -254,9 +255,6 @@ export function EnqueueForm({
   )
 }
 
-// A row's flip from its default, as the human set it against its changed mark: n, or -n-1 while changed. A row that
-// turns changed or back loses the flip, so a write the human unchecked is never checked by the mark.
-export const flipId = (w: Pick<FactoryWrite, 'changed'>, n: number) => (w.changed ? -n - 1 : n)
 // A write batch at the gate (FactoryWrite rows), as the design's tab 3: each row its op, its ticket and parts, an edit's
 // diff against the ticket as proposed, any other agent text quoted as untrusted; checked unless the human unchecked it,
 // a row changed in the tracker since its proposal unchecked unless the human checks it (applied to the ticket as it is now).

@@ -12,10 +12,12 @@
 // boss: the same questions and forms as the foreman's page instead (factory/foreman-page.tsx), over every host.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { answerOffer, enqueueAll, doAct, askForeman, sendTold } from '../../client/factory/act.ts'
+import type { GatePicks } from '../../client/domains/answers.ts'
+import { answerOffer, enqueueAll, doAct, askForeman, sendNoted, sendTold } from '../../client/factory/act.ts'
 import { PHASES, CONDS } from '../../client/factory/codes.ts'
 import { feedQuestion, otherQuestion, signoffQuestion } from '../../client/factory/foreman-feed.ts'
 import { foremanOf } from '../../client/factory/foreman.ts'
+import { gateAct } from '../../client/factory/gate.ts'
 import { heldBy } from '../../client/factory/held-by.ts'
 import {
   actsFor,
@@ -47,7 +49,7 @@ import {
   type ScreenTok,
 } from '../../client/factory/screen.ts'
 import { placeWord, providerOut } from '../../client/look.ts'
-import { peekTickets, readSettings } from '../../client/scope.ts'
+import { noteOf, peekTickets, pickGate, picksOf, readSettings, typeNote, useItemDrafts } from '../../client/scope.ts'
 import { msg, state, ticketIdOf } from '../../client/store.ts'
 import { ticketIdIn } from '../../client/tickets/links.ts'
 import { t } from '../../i18n/index.ts'
@@ -55,7 +57,6 @@ import {
   builderOf,
   type FactoryAct,
   type FactoryItem,
-  type FactoryKind,
   type GateVerdict,
   type ProjectId,
   type Result,
@@ -63,6 +64,7 @@ import {
   type SessionId,
   needOf,
   perKind,
+  waitIdOf,
   waitOf,
   placeOf,
   atGate,
@@ -77,7 +79,7 @@ import { Menu, Popover, Select, type Anchor, type MenuItems } from '../ui/menu.t
 import { ConfirmDialog, IconButton, Tabs } from '../ui/ui.tsx'
 import { drawer, ticketCard, type CardTab } from './card.tsx'
 import { Causes } from './cause.tsx'
-import { EnqueueForm, flipId } from './enqueue.tsx'
+import { EnqueueForm } from './enqueue.tsx'
 import { HeldForm, QuestionForm } from './feed.tsx'
 import {
   board as boardView,
@@ -161,11 +163,7 @@ export function Factory({
   const [taken, setTaken] = useState<TakenRule[]>([]) // rules taken since the screen opened
   const [noted, setNoted] = useState(0),
     touched = () => setNoted((n) => n + 1)
-  const [notes, setNotes] = useState<Record<string, string>>({}) // a form's note, by its k
-  const notedFor = useRef<Record<string, string | undefined>>({}) // the wait each note was begun for, its id
-  const [kinds, setKinds] = useState<Record<string, FactoryKind>>({}) // a gate item's kind as the human set it, by k
-  const [classes, setClasses] = useState<Record<string, string>>({}) // a gate item's class as the human set it, by k
-  const [off, setOff] = useState<Record<string, number[]>>({}) // a write batch's rows the human flipped from their default (checked; changed: unchecked), as flipId, by k
+  const drafts = useItemDrafts() // the forms' unsent notes and picks, by k
   const [form, setForm] = useState(!!pre) // the enqueue form under the bar
   const [legend, setLegend] = useState(false) // ? the vocabulary
   const [met, setMet] = useState(false) // ⚙ the numbers
@@ -269,26 +267,16 @@ export function Factory({
   let primary: (() => unknown) | undefined
   const prim = (f: () => unknown) => ((primary ??= f), f)
   const note = (k: string, wait: string | undefined) => ({
-    value: notes[k] ?? '',
-    onChange: (e: { target: { value: string } }) => {
-      if (!notes[k]?.trim()) notedFor.current[k] = wait
-      setNotes({ ...notes, [k]: e.target.value })
-    },
+    value: noteOf(drafts[k], wait) ?? '',
+    onChange: (e: { target: { value: string } }) => typeNote(k, e.target.value, wait),
   })
-  // An act with the note k, on the wait that the note was begun for. Refused: the note stays, and the next click sends
-  // it on the wait shown then.
-  const sendNoted = (host: string, k: string, i: FactoryItem, a: FactoryAct) =>
-    act(
-      host,
-      doAct(client.call, host, i, a, notes[k]?.trim() ? notedFor.current[k] : undefined)
-        .then(() => setNotes(({ [k]: _, ...n }) => n)) // gone, not empty: the next hold's draft shows
-        .finally(() => delete notedFor.current[k]),
-    )
+  const withNote = (host: string, k: string, i: FactoryItem, a: FactoryAct) =>
+    act(host, sendNoted(client.call, host, k, i, a))
   const where = (p: FactoryProject) => `${p.name} · ${p.host}`
   const inbox = inboxOf(
     {
       client,
-      notes,
+      drafts,
       going,
       needs: toks.flatMap(({ p, i, k }) => {
         const n = formNeed(i)
@@ -301,7 +289,7 @@ export function Factory({
       openChat,
       act,
       send,
-      sendNoted,
+      sendNoted: withNote,
       resolve,
       chatOf,
       prim,
@@ -319,8 +307,7 @@ export function Factory({
   })
 
   // The gate (factory/gate.tsx): a proposal's verdict with its note, kind, class and a write batch's rows.
-  const checked = (x: GateEntry) =>
-    (x.i.writes ?? []).flatMap((w, n) => (!w.changed !== !!off[x.k]?.includes(flipId(w, n)) ? [n] : []))
+  const picks = ({ i, k }: GateEntry) => picksOf(drafts[k], i.run)
   const verdict = (x: GateEntry, v: GateVerdict) =>
     v === 'kill'
       ? ask(x.k, {
@@ -329,36 +316,15 @@ export function Factory({
           act: () => verdictNow(x, v),
         })
       : verdictNow(x, v)
-  const verdictNow = (x: GateEntry, v: GateVerdict) => {
-    const { i, p, k } = x,
-      // the foreman's draft, untouched, goes with the act that it is for alone
-      f = foremanOf(i),
-      words = notes[k] ?? (v === 'clarify' && f?.pick === v ? f.note : undefined),
-      text = words?.trim() ? words : undefined,
-      note = text ? { note: text } : {},
-      kind = kinds[k] && kinds[k] !== i.kind ? { kind: kinds[k] } : {}
-    const a: FactoryAct =
-      v === 'go'
-        ? {
-            do: v,
-            ...note,
-            ...kind,
-            ...(classes[k] && classes[k] !== i.class && { class: classes[k] }),
-            ...(i.writes && { rows: checked(x) }),
-          }
-        : v === 'clarify' || v === 'defer'
-          ? { do: v, ...note, ...kind }
-          : { do: v, ...note }
-    return sendNoted(p.host, k, i, a)
-  }
+  const verdictNow = (x: GateEntry, v: GateVerdict) =>
+    front === x.k
+      ? withNote(x.p.host, x.k, x.i, gateAct(x.i, v, picks(x), noteOf(drafts[x.k], waitIdOf(x.i, 'go'))))
+      : send(x.p.host, x.i, gateAct(x.i, v, picks(x), '')) // its form is shut: words that do not show do not go
   const gateActs = {
-    setKinds,
-    setClasses,
-    setOff,
     prim,
-    note: (k: string, wait: string | undefined) => ({ ...note(k, wait), value: notes[k] }), // unset: the draft's place
+    pick: ({ i, k }: GateEntry, p: GatePicks) => pickGate(k, i.run, p),
+    note: (k: string, wait: string | undefined) => ({ ...note(k, wait), value: noteOf(drafts[k], wait) }), // unset: the draft's place
     where,
-    checked,
     verdict,
     ask: ({ p, i }: GateEntry, text: string) => {
       // the field's the call itself (refused: its text stays), the error shown aside
@@ -502,7 +468,7 @@ export function Factory({
   const formOf = (x: Tok, release = true): ReactNode => {
     const { p, i } = x,
       parts: ReactNode[] = []
-    if (atGate(placeOf(i))) parts.push(<div key="gate">{gateForm(x, { kinds, classes, off }, gateActs)}</div>)
+    if (atGate(placeOf(i))) parts.push(<div key="gate">{gateForm(x, picks(x), gateActs)}</div>)
     for (const e of inbox.filter((e) => e.item === i))
       parts.push(
         <div
