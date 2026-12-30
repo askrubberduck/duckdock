@@ -62,5 +62,5 @@ jobs:
         run: |
           printf '%s\n' "ACCOUNT_ID=${CLOUDFLARE_ACCOUNT_ID:?}" "TURN_KEY_ID=${TURN_KEY_ID:?}" \
             "TURN_KEY_TOKEN=${TURN_KEY_TOKEN:?}" "ANALYTICS_TOKEN=${ANALYTICS_TOKEN:?}" > .env
-          npx --yes --before="$(date -u -d '7 days ago' +%F)" wrangler@4.173.1 deploy index.js --no-bundle \
+          npx --yes --before="$(date -u -d '7 days ago' +%F)" wrangler@4.176.2 deploy index.js --no-bundle \
             --domain relay.duckdock.dev --secrets-file .env
