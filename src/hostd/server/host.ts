@@ -157,6 +157,7 @@ export function hostHandlers(d: HostDeps) {
         workspaces,
         projects: p.chatsOnly ? [] : sessions.projectList(),
         sessions: sessions.list(),
+        ...(!p.chatsOnly && { gone: db.goneChats() }),
       }
     },
     'host.shutdown': (p) => {

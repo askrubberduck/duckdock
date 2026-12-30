@@ -443,6 +443,7 @@ export function createLifecycle(
       gone.push(s) // workspace.history lists it again
       if (!s.archivedAt) boardChat(host, s, 'gone')
       h.sessions = h.sessions.filter((s) => s.id !== p.session)
+      h.gone = { ...h.gone, [s.id]: { title: s.title, agent: s.agent } }
       log.delete(p.session)
       clearQueue(host, s)
       reviews.delete(p.session)

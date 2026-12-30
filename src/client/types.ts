@@ -1,5 +1,6 @@
 // What each frontend sees of the hosts: Client, HostState and the small helpers over their keys.
 import type {
+  GoneChats,
   HubEpoch,
   MachineId,
   Method,
@@ -51,6 +52,7 @@ export interface HostState {
   projects: Project[]
   workspaces: Workspace[]
   sessions: Session[] // last known rows; kept (read-only) while disconnected
+  gone?: GoneChats // its removed chats; read through chatNamed (hosts/rows.ts)
 }
 
 // One row of a host, as hostd's notification of that name carries it (applyRow, hosts/rows.ts).

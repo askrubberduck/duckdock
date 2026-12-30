@@ -51,6 +51,7 @@ export type PostDeps = {
   origin?: string | null // the post's project's (TicketScope); none: the feed's own chips (TicketRefs)
   chats: readonly Session[] // the project's, for titles
   chat: (id: SessionId) => Session | undefined
+  named: (id: SessionId) => string | undefined // a chat's title, a removed one's too
   ticket: (key: string) => ReactNode
   picked: (p: Post) => string | undefined // the option the human answered the post with; '': a pick on its way
   reply: (p: Post) => void
@@ -80,9 +81,9 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
           <span
             key={`c:${x.ref}`}
             className="mention hstack gap-1"
-            title={tagName(p, x.ref, d.chat(x.ref)?.title)}
+            title={tagName(p, x.ref, d.named(x.ref))}
           >
-            <span className="trunc">{tagName(p, x.ref, d.chat(x.ref)?.title)}</span>
+            <span className="trunc">{tagName(p, x.ref, d.named(x.ref))}</span>
             {p.woke.includes(x.ref) && (
               <span className="ok">
                 <Icon
@@ -332,7 +333,7 @@ export function FoldRow({ f, d }: { f: QuietFold; d: PostDeps }) {
                         key={x.ref}
                         className="mention trunc"
                       >
-                        {tagName(p, x.ref, d.chat(x.ref)?.title)}
+                        {tagName(p, x.ref, d.named(x.ref))}
                       </span>,
                     ]
                   : [],

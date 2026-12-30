@@ -23,7 +23,7 @@ import { accountsItems } from '../items/accounts.ts'
 import { acpCatalogItems } from '../items/acp.ts'
 import { archiveItems } from '../items/archive.ts'
 import { automationsItems } from '../items/automations.ts'
-import { boardFeedW, boardItems, filterOf, sessionsOf } from '../items/board.ts'
+import { boardFeedW, boardItems, filterOf, goneOf, sessionsOf } from '../items/board.ts'
 import { boxItems } from '../items/box.ts'
 import { findingItems, todoItems, turnItems } from '../items/chat.ts'
 import { checkItems } from '../items/checks.ts'
@@ -228,6 +228,7 @@ export function useMenus(d: {
           filter: filterOf(m),
           muted: board.muted,
           sessions: sessionsOf(m.host!),
+          gone: goneOf(m.host!),
           w: boardFeedW(cols),
           ...(board.where && { where: board.where }),
         },

@@ -21,6 +21,7 @@ import type {
   Params,
   DockSettings,
   FileRef,
+  GoneChats,
   HelperId,
   HostSettings,
   ImageRef,
@@ -259,6 +260,17 @@ export function openDb(home: string) {
       agent_session TEXT NOT NULL,
       kind TEXT NOT NULL,
       PRIMARY KEY (agent, agent_session)
+    )
+  `,
+  )
+  // The removed chats (GoneChats).
+  table(
+    db,
+    `
+    CREATE TABLE IF NOT EXISTS gone_chats (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      agent TEXT NOT NULL
     )
   `,
   )
@@ -612,9 +624,20 @@ export function openDb(home: string) {
         db.query('DELETE FROM events WHERE session_id = ?').run(id)
         db.query('DELETE FROM queued_messages WHERE session_id = ?').run(id)
         db.query('DELETE FROM agent_sessions WHERE session_id = ?').run(id)
+        db.query(
+          'INSERT OR REPLACE INTO gone_chats (id, title, agent) SELECT id, title, agent FROM sessions WHERE id = ?',
+        ).run(id)
         db.query('DELETE FROM sessions WHERE id = ?').run(id)
       })()
     },
+    goneChats: (): GoneChats =>
+      Object.fromEntries(
+        db
+          .query<{ id: SessionId } & GoneChats[SessionId], Bind>('SELECT id, title, agent FROM gone_chats')
+          .all()
+          .map(({ id, title, agent }) => [id, { title, agent }]),
+      ),
+    isGone: (id: SessionId) => db.query('SELECT 1 FROM gone_chats WHERE id = ?').get(id) !== null,
     // The chats whose newest event is older than before: the prune's candidates (hostd/archive/prune.ts).
     idleChats: (before: number) =>
       db

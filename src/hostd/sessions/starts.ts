@@ -69,7 +69,13 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
   function newId() {
     let id: SessionId
     do id = newSessionId()
-    while (db.has(id) || lives.has(id) || db.list().some((s) => s.handle === id || s.aliases?.includes(id)))
+    // a removed chat's id stays its own: the links to it name it
+    while (
+      db.has(id)
+      || db.isGone(id)
+      || lives.has(id)
+      || db.list().some((s) => s.handle === id || s.aliases?.includes(id))
+    )
     live(id) // reserve while create awaits git
     return id
   }

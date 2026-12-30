@@ -737,6 +737,8 @@ export const saidOf = (text: string) => text.trim().split('\n').at(-1)!.slice(0,
 // Who a chat worked for: the human's own, or the factory's builder or reviewer (a review's too).
 export type ChatKind = 'chat' | 'builder' | 'reviewer'
 // A chat's kind, from what started it (hostd's sessions.opts; the mock's own flags).
+// The removed chats of a host by id, as they were last: a link to one still says its name.
+export type GoneChats = Record<SessionId, Pick<Session, 'title' | 'agent'>>
 export const chatKind = (o: { reviewer?: boolean; reviewOf?: SessionId; factory?: boolean }): ChatKind =>
   o.reviewer || o.reviewOf ? 'reviewer' : o.factory ? 'builder' : 'chat'
 

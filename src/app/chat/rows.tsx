@@ -387,7 +387,7 @@ export function ShellRow({ i }: { i: Extract<Item, { k: 'shell' }> }) {
   )
 }
 
-// The other chat of a handoff: its title (the id once it is gone), agent and how to open it.
+// The other chat of a handoff: its title, agent and how to open it (not once it is gone).
 export type Link = (id: string) => { title: string; agent?: AgentId; status?: SessionStatus; open?: () => void }
 
 export const LinkRow = ({ text, open }: { text: string; open?: () => void }) => (

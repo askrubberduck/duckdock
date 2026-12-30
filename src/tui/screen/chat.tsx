@@ -66,7 +66,7 @@ import { ASK_WORD, cut, type Seg, statusSegs, asks } from '../keys.ts'
 import { TaskBox, CardLine, cardKey, KindRow, PinLine, PlanLine } from '../lane.tsx'
 import { SLASH_MAX, unbang, COMPOSER_KEYS, chatId, place } from '../nav.ts'
 import { Greeting, TaskLine, TurnTime } from '../talk.tsx'
-import { chatNear, LiveBlocks } from '../transcript/parts.tsx'
+import { chatNear, LiveBlocks, namedNear } from '../transcript/parts.tsx'
 import {
   ArtifactsLab,
   LineItem,
@@ -235,7 +235,7 @@ export function transcriptView(m: TranscriptViewModel) {
     model = id && shortModel(id)
   const handoffFrom = cur?.session.handoffFrom, // this chat continues that one (a fork, a plan's hand-off)
     from = handoffFrom && !planMirror(evs ?? [], handoffFrom) ? handoffFrom : undefined // a plan's: its mirror block links it
-  const src = from ? chatNear(cur!.session.id, from) : undefined
+  const src = from ? namedNear(cur!.session.id, from) : undefined
   const line = cur && kindLine(cur.session, cur.host.sessions, lane)
   const effort = [cur?.session.effort, cur?.session.fast && t('models.fast')].filter(Boolean).join(' · ')
   const lineCall = cur?.session.asking && evs && lineCallOf(evs) // its open factory_ask
