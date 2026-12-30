@@ -43,8 +43,7 @@ export function boxItems(
   }: { source: string; all: HostState[] } & Pick<Box, 'now' | 'busy' | 'pick'> & Partial<Pick<Box, 'net'>>,
   { set }: Pick<Box, 'set'>,
 ): Item[] {
-  const others = all.filter((h) => h.name !== source)
-  const { pool, hosts, sandbox } = boxOptions({ source, others, now, pick, net })
+  const { pool, hosts, sandbox } = boxOptions({ source, all, now, pick, net })
   const flip = () => !sandbox.off && set(sandbox.pick)
   const to = busy && !busy.pool ? (busy.to ? boxHost(busy.to, all, now)?.name : source) : undefined
   const head = t('box.m.head', { source })
