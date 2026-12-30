@@ -135,7 +135,7 @@ export function usePanes({
     const t = cur.current.tree
     commit({ ...cur.current, tree: fold(t, gs(t), on ?? !folded(gs(t))) })
   }
-  const { dragged, drag, canDrop, dropAt, over, overTab, dropTab, putTab } = usePaneDrag(cur, focusOn)
+  const { dragged, drag, canDrop, dropAt, over, overTab, dropTab, putTab, putBeside } = usePaneDrag(cur, focusOn)
   // App's "chat": a workspace's own chat, or none (the new chat); a phone's column pane focused shows the chat there
   const asView = (p: string) => (!p || tops.has(p) || (phone && isSide(p)) ? 'chat' : p)
   const pane = shownOf(early)
@@ -248,6 +248,7 @@ export function usePanes({
     overTab,
     dropTab,
     putTab,
+    putBeside,
     // out of the tree, its tab gone (a moved-out child)
     drop(pane: string) {
       const c = cur.current,

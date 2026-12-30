@@ -1,12 +1,13 @@
 // The menus of the sidebar's terminals: a terminal's (its tab, its group's ⋯) and a space's row.
 import { groupOf, groups, panesOf } from '../../client/layout.ts'
 import type { SpaceRow } from '../../client/spaces.ts'
+import { wsLabel } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { Spaces } from '../hooks/use-spaces.ts'
 import type { MenuItems } from '../ui/menu.tsx'
 
-type Model = Pick<Spaces, 'rows' | 'rowName' | 'nameOf' | 'ended' | 'hostsOf'> & { phone: boolean }
-type Actions = Pick<Spaces['acts'], 'split' | 'join' | 'move' | 'place' | 'apart' | 'restart' | 'close'> & {
+type Model = Pick<Spaces, 'rows' | 'rowName' | 'nameOf' | 'ended' | 'hostsOf' | 'placesOf'> & { phone: boolean }
+type Actions = Pick<Spaces['acts'], 'split' | 'join' | 'move' | 'place' | 'apart' | 'send' | 'restart' | 'close'> & {
   setRenaming: (k: string) => void
 }
 
@@ -17,6 +18,7 @@ export function termMenu(m: Model, a: Actions, pane: string): MenuItems {
     alone = panesOf(row.tree).length === 1
   const tabs = own?.panes ?? [],
     at = tabs.indexOf(pane)
+  const places = m.placesOf(pane)
   const to: MenuItems = [
     ...(m.phone ? [] : groups(row.tree))
       .filter((g) => g !== own)
@@ -46,6 +48,19 @@ export function termMenu(m: Model, a: Actions, pane: string): MenuItems {
           },
         ]),
     ...(to.length ? [null, { label: t('pane.moveTo'), sub: to[0] ? to : to.slice(1) }] : []),
+    ...(places.length && !m.ended(pane)
+      ? [
+          ...(to.length ? [] : [null]),
+          {
+            label: t('space.toWs'),
+            sub: places.map(({ w, project }) => ({
+              label: wsLabel(w),
+              aside: project,
+              act: () => void a.send(pane, w),
+            })),
+          },
+        ]
+      : []),
     null,
     { label: t('term.end'), danger: true, act: () => a.close(pane) },
   ]

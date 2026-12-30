@@ -34,7 +34,7 @@ export function useDockPanel({
   setTick: Dispatch<SetStateAction<number>>
   setSeen: Dispatch<SetStateAction<number>>
   setDialog: SetDialog
-  panes: Pick<Panes, 'inMain' | 'setView' | 'show' | 'foldDock' | 'shown' | 'rightOpen' | 'toggleSide'>
+  panes: Pick<Panes, 'inMain' | 'setView' | 'show' | 'foldDock' | 'putBeside' | 'shown' | 'rightOpen' | 'toggleSide'>
   layout: Pick<ReturnType<typeof useLayout>, 'phone' | 'tablet' | 'drawers' | 'setUnfold'>
 }) {
   const dock = useDock(
@@ -52,7 +52,12 @@ export function useDockPanel({
         act: () => (unfoldSide(), end()), // the question closed a phone's pane
       }),
     // '': the phone's list of terminals, which is no pane
-    (p) => (unfoldSide(), p ? panes.show(p) : phone && panes.foldDock(false)),
+    (p, beside) => {
+      unfoldSide()
+      if (p && beside && !phone) panes.putBeside(p, beside.to, beside.side)
+      else if (p) panes.show(p)
+      else if (phone) panes.foldDock(false)
+    },
     runs?.ws,
   )
   // a terminal shown in a group from its tab (a host's, started elsewhere) stays mounted, as one shown from the dock

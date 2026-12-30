@@ -40,7 +40,7 @@ test("a tab's menu: keep a preview, split while its group keeps a tab, move in i
     keep: (p: string) => void calls.push(`keep ${p}`),
     close: (p: string) => void calls.push(`close ${p}`),
   }
-  const menu = (pane: string, o: { phone?: boolean; tree?: Layout; pin?: string } = {}) => {
+  const menu = (pane: string, o: { phone?: boolean; tree?: Layout; pin?: string; starts?: boolean } = {}) => {
     const items = paneMenu(
       {
         tree: o.tree ?? two,
@@ -48,6 +48,7 @@ test("a tab's menu: keep a preview, split while its group keeps a tab, move in i
         title: (p) => p,
         closable: pane === 't1',
         preview: pane === 't1',
+        starts: o.starts,
         row: (own) => own,
         pinned: (p) => p === o.pin,
       },
@@ -87,6 +88,7 @@ test("a tab's menu: keep a preview, split while its group keeps a tab, move in i
       ],
     ],
   ])
+  expect(menu('term:1', { starts: true })[0]).toEqual(['Split right', false, null]) // it starts a new one
   expect(menu('t1', { phone: true })).toEqual([
     ['Keep open', false, null],
     ['Close tab', false, null],
@@ -104,6 +106,9 @@ test("a tab's menu: keep a preview, split while its group keeps a tab, move in i
     'put t1 before chat:h/a',
     'move t1 term:1',
     'close t1',
+    'move term:1 chat:h/a',
+    'split term:1 row',
+    'split term:1 col',
     'move term:1 chat:h/a',
     'keep t1',
     'close t1',

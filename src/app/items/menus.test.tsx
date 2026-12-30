@@ -411,10 +411,25 @@ test("a terminal's menu names where it can go: the other groups and spaces, or a
   ]
   const calls: string[] = []
   const did = (k: string) => (pane: string, to?: unknown) => void calls.push([k, pane, to].filter(Boolean).join(' '))
-  const a = { split: did('split'), join: did('join'), move: did('move'), place: did('place'), apart: did('apart') }
+  const a = {
+    split: did('split'),
+    join: did('join'),
+    move: did('move'),
+    place: did('place'),
+    apart: did('apart'),
+    send: async (p: string, w: { id: string }) => did('send')(p, w.id),
+  }
   const menu = (pane: string, phone = false) =>
     termMenu(
-      { rows, phone, nameOf: (p) => p, rowName: (r) => r.name || r.id, hostsOf: () => ['box'], ended: () => false },
+      {
+        rows,
+        phone,
+        nameOf: (p) => p,
+        rowName: (r) => r.name || r.id,
+        hostsOf: () => ['box'],
+        ended: () => false,
+        placesOf: () => [{ w: h.workspaces[0]!, project: 'site' }],
+      },
       { ...a, restart: async () => {}, close: did('close'), setRenaming: did('rename') },
       pane,
     )
@@ -425,5 +440,6 @@ test("a terminal's menu names where it can go: the other groups and spaces, or a
     ['Site'],
   ])
   for (const l of ['b', 'c', t('space.apart')]) press(to('a'), l)
-  expect(calls).toEqual(['move a b', 'join a c', 'apart a'])
+  menu('a').find((x) => x?.label === t('space.toWs'))!.sub![0]!.act!()
+  expect(calls).toEqual(['move a b', 'join a c', 'apart a', `send a ${h.workspaces[0]!.id}`])
 })

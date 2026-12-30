@@ -87,6 +87,7 @@ import {
   type DialogsActions,
   type DialogsModel,
 } from './layout/overlays.tsx'
+import { termKey } from './layout/pane-menu.ts'
 import { isPage, type MenuOn, type OpenBot, type OpenForeman, type ShowChanges } from './overlay.ts'
 import { usePanel } from './panel/panel.tsx'
 import { type BarActions, type BarModel, phoneHead } from './panes/bar.tsx'
@@ -437,6 +438,11 @@ function App({ client }: { client: WsClient }) {
     closeTab,
     patchTab,
   })
+  // a dock tab (term:<n>); none: it ended
+  const dockTerm = (pane: string) => {
+    const x = dock.mine.find((y) => termKey(y) === pane && !y.ended)
+    return x && { host: x.host, workspace: x.id, n: x.n, row: dock.rowOf(x) }
+  }
   const hostTerms = useSpaces({
     client,
     hosts: state.hosts,
@@ -450,6 +456,9 @@ function App({ client }: { client: WsClient }) {
     seen: dock.seen,
     closeTab,
     patchTab,
+    guest: panes.dragged ? dockTerm(panes.dragged) : undefined,
+    endDrag: () => panes.drag?.(null),
+    arrived: (host, ws, n) => (pickWs(host, ws.id), dock.take({ host, id: ws.id, dir: ws.dir }, n)),
   })
   // A file or an artifact of the workspace (the panel's lists, a transcript card) in a main-area tab; a phone's drawer
   // hides the main area, so it closes.
@@ -1061,6 +1070,10 @@ function App({ client }: { client: WsClient }) {
     bar: barActs,
     tabs: changesAndTermsActs,
     panes,
+    toTerms: (pane) => {
+      const x = dockTerm(pane)
+      if (x) void hostTerms.acts.fetch(x)
+    },
   }
   // Each chat pane on screen (panes/chat-pane.tsx ChatPane, a child's: panes/sub.tsx): the open chat's context lent.
   const chatPanes: ChatPaneDeps = {

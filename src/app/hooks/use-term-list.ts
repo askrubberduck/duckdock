@@ -9,11 +9,10 @@ import { t } from '../../i18n/index.ts'
 import { type HostTerm, isKind, type WorkspaceId } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
 
-// No id: the host itself, its terminals in the home folder (no dir).
 interface TermPlace {
   host: string
-  id?: WorkspaceId
-  dir?: string
+  id: WorkspaceId
+  dir: string
 }
 export interface OpenTerm extends TermPlace {
   tid: number
@@ -44,7 +43,7 @@ export function useTermList(
     setTimeout(() => setAgain((n) => n + 1), GONE_MS + 100)
   }
   useEffect(() => clearEnds, [])
-  const id = (x: TermPlace & { n: number }) => endKey(x.host, x.id, x.n)
+  const id = (x: Omit<TermPlace, 'dir'> & { n: number }) => endKey(x.host, x.id, x.n)
   const here = (x: OpenTerm) => !!at && x.host === at.host && x.id === at.id
   const listed = () => (at && list ? list.filter((l) => Date.now() >= goneUntil(id({ ...at, n: l.n }))) : [])
   useEffect(() => {
@@ -97,6 +96,18 @@ export function useTermList(
         setGone(id({ ...to, n }), null)
         return [...ts, { ...to, tid, n, opened: true }]
       })
+      return tid
+    },
+    // terminal n, which came to the workspace from the host's own (term.move). Its tid.
+    take(to: TermPlace, n: number) {
+      setGone(id({ ...to, n }), null) // its number may be one that ended here a moment ago
+      const has = terms.find((x) => x.host === to.host && x.id === to.id && x.n === n)
+      if (has && !has.ended) return has.tid // an ended one's tab gives its number up
+      const tid = next.current++
+      setTerms((ts) => [
+        ...ts.filter((x) => x.host !== to.host || x.id !== to.id || x.n !== n),
+        { ...to, tid, n, opened: true },
+      ])
       return tid
     },
     // its terminal ended with an error

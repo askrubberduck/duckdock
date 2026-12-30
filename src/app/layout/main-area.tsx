@@ -56,6 +56,7 @@ export type MainAreaModel = {
   panel: PanelView | undefined // the panel's reads and tabs (panel/panel.tsx usePanel)
 }
 export type MainAreaActions = {
+  toTerms: (pane: string) => void // a dock terminal to the sidebar's Terminals
   orderChat: (k: string, to: string, after: boolean) => void // the shelf's chat order (useWorkspace)
   bar: BarActions
   tabs: ChangesAndTermsActions

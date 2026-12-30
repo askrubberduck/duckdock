@@ -289,16 +289,24 @@ export function Sidebar({
   }
   // A workspace dragged onto another's row: dropped before it, or after it past its middle (acts/workspace.ts orderWs).
   const [line, setLine] = useState<{ k: string; after: boolean } | null>(null)
-  const dropRow = (h: HostState, p: Project, k: string) => ({
+  // A terminal dragged from Terminals (hooks/use-spaces.ts) goes into the workspace under it.
+  const [into, setInto] = useState<string | null>(null)
+  const dropRow = (h: HostState, p: Project, w: Workspace, k: string) => ({
     onDragOver: (e: React.DragEvent) => {
+      if (terms.drag.canSend(h.name)) return (e.preventDefault(), setInto(k))
       if (over === null) return
       e.preventDefault()
       const after = pastMiddle(e)
       if (line?.k !== k || line.after !== after) setLine({ k, after })
     },
-    onDragLeave: (e: React.DragEvent) =>
-      !e.currentTarget.contains(e.relatedTarget as Node) && line?.k === k && setLine(null),
+    onDragLeave: (e: React.DragEvent) => {
+      if (e.currentTarget.contains(e.relatedTarget as Node)) return
+      if (line?.k === k) setLine(null)
+      if (into === k) setInto(null)
+    },
     onDrop: (e: React.DragEvent) => {
+      setInto(null)
+      if (terms.drag.canSend(h.name)) return (e.preventDefault(), terms.drag.send(w))
       const d = e.dataTransfer.getData(DND),
         after = !!line?.after
       setLine(null)
@@ -354,10 +362,10 @@ export function Sidebar({
     return (
       <div
         key={k}
-        className={`nav-it indent ws hit${h.connected ? '' : ' off'}${m ? ` mk-${m}` : allReleased ? ' st-released' : ''}${unread ? ' unread' : ''}${k === wsKey ? ' on' : ''}${k === flash ? ' flash' : ''}${line?.k === k ? (line.after ? ' drop-b' : ' drop-t') : ''}`}
+        className={`nav-it indent ws hit${h.connected ? '' : ' off'}${m ? ` mk-${m}` : allReleased ? ' st-released' : ''}${unread ? ' unread' : ''}${k === wsKey || (into === k && terms.drag.on) ? ' on' : ''}${k === flash ? ' flash' : ''}${line?.k === k ? (line.after ? ' drop-b' : ' drop-t') : ''}`}
         {...menuOn(() => wsMenu(h, w))}
         {...(renaming !== rk && dragWs(k))}
-        {...dropRow(h, p, k)}
+        {...dropRow(h, p, w, k)}
         onPointerEnter={(e) => e.pointerType === 'mouse' && peekSoon(k, e.currentTarget)}
         onPointerLeave={unpeek}
         onPointerDown={unpeek}

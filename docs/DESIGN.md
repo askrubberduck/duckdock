@@ -563,6 +563,7 @@ the window is hidden, under Settings, and in a closed drawer.
   60vw.
 - The right column folds to a 42px strip of vertical tabs. A dock group folds to its tab row and keeps its terminals.
 - Pane groups split in rows or columns. To make a new group, drag a tab to a half of a group's body.
+  Split on a terminal's tab starts a new terminal beside it.
 - A space's page (Terminals) uses the same groups. Its top bar has the space's name, its hosts, Split right and Split
   down. Each group has `+` and ⋯ after its tabs. A split starts a new terminal on the same host, in the same folder. A
   tab of another host names it. A phone shows one group of all the tabs.
@@ -782,7 +783,8 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 - Terminals: a row is a space (`.nav-it.space`). A space of one terminal has one line: its name, then its state. A
   space of several has the `layers` icon and a second line: the count, then the hosts. The row shows one mark, the most
   urgent one of its terminals. A terminal or a row dropped on a row joins its space. Dropped between rows, it gets a
-  row of its own.
+  row of its own. Dropped on a workspace of its host, it goes to that workspace's dock. A dock's terminal dropped on
+  the section comes here. The program runs on.
 - Needs you (`.needs-row`): two lines. The chat's title in 500, then the reason and the project in 12px muted.
 - Pinned workspaces and the human's groups come before the projects. A dragged row shows where it can drop.
 - Project: a 700 `--t-md` mono title with a chevron. Workspaces and chats indent under it.

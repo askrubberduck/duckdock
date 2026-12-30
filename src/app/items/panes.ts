@@ -11,6 +11,7 @@ type PaneMenuModel = {
   closable: boolean // a tab that Close takes out (a terminal's tab has its own ×, a column pane none)
   canClose?: (pane: string) => boolean // whether another tab in the same group is closable
   preview: boolean // a file's tab that the next file takes
+  starts?: boolean // a terminal: its split starts a new one, so it needs no other tab
   row: (own: string[]) => string[] // the tabs that a group's row shows, in its order
   pinned: (pane: string) => boolean // a pinned chat: it stays among the pinned ones
 }
@@ -33,7 +34,7 @@ const placeOf = (b: Box) =>
     .join(' ') || t('pane.main')
 
 export function paneMenu(
-  { tree, phone, title, closable, canClose, preview, row, pinned }: PaneMenuModel,
+  { tree, phone, title, closable, canClose, preview, starts, row, pinned }: PaneMenuModel,
   { split, move, put, keep, close, closeMany }: PaneMenuActions,
   pane: string,
 ): MenuItems {
@@ -63,8 +64,8 @@ export function paneMenu(
     ...(phone || !own
       ? []
       : [
-          { label: t('pane.splitRight'), disabled: own.panes.length < 2, act: () => split(pane, 'row') },
-          { label: t('pane.splitDown'), disabled: own.panes.length < 2, act: () => split(pane, 'col') },
+          { label: t('pane.splitRight'), disabled: !starts && own.panes.length < 2, act: () => split(pane, 'row') },
+          { label: t('pane.splitDown'), disabled: !starts && own.panes.length < 2, act: () => split(pane, 'col') },
         ]),
     ...(phone || at < 0 || tabs.length < 2
       ? []
