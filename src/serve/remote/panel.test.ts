@@ -88,7 +88,7 @@ async function tests() {
           on: box.on,
           running: box.on && box.starts,
           port: 7787,
-          own: {},
+          own: { anywhere: false },
           ways: WAYS_ON,
           ...(box.on && !box.starts && { why: 'not running: see remote.log' }),
         }),
@@ -154,7 +154,7 @@ async function tests() {
     const there = await p.move('box')
     expect(there).toEqual({
       missing: [],
-      status: { on: true, running: true, port: 7787, own: {}, ways: WAYS_ON, at: 'box' },
+      status: { on: true, running: true, port: 7787, own: { anywhere: false }, ways: WAYS_ON, at: 'box' },
     })
     expect(deployed).toEqual(['box linux-x64'])
     // Its own ssh to the other host, with duckdock's ssh_config, and that host's hostd at its own path.
@@ -321,7 +321,8 @@ async function tests() {
     // box2: a host of its own, answering as box does from its own state.
     const run2 = async (alias: string, cmd: string, stdin?: string | Blob) => {
       if (alias !== 'box2') return run(alias, cmd, stdin)
-      const st = () => ok(JSON.stringify({ on: two.on, running: two.on, port: 7787, own: {}, ways: WAYS_ON }))
+      const st = () =>
+        ok(JSON.stringify({ on: two.on, running: two.on, port: 7787, own: { anywhere: false }, ways: WAYS_ON }))
       if (/ remote take/.test(cmd))
         return ((two.on = / --on/.test(cmd)), (two.node = JSON.parse(String(stdin)).keys.rtc), st())
       if (/ remote disable/.test(cmd)) return ((two.on = false), st())

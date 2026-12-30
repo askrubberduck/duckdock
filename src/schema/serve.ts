@@ -143,7 +143,7 @@ export const remoteStatus = z.object({
     port: panelPort.optional(),
     host: str.optional(),
     proxy: str.optional(),
-    anywhere: bool.optional(), // before 0.16.0: absent
+    anywhere: bool,
     relay: str.optional(),
   }),
   why: str.optional(),

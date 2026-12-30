@@ -253,7 +253,7 @@ export function mayLines(host: string, x: Helper, today?: number): [label: strin
   ]
 }
 // When a bot starts by itself: its time, or the event and where.
-export const wakeWhen = (host: string, { on, project }: Wake) => {
+const wakeWhen = (host: string, { on, project }: Wake) => {
   const p = project && state.hosts.find((h) => h.name === host)?.projects.find((y) => y.id === project)?.name
   return [scheduleText({ sources: [on] }), p].filter(Boolean).join(' · ')
 }
@@ -336,7 +336,7 @@ export const answerNeed = async (call: Client['call'], { host, x, talk }: Helper
 
 // What a new bot could take on: first what the week here shows, then the rest. say: the human's first words.
 const IDEAS = ['chats', 'checks', 'issues', 'notes', 'deps', 'docs'] as const
-export type Idea = { id: (typeof IDEAS)[number]; say: string; note: string }
+type Idea = { id: (typeof IDEAS)[number]; say: string; note: string }
 export function ideas(offers: readonly HelperOffer[]): Idea[] {
   const fact = (o: HelperOffer) =>
     o.kind === 'chats' ? tn('helper.fact.chats', o.n) : t(`helper.fact.${o.kind}`, { project: o.project, n: o.n })

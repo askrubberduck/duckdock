@@ -160,7 +160,7 @@ export function holdActs(cx: AnswerCx, extra?: ReactNode) {
 
 // A proposal's verdicts and a merge's accept, where the screen has no form of its own (the Factory's: gate.tsx). A write
 // batch goes on only there, where its rows show.
-export function gateActs(cx: AnswerCx, n: WaitOf<'go' | 'merge'>) {
+function gateActs(cx: AnswerCx, n: WaitOf<'go' | 'merge'>) {
   const { i, k, drafts, send, confirm } = cx
   if (n.kind === 'merge')
     return button(cx, {

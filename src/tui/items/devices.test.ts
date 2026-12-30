@@ -6,7 +6,13 @@ import { devicesItems } from './devices.ts'
 // /devices by access state: on but not serving shows its cause and its act as a row, and no Add row (a pairing
 // that no device can reach); the act's row copies its path.
 test('/devices popup: the cause and its act while not serving, Add only while serving', () => {
-  const base: RemoteStatus = { on: true, running: true, port: 7787, own: {}, ways: [{ way: 'rtc', on: true }] }
+  const base: RemoteStatus = {
+    on: true,
+    running: true,
+    port: 7787,
+    own: { anywhere: false },
+    ways: [{ way: 'rtc', on: true }],
+  }
   const cases: [string, RemoteStatus, { add: boolean; act?: string }][] = [
     ['off', { ...base, on: false }, { add: false }],
     ['serving', base, { add: true }],

@@ -34,7 +34,7 @@ type Route = {
 const SSH_DIR = join(homedir(), '.ssh')
 // A bridge or terminal dead after a sleep ends in 30 s.
 export const ALIVE_OPTS = ['-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=2']
-export const mux = () =>
+const mux = () =>
   process.env.DUCKDOCK_SSH || !existsSync(SSH_DIR)
     ? []
     : ['-o', 'ControlMaster=auto', '-o', `ControlPath=${join(SSH_DIR, 'dd-%C')}`, '-o', 'ControlPersist=600', '-C']

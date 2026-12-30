@@ -69,7 +69,8 @@ const button = (label: string) => (e: ReactElement<any>) =>
 
 const ORIGIN = 'https://duck.example.com'
 const RTC = 'https://app.duckdock.dev'
-const base: RemoteStatus = { on: true, running: true, port: 7787, own: {}, ways: [{ way: 'rtc', on: true }] }
+const own = { anywhere: false }
+const base: RemoteStatus = { on: true, running: true, port: 7787, own, ways: [{ way: 'rtc', on: true }] }
 const apiOf = (over: Partial<Parameters<typeof DevicesPage>[0]['api']>) => ({
   list: async (): Promise<Device[]> => [],
   pair: async () => ({ code: 'KX7PM3QD', expires: Date.now() + 60_000 }),
@@ -107,7 +108,7 @@ test('Settings › Remote access: a code in a card, its link, countdown and QR; 
     lists = 0
   let st: RemoteStatus = {
     ...base,
-    own: { proxy: ORIGIN },
+    own: { ...own, proxy: ORIGIN },
     ways: [
       { way: 'proxy', on: true, origin: ORIGIN },
       { way: 'rtc', on: true, origin: RTC },
@@ -127,7 +128,7 @@ test('Settings › Remote access: a code in a card, its link, countdown and QR; 
       void (devs = devs.map((d) => (d.id === id ? { ...d, term } : d)))
     ),
     status: async () => st,
-    addr: async (a) => (did.push(['addr', a]), (st = { ...st, own: {}, ways: base.ways })),
+    addr: async (a) => (did.push(['addr', a]), (st = { ...st, own, ways: base.ways })),
   })
   const p = await host(() => DevicesPage({ api }))
   const rows = () => p.find((e) => e.type === ListRow).map((e) => e.props.cells.map(text).join(' | '))

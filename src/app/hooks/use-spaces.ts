@@ -48,7 +48,7 @@ import { useDragged } from './use-pane-drag.ts'
 import { DYING_MS } from './use-term-list.ts'
 
 // A dock's terminal: where it is, and its row in the host's list (none: started a moment ago, not listed yet).
-export type DockTerm = { host: string; workspace: WorkspaceId; n: number; row?: HostTerm }
+type DockTerm = { host: string; workspace: WorkspaceId; n: number; row?: HostTerm }
 
 type Known = { host: string; row: HostTerm }
 // A dragged sidebar row; a dragged tab is its pane.
