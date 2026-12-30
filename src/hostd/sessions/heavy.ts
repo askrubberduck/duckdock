@@ -62,7 +62,7 @@ const crowdNow = () => Math.max(1, loadavg()[0]! / cpus().length)
 export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
   const log = heavyLog(cx.db.raw)
   const away = ttlCache<true>(60_000, Infinity) // a host that did not answer
-  type Run = Pick<HeavyRun, 'project' | 'session' | 'cmd' | 'cls' | 'crowd' | 'beside'> & {
+  type Run = Pick<HeavyRun, 'project' | 'session' | 'cmd' | 'cls' | 'crowd' | 'beside' | 'waited'> & {
     files?: string | null
     release: () => void
   }
@@ -214,6 +214,7 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
   return {
     api: {
       async heavyStart(p: Params<'heavy.start'>, c: object): Promise<Result<'heavy.start'>> {
+        const asked = Date.now()
         const s = cx.must(mods().caller(p.token)),
           hosts = mods().boxPool(s)
         if (!hosts) return {}
@@ -309,7 +310,7 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
           const { out, err, code, ms, use, lost } = r,
             took = { cores: use?.cores ?? null, memory: use?.memory ?? null },
             gone = ctl.signal.aborted
-          const run = { project, session: s.id, cmd, cls, crowd: 1, beside: 0 }
+          const run = { project, session: s.id, cmd, cls, crowd: 1, beside: 0, waited: Date.now() - ms - asked }
           if (!gone) log.put({ ...run, ...took, code: lost ? 1 : code, ms, host: h.machine, changed: null })
           if (lost) console.error(`duckdock hostd: a build on ${h.name}, again here: ${clean(lost)}`)
           // A failure may be that host's own: the program runs here too, unless it fails here as it is.
@@ -324,6 +325,7 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
         const free = release,
           run: Run = {
             ...{ project, session: s.id, cmd, cls, crowd: crowdNow(), beside: beside(project) },
+            waited: 0,
             release: () => (here.delete(id), free()),
           }
         here.set(id, project)
@@ -336,6 +338,7 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
           run.release()
           throw e
         }
+        run.waited = Date.now() - asked
         runs.set(id, run)
         return { id }
       },
