@@ -148,17 +148,17 @@ export async function openSite(call: Call, host: string, project: ProjectId, sit
   await call(host, 'settings.setLocal', { project, patch: { sandbox: { sites: next } } })
 }
 // This client's host that to is: by its machine, or, if no host has that one, by the name it was picked under among
-// those that have not told theirs (never connected yet, or before 0.18.0).
-export function boxHost<H extends Pick<HostState, 'name' | 'machine'>>(
+// those that have not told theirs (never connected yet, or before 0.18.0). Of two names of one machine, the one that
+// is connected.
+export function boxHost<H extends Pick<HostState, 'name' | 'machine'> & { connected?: boolean }>(
   to: string | PeerHost,
   hosts: H[],
   now: BoxesNow,
 ) {
   if (typeof to === 'string') return hosts.find((h) => h.name === to)
   const machine = (h: H) => now[h.name]?.machine ?? h.machine
-  return (
-    hosts.find((h) => machine(h) === to.machine) ?? hosts.find((h) => !machine(h) && h.name === (to.host ?? 'local'))
-  )
+  const same = hosts.filter((h) => machine(h) === to.machine)
+  return same.find((h) => h.connected) ?? same[0] ?? hosts.find((h) => !machine(h) && h.name === (to.host ?? 'local'))
 }
 // Whether the chat takes a choice: the lab is on or a choice is there.
 export const boxesOn = (s: Pick<Session, 'box'>) => labOn('boxes') || !!s.box
@@ -173,25 +173,26 @@ const spec = (host: string) => {
 }
 // The chooser's rows: the pool (none with no other host), the chat's host, the sandbox, and the other hosts: only those
 // that the chat has already, unless fixed. fixed: an automation's, whose pool is for sandboxes.
-// others: the hosts it offers besides source; now: what each said of its containers as the chooser opened. pick: the
+// all: the hosts it offers, source among them; now: what each said of its containers as the chooser opened. pick: the
 // choice that the row makes.
 type BoxOption = { on: boolean; off: boolean; note?: string; pick: BoxPick }
 export function boxOptions({
   source,
-  others,
+  all,
   now,
   pick: { to, sandbox, pool },
   fixed,
   net: open,
 }: {
   source: string
-  others: HostState[]
+  all: HostState[]
   now: BoxesNow
   pick: BoxPick
   fixed?: boolean
   net?: BoxNet // what the project opens to its sandboxes; none: not known yet
 }): { pool?: BoxOption; hosts: (BoxOption & { host: string })[]; sandbox: BoxOption } {
-  const at = to ? boxHost(to, others, now) : undefined
+  const others = all.filter((h) => h.name !== source),
+    at = to ? boxHost(to, all, now) : undefined
   const target = to ? at?.name : source,
     there = target === undefined ? undefined : now[target],
     engine = there?.engine.state
@@ -232,7 +233,7 @@ export function boxOptions({
     hosts: [
       {
         host: source,
-        on: !to && !pool,
+        on: !pool && (!to || at?.name === source),
         off: false,
         note: sandbox ? undefined : t('box.m.thisNote'),
         pick: { sandbox },

@@ -45,8 +45,9 @@ function boxItems(
   },
   set: (p: BoxPick) => void,
 ): MenuItems {
-  const others = isRemote ? [] : all.filter((h) => h.name !== source) // hostd takes no other host from a paired device
-  const { pool, hosts, sandbox } = boxOptions({ source, others, now, pick, fixed: form, net })
+  // hostd takes no other host from a paired device
+  const offered = isRemote ? all.filter((h) => h.name === source) : all
+  const { pool, hosts, sandbox } = boxOptions({ source, all: offered, now, pick, fixed: form, net })
   return [
     ...(pool
       ? [

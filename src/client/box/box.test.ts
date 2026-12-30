@@ -41,8 +41,8 @@ test('the host that has a way to the other one gets its alias', async () => {
     'box.grant',
     { from: { machine: asMachineId('devbox-id'), name: 'devbox', host: 'devbox' } },
   ])
-  // before box.list: this machine, picked from a client that calls it web, as this one calls a host not reached yet
-  const known = [{ name: 'web' }, { name: 'local', machine: asMachineId('local-id') }]
+  // before box.list: this machine, that another client calls web; here web is not reached yet, and old, its alias, is down
+  const known = [{ name: 'web' }, { ...home.host!, name: 'old' }, { ...home.host!, name: 'local', connected: true }]
   expect(boxHost({ ...home.host!, host: 'web' }, known, {})?.name).toBe('local')
 })
 
