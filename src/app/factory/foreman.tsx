@@ -291,36 +291,3 @@ export function ForemanCard({
     </AskCard>
   )
 }
-
-// The card with the note's field of its own, where the screen keeps no notes (a ticket's page).
-export function ForemanNeed({
-  f,
-  i,
-  send,
-  resolve,
-  ask,
-}: Pick<Parameters<typeof ForemanCard>[0], 'f' | 'i' | 'ask'> & {
-  send: (a: FactoryAct) => unknown
-  resolve: (a: Exclude<PlainAct, 'rework'>) => unknown
-}) {
-  const [note, setNote] = useState(f.note ?? '')
-  return (
-    <ForemanCard
-      f={f}
-      i={i}
-      ask={ask}
-      amend={send}
-      prim={(go) => go}
-      go={(a) => (a === 'rework' ? send({ do: a, ...(note.trim() && { note: note.trim() }) }) : resolve(a))}
-      note={
-        <textarea
-          className="input"
-          aria-label={t('factory.reworkNote')}
-          placeholder={t('factory.reworkNote')}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-        />
-      }
-    />
-  )
-}

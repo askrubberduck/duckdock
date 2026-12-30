@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Factory › a proposal at the gate (the ticket card's answer form): its untrusted text, kind and class, why it is here,
 // and the human's verdict on it.
-import type { GatePicks } from '../../client/domains/answers.ts'
+import type { GatePicks, ItemDraft } from '../../client/domains/answers.ts'
 import { foremanOf } from '../../client/factory/foreman.ts'
 import { checkedRows } from '../../client/factory/gate.ts'
 import { CLASS_NAMES, gateVerdicts, whyLine } from '../../client/factory/lane.ts'
@@ -10,6 +10,7 @@ import { kindName, t } from '../../i18n/index.ts'
 import { waitIdOf, type FactoryItem, type GateVerdict } from '../../protocol.ts'
 import { Link } from '../chat/markdown.tsx'
 import { kbd } from '../keys.ts'
+import { noteField } from './answer.tsx'
 import { WriteRows } from './enqueue.tsx'
 import { ForemanCard } from './foreman.tsx'
 import { type FactoryProject } from './parts.tsx'
@@ -18,25 +19,23 @@ export type GateEntry = { p: FactoryProject; i: FactoryItem; k: string }
 type GateActions = {
   pick: (x: GateEntry, p: GatePicks) => void
   prim: (f: () => unknown) => () => unknown
-  note: (
-    k: string,
-    wait: string | undefined,
-  ) => { value?: string; onChange: (e: { target: { value: string } }) => void }
   where: (p: FactoryProject) => string
   verdict: (x: GateEntry, v: GateVerdict) => unknown
   ask: (x: GateEntry, text: string) => Promise<unknown>
 }
 
-export const gateForm = (g: GateEntry, picks: GatePicks, { pick, prim, note, where, verdict, ask }: GateActions) => {
+export const gateForm = (
+  g: GateEntry,
+  { picks, drafts }: { picks: GatePicks; drafts: Record<string, ItemDraft> },
+  { pick, prim, where, verdict, ask }: GateActions,
+) => {
   const f = g.i.writes ? null : foremanOf(g.i),
     draft = f?.pick === 'clarify' ? f.note : undefined,
     main = f?.pick ?? 'go',
-    Field = draft ? 'textarea' : 'input', // a draft is read before it goes: whole
     off = picks.off ?? [],
     kind = picks.kind ?? g.i.kind,
     cls = picks.class ?? g.i.class,
-    checked = checkedRows(g.i, off),
-    typed = note(g.k, waitIdOf(g.i, 'go'))
+    checked = checkedRows(g.i, off)
   return (
     <div
       className="vstack gap-3"
@@ -126,13 +125,7 @@ export const gateForm = (g: GateEntry, picks: GatePicks, { pick, prim, note, whe
           ask={(text) => ask(g, text)}
         />
       )}
-      <Field
-        className="input"
-        aria-label={t('factory.note')}
-        placeholder={t('factory.note')}
-        {...typed}
-        value={typed.value ?? draft ?? ''}
-      />
+      {noteField({ drafts }, { k: g.k, wait: waitIdOf(g.i, 'go'), label: t('factory.note'), draft })}
       <div className="vstack">
         <div
           className="hrow flex-wrap gap-1"

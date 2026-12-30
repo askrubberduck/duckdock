@@ -3,8 +3,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 
 import { currentTodo, todoCount } from '../../client/chat/steps.ts'
-import { doAct, askForeman } from '../../client/factory/act.ts'
-import { foremanOf, mainAct } from '../../client/factory/foreman.ts'
+import { doAct, askForeman, sendNoted } from '../../client/factory/act.ts'
+import { foremanOf } from '../../client/factory/foreman.ts'
 import {
   blockersOf,
   checklistOf,
@@ -13,8 +13,6 @@ import {
   pagePips,
   railOf,
   dropAsk,
-  resolveActs,
-  resolveLabel,
   shownNeed,
   reviewLine,
   runsOf,
@@ -23,7 +21,6 @@ import {
   whyLine,
   roundLine,
   stationWord,
-  outcomeText,
 } from '../../client/factory/lane.ts'
 import { readFactory, useFactoryLists, useReviews } from '../../client/factory/reads.ts'
 import { CRITERION_LOOK, REVIEW_ROLE, spent, usd, agentName } from '../../client/look.ts'
@@ -37,13 +34,21 @@ import { trackerLabel } from '../../client/tickets/links.ts'
 import { when } from '../../client/time.ts'
 import { cardHost, type Card, type WorkWs } from '../../client/work.ts'
 import { kindName, t } from '../../i18n/index.ts'
-import { builderOf, reviewerOf, type PullRequest, type Session, type TodoItem, placeOf } from '../../protocol.ts'
+import {
+  builderOf,
+  reviewerOf,
+  type PullRequest,
+  type Session,
+  type TodoItem,
+  placeOf,
+  type FactoryAct,
+} from '../../protocol.ts'
 import { onLineOf, otherRepo, ticketId, type Ticket } from '../../trackers/shared.ts'
 import type { WsClient } from '../app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, StatePip, Verdict } from '../chat/cards.tsx'
 import { LinkHost, links, Markdown, TicketScope } from '../chat/markdown.tsx'
-import { AmendAct, ForemanNeed } from '../factory/foreman.tsx'
-import { classTag, Findings, NeedActs, Pips, TicketNeed } from '../factory/lane.tsx'
+import { AdvisedAnswer, Answer } from '../factory/answer.tsx'
+import { classTag, Findings, Pips, TicketNeed } from '../factory/lane.tsx'
 import { useAsk } from '../hooks/use-ask.ts'
 import { MarkGlyph } from '../marks.tsx'
 import { PrBadge } from '../pr/parts.tsx'
@@ -149,7 +154,21 @@ export function Item({
     rail = railOf(c, i, log, reviews ?? []),
     need = i && shownNeed(i),
     foreman = need ? foremanOf(i!) : null,
-    asking = asks.live()
+    asking = asks.live(),
+    cx = i && {
+      i,
+      k: `${host}/${i.project}/${i.key}`,
+      confirm: asks.ask,
+      send: (a: FactoryAct, k?: string) =>
+        act(k ? sendNoted(client.call, host, k, i, a) : doAct(client.call, host, i, a)),
+    },
+    answer = cx && need && (
+      <Answer
+        key={need.id}
+        {...cx}
+        n={need}
+      />
+    )
   const checks = checklistOf(v?.body ?? ''),
     review = c.prs.find((p) => p.review)?.review
   const reviewer = i && chatOf(reviewerOf(i)?.session)
@@ -437,68 +456,20 @@ export function Item({
                           why={need.why}
                           evidence={need.evidence}
                           live
-                          foot={(['dropCriterion', 'keep'] as const).map((x) => (
-                            <button
-                              key={x}
-                              className={x === (foreman?.pick ?? 'keep') ? 'btn sm solid' : 'btn sm'}
-                              onClick={() => act(doAct(client.call, host, i, { do: x }))}
-                            >
-                              {t(`factory.${x}`)}
-                            </button>
-                          ))}
+                          foot={answer}
                         />
                       ) : need.kind === 'step' ? (
                         <DocCard
                           head={need.question || t('page.need.step')}
                           doc={i.result}
-                          foot={need.outcomes.toReversed().map((x) => (
-                            <button
-                              key={x}
-                              className={x === need.outcomes[0] ? 'btn sm solid' : 'btn sm'}
-                              onClick={() => act(doAct(client.call, host, i, { do: 'choose', outcome: x }))}
-                            >
-                              {outcomeText(x)}
-                            </button>
-                          ))}
+                          foot={answer}
                         />
                       ) : (
                         <AskCard
                           head={t(`page.need.${need.kind}`)}
                           foot={
                             <>
-                              {need.kind === 'hold'
-                                && !foreman?.act
-                                && resolveActs(i).map((x) => {
-                                  if (x === 'amend')
-                                    return (
-                                      <AmendAct
-                                        key={`${x}/${need.id}`}
-                                        i={i}
-                                        send={(a) => act(doAct(client.call, host, i, a))}
-                                      />
-                                    )
-                                  const go = () => act(doAct(client.call, host, i, { do: x }))
-                                  return (
-                                    <button
-                                      key={x}
-                                      className={
-                                        x === 'drop' ? 'btn danger sm' : x === mainAct(i) ? 'btn sm solid' : 'btn sm'
-                                      }
-                                      onClick={() => (x === 'drop' ? asks.ask(dropAsk(i.key, go)) : go())}
-                                    >
-                                      {resolveLabel(i, x)}
-                                    </button>
-                                  )
-                                })}
-                              {(need.kind === 'go' || need.kind === 'merge') && (
-                                <NeedActs
-                                  key={need.id}
-                                  i={i}
-                                  n={need}
-                                  act={(x) => act(doAct(client.call, host, i, x))}
-                                  ask={asks.ask}
-                                />
-                              )}
+                              {!foreman?.act && answer}
                               {asking && (
                                 <ConfirmDialog
                                   text={asking.text}
@@ -529,16 +500,11 @@ export function Item({
                           ) : null}
                         </AskCard>
                       )}
-                      {foreman && (
-                        <ForemanNeed
-                          key={`${foreman.id}/${foreman.note ?? ''}`}
+                      {foreman && cx && (
+                        <AdvisedAnswer
+                          key={foreman.id}
+                          {...cx}
                           f={foreman}
-                          i={i}
-                          send={(x) => act(doAct(client.call, host, i, x))}
-                          resolve={(x) => {
-                            const go = () => act(doAct(client.call, host, i, { do: x }))
-                            return x === 'drop' ? asks.ask(dropAsk(i.key, go)) : go()
-                          }}
                           ask={(text) => {
                             const a = askForeman(client.call, host, i, text)
                             act(a)

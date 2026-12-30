@@ -5,29 +5,25 @@ import type { ReactNode } from 'react'
 
 import type { ItemDraft } from '../../client/domains/answers.ts'
 import { doAct, askForeman } from '../../client/factory/act.ts'
-import { foremanOf, mainAct } from '../../client/factory/foreman.ts'
+import { foremanOf } from '../../client/factory/foreman.ts'
 import {
   chainOf,
+  dropAsk,
   needText,
   PUSH,
   refinable,
   refine,
-  failedReview,
   type PlainAct,
   resolveActs,
-  resolveLabel,
   type Shown,
   titleOf,
-  outcomeText,
 } from '../../client/factory/lane.ts'
 import { offerText } from '../../client/factory/offer.ts'
-import { noteOf } from '../../client/scope.ts'
 import { t } from '../../i18n/index.ts'
 import {
   builderOf,
   reviewerOf,
   needOf,
-  waitIdOf,
   waitOf,
   type WaitKind,
   type FactoryAct,
@@ -40,8 +36,9 @@ import {
 import type { WsClient } from '../app-types.ts'
 import { Dispute, DocCard, LineQuestion } from '../chat/cards.tsx'
 import { QuestionCard } from '../chat/chat-composer.tsx'
+import { disputeActs, holdActs, rework, reworkField, stepActs } from './answer.tsx'
 import { causeForm } from './cause.tsx'
-import { AmendAct, ForemanCard } from './foreman.tsx'
+import { ForemanCard } from './foreman.tsx'
 import { offerForm, type TakenRule } from './offer.tsx'
 import { ItemVerdict, type FactoryProject } from './parts.tsx'
 
@@ -71,7 +68,7 @@ type NeedsActions = {
   resolve: (host: string, k: string, i: FactoryItem, a: PlainAct) => unknown
   chatOf: (host: string, i: FactoryItem, id?: SessionId | null) => Session | undefined
   prim: (f: () => unknown) => () => unknown
-  note: (k: string, wait: string | undefined) => { value: string; onChange: (e: { target: { value: string } }) => void }
+  ask: (k: string, a: ReturnType<typeof dropAsk>) => void
   taken: (x: TakenRule) => void
   where: (p: FactoryProject) => string
   openItem: (k: string) => (() => void) | undefined
@@ -85,7 +82,7 @@ export const formNeed = (i: FactoryItem): Shown | undefined =>
 
 export const inboxOf = (
   { client, drafts, going, needs, causes, offers }: NeedsModel,
-  { openChat, act, send, sendNoted, resolve, chatOf, prim, note, taken, where, openItem }: NeedsActions,
+  { openChat, act, send, sendNoted, resolve, chatOf, prim, ask, taken, where, openItem }: NeedsActions,
 ): NeedEntry[] => [
   ...causes.map(({ p, c }) => ({
     k: `${p.host}/${c.project}/cause/${c.id}`,
@@ -123,33 +120,13 @@ export const inboxOf = (
         builder = builderOf(i)?.session,
         n: Shown | undefined = going === k ? PUSH : need,
         parked = resolveActs(i),
-        main = mainAct(i),
-        press = (x: PlainAct, f: () => unknown) =>
-          x === main ? { className: 'btn sm solid', onClick: prim(f) } : { className: 'btn sm', onClick: f },
-        noted = (k: string) => (drafts[k]?.note?.trim() ? { note: drafts[k].note } : {}),
-        advised = n === need ? foremanOf(i) : null, // a To PR under way hides it
-        words = noteOf(drafts[k], waitIdOf(i, 'rework')) ?? advised?.note ?? '', // the foreman's draft, till the human writes
-        reworks = () => sendNoted(p.host, k, i, { do: 'rework', ...(words.trim() && { note: words }) }),
-        noteProps = {
-          'aria-label': t('factory.reworkNote'),
-          placeholder: t('factory.reworkNote'),
-          ...note(k, waitIdOf(i, 'rework')),
-          value: words,
+        cx = {
+          ...{ i, k, drafts, prim },
+          confirm: (a: ReturnType<typeof dropAsk>) => ask(k, a),
+          send: (a: FactoryAct, form?: string) =>
+            form ? sendNoted(p.host, form, i, a) : a.do === 'toPr' ? resolve(p.host, k, i, a.do) : send(p.host, i, a),
         },
-        // the foreman's draft is read before it goes: whole
-        noteField = advised?.act ? (
-          <textarea
-            className="input"
-            {...noteProps}
-          />
-        ) : (
-          <input
-            className="input grow"
-            {...noteProps}
-          />
-        ),
-        first = advised?.pick === 'dropCriterion' ? 'dropCriterion' : 'keep', // a dispute's main button
-        dk = `${k}/dispute` // a parked run shows this form and the rework's at one time
+        advised = n === need ? foremanOf(i) : null // a To PR under way hides it
       return (
         <>
           <div
@@ -162,28 +139,7 @@ export const inboxOf = (
             <DocCard
               head={n.question ?? titleOf(i)}
               doc={i.result}
-              foot={
-                <>
-                  <input
-                    className="input"
-                    aria-label={t('factory.rejectNote')}
-                    placeholder={t('factory.rejectNote')}
-                    {...note(k, n.id)}
-                  />
-                  {n.outcomes.map((v, nth) => {
-                    const f = () => sendNoted(p.host, k, i, { do: 'choose', outcome: v, ...noted(k) })
-                    return (
-                      <button
-                        key={v}
-                        className={nth ? 'btn sm' : 'btn sm solid'}
-                        onClick={nth ? f : prim(f)}
-                      >
-                        {outcomeText(v)}
-                      </button>
-                    )
-                  })}
-                </>
-              }
+              foot={stepActs(cx, n)}
             />
           )}
           {n?.kind === 'dispute' && (
@@ -193,28 +149,7 @@ export const inboxOf = (
               why={n.why}
               evidence={n.evidence}
               live
-              foot={
-                <>
-                  <input
-                    className="input"
-                    aria-label={t('factory.disputeNote')}
-                    placeholder={t('factory.disputeNote')}
-                    {...note(dk, n.id)}
-                  />
-                  {(['keep', 'dropCriterion'] as const).map((v) => {
-                    const f = () => sendNoted(p.host, dk, i, { do: v, ...noted(dk) })
-                    return (
-                      <button
-                        key={v}
-                        className={v === first ? 'btn sm solid' : 'btn sm'}
-                        onClick={v === first ? prim(f) : f}
-                      >
-                        {t(`factory.${v}`)}
-                      </button>
-                    )
-                  })}
-                </>
-              }
+              foot={disputeActs(cx, n)}
             />
           )}
           {n?.kind === 'question' && (
@@ -240,9 +175,9 @@ export const inboxOf = (
               f={advised}
               i={i}
               prim={prim}
-              note={noteField}
+              note={reworkField(cx, true)}
               amend={(a) => send(p.host, i, a)}
-              go={(a) => (a === 'rework' ? reworks() : resolve(p.host, k, i, a))}
+              go={(a) => (a === 'rework' ? rework(cx) : resolve(p.host, k, i, a))}
               ask={(text) => {
                 // the field's the call itself (refused: its text stays), the error shown aside
                 const a = askForeman(client.call, p.host, i, text)
@@ -279,76 +214,23 @@ export const inboxOf = (
             ) : (
               // a parked run's resolve, beside the form it owes first (a dispute, a chat's question)
               !advised?.act
-              && parked.length > 0 && (
-                <>
-                  {parked.includes('rework') && (
-                    <>
-                      {noteField}
-                      <button {...press('rework', reworks)}>{t('factory.rework')}</button>
-                    </>
-                  )}
-                  {(['swap', 'already', 'reviewAgain'] as const)
-                    .filter((x) => parked.includes(x))
-                    .map((x) => (
-                      <button
-                        key={x}
-                        {...press(x, () => resolve(p.host, k, i, x))}
-                      >
-                        {resolveLabel(i, x)}
-                      </button>
-                    ))}
-                  {parked.includes('amend') && (
-                    <AmendAct
-                      i={i}
-                      send={(a) => send(p.host, i, a)}
-                    />
-                  )}
-                  {(['rerun', 'skip'] as const)
-                    .filter((x) => parked.includes(x))
-                    .map((x) => (
-                      <button
-                        key={x}
-                        {...press(x, () => resolve(p.host, k, i, x))}
-                      >
-                        {t(`factory.${x}`)}
-                      </button>
-                    ))}
-                  {parked.includes('requeue') && (
-                    <button {...press('requeue', () => resolve(p.host, k, i, 'requeue'))}>
-                      {t('factory.requeue')}
-                    </button>
-                  )}
-                  {refinable(i) && (
-                    <button
-                      className="btn sm"
-                      title={t('factory.refineTip')}
-                      onClick={() =>
-                        act(
-                          p.host,
-                          refine(client.call, p.host, i).then((s) => openChat(p.host, s)),
-                        )
-                      }
-                    >
-                      {t('factory.refine')}
-                    </button>
-                  )}
-                  {parked.includes('toPr') && (
-                    <button
-                      className="btn sm"
-                      onClick={() => resolve(p.host, k, i, 'toPr')}
-                    >
-                      {t(failedReview(i) ? 'factory.toPrAnyway' : 'factory.toPr')}
-                    </button>
-                  )}
-                  {parked.includes('drop') && (
-                    <button
-                      className="btn danger sm"
-                      onClick={() => resolve(p.host, k, i, 'drop')}
-                    >
-                      {t('factory.drop')}
-                    </button>
-                  )}
-                </>
+              && parked.length > 0
+              && holdActs(
+                cx,
+                refinable(i) && (
+                  <button
+                    className="btn sm"
+                    title={t('factory.refineTip')}
+                    onClick={() =>
+                      act(
+                        p.host,
+                        refine(client.call, p.host, i).then((s) => openChat(p.host, s)),
+                      )
+                    }
+                  >
+                    {t('factory.refine')}
+                  </button>
+                ),
               )
             )}
             {chat && (

@@ -49,7 +49,7 @@ import {
   type ScreenTok,
 } from '../../client/factory/screen.ts'
 import { placeWord, providerOut } from '../../client/look.ts'
-import { noteOf, peekTickets, pickGate, picksOf, readSettings, typeNote, useItemDrafts } from '../../client/scope.ts'
+import { noteOf, peekTickets, pickGate, picksOf, readSettings, useItemDrafts } from '../../client/scope.ts'
 import { msg, state, ticketIdOf } from '../../client/store.ts'
 import { ticketIdIn } from '../../client/tickets/links.ts'
 import { t } from '../../i18n/index.ts'
@@ -266,10 +266,6 @@ export function Factory({
   // one (its To PR under way) shows its progress line, never counted.
   let primary: (() => unknown) | undefined
   const prim = (f: () => unknown) => ((primary ??= f), f)
-  const note = (k: string, wait: string | undefined) => ({
-    value: noteOf(drafts[k], wait) ?? '',
-    onChange: (e: { target: { value: string } }) => typeNote(k, e.target.value, wait),
-  })
   const withNote = (host: string, k: string, i: FactoryItem, a: FactoryAct) =>
     act(host, sendNoted(client.call, host, k, i, a))
   const where = (p: FactoryProject) => `${p.name} · ${p.host}`
@@ -293,7 +289,7 @@ export function Factory({
       resolve,
       chatOf,
       prim,
-      note,
+      ask,
       taken: (x) => setTaken((xs) => [...xs, x]),
       where,
       openItem: (k) => (byK.has(k) ? () => setOpen(k) : undefined),
@@ -323,7 +319,6 @@ export function Factory({
   const gateActs = {
     prim,
     pick: ({ i, k }: GateEntry, p: GatePicks) => pickGate(k, i.run, p),
-    note: (k: string, wait: string | undefined) => ({ ...note(k, wait), value: noteOf(drafts[k], wait) }), // unset: the draft's place
     where,
     verdict,
     ask: ({ p, i }: GateEntry, text: string) => {
@@ -468,7 +463,7 @@ export function Factory({
   const formOf = (x: Tok, release = true): ReactNode => {
     const { p, i } = x,
       parts: ReactNode[] = []
-    if (atGate(placeOf(i))) parts.push(<div key="gate">{gateForm(x, picks(x), gateActs)}</div>)
+    if (atGate(placeOf(i))) parts.push(<div key="gate">{gateForm(x, { picks: picks(x), drafts }, gateActs)}</div>)
     for (const e of inbox.filter((e) => e.item === i))
       parts.push(
         <div
