@@ -6,13 +6,13 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 
-import { registryAgent, type RegistryAgent, registryFile } from '../acp-registry-schema.ts'
-import { ttlCache } from '../cache.ts'
-import { npmManifest } from '../external-schema.ts'
 import { archiveCmd, npmAgentCmd, uvAgentCmd } from '../install-cmd.ts'
+import { ttlCache } from '../lib/cache.ts'
+import { which } from '../node/proc.ts'
 import type { AcpId, CatalogAgent, HostSettings, Params, Result, ToolStatus } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
-import { which } from './proc.ts'
+import { registryAgent, type RegistryAgent, registryFile } from '../schema/acp-registry.ts'
+import { npmManifest } from '../schema/external/external.ts'
+import { parse } from '../schema/settings.ts'
 import { UA } from './updates.ts'
 
 // Mutable for tests.

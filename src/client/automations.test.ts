@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test'
 
 import { t } from '../i18n/index.ts'
-import { asAutomationId, asGroupId, asHelperId, asMachineId, asSessionId } from '../ids.ts'
-import { automation as schema } from '../params-automation-schema.ts'
 import type { AgentId, Automation, AutomationRun, RunState } from '../protocol.ts'
+import { asAutomationId, asGroupId, asHelperId, asMachineId, asSessionId } from '../protocol/ids.ts'
+import { automation as schema } from '../schema/params/automation.ts'
 import { automationOf, autoName, formOf } from './automation-form.ts'
 import { autoActs } from './automation-reads.ts'
 import { cronOf, whenOf } from './automation-when.ts'

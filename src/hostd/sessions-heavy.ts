@@ -1,12 +1,15 @@
 // The pool (Session.box pool): each heavy program (heavy-class.ts) that the chat's agent starts is timed, and runs on this
 // host or on another one of the pool, whichever ends first by the journal (heavy-log.ts). The wrapper on
-// the agent's PATH asks (heavy-shim.ts, mcp-heavy.ts). One that is not ready now gets ready for the next time
+// the agent's PATH asks (heavy-shim.ts, mcp/heavy.ts). One that is not ready now gets ready for the next time
 // (sessions-box.ts boxQuick). With no place anywhere, the command waits at each host that it fits and takes the first.
 import { existsSync, realpathSync, rmSync } from 'node:fs'
 import { cpus, loadavg } from 'node:os'
 import { relative } from 'node:path'
 
-import { ttlCache } from '../cache.ts'
+import { ttlCache } from '../lib/cache.ts'
+import { errorHead } from '../lib/redact.ts'
+import { tryGit } from '../node/git.ts'
+import { limits } from '../node/limits.ts'
 import {
   choosePlace,
   envTaken,
@@ -24,16 +27,13 @@ import {
   type Session,
   type SessionId,
 } from '../protocol.ts'
-import { tryGit } from './git.ts'
 import { type HeavyClass, heavyClass, scriptsAt } from './heavy-class.ts'
 import { changesOf, failsHere, heavyLog, type HeavyRun, needOf, spotsOf } from './heavy-log.ts'
-import { limits } from './limits.ts'
 import { treePath } from './path.ts'
-import { errorHead } from './redact.ts'
 import type { QuickEnd, QuickRun } from './sessions-box.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
-// What the command line set for the program (CI=1; mcp-heavy.ts leaves out what its shell had before): neither this
+// What the command line set for the program (CI=1; mcp/heavy.ts leaves out what its shell had before): neither this
 // host's own, nor a path, nor a secret or what looks like one.
 const OWN_ENV =
   /^(_|PATH|HOME|USER|LOGNAME|SHELL|SHLVL|PWD|OLDPWD|TMPDIR|TEMP|TMP|TERM.*|LANG|LC_.*|DISPLAY|EDITOR|VISUAL|PAGER|BROWSER|HOSTNAME|MAIL|SSH_.*|XDG_.*|XPC_.*|__CF.*|DOCKER_.*|DUCKDOCK_.*|CLAUDE.*|CODEX_.*|NVM_.*|BUN_.*|NODE_OPTIONS|NODE_PATH|LD_.*|DYLD_.*|GIT_.*)$/

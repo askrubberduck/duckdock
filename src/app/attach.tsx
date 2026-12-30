@@ -3,7 +3,6 @@
 // through session.image and session.file). An attachment stands in the text as its tag (client/tags.ts).
 import { Fragment, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 
-import type { ClipboardFiles } from '../client-schema.ts'
 import type { takenBack } from '../client/attach.ts'
 import type { LocalAtt } from '../client/clip-files.ts'
 import { type Att, attOf } from '../client/composer-domain.ts'
@@ -23,6 +22,7 @@ import {
   MAX_FILE_BYTES,
   MAX_IMAGE_BYTES,
 } from '../protocol.ts'
+import type { ClipboardFiles } from '../schema/client.ts'
 import { pastedText, type TextBox } from './chip-text.tsx'
 import { imeKey, MAC } from './keys.ts'
 import type { PlanToggle } from './perm-plan.tsx'

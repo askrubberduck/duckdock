@@ -1,3 +1,5 @@
+import { gitLimits } from '../node/git.ts'
+import { runFile } from '../node/proc.ts'
 import {
   landed,
   isDead,
@@ -26,8 +28,6 @@ import {
 } from './factory-policy-causes.ts'
 import type { CauseRow, FailureRow, ItemRow, RunRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { gitLimits } from './git.ts'
-import { runFile } from './proc.ts'
 
 // Why reviews fail: each failure's cause, named by the foreman's model from hostd's facts. A cause of CAUSE_TASKS tasks
 // becomes a proposal, a check or a rule for the project; the human's yes makes an ordinary task of it.

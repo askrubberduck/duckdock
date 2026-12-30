@@ -2,8 +2,8 @@
 // itself stays on the chat's host. A command on another host has its processor, memory and disk alone: the network,
 // names and logins stay the chat's host's. A sandbox is for code that nobody trusts: the project's files and what the
 // project opens of the internet (BoxNet), nothing else. Free of zod and node imports.
-import type { WorkspaceId } from '../params-schema.ts'
-import type { BoxChoice, BoxSettings, MachineId, PeerHost, ProjectSettings } from '../settings-schema.ts'
+import type { WorkspaceId } from '../schema/params/params.ts'
+import type { BoxChoice, BoxSettings, MachineId, PeerHost, ProjectSettings } from '../schema/settings.ts'
 import type { PoolRoom, PoolRun } from './pool.ts'
 
 // What a project that names no image gets: git, a compiler, Python, Node and npm.

@@ -20,6 +20,8 @@ import { join } from 'node:path'
 import { fake, listModels } from '../adapters/fake.ts'
 import { AGENT_TRAITS } from '../agents.ts'
 import { type Call } from '../client/move.ts'
+import { git } from '../node/git.ts'
+import { limits } from '../node/limits.ts'
 import type {
   AdapterEvent,
   AdapterFactory,
@@ -55,13 +57,11 @@ import {
   type FactoryLogWhy,
 } from '../protocol.ts'
 import { atEnd, more, ownHome, setEnv, stopHostd, testHome, until } from '../test-hostd.ts'
-import type { Ticket, TicketComment, TicketView } from '../tickets.ts'
+import type { Ticket, TicketComment, TicketView } from '../trackers/tickets.ts'
 import { accountProbe, resetAccounts } from './accounts.ts'
 import { openDb } from './db.ts'
 import { createFactoryStore, type Out } from './factory-store.ts'
 import { pulses } from './factory.ts'
-import { git } from './git.ts'
-import { limits } from './limits.ts'
 import { startServer } from './server.ts'
 // Every built-in class's reviewers: n (0: no review, a built commit goes straight to pr).
 export const seats = (n: number) => ({

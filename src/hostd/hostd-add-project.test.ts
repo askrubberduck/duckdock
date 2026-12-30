@@ -2,8 +2,8 @@ import { afterEach, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { git } from '../node/git.ts'
 import { isKind, type Project, type Result } from '../protocol.ts'
-import { git } from './git.ts'
 import { cleanup, client, fakeGh, repo, start, temp } from './hostd-harness.ts'
 
 afterEach(cleanup)

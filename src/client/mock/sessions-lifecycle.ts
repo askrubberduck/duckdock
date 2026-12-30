@@ -11,9 +11,8 @@ import {
   planPicks,
   traitsOf,
 } from '../../agents.ts'
-import { renamed } from '../../ducks.ts'
 import { writerAt } from '../../hostd/handoff.ts'
-import { asSessionId } from '../../ids.ts'
+import { renamed } from '../../lib/ducks.ts'
 import { nativeCmd } from '../../native-cmd.ts'
 import {
   canSubchat,
@@ -32,6 +31,7 @@ import {
   waiting,
 } from '../../protocol.ts'
 import type { AgentId, ProjectId, Session } from '../../protocol.ts'
+import { asSessionId } from '../../protocol/ids.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { rid, session } from './seed.ts'
 import type { Board } from './sessions-board.ts'

@@ -2,10 +2,10 @@ import { createHash } from 'node:crypto'
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
+import { checkProject, type Obj } from '../node/settings-layers.ts'
 import type { ProjectSettings, SettingsSource } from '../protocol.ts'
-import { isObj } from '../settings-schema.ts'
+import { isObj } from '../schema/settings.ts'
 import { inside } from './path.ts'
-import { checkProject, type Obj } from './settings-layers.ts'
 
 const MAX_PROJECT_FILE = 256 << 10
 

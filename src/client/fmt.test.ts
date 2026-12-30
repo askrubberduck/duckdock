@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { asProjectId } from '../ids.ts'
 import { because, FACTORY_WHY, PLACES, type Place, type FactoryWhy, type FactoryWhyCode } from '../protocol.ts'
+import { asProjectId } from '../protocol/ids.ts'
 import { CONDS, fmt, PHASES, type Fmt, type FmtCtx } from './fmt.ts'
 import { factoryItem, type LineItem } from './lane-fixture.ts'
 import { whyLine } from './lane.ts'

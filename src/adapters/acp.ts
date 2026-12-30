@@ -1,17 +1,6 @@
-import { capDiff, content, hunk } from '../diff.ts'
-import {
-  ACP_UPDATES,
-  acpPeek,
-  acpResult,
-  acpUpdateParams,
-  type AcpModel,
-  type AcpConfigOption,
-  type AcpPromptResult,
-  type AcpSession,
-  type AcpUpdate,
-} from '../external-acp-schema.ts'
-import { limits } from '../hostd/limits.ts'
-import { exitOf, killGroup } from '../hostd/proc.ts'
+import { capDiff, content, hunk } from '../lib/diff.ts'
+import { limits } from '../node/limits.ts'
+import { exitOf, killGroup } from '../node/proc.ts'
 import {
   kindOf,
   MCP_UNASKED,
@@ -27,7 +16,18 @@ import {
   type SlashCommand,
   type TurnUsage,
 } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
+import {
+  ACP_UPDATES,
+  acpPeek,
+  acpResult,
+  acpUpdateParams,
+  type AcpModel,
+  type AcpConfigOption,
+  type AcpPromptResult,
+  type AcpSession,
+  type AcpUpdate,
+} from '../schema/external/acp.ts'
+import { parse } from '../schema/settings.ts'
 import { heavyEnv } from './agent-mcp.ts'
 import { editGuard, type EditRules } from './edit-guard.ts'
 import { rpcLines, RpcReplyError } from './rpc.ts'

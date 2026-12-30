@@ -4,7 +4,7 @@ import { setNotices } from '../client/notices.ts'
 import { scope } from '../client/scope.ts'
 import { connect } from '../client/store.ts'
 import type { Client, ClientUpdate } from '../client/types.ts'
-import { asWorkspaceId } from '../ids.ts'
+import { asWorkspaceId } from '../protocol/ids.ts'
 import { shown } from './notices.ts'
 
 const notices = () => scope.read('notices').list

@@ -4,10 +4,6 @@
 // bundles it.
 import { AGENT_TRAITS, type AgentTraits, PLUGIN_AGENTS } from '../agents.ts'
 import { t } from '../i18n/index.ts'
-import type { AgentKind, KitShow, LibraryKit, Marketplace, Params } from '../protocol.ts'
-import { download, uploaded } from './attach.ts'
-import { hubPlaced, flip } from './kit-look.ts'
-import type { Call } from './move.ts'
 import {
   installLine,
   type KitPlugin,
@@ -19,7 +15,11 @@ import {
   setupLine,
   setupPlan,
   toolsWith,
-} from './setup-kit.ts'
+} from '../kits/setup-kit.ts'
+import type { AgentKind, KitShow, LibraryKit, Marketplace, Params } from '../protocol.ts'
+import { download, uploaded } from './attach.ts'
+import { hubPlaced, flip } from './kit-look.ts'
+import type { Call } from './move.ts'
 import type { HostState } from './types.ts'
 
 // The hosts a capture may come from: connected, no hub's member (its hub is the source).
@@ -60,7 +60,7 @@ export const textPath = (p: string) => (p.startsWith('skills/') ? `${p}/SKILL.md
 export const WRITE_KINDS = ['skills', 'agents', 'commands', 'bots', 'instructions'] as const
 export const pathFor = (kind: (typeof WRITE_KINDS)[number], name: string) =>
   kind === 'skills' ? `skills/${name}/SKILL.md` : kind === 'instructions' ? 'instructions.md' : `${kind}/${name}.md`
-export const PART_NAME = /^[A-Za-z0-9][\w.-]{0,63}$/ // as src/kit.ts PART
+export const PART_NAME = /^[A-Za-z0-9][\w.-]{0,63}$/ // as src/kits/kit.ts PART
 // Picked names as kit paths (a skill: its dir).
 export const picksPaths = (p: Picks) => [
   ...p.skills.map((n) => `skills/${n}`),
@@ -89,7 +89,7 @@ export type KitDraft = {
   put: Record<string, string> // path -> text
   take: KitTake[]
   fromHost: { host: string; agent: AgentKind; picks: Picks } | null
-  items: SetupId[] // its tools as setup items (setup-kit.ts)
+  items: SetupId[] // its tools as setup items (kits/setup-kit.ts)
   plugins: KitPlugin[] // kit.toml's [[plugins]]: by reference
   market: MarketPick[] // a marketplace's skills: files
   hostSkills: Partial<Record<AgentKind, string[]>> // the reading host's skills: files

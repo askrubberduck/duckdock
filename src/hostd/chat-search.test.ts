@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 
-import { asSessionId } from '../ids.ts'
 import { HIT_OFF, HIT_ON, type MessageHit } from '../protocol.ts'
+import { asSessionId } from '../protocol/ids.ts'
 import { openDb } from './db.ts'
 import { chat, cleanup, client, repo, start, temp, waitStatus } from './hostd-harness.ts'
 

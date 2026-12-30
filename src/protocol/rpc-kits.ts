@@ -1,6 +1,6 @@
 // JSON-RPC methods of the kits domain: name -> result (rpc.ts Methods).
-import type { BlobInfo } from '../params-schema.ts'
-import type { GroupId } from '../settings-schema.ts'
+import type { BlobInfo } from '../schema/params/params.ts'
+import type { GroupId } from '../schema/settings.ts'
 import type { HostGroups } from './groups.ts'
 import type { LibraryState } from './hub.ts'
 import type { HostKit, KitReview, KitShow, LibraryKit, Marketplace, VaultEntry, VaultHostState } from './kits.ts'
@@ -29,7 +29,7 @@ export interface KitMethods {
   'kit.capturable': { dir: string; skills: string[]; agents: string[]; commands: string[]; mcp: string[] }
   'kit.capture': BlobInfo
   // The kit editor's marketplaces on this host, for an agent (antigravity and opencode: Claude's): the connected ones,
-  // then those of KNOWN_MARKETS (src/marketplaces.ts) and added not, unread. marketplace: one read from its source
+  // then those of KNOWN_MARKETS (src/kits/marketplaces.ts) and added not, unread. marketplace: one read from its source
   // (a shallow clone into hostd's cache; connected: read from the agent's own copy). capture's market takes a
   // marketplace's skills as files from the same place. marketplace with a source and no name: one the human adds, by
   // the name its marketplace.json gives (the name its CLI registers).

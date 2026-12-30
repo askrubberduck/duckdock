@@ -1,4 +1,5 @@
 import { outage as failedAtProvider } from '../adapters/usage-limit.ts'
+import { limits } from '../node/limits.ts'
 import {
   because,
   FACTORY_WATCH,
@@ -14,7 +15,6 @@ import { overOf } from './factory-policy-line.ts'
 import { inRound, actAfter, backoff, chargeOf, isDoc, paid, watchLog, watchNote, type Act } from './factory-policy.ts'
 import { askOf, said, whyOf, type ChatRow, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { limits } from './limits.ts'
 
 // The line's chats as they run, the turn router: each event of a chat the line started goes by its binding
 // (factory-bindings.ts bindingOf: its acts, questions, a turn's charge and where its end goes), a provider's outage, a

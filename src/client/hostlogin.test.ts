@@ -13,8 +13,8 @@ import {
 import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { exitOf } from '../hostd/proc.ts'
 import { t } from '../i18n/index.ts'
+import { exitOf } from '../node/proc.ts'
 import { alive, sh, until } from '../test-hostd.ts'
 import { hostBrowse } from './browse.ts'
 import { browserArgv, browserProfile, findBrowser, findBrowsers, type HostBrowser } from './browser.ts'

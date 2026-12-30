@@ -1,18 +1,9 @@
 import { lstatSync, rmSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
-import type { Lifetime } from '../lifetime.ts'
-import {
-  HostError,
-  type Params,
-  type Result,
-  type Workspace,
-  type DiffAt,
-  type DiffStat,
-  type SessionId,
-  type WorkspaceId,
-} from '../protocol.ts'
-import { mergedPr } from './gh.ts'
+import { mergedPr } from '../forges/gh.ts'
+import type { Lifetime } from '../lib/lifetime.ts'
+import { errorHead } from '../lib/redact.ts'
 import {
   checkBranch,
   checkpoint,
@@ -29,9 +20,18 @@ import {
   pastBase,
   symRef,
   tryGit,
-} from './git.ts'
+} from '../node/git.ts'
+import {
+  HostError,
+  type Params,
+  type Result,
+  type Workspace,
+  type DiffAt,
+  type DiffStat,
+  type SessionId,
+  type WorkspaceId,
+} from '../protocol.ts'
 import { treePath } from './path.ts'
-import { errorHead } from './redact.ts'
 import { MAX_READ } from './sessions-files.ts'
 import { ref } from './sessions-live.ts'
 import type { Ctx, Deps } from './sessions.ts'
@@ -270,7 +270,7 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
     }
   }
 
-  // A chat's turn n: its own edits, without what a rebase or merge onto its moved base brought in (git.ts diffRefs).
+  // A chat's turn n: its own edits, without what a rebase or merge onto its moved base brought in (node/git.ts diffRefs).
   // Its running turn (no end checkpoint yet): its start against the working tree, what it changed so far, less the same.
   // A task's: its repositories' one after another, no sides (each tree is another repository's).
   async function turnDiff(w: Workspace, id: SessionId, n: number): Promise<Awaited<ReturnType<typeof diffRefs>>> {
@@ -297,7 +297,7 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
     const all = await Promise.all(partsOf(w).map((x) => checkpoint(x.w.dir, name, join(home, 'tmp'))))
     return all.find((c) => c) ?? null
   }
-  // What running turn n's files are diffed against (git.ts pastBase); null: n is not the chat's running turn, as its live
+  // What running turn n's files are diffed against (node/git.ts pastBase); null: n is not the chat's running turn, as its live
   // chat says (a cut turn is none), or its start checkpoint was not taken.
   async function runningFrom(w: Workspace, id: SessionId, n: number) {
     const start = `refs/duckdock-checkpoints/${ref(id, n, 'start')}`

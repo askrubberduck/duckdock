@@ -1,19 +1,19 @@
 // What a kit installs by a command on this host: its [tools] pkg through the host's manager, npm, and items
-// (client/setup-kit.ts), each item by its own way, or by the human's line, and then its setup (kit.toml [commands]). A
+// (kits/setup-kit.ts), each item by its own way, or by the human's line, and then its setup (kit.toml [commands]). A
 // setup runs once per text (kit_setups); so does the install of an item that nothing on the host shows.
 import type { Database } from 'bun:sqlite'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { GET, installLine, setupItem, type SetupId, setupLines, setupPlan } from '../client/setup-kit.ts'
 import { MANAGERS, type Manager, npmArgv, pkgArgv, pkgTermArgv } from '../install-argv.ts'
 import { hasInstall, installCmd, SUDO_EXIT } from '../install-cmd.ts'
-import { type Kit, sha256 } from '../kit.ts'
+import { type Kit, sha256 } from '../kits/kit.ts'
+import { GET, installLine, setupItem, type SetupId, setupLines, setupPlan } from '../kits/setup-kit.ts'
+import { quoted } from '../lib/shell-words.ts'
+import { userHome } from '../node/proc.ts'
 import type { KitTool } from '../protocol.ts'
-import { quoted } from '../shell-words.ts'
 import { runPath, sys } from './host-ops.ts'
 import { type KitEnv, type KitSteps, type KitTry, PKG_MS } from './kit-steps.ts'
-import { userHome } from './proc.ts'
 import { table } from './schema.ts'
 import { toolPath } from './tool-path.ts'
 

@@ -7,7 +7,7 @@ import { agentSettingsOf } from './protocol/host.ts'
 import { HostError } from './protocol/rpc.ts'
 import { midTurn } from './protocol/turn.ts'
 
-// askrubberduck's own marketplace (src/marketplaces.ts orders it first).
+// askrubberduck's own marketplace (src/kits/marketplaces.ts orders it first).
 export const DUCK_MARKET = 'askrubberduck'
 
 export interface AgentTraits {
@@ -81,7 +81,7 @@ export interface AgentTraits {
   // its name alone, not plugin@marketplace.
   // null: no plugins (its kit parts still go as files).
   plugins: { add: string[] | null; install: string[]; uninstall: string[]; dir?: true } | null
-  // The marketplaces duckdock knows for its CLI (src/marketplaces.ts); null: it adds none of its own.
+  // The marketplaces duckdock knows for its CLI (src/kits/marketplaces.ts); null: it adds none of its own.
   markets: { name: string; source: string }[] | null
   // Its kit editor reads the host's own skills of it (kit.capturable).
   capture: boolean
@@ -98,7 +98,7 @@ export interface AgentTraits {
   loginFields: readonly string[]
   // Its CLI's argv to sign in to an MCP server (client/native.ts); null: it says nothing of its servers.
   mcpLogin: string[] | null
-  // A kit's setup items for it (client/setup-kit.ts): codegraph's --target is its name, rtk init -g takes these flags
+  // A kit's setup items for it (kits/setup-kit.ts): codegraph's --target is its name, rtk init -g takes these flags
   // (codex's refuses --auto-patch);
   // null: neither knows it.
   setup: { rtk: string } | null
@@ -244,7 +244,7 @@ export const AGENT_TRAITS = {
     channel: false,
     suggest: 'paid',
   },
-  // homeEnv is its config dir; its history is under $XDG_DATA_HOME/opencode (hostd/proc.ts vendorData).
+  // homeEnv is its config dir; its history is under $XDG_DATA_HOME/opencode (node/proc.ts vendorData).
   opencode: {
     exe: 'opencode',
     homeEnv: 'OPENCODE_CONFIG_DIR',

@@ -11,7 +11,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { loadPrs, loadTickets, state } from '../client/store.ts'
-import { asProjectId } from '../ids.ts'
+import { asProjectId } from '../protocol/ids.ts'
 import { all } from './factory-harness.tsx'
 import { fakeDocument } from './fake-dom.ts'
 import { WIDE } from './phone.tsx'

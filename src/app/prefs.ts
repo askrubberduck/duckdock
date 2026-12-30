@@ -8,7 +8,7 @@ import type { HostMoves } from '../client/moves-domain.ts'
 import type { PrefLang } from '../client/prefs.ts'
 import { changed } from '../client/store.ts'
 import { langOf, setLang } from '../i18n/index.ts'
-import { asGroupId } from '../ids.ts'
+import { asGroupId } from '../protocol/ids.ts'
 import type { AddMode } from './add-project.tsx'
 import { invoke, tauri } from './tauri.ts'
 

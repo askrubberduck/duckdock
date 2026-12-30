@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
+import { asProjectId, asSessionId, asWorkspaceId } from '../protocol/ids.ts'
 import { complete, type MentionSrc } from './complete.ts'
 
 const p = asProjectId('p1'),

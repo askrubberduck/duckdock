@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test'
 
-import { HANDLE_HELD_MS } from '../ducks.ts'
-import { asProjectId, asSessionId } from '../ids.ts'
+import { HANDLE_HELD_MS } from '../lib/ducks.ts'
 import type { RoomProject } from '../protocol.ts'
 import { claimFor, handleOf, holdsBack, place as placeIn, unknownRoom, type Room } from './hub-policy.ts'
+import { asProjectId, asSessionId } from './ids.ts'
 
 const NOW = 1_000_000
 const O = 'github.com/o/r'

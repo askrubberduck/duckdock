@@ -5,8 +5,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path'
 
 import { moveWorkspace } from '../client/move.ts'
+import { git } from '../node/git.ts'
 import type { Project, Result, Session, SessionEvent, Workspace } from '../protocol.ts'
-import { git } from './git.ts'
 import { caller, cleanup, client, commit, realTemp, repo, start, until, waitStatus } from './hostd-harness.ts'
 import { diffLimits } from './sessions-diff.ts'
 

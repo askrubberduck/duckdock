@@ -4,7 +4,11 @@ import { join } from 'node:path'
 import { moduleOf } from '../adapters/index.ts'
 import { usageLimit } from '../adapters/usage-limit.ts'
 import { agentSwitchCheck, boxSet, keepWarmCheck, permissionCheck, planning, planPicks, traitsOf } from '../agents.ts'
-import { sha256 } from '../kit.ts'
+import { sha256 } from '../kits/kit.ts'
+import { capRedacted } from '../lib/redact.ts'
+import { quoted } from '../lib/shell-words.ts'
+import { self } from '../node/bridge.ts'
+import { mark } from '../node/watchdog.ts'
 import {
   READ_DENIED_TOOLS,
   HostError,
@@ -29,16 +33,12 @@ import {
   type StopReason,
   handoffTitle,
 } from '../protocol.ts'
-import { quoted } from '../shell-words.ts'
 import { resolveAccount } from './accounts.ts'
-import { self } from './bridge.ts'
 import { readsOnly } from './db.ts'
 import { nativeCut } from './handoff.ts'
 import { makeShim } from './heavy-shim.ts'
-import { capRedacted } from './redact.ts'
 import { bgCount, knownAccounts, ref, type Live } from './sessions-live.ts'
 import type { Check, Ctx, Deps } from './sessions.ts'
-import { mark } from './watchdog.ts'
 
 const FORK_MS = 30_000 // a native fork that hangs (an app-server that never answers) takes the transcript
 // What the agent needs of createTurns' own closure: its live chats, events, turn end and the output's end.
@@ -295,7 +295,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     return (l.adapter = p)
   }
 
-  // The command an agent's own hook runs to ask hostd about a subagent start (mcp.ts hook): its token goes in a file
+  // The command an agent's own hook runs to ask hostd about a subagent start (mcp/mcp.ts hook): its token goes in a file
   // that the human alone reads, never in argv. One path per chat, so a restart's command stays the same for codex's trust;
   // a stopped agent's token is void, so the file stays till its chat goes (dropHook), or a start finds it without one.
   const hooks = join(cx.home, 'hooks'),

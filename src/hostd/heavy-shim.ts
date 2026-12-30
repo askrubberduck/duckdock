@@ -1,15 +1,15 @@
 // The wrappers of the heavy programs (heavy-class.ts), first on the PATH of a chat's agent: one script under each name.
-// It runs the real program itself unless that may be heavy; then `duckdock heavy` asks hostd (mcp-heavy.ts). What a heavy
+// It runs the real program itself unless that may be heavy; then `duckdock heavy` asks hostd (mcp/heavy.ts). What a heavy
 // program starts finds no wrapper: its PATH has none.
 import { appendFileSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
-import { hadLine } from '../heavy-had.ts'
+import { quote } from '../lib/shell-words.ts'
+import { hadLine } from '../mcp/heavy-had.ts'
+import { self } from '../node/bridge.ts'
+import { runFile, which } from '../node/proc.ts'
 import { HEAVY_NOT } from '../protocol.ts'
-import { quote } from '../shell-words.ts'
-import { self } from './bridge.ts'
 import { HEAVY_NAMES } from './heavy-class.ts'
-import { runFile, which } from './proc.ts'
 
 // A hostd that a chat of another one started has that chat's wrappers on its PATH too. No wrapper is the real program: two
 // would call each other for ever.
@@ -59,7 +59,7 @@ const SHELLS = ['zsh', 'bash', 'sh', 'dash', 'ksh']
 // had: what is no part of a command line, by its digest
 type Shim = { dir: string; envFile: string; had: string; shell?: string }
 // at: the dir of this chat's; file: its token's; env: its agent's. What env has, and what the shell's profile adds, is
-// no part of a command line: it goes nowhere (heavy-had.ts).
+// no part of a command line: it goes nowhere (mcp/heavy-had.ts).
 export function makeShim(at: string, file: string, env: Record<string, string | undefined>): Shim {
   const dir = join(at, 'bin'),
     envFile = join(at, 'env.sh'),

@@ -1,3 +1,4 @@
+import { wilson } from '../lib/stats.ts'
 import {
   counted,
   originKey,
@@ -17,7 +18,6 @@ import {
   isOffLine,
   isJudging,
 } from '../protocol.ts'
-import { wilson } from '../stats.ts'
 import { foremanModel } from './factory-policy-foreman.ts'
 import { OVER } from './factory-policy-line.ts'
 import { nextTag } from './factory-policy-release.ts'

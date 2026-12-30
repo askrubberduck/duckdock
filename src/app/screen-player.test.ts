@@ -2,7 +2,6 @@
 // them over the first.
 import { afterEach, expect, test } from 'bun:test'
 
-import { asWorkspaceId } from '../ids.ts'
 import {
   SCREEN_FRAME,
   SCREEN_TILE,
@@ -12,6 +11,7 @@ import {
   type ScreenInput,
   screenTile,
 } from '../protocol.ts'
+import { asWorkspaceId } from '../protocol/ids.ts'
 import { until } from '../test-hostd.ts'
 import { screenPlayer } from './screen-player.ts'
 import { screenScroll } from './screen-scroll.ts'

@@ -5,12 +5,12 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { duckdockHome } from '../hostd/home.ts'
-import { runFile } from '../hostd/proc.ts'
-import { quote } from '../shell-words.ts'
+import { quote } from '../lib/shell-words.ts'
+import { aliasOf, DEFAULT_BIN, extra, kv } from '../lib/sshconfig.ts'
+import { duckdockHome } from '../node/home.ts'
+import { runFile } from '../node/proc.ts'
 import { ssh } from './deploy.ts'
 import { blocks, readOwn } from './hosts.ts'
-import { aliasOf, DEFAULT_BIN, extra, kv } from './sshconfig.ts'
 
 type Route = {
   // argv: a hostd bridge on its stdin and stdout

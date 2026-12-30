@@ -1,6 +1,6 @@
 // A project's factory line: its config, defaults and limits, the queue order, tracker writes, kinds, events and providers out. Free of zod and node imports: the app bundles it.
-import type { ProjectId, TrackerArgs } from '../params-schema.ts'
-import type { FactorySettings } from '../settings-schema.ts'
+import type { ProjectId, TrackerArgs } from '../schema/params/params.ts'
+import type { FactorySettings } from '../schema/settings.ts'
 import type { AgentKind } from './base.ts'
 import type { FactoryClassBy } from './factory-models.ts'
 import {

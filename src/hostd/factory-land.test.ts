@@ -4,6 +4,8 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { wilson } from '../lib/stats.ts'
+import { git } from '../node/git.ts'
 import {
   because,
   type FactoryLogWhy,
@@ -17,10 +19,8 @@ import {
   type Session,
   waitOf,
 } from '../protocol.ts'
-import { wilson } from '../stats.ts'
 import { openDb } from './db.ts'
 import { createFactoryStore } from './factory-store.ts'
-import { git } from './git.ts'
 import {
   putAt,
   putLog,

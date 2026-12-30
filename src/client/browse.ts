@@ -2,8 +2,8 @@ import { rmSync } from 'node:fs'
 
 import type { Subprocess } from 'bun'
 
-import { exitOf } from '../hostd/proc.ts'
 import { t } from '../i18n/index.ts'
+import { exitOf } from '../node/proc.ts'
 import { keeperFile, keeperOf, startKeeper } from './browse-keeper.ts'
 import {
   browserArgv,

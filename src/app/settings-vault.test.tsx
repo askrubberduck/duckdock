@@ -6,8 +6,8 @@ import { act, type ReactElement, type ReactNode } from 'react'
 
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import { asGroupId } from '../ids.ts'
 import type { VaultEntry } from '../protocol.ts'
+import { asGroupId } from '../protocol/ids.ts'
 import { all, label, settle } from './factory-harness.tsx'
 import { useVault, VaultPage } from './settings-vault.tsx'
 

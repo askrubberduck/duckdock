@@ -3,7 +3,9 @@ import { open } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { sha256 } from '../kit.ts'
+import { sha256 } from '../kits/kit.ts'
+import { detached, GIT_SHA } from '../node/git.ts'
+import { limits } from '../node/limits.ts'
 import {
   baseOf,
   because,
@@ -25,8 +27,6 @@ import type { Fetched } from './factory-release.ts'
 import { OUT_MAX, outOf } from './factory-steps.ts'
 import { wentOf, whyOf, type By, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { detached, GIT_SHA } from './git.ts'
-import { limits } from './limits.ts'
 import { runNamed } from './scripts.ts'
 
 const NOT_YET = 75 // a command's exit code: ask again later (EX_TEMPFAIL)

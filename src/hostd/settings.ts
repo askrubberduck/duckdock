@@ -3,8 +3,28 @@ import { existsSync, realpathSync, statSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 
 import { isAgent, keepWarmDefault, traitsOf } from '../agents.ts'
-import { envOver } from '../env-over.ts'
-import { type ForgeCx, forgeOf } from '../forges.ts'
+import { type ForgeCx, forgeOf } from '../forges/forges.ts'
+import { envOver } from '../lib/env-over.ts'
+import { redactWith, secretLines } from '../lib/redact.ts'
+import { cleanOrigin, gitDirs } from '../node/git.ts'
+import { which } from '../node/proc.ts'
+import {
+  checkHost,
+  checkProject,
+  effective,
+  fileLayer,
+  layersFrom,
+  mcpMissing,
+  merge,
+  originMoved,
+  repoApplies,
+  repoEnv,
+  repoLayer,
+  STYLE_TEXT,
+  trustColor,
+  trustState,
+  underOf,
+} from '../node/settings-layers.ts'
 import {
   agentOn,
   defaultPermissionOf,
@@ -50,32 +70,12 @@ import {
   knownDock,
   touchesLine,
   unknownKey,
-} from '../settings-schema.ts'
-import { signsIn, trackerSecret, withTokens } from '../tickets-config.ts'
-import { configured, kindOf, type Trackers } from '../tickets.ts'
+} from '../schema/settings.ts'
+import { signsIn, trackerSecret, withTokens } from '../trackers/config.ts'
+import { configured, kindOf, type Trackers } from '../trackers/tickets.ts'
 import type { Db, ProjectRow } from './db.ts'
-import { cleanOrigin, gitDirs } from './git.ts'
-import { which } from './proc.ts'
-import { redactWith, secretLines } from './redact.ts'
 import { BOT_SECRETS, secretLayers, secretStore } from './secrets.ts'
 import { fileKey, readProjectFile, type ProjectFile } from './settings-file.ts'
-import {
-  checkHost,
-  checkProject,
-  effective,
-  fileLayer,
-  layersFrom,
-  mcpMissing,
-  merge,
-  originMoved,
-  repoApplies,
-  repoEnv,
-  repoLayer,
-  STYLE_TEXT,
-  trustColor,
-  trustState,
-  underOf,
-} from './settings-layers.ts'
 
 export { readProjectFile }
 
@@ -475,7 +475,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   }
   const redactAll = <T>(v: T, ...extra: Record<string, string>[]): T =>
     redactWith(v, [...knownLines(), ...secretLines(...extra)], false)
-  // Text hostd stored redacted, redacted again on its way out (redact.ts).
+  // Text hostd stored redacted, redacted again on its way out (lib/redact.ts).
   // knownLines stats the secrets' files: not for a value with no text, which most of a list's fields are.
   const redactStoredAll = <T>(v: T, extra: Record<string, string> = {}): T =>
     v == null || v === '' || (Array.isArray(v) && !v.length)
@@ -607,7 +607,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     redact: redactAll,
     errorText,
     redactStored: redactStoredAll,
-    // What redactAll matches (redact.ts safeAt).
+    // What redactAll matches (lib/redact.ts safeAt).
     secretLines: (...extra: (Record<string, string> | undefined)[]) =>
       secretLines(...known(), ...extra.map((e) => e ?? {})),
 
@@ -695,7 +695,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         ...(db.hasSettings('dock') && { dock: dock() }),
       }
     },
-    // The client's whole dock.json; parsed at the RPC's door (params-schema.ts), a repo's as a local layer is.
+    // The client's whole dock.json; parsed at the RPC's door (schema/params/params.ts), a repo's as a local layer is.
     setDock(p: Params<'settings.dock'>) {
       const { dock, unknown } = knownDock(p.dock)
       if (unknown.length)
@@ -804,7 +804,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       const approved = approvedRow(projectId)
       return urls.find((u) => u && !originMoved(approved, cleanOrigin(u))) ?? null
     },
-    // The project's forge (forges.ts) and a call's context on it (ForgeCx) in cwd, with env (the host env layer): the
+    // The project's forge (forges/forges.ts) and a call's context on it (ForgeCx) in cwd, with env (the host env layer): the
     // approved repository (a network origin's host/owner/repo); pin: the call is on it whatever the forge CLI's default.
     forge: (projectId: ProjectId, cwd = '', env: Record<string, string> = {}, pin = false) => {
       const repo = repoKey(approvedRow(projectId))

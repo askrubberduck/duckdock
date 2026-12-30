@@ -1,6 +1,6 @@
 // The factory's classes and the models it picks: builder and reviewers. Free of zod and node imports: the app bundles it.
 import { AGENT_TRAITS, traitsOf } from '../agents.ts'
-import type { AgentConfig, FactorySettings, TaskRow } from '../settings-schema.ts'
+import type { AgentConfig, FactorySettings, TaskRow } from '../schema/settings.ts'
 import { AGENTS, type AgentId, type AgentKind } from './base.ts'
 import { taskPick, taskRows, type SpawnBounds } from './board.ts'
 import { FACTORY_DEFAULTS } from './factory-line.ts'

@@ -13,16 +13,16 @@ switch (cmd) {
     else await (await import('./main.ts')).main(rest)
     break
   case 'mcp': // started by hostd (trackers.ts)
-    await (await import('../mcp-stdio.ts')).main()
+    await (await import('../mcp/stdio.ts')).main()
     break
   case 'hook': // an agent's hook for its own subagent start, set by hostd (sessions-agent.ts)
-    await (await import('../mcp-hook.ts')).hook(rest)
+    await (await import('../mcp/hook.ts')).hook(rest)
     break
   case 'open': // a chat's BROWSER, set by hostd (sessions-agent.ts)
-    await (await import('../mcp-open.ts')).open(rest)
+    await (await import('../mcp/open.ts')).open(rest)
     break
   case 'heavy': // a heavy program of a chat, through the wrapper on its PATH (heavy-shim.ts)
-    await (await import('../mcp-heavy.ts')).heavy(rest)
+    await (await import('../mcp/heavy.ts')).heavy(rest)
     break
   case 'serve':
     if (rest[0] === '--remote') await (await import('../serve/remote.ts')).main()

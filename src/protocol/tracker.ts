@@ -1,9 +1,9 @@
 // Tickets trackers, the agents' duckdock MCP tools and what they ask of a tracker. Free of zod and node imports: the app bundles it.
-import type { HostSettings } from '../settings-schema.ts'
-import type { Created, TicketList, TicketView, Tracker } from '../tickets-shared.ts'
+import type { HostSettings } from '../schema/settings.ts'
+import type { Created, TicketList, TicketView, Tracker } from '../trackers/shared.ts'
 import { planOf } from './session.ts'
 
-// A tracker's key or token on a host, as a secret (sync mode): a bare kind's; an id's own is tickets-config.ts trackerSecret.
+// A tracker's key or token on a host, as a secret (sync mode): a bare kind's; an id's own is trackers/config.ts trackerSecret.
 export const TRACKER_SECRETS = {
   linear: 'DUCKDOCK_LINEAR_KEY',
   jira: 'DUCKDOCK_JIRA_TOKEN',
@@ -12,7 +12,7 @@ export const TRACKER_SECRETS = {
 } as const
 // The methods an issue request takes (issues.api).
 export const ISSUE_METHODS = ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'] as const
-export type { IssueTracker } from '../tickets-shared.ts'
+export type { IssueTracker } from '../trackers/shared.ts'
 // A name that no shared secret has (vault.set, vault.secrets, kit-sync): duckdock's own, the trackers' among them.
 export const reservedSecret = (name: string) => name.startsWith('DUCKDOCK_')
 // What an agent's duckdock MCP server (`duckdock mcp`) asks of a tracker: read a ticket, search mine, comment, move to
@@ -34,12 +34,12 @@ export interface TicketBefore {
 export const bareToolName = (name: string) => /^(?:mcp__duckdock__|duckdock[._])(\w+)$/.exec(name)?.[1]
 export const canAutoAnswerApproval = (ask: { tool: string; input: unknown; human?: true; hidden?: number }) =>
   !ask.human && planOf(ask) === undefined && bareToolName(ask.tool) !== 'ticket_edit'
-// A ticket_create's result, a line a ticket made (mcp.ts writes it, the clients read its key back).
+// A ticket_create's result, a line a ticket made (mcp/mcp.ts writes it, the clients read its key back).
 export const createdLine = (x: { ref: string; key: string; url: string }) => `${x.ref}: ${x.key} ${x.url}`
-// A factory_propose's result (mcp.ts writes it, the clients read its key back).
+// A factory_propose's result (mcp/mcp.ts writes it, the clients read its key back).
 export const proposedText = (key: string) => `Proposed as ${key}; a human decides on it. Carry on with your own task.`
 export const proposedKey = (text: string) => /^Proposed as (\S+); /.exec(text)?.[1]
-// A builder's ticket write that waits at the factory gate (mcp.ts writes it): nothing is written yet, so the clients do
+// A builder's ticket write that waits at the factory gate (mcp/mcp.ts writes it): nothing is written yet, so the clients do
 // not show it as done.
 export const gatedText = (key: string, why: string) =>
   `Proposed in ${key} at the factory gate (${why}): it is written on the human's go; carry on with your task.`
@@ -112,7 +112,7 @@ export const MCP_UNASKED = [...MCP_READ_TOOLS, ...MCP_HOSTD_ASKS] as const
 // A create's answer: the tickets made. unlinked: it did all else, and error names only the links the tracker refused;
 // without it an error stopped the create where it stood.
 export type CreateReply = { created: Created[]; error?: string; unlinked?: true }
-// tracker.call's answer by op (tickets-acts.ts runOp; a line chat's write answers { proposed, why } or its rule's write).
+// tracker.call's answer by op (trackers/acts.ts runOp; a line chat's write answers { proposed, why } or its rule's write).
 export type TrackerReply =
   | TicketView
   | TicketList

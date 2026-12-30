@@ -56,7 +56,7 @@ export type ItemPatch = Partial<Omit<ItemRow, 'project' | 'key' | keyof Standing
 // The factory tables' rows (createFactoryStore's columns), JSON columns as text: decoded where read.
 export type ItemRow = {
   ver: number
-  ticket_tracker: import('../tickets-shared.ts').Tracker | null
+  ticket_tracker: import('../trackers/shared.ts').Tracker | null
   project: ProjectId
   key: string
   // where it stands (protocol.ts Standing); hold: 1 while it is parked at its step (placeOf: hold)

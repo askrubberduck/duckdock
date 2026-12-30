@@ -3,13 +3,13 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
-import { asAutomationId } from '../ids.ts'
+import { git } from '../node/git.ts'
+import { limits } from '../node/limits.ts'
 import type { Automation, AutomationRun, Project, Result, Session, Workspace } from '../protocol.ts'
+import { asAutomationId } from '../protocol/ids.ts'
 import { madeSince, newsOf } from './automation-forge.ts'
 import { openDb } from './db.ts'
-import { git } from './git.ts'
 import { cleanup, client, fakeGh, repo, start, temp, until } from './hostd-harness.ts'
-import { limits } from './limits.ts'
 
 afterEach(cleanup)
 const gh = fakeGh()

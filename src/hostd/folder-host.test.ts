@@ -14,11 +14,11 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 
-import { asGroupId } from '../ids.ts'
+import { limits } from '../node/limits.ts'
 import type { LibraryState, Result } from '../protocol.ts'
+import { asGroupId } from '../protocol/ids.ts'
 import { alive, ownHome, setEnv } from '../test-hostd.ts'
 import { cleanup, client, realTemp, sha256, start, until } from './hostd-harness.ts'
-import { limits } from './limits.ts'
 import { mutagenRelease } from './mutagen-files.ts'
 
 const GROUP = asGroupId('00000000-0000-4000-8000-000000000001')

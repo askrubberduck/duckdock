@@ -9,7 +9,6 @@
 import { type ReactNode, useEffect, useState } from 'react'
 
 import { useTick } from '../client/clock.ts'
-import { bareHost } from '../client/https-origin.ts'
 import {
   anywhere,
   devicePlaces,
@@ -27,7 +26,8 @@ import type { WayId } from '../client/prefs.ts'
 import { typedDomain, typedPort, typedRelay, useRemoteAccess } from '../client/remote-access.ts'
 import { ago } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import type { RemoteAddr } from '../serve-schema.ts'
+import { bareHost } from '../lib/https-origin.ts'
+import type { RemoteAddr } from '../schema/serve.ts'
 import type { Device } from '../serve/devices.ts'
 import type { Moved } from '../serve/panel.ts'
 import { RELAY_HOST } from '../serve/relay-wire.ts'

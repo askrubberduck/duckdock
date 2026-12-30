@@ -1,8 +1,8 @@
 // The mock's usage limit takes hostd's rule (protocol/turn.ts usageLimitOf): a released chat does not resume.
 import { expect, test } from 'bun:test'
 
-import { asSessionId } from '../ids.ts'
 import { isKind } from '../protocol.ts'
+import { asSessionId } from '../protocol/ids.ts'
 import { createMockClient, mockLimits } from './mock.ts'
 
 test("the mock's usage limit: a released chat keeps it, resume refused as hostd refuses it", async () => {

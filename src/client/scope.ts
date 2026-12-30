@@ -5,8 +5,9 @@ import { createScopeHooks } from '@askrubberduck/eddy/react'
 import { useEffect, useMemo, useRef } from 'react'
 
 import { isAgent } from '../agents.ts'
-import { flights, ttlCache } from '../cache.ts'
 import { t } from '../i18n/index.ts'
+import { flights, ttlCache } from '../lib/cache.ts'
+import { type Lab } from '../lib/labs.ts'
 import {
   isKind,
   silentSource,
@@ -30,7 +31,6 @@ import { hidden } from './hidden-domain.ts'
 import { hosts, LIST_RETRY, LIST_TTL, off, type LoadKind, type ReadKind, type Reads } from './host-domain.ts'
 import { hub } from './hub-domain.ts'
 import { installs } from './installs-domain.ts'
-import { type Lab } from './labs.ts'
 import { layouts } from './layout-domain.ts'
 import { lists } from './lists-domain.ts'
 import { byEffort, offered } from './models.ts'

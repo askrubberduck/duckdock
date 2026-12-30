@@ -1,7 +1,6 @@
 // The ticket lane, as both clients read a factory item: its stage pips (the ticket page's and the queue's), its place
 // in the queue (lanes in order: needs you, running, queued, blocked, held, done) and one sentence of where it stands.
 import { t } from '../i18n/index.ts'
-import { asProjectId } from '../ids.ts'
 import {
   actsOf,
   inWindow,
@@ -66,7 +65,8 @@ import {
   walkOf,
   type LineStep,
 } from '../protocol.ts'
-import { acceptanceOf, type Ticket, type TicketAt, ticketId, type TicketView } from '../tickets-shared.ts'
+import { asProjectId } from '../protocol/ids.ts'
+import { acceptanceOf, type Ticket, type TicketAt, ticketId, type TicketView } from '../trackers/shared.ts'
 import { type ResolveAct, whyLine } from './factory-words.ts'
 import { BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, type Rework, type Role, itemWord, trimDollars } from './look.ts'
 import { ago, msg, startChat, state, ticketIdOf } from './store.ts'

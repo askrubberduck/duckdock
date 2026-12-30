@@ -3,9 +3,9 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
-import { sha256 } from '../kit.ts'
+import { sha256 } from '../kits/kit.ts'
+import { bytesOf, type TakeBlob } from '../node/images.ts'
 import { type FileInput, type FileRef, fileNameOk, MAX_FILE_BYTES } from '../protocol.ts'
-import { bytesOf, type TakeBlob } from './images.ts'
 
 const ATTACHMENTS = '.duckdock/attachments'
 const HISTORY = 'history.md' // no attachment's name: theirs start with a hash

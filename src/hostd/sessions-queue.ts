@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
 import { canSteerQueued, steersNow } from '../agents.ts'
+import type { checkImages, createImages } from '../node/images.ts'
 import {
   canDrain,
   HostError,
@@ -19,7 +20,6 @@ import {
 } from '../protocol.ts'
 import type { QueuedRow } from './db.ts'
 import type { checkFiles, createFiles } from './files.ts'
-import type { checkImages, createImages } from './images.ts'
 import type { Deps, Via } from './sessions.ts'
 
 type QueueDeps = Pick<Deps, 'db' | 'redact' | 'done'> & {

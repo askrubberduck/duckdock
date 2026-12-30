@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import type { Lab } from './labs.ts'
+import type { Lab } from '../lib/labs.ts'
 import { setPrefs } from './scope.ts'
 import { slashAt, slashList } from './slash.ts'
 

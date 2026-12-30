@@ -1,6 +1,7 @@
 // A device's screen as a workspace's (Screen), the same for each kind: its viewers, the picture's chain of frames, the
 // elements that an agent reads and that comments stand on, and the input. What the device itself does is behind
 // DeviceDriver (screen-android.ts, screen-ios.ts).
+import { within } from '../node/proc.ts'
 import {
   type ScreenLog,
   type ScreenAt,
@@ -11,7 +12,6 @@ import {
 } from '../protocol.ts'
 import { pinAt, placesOf } from './device-pins.ts'
 import { createRefs, type DumpNode } from './device-tree.ts'
-import { within } from './proc.ts'
 import type { Screen, ScreenAct } from './screens.ts'
 
 const KEY_MS = 700, // between two key frames that viewers ask for: each starts the device's encoder anew

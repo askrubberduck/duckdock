@@ -19,7 +19,7 @@ import {
   type SettingsLayer,
   type SettingsView,
 } from '../protocol.ts'
-import type { FactorySettings } from '../settings-schema.ts'
+import type { FactorySettings } from '../schema/settings.ts'
 import type { From } from './factory-keys.ts'
 import { trimDollars, dayText } from './look.ts'
 import { configName } from './models.ts'

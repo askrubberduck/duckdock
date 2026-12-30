@@ -1,5 +1,5 @@
 import type { Method } from '../protocol.ts'
-import { isObj } from '../settings-schema.ts'
+import { isObj } from '../schema/settings.ts'
 
 // Where a secret goes: a provider's address and key, variables, MCP servers; and another host for a chat's
 // commands: this one would call it by any alias. Per method, the params' fields (*: each

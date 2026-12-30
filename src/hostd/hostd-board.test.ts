@@ -123,7 +123,7 @@ test("a post's options are stored and read back; a chat's post tags its linked t
   ])
 })
 
-// A chat's handle (ducks.ts): its workspace's breed, an epithet when it is held; a rename keeps the old one as an
+// A chat's handle (lib/ducks.ts): its workspace's breed, an epithet when it is held; a rename keeps the old one as an
 // alias, still tagged; a held one is refused. A chat that comes or leaves is a quiet factory post.
 test('handles: the breed of the workspace, an epithet when held, an alias kept, a hatch and a gone post', async () => {
   const { c, p, a } = await rig()

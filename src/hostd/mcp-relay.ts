@@ -12,7 +12,7 @@
 // arguments run. This host's own server's call is held so too.
 import { randomUUID } from 'node:crypto'
 
-import { sha256 } from '../kit.ts'
+import { sha256 } from '../kits/kit.ts'
 import { type AdapterStart, HostError, isKind, type Params, rpcError, type SessionId } from '../protocol.ts'
 import { lists, mcpLimits, type McpRunner } from './mcp-run.ts'
 

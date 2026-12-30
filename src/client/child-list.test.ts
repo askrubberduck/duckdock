@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 
 import { setLang } from '../i18n/index.ts'
-import { asSessionId } from '../ids.ts'
 import type { AgentEvent, BgTask, Session, SessionEvent, SessionId } from '../protocol.ts'
+import { asSessionId } from '../protocol/ids.ts'
 import { until } from '../test-hostd.ts'
 import { archiveFinished, childList, type ChildRow } from './child-list.ts'
 import { createMockClient, mockLimits } from './mock.ts'

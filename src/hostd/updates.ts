@@ -5,8 +5,8 @@ import { join } from 'node:path'
 
 import { modules } from '../adapters/index.ts'
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
-import { ttlCache } from '../cache.ts'
-import { npmManifest } from '../external-schema.ts'
+import { ttlCache } from '../lib/cache.ts'
+import { runFile } from '../node/proc.ts'
 import {
   type AcpId,
   type AgentChannel,
@@ -19,8 +19,8 @@ import {
   type ToolStatus,
   VERSION,
 } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
-import { runFile } from './proc.ts'
+import { npmManifest } from '../schema/external/external.ts'
+import { parse } from '../schema/settings.ts'
 
 // Each update check's own name to the registries, the site and GitHub, in place of the runtime's.
 export const UA = { 'user-agent': `duckdock/${VERSION}` }

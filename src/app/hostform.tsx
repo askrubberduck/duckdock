@@ -1,11 +1,11 @@
 /** @jsxImportSource react */
 // The host form (Add host › New host, Settings › host › Connection). The form's
-// one value is the Host block's text (client/sshconfig.ts): a field rewrites its own line, the raw editor all of them,
+// one value is the Host block's text (lib/sshconfig.ts): a field rewrites its own line, the raw editor all of them,
 // and lines without a field (options, comments) stay where they are.
 import { Fragment, useRef, useState, type ReactNode } from 'react'
 
-import { aliasOf, blockError, DEFAULT_BIN, extra, kv, validAlias, validKeyFile } from '../client/sshconfig.ts'
 import { t } from '../i18n/index.ts'
+import { aliasOf, blockError, DEFAULT_BIN, extra, kv, validAlias, validKeyFile } from '../lib/sshconfig.ts'
 import type { SshAlias, SshKey } from '../serve/wire.ts'
 import type { WsClient } from './app-types.ts'
 import { copy } from './tauri.ts'

@@ -1,10 +1,10 @@
 // The helpers of a host (hostd/helpers.ts). Free of zod and node imports: the app bundles it.
-import type { Helper, Wake } from '../params-helper-schema.ts'
-import type { ProjectId, SessionId } from '../params-schema.ts'
+import type { Helper, Wake } from '../schema/params/helper.ts'
+import type { ProjectId, SessionId } from '../schema/params/params.ts'
 import { HostError } from './rpc.ts'
 
-export type { HelperId } from '../params-base-schema.ts'
-export type { Helper, Wake } from '../params-helper-schema.ts'
+export type { HelperId } from '../schema/params/base.ts'
+export type { Helper, Wake } from '../schema/params/helper.ts'
 
 // Beside a bot's own row. talk: its one conversation with the human, a chat in a folder of its own; none till the first
 // word. off: the human paused it, so it starts nothing by itself. quiet: it writes nothing to the messenger by itself.

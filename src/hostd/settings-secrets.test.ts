@@ -7,7 +7,9 @@ import { join } from 'node:path'
 import { fake } from '../adapters/fake.ts'
 import { AGENT_TRAITS } from '../agents.ts'
 import { readDock } from '../client/prefs.ts'
-import { asProjectId } from '../ids.ts'
+import { redact } from '../lib/redact.ts'
+import { git } from '../node/git.ts'
+import { STYLE_TEXT } from '../node/settings-layers.ts'
 import {
   AGENTS,
   type AdapterFactory,
@@ -21,14 +23,12 @@ import {
   type Trust,
   type Workspace,
 } from '../protocol.ts'
-import { ENV_ONLY_HOST } from '../settings-schema.ts'
+import { asProjectId } from '../protocol/ids.ts'
+import { ENV_ONLY_HOST } from '../schema/settings.ts'
 import { openDb } from './db.ts'
-import { git } from './git.ts'
 import { cleanup, client, readBlob, repo, settingsEnv, start, temp, until, waitStatus } from './hostd-harness.ts'
-import { redact } from './redact.ts'
 import { secretLayers, secretStore } from './secrets.ts'
 import { BOARD_RULES } from './sessions-board.ts'
-import { STYLE_TEXT } from './settings-layers.ts'
 import { createSettings } from './settings.ts'
 
 afterEach(cleanup)

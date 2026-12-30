@@ -12,10 +12,10 @@ import {
 } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
-import { claudeChannel, claudeSettingsFile } from '../external-schema.ts'
-import { agentHome } from '../hostd/proc.ts'
 import { newer } from '../hostd/updates.ts'
+import { agentHome } from '../node/proc.ts'
 import type { AgentChannel, AgentModule } from '../protocol.ts'
+import { claudeChannel, claudeSettingsFile } from '../schema/external/external.ts'
 
 export const MANAGED =
   process.platform === 'darwin'

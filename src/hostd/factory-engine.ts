@@ -1,3 +1,4 @@
+import { limits } from '../node/limits.ts'
 import {
   because,
   midTurn,
@@ -22,7 +23,6 @@ import { buildersIn, holds, isDoc, nextStart, picks, type FactoryConfig } from '
 import { tickOf } from './factory-steps.ts'
 import { whyOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { limits } from './limits.ts'
 
 // The scheduler: the tick over the items, the item lock (serial), admission to a wip place, and the step that hands
 // an item to its stage (factory-stage-review.ts). Each stage reads its facts, asks its decide in

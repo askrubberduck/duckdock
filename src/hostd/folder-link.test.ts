@@ -5,12 +5,12 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
-import { asGroupId } from '../ids.ts'
-import { afterAnswer, rpcLine } from '../lines.ts'
+import { afterAnswer, rpcLine } from '../lib/lines.ts'
+import { limits } from '../node/limits.ts'
 import { ALIVE, type LibraryState, type MachineId } from '../protocol.ts'
+import { asGroupId } from '../protocol/ids.ts'
 import { alive, setEnv, sh } from '../test-hostd.ts'
 import { cleanup, client, servers, sha256, start, temp, until } from './hostd-harness.ts'
-import { limits } from './limits.ts'
 import { startServer } from './server.ts'
 
 const MAIN = join(import.meta.dir, '../main.ts'),

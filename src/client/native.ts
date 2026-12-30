@@ -1,6 +1,7 @@
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
-import { envOver } from '../env-over.ts'
 import { t } from '../i18n/index.ts'
+import { envOver } from '../lib/env-over.ts'
+import { nativeName, tmuxNew } from '../lib/tmux.ts'
 import { withDir } from '../native-cmd.ts'
 import {
   type AcpId,
@@ -19,7 +20,6 @@ import {
   type SessionId,
   usesSecret,
 } from '../protocol.ts'
-import { nativeName, tmuxNew } from '../tmux.ts'
 import { agentName } from './look.ts'
 import type { Client } from './types.ts'
 
@@ -98,7 +98,7 @@ export function mcpLoginArgv(
   return ['sh', '-c', 'cd "$1" && shift && exec "$@"', 'sh', dir, ...cmd]
 }
 // `env VAR=dir …`: the agent's home-dir override and the home dirs (HOME, XDG) that the host's settings set, as its
-// chats get them (hostd's proc.ts agentHome), or nothing. A ${secret:…} value, or a relative home, is no dir. Which
+// chats get them (hostd's node/proc.ts agentHome), or nothing. A ${secret:…} value, or a relative home, is no dir. Which
 // variable moves an agent over ACP is not known: each of its own that is a path goes, no other (a key would show in the
 // host's process list).
 function homeEnv(a: AgentId, s: HostSettings | null | undefined): string[] {

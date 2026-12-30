@@ -7,15 +7,15 @@ import { isAbsolute, join } from 'node:path'
 
 import type { z } from 'zod'
 
-import { lineBuffer } from '../lines.ts'
-import { mutagenSessions } from '../mutagen-schema.ts'
+import { lineBuffer } from '../lib/lines.ts'
+import { quote } from '../lib/shell-words.ts'
+import { self } from '../node/bridge.ts'
+import { exitOf, runFile, within } from '../node/proc.ts'
 import { type ConflictFile, MAX_FOLDER_FILES, type ProblemFile } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
-import { quote } from '../shell-words.ts'
-import { self } from './bridge.ts'
+import { mutagenSessions } from '../schema/mutagen.ts'
+import { parse } from '../schema/settings.ts'
 import type { FolderEngine, PairId, PairState } from './folder-engine.ts'
 import { type MutagenFiles, VERSION } from './mutagen-files.ts'
-import { exitOf, runFile, within } from './proc.ts'
 
 const START_MS = 15_000,
   CALL_MS = 60_000, // a create or a resume waits for the other machine

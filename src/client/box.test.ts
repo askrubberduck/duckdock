@@ -1,7 +1,7 @@
 import { expect, setSystemTime, test } from 'bun:test'
 
-import { asMachineId } from '../ids.ts'
 import { BOX_DATA, HostError, openToAll, readShut, shutLine } from '../protocol.ts'
+import { asMachineId } from '../protocol/ids.ts'
 import { openSite, withBox, withBoxOn } from './box.ts'
 import { createMockClient } from './mock.ts'
 import type { Call } from './move.ts'

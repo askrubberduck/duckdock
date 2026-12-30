@@ -53,7 +53,7 @@ import {
   prNumber,
   placeOf,
 } from '../protocol.ts'
-import { type Ticket } from '../tickets-shared.ts'
+import { type Ticket } from '../trackers/shared.ts'
 import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, roleClass, Verdict } from './chat-cards.tsx'
 import { Row } from './chat-rows.tsx'

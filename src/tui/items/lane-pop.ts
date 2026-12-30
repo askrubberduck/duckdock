@@ -19,8 +19,8 @@ import {
   type FactoryReview,
   type ProjectId,
 } from '../../protocol.ts'
-import { otherRepo, ticketAt, ticketId } from '../../tickets-shared.ts'
-import { type Tickets, type TicketView, onLineOf, type Ticket } from '../../tickets.ts'
+import { otherRepo, ticketAt, ticketId } from '../../trackers/shared.ts'
+import { type Tickets, type TicketView, onLineOf, type Ticket } from '../../trackers/tickets.ts'
 import { askAnswer } from '../cards.tsx'
 import { type Nav } from '../hooks/use-nav.ts'
 import { type TicketOps } from '../hooks/use-tickets.ts'

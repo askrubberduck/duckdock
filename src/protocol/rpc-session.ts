@@ -1,5 +1,5 @@
 // JSON-RPC methods of the session domain: name -> result (rpc.ts Methods).
-import type { BlobInfo, SessionId, TaskMeta } from '../params-schema.ts'
+import type { BlobInfo, SessionId, TaskMeta } from '../schema/params/params.ts'
 import type { SlashCommand, SubagentAnswer } from './adapter.ts'
 import type { AgentKind } from './base.ts'
 import type { Peer, SpawnBounds } from './board.ts'

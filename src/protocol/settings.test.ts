@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { checkProject, effective, layersFrom, merge } from '../hostd/settings-layers.ts'
+import { checkProject, effective, layersFrom, merge } from '../node/settings-layers.ts'
 import { keyPatch, mergeLock, resetStops, type ProjectSettings } from '../protocol.ts'
 
 test('a merge key is locked in a layer unless that layer is a local one with its own table', () => {

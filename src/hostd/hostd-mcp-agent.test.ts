@@ -1,4 +1,4 @@
-// An agent's relay tools (mcp.ts mcp_relay_put): hostd asks the human itself, in a bypass chat too, then writes the
+// An agent's relay tools (mcp/mcp.ts mcp_relay_put): hostd asks the human itself, in a bypass chat too, then writes the
 // host's own layer; a plain secret and a reviewer's chat are refused unasked.
 import { afterEach, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'

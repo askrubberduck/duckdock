@@ -2,9 +2,9 @@ import { dlopen, FFIType } from 'bun:ffi'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { basename } from 'node:path'
 
+import { tmuxVerb } from '../lib/tmux.ts'
+import { runFile } from '../node/proc.ts'
 import type { HostProc } from '../protocol.ts'
-import { tmuxVerb } from '../tmux.ts'
-import { runFile } from './proc.ts'
 
 export type ProcRow = { pid: number; ppid: number; name: string; cpu: number; rss: number }
 

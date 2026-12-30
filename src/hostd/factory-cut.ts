@@ -1,3 +1,6 @@
+import { detached, GIT_SHA, gitLimits, tryGit } from '../node/git.ts'
+import { limits } from '../node/limits.ts'
+import { runFile } from '../node/proc.ts'
 import {
   because,
   whyText,
@@ -12,9 +15,6 @@ import { releaseHeldOf, releaseNext } from './factory-policy-release.ts'
 import { isVersion, type Fetched } from './factory-release.ts'
 import { whyTextOf, type ItemRow, type RunRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { detached, GIT_SHA, gitLimits, tryGit } from './git.ts'
-import { limits } from './limits.ts'
-import { runFile } from './proc.ts'
 import { runNamed } from './scripts.ts'
 
 // [factory.release]: the release cut by its rule, the human's sign-off on its candidate, an escaped run settled.

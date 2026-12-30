@@ -1,5 +1,4 @@
 import { agentHeld, type AgentHeld, AGENT_TRAITS, isAgent, builtIn } from '../agents.ts'
-import type { Slot } from '../client-schema.ts'
 // Loadout and usage display shared by the web app (app/models.tsx, app/agents.tsx) and the TUI.
 import { locale, type MsgKey, t, tn } from '../i18n/index.ts'
 import {
@@ -17,6 +16,7 @@ import {
   type UsageWindow,
   toolOn,
 } from '../protocol.ts'
+import type { Slot } from '../schema/client.ts'
 import { acpAuth } from './acp.ts'
 import { AGENT_NAME, ctxSize, TYPESAFE_NAME, usd, agentName } from './look.ts'
 

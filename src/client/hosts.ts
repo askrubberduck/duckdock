@@ -14,10 +14,10 @@ import {
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { withLock } from '../hostd/flock.ts'
-import { configHome } from '../hostd/proc.ts'
+import { aliasOf, blockError, DEFAULT_BIN, ERRORS, extra, kv, urlBlock, validAlias } from '../lib/sshconfig.ts'
+import { withLock } from '../node/flock.ts'
+import { configHome } from '../node/proc.ts'
 import { isKind, silentSource } from '../protocol.ts'
-import { aliasOf, blockError, DEFAULT_BIN, ERRORS, extra, kv, urlBlock, validAlias } from './sshconfig.ts'
 
 export { validAlias }
 export const CONFIG = join(configHome(), 'duckdock') // this machine's client config
@@ -318,7 +318,7 @@ export async function main([cmd, alias, flag, name]: string[]) {
       if (!hosts.includes(alias)) throw new Error(`${alias} is not in ${HOSTS}`)
       const { createClient } = await import('./conn.ts'),
         { removeHost, unlistHost } = await import('./hub.ts'),
-        { duckdockHome } = await import('../hostd/home.ts')
+        { duckdockHome } = await import('../node/home.ts')
       // all that may be its hub, local only where its hostd runs: a removal starts none
       const on = hosts.filter((h) => !off.includes(h))
       if (!off.includes('local') && existsSync(join(duckdockHome(), 'hostd.sock'))) on.push('local')

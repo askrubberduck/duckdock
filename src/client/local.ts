@@ -1,6 +1,6 @@
 // This machine's own hostd, for a client. Off (prefs.ts setHostOn): no client starts it. One that started it meanwhile
 // stops it held, as the off did.
-import { connectHostd, shutdownHeld } from '../hostd/bridge.ts'
+import { connectHostd, shutdownHeld } from '../node/bridge.ts'
 import { HostError } from '../protocol.ts'
 import { readOff } from './prefs.ts'
 

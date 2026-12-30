@@ -2,9 +2,9 @@ import { afterAll, afterEach, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-import { cloneAs, tokenLogin } from '../forge-rest.ts'
+import { cloneAs, tokenLogin } from '../forges/rest.ts'
+import { git } from '../node/git.ts'
 import type { ForgeKind, Project, Result } from '../protocol.ts'
-import { git } from './git.ts'
 import { cleanup, client, repo, start, temp } from './hostd-harness.ts'
 
 afterEach(cleanup)

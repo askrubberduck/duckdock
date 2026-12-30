@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { heavyEnv } from '../adapters/agent-mcp.ts'
-import { setNow } from '../heavy-had.ts'
+import { setNow } from '../mcp/heavy-had.ts'
 import { choosePlace, noPlace, type PoolRoom } from '../protocol.ts'
 import { heavyClass } from './heavy-class.ts'
 import { failsHere, needOf, type Row, spotsOf } from './heavy-log.ts'

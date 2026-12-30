@@ -8,7 +8,7 @@ import { setTrackers } from '../client/ticket-links.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { FORGE_CLI, FORGE_CLIS } from '../protocol.ts'
-import type { Access } from '../tickets-config.ts'
+import type { Access } from '../trackers/config.ts'
 import {
   AGENTS_MODES,
   configured,
@@ -24,7 +24,7 @@ import {
   type Tracker,
   type TrackersPatch,
   type TrackersView,
-} from '../tickets-shared.ts'
+} from '../trackers/shared.ts'
 import type { WsClient } from './app-types.ts'
 import { useHostStatuses } from './hooks/use-host-statuses.ts'
 import { Err, Field, Mark, Sec, useLoad, useSave } from './settings-kit.tsx'

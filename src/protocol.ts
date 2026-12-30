@@ -67,5 +67,5 @@ export type {
   TicketDraft,
   TrackerArgs,
   WorkspaceId,
-} from './params-schema.ts'
-export type * from './settings-schema.ts'
+} from './schema/params/params.ts'
+export type * from './schema/settings.ts'

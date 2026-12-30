@@ -2,10 +2,10 @@ import { afterEach, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { asAutomationId } from '../ids.ts'
+import { git } from '../node/git.ts'
 import type { Automation, AutomationRun, Project, Result, Session, Workspace } from '../protocol.ts'
+import { asAutomationId } from '../protocol/ids.ts'
 import { openDb } from './db.ts'
-import { git } from './git.ts'
 import { agent, cleanup, client, killable, line, repo, start, temp, until } from './hostd-harness.ts'
 
 afterEach(cleanup)

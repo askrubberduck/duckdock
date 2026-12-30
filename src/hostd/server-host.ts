@@ -1,4 +1,6 @@
-import type { ttlCache } from '../cache.ts'
+import type { ttlCache } from '../lib/cache.ts'
+import { gitSigning } from '../node/git.ts'
+import { reloadPath } from '../node/proc.ts'
 import {
   AGENTS,
   type AgentKind,
@@ -8,7 +10,7 @@ import {
   type ProjectId,
   providerOf,
 } from '../protocol.ts'
-import { isObj } from '../settings-schema.ts'
+import { isObj } from '../schema/settings.ts'
 import type { createAgentCatalog } from './agent-catalog.ts'
 import type { createArchive } from './archive.ts'
 import type { Blobs } from './blob.ts'
@@ -16,7 +18,6 @@ import type { createBoxes } from './boxes.ts'
 import type { Db } from './db.ts'
 import { typesafeModels } from './decide.ts'
 import type { createFactory } from './factory.ts'
-import { gitSigning } from './git.ts'
 import type { HostOps } from './host-ops.ts'
 import { homeEnv, hostInfo, hostStatus } from './host-status.ts'
 import type { createHubMember } from './hub-member.ts'
@@ -25,7 +26,6 @@ import { issuesApi } from './issues-api.ts'
 import type { createKitLibrary } from './kit-library.ts'
 import { watchLoginLoss } from './login-loss.ts'
 import { workspacePorts } from './ports.ts'
-import { reloadPath } from './proc.ts'
 import type { createRestore, takeRestore } from './restore.ts'
 import type { Scripts } from './scripts.ts'
 import type { Handlers, Sock } from './server.ts'

@@ -1,5 +1,5 @@
-import { lineAnswer } from '../external-foreman-schema.ts'
 import { type FactoryLineTalk, type ForemanFacts, type ProjectId, waitingOn } from '../protocol.ts'
+import { lineAnswer } from '../schema/external/foreman.ts'
 import { endOfDay, line, parsed } from './factory-policy-causes.ts'
 import { data, gist } from './factory-policy.ts'
 

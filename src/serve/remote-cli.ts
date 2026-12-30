@@ -6,16 +6,16 @@ import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeF
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { bareHost } from '../client/https-origin.ts'
 import { PREFS, dockCopied, dockCopyMark, readRemote, type WayId, WAYS, writePrefs } from '../client/prefs.ts'
-import { self } from '../hostd/bridge.ts'
-import { configHome } from '../hostd/proc.ts'
+import { bareHost } from '../lib/https-origin.ts'
+import { self } from '../node/bridge.ts'
+import { configHome } from '../node/proc.ts'
 import { VERSION } from '../protocol.ts'
-import { deviceName, type RelayTrouble, type RemoteAddr, remoteAddr, type RemoteStatus } from '../serve-schema.ts'
-import { parse } from '../settings-schema.ts'
-import { loginHost } from '../tickets-config.ts'
-import { configured, trackerName } from '../tickets-shared.ts'
-import { createTickets, type Trackers } from '../tickets.ts'
+import { deviceName, type RelayTrouble, type RemoteAddr, remoteAddr, type RemoteStatus } from '../schema/serve.ts'
+import { parse } from '../schema/settings.ts'
+import { loginHost } from '../trackers/config.ts'
+import { configured, trackerName } from '../trackers/shared.ts'
+import { createTickets, type Trackers } from '../trackers/tickets.ts'
 import { CODE_MS, openDevices } from './devices.ts'
 import { doubtWhy } from './front-proxy.ts'
 import { allFronts, fronts } from './front.ts'
@@ -80,13 +80,13 @@ WantedBy=default.target
 `
 }
 
-// Remote access as Settings › Remote access shows it (RemoteStatus, serve-schema.ts): on, its service file written;
+// Remote access as Settings › Remote access shows it (RemoteStatus, schema/serve.ts): on, its service file written;
 // running, launchd or systemd runs it; why, the reason it serves no phone while on, in English for the CLI; cause, the same as a
 // kind both UIs translate (look.ts panelDown, troubles): stopped (log: its log file), udp and port (port: taken by another
 // program); at, the machine it runs on (panel.ts: "local" or a host alias); ways, each
 // way (front.ts) with its own origin, why and cause, and doubt (the domain not seen to lead here). The flat why
 // and cause are the panel's own (stopped). port: the one in use; own: the prefs' own (setAddr), absent: not set.
-export type { RemoteCause, RemoteStatus } from '../serve-schema.ts'
+export type { RemoteCause, RemoteStatus } from '../schema/serve.ts'
 const gui = () => `gui/${process.getuid?.() ?? 0}`
 const spawn = (argv: string[]) => {
   const r = Bun.spawnSync(argv, { stdout: 'pipe', stderr: 'pipe', timeout: 10_000 })

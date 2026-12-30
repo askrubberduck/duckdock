@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 
-import { asProjectId, asSessionId } from '../ids.ts'
 import {
   ACTIVITY,
   type AgentEvent,
@@ -10,8 +9,9 @@ import {
   type SessionEvent,
   type SessionStatus,
 } from '../protocol.ts'
+import { asProjectId, asSessionId } from '../protocol/ids.ts'
 import { until } from '../test-hostd.ts'
-import type { TicketList } from '../tickets.ts'
+import type { TicketList } from '../trackers/tickets.ts'
 import { tabbed } from './children.ts'
 import { dismiss, notify, live, setNotices } from './notices.ts'
 import { peekPrs, peekTickets } from './scope.ts'

@@ -121,7 +121,7 @@ describe('a proposal through the gate', () => {
     await c.call('session.send', { session: side.id, text: 'hi' })
     await until(() => a.tokens[2] ?? null, 10_000, "the side chat's agent")
     await expect(propose('e', a.tokens[2])).rejects.toThrow('this chat builds no item now')
-    const { listed } = await import('../mcp.ts') // the tool: in a builder chat alone
+    const { listed } = await import('../mcp/mcp.ts') // the tool: in a builder chat alone
     expect(
       listed({ write: true, tickets: true, builder: true })
         .filter((t) => t.name.startsWith('factory'))

@@ -3,6 +3,7 @@ import * as fs from 'node:fs'
 import { appendFileSync, mkdirSync, realpathSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { vendorData } from '../node/proc.ts'
 import type { ProjectId, SessionId, UsageReport } from '../protocol.ts'
 import { keyId } from './accounts.ts'
 import { openDb } from './db.ts'
@@ -20,7 +21,6 @@ import {
   waitStatus,
   withClaudeDir,
 } from './hostd-harness.ts'
-import { vendorData } from './proc.ts'
 import { agyDb, gen, ocBill, ocUser, opencodeDb, withVendorData } from './usage-fixtures.ts'
 import { CHUNK, createScanner, pacing, parseClaude, parseCodex, STEP } from './usage-scan.ts'
 

@@ -2,9 +2,9 @@
 // reader that does not keep up is waited for, so its writer stops. Either end closing ends the other.
 import type { Socket } from 'node:net'
 
+import { limits } from '../node/limits.ts'
+import { exitOf, pipeWrite } from '../node/proc.ts'
 import { HostError } from '../protocol/rpc.ts'
-import { limits } from './limits.ts'
-import { exitOf, pipeWrite } from './proc.ts'
 
 export interface End {
   read: AsyncIterable<Uint8Array> // ends as the other side closes
@@ -139,7 +139,7 @@ export const programEnd = (p: Program): End => ({
   },
   kill: () => p.kill('SIGKILL'),
 })
-// Until its end, or limits.eofMs of silence once the program is gone: Bun can lose the end (proc.ts). That counts only
+// Until its end, or limits.eofMs of silence once the program is gone: Bun can lose the end (node/proc.ts). That counts only
 // while a read waits, so a slow taker still gets all of it.
 async function* outputOf(p: Program, out: ReadableStreamDefaultReader<Uint8Array>) {
   let exited = false,

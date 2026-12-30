@@ -3,8 +3,8 @@ import { afterEach, expect, test } from 'bun:test'
 import { createMockClient } from '../../client/mock.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import { asProjectId } from '../../ids.ts'
 import type { Project } from '../../protocol.ts'
+import { asProjectId } from '../../protocol/ids.ts'
 import { paletteItems, type PaletteActions } from './palette.tsx'
 
 const p: Project = {

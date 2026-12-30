@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { asSessionId, asWorkspaceId } from '../../ids.ts'
+import { asSessionId, asWorkspaceId } from '../../protocol/ids.ts'
 import { artCommentItems, artsItems } from './arts.ts'
 
 // The artifacts popup's rows over each kind of file: md and text show in the main view; pdf, an image and html, whose

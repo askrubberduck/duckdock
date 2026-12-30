@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { fakeCalls } from '../adapters/fake.ts'
+import { git } from '../node/git.ts'
 import {
   type AdapterEvent,
   type AdapterFactory,
@@ -20,7 +21,6 @@ import {
 } from '../protocol.ts'
 import { review, reviewState } from './approval-review.ts'
 import { openDb } from './db.ts'
-import { git } from './git.ts'
 import {
   chat,
   cleanup,

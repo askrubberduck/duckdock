@@ -1,5 +1,5 @@
 import { traitsOf } from '../agents.ts'
-import { MAX_SEND } from '../params-schema.ts'
+import { maskAnswers } from '../lib/redact.ts'
 import {
   CODEX_PLAN,
   HostError,
@@ -24,9 +24,9 @@ import {
   type SessionStatus,
   liveEvents,
 } from '../protocol.ts'
+import { MAX_SEND } from '../schema/params/params.ts'
 import { review, reviewState } from './approval-review.ts'
 import { askerOf, gateEnv } from './decide.ts'
-import { maskAnswers } from './redact.ts'
 import type { Ask, Live, Queued } from './sessions-live.ts'
 import type { Deps, Via } from './sessions.ts'
 

@@ -3,8 +3,8 @@
 import { steersNow } from '../../agents.ts'
 import { checkFiles } from '../../hostd/files.ts'
 import { FORKED_EARLIER, forkedEarlier, handoffText, nativeCut } from '../../hostd/handoff.ts'
-import { checkImages } from '../../hostd/images.ts'
-import { sha256 } from '../../kit.ts'
+import { sha256 } from '../../kits/kit.ts'
+import { checkImages } from '../../node/images.ts'
 import {
   agentSwitch,
   CODEX_PLAN,

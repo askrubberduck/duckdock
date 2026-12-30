@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { draftOf } from '../../client/rules-edit.ts'
 import { t } from '../../i18n/index.ts'
-import type { PermissionRule } from '../../settings-schema.ts'
+import type { PermissionRule } from '../../schema/settings.ts'
 import { editRule, permissionItems, type PermissionsActions } from './permissions.ts'
 import type { Pop } from './pop.ts'
 

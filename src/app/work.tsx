@@ -2,7 +2,7 @@
 // The Work screen (overlay "work"): every work item of every host on one board, its five columns derived (work.ts), and
 // an item's page (Item): the ticket's one place, its workspaces, chats, PRs and $ on its execution rail. Start work opens New
 // workspace for the item's project, asking which one first when that is not settled; To factory opens the Factory
-// screen's enqueue form on it. A mapped project's filter carries its tickets' scope (tickets.ts RepoMap).
+// screen's enqueue form on it. A mapped project's filter carries its tickets' scope (trackers/tickets.ts RepoMap).
 import { useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 
 import { notify, run } from '../client/notices.ts'
@@ -26,7 +26,7 @@ import {
 import { en } from '../i18n/en.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { Project, PullRequest, Session, Workspace } from '../protocol.ts'
-import { entryOf, mapsOf, parseTicketId, type RepoMap, type Ticket } from '../tickets-shared.ts'
+import { entryOf, mapsOf, parseTicketId, type RepoMap, type Ticket } from '../trackers/shared.ts'
 import type { WsClient } from './app-types.ts'
 import type { Confirm } from './changes.tsx'
 import type { Enqueue } from './factory.tsx'

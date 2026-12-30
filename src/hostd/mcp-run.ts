@@ -4,9 +4,9 @@
 // back has the host's and the server's secrets masked: it lands in a chat's transcript, on this host or a member's.
 
 import { rpcLines } from '../adapters/rpc.ts'
-import { sha256 } from '../kit.ts'
+import { sha256 } from '../kits/kit.ts'
+import { capRedacted } from '../lib/redact.ts'
 import { HostError, isKind, originKey, type HostSettings } from '../protocol.ts'
-import { capRedacted } from './redact.ts'
 
 type Def = NonNullable<HostSettings['mcp']>[string]
 type Proc = { req(method: string, params: unknown): Promise<unknown>; kill(): void }

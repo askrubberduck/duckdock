@@ -71,7 +71,7 @@ export const control = (m: object) => piece(CTL | FIN, new TextEncoder().encode(
 export const SCREEN_CHANNEL = 'screen'
 
 // What the machine tells: who and pair, the panel's /pair answers with its status; open, the panel's socket is this
-// channel from now on (Ask: serve-schema.ts rtcAsk); with the build and the addresses the machine has now, and the meeting service's
+// channel from now on (Ask: schema/serve.ts rtcAsk); with the build and the addresses the machine has now, and the meeting service's
 // host (relay-wire.ts) while access from any network is on; close, that socket closed, and the channel with it.
 export type Told =
   | { op: 'who'; status: number; version: string; body: unknown }

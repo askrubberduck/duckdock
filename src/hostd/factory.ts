@@ -9,9 +9,11 @@ import type { Changes } from 'bun:sqlite'
 // reviewer, accepted by the human). A builder's question goes to the human; the
 // builder waits, unjudged, for the answer as its next message; so it does for the human's verdict on a criterion it
 // disputes (factory_dispute).
-import type { ForgeCx, ForgePort, ForgePr } from '../forges.ts'
-import { lifetime } from '../lifetime.ts'
-import { KEY } from '../params-schema.ts'
+import type { ForgeCx, ForgePort, ForgePr } from '../forges/forges.ts'
+import { lifetime } from '../lib/lifetime.ts'
+import { netEnv } from '../node/git.ts'
+import { limits } from '../node/limits.ts'
+import { mark } from '../node/watchdog.ts'
 import {
   because,
   needOf,
@@ -56,7 +58,8 @@ import {
   type Params,
   type StepRow,
 } from '../protocol.ts'
-import type { TicketList, TicketView } from '../tickets.ts'
+import { KEY } from '../schema/params/params.ts'
+import type { TicketList, TicketView } from '../trackers/tickets.ts'
 import type { Db, FactorySwitches } from './db.ts'
 import type { gateEnv } from './decide.ts'
 import { createActs } from './factory-acts.ts'
@@ -100,14 +103,11 @@ import {
 } from './factory-store.ts'
 import { createLineTalk } from './factory-talk-line.ts'
 import { createWrites } from './factory-writes.ts'
-import { netEnv } from './git.ts'
 import type { createHelpers } from './helpers.ts'
 import type { HubMember } from './hub-member.ts'
-import { limits } from './limits.ts'
 import type { MemoryPort } from './notes.ts'
 import type { Sessions } from './sessions.ts'
 import type { Settings } from './settings.ts'
-import { mark } from './watchdog.ts'
 
 // Each live line's ticks and PR polls run so far: a test waits for a count of them (hostd-harness.ts aTick, polls),
 // not for a time that a loaded machine may not reach.

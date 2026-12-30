@@ -3,18 +3,18 @@
 // sessions-box.ts: open is its way to a host.
 import { hostname } from 'node:os'
 
-import type { Lifetime } from '../lifetime.ts'
+import type { Lifetime } from '../lib/lifetime.ts'
+import { errorHead } from '../lib/redact.ts'
+import { limits } from '../node/limits.ts'
+import { runFile } from '../node/proc.ts'
 import { HostError, type MachineId, type Params, type Result, type WorkspaceId } from '../protocol.ts'
-import type { BoxSettings, PeerHost } from '../settings-schema.ts'
+import type { BoxSettings, PeerHost } from '../schema/settings.ts'
 import { boxState } from './box-ask.ts'
 import { createBoxHost, OWN, type Places } from './box-host.ts'
 import { createBoxLink } from './box-link.ts'
 import { createBoxServe } from './box-serve.ts'
 import type { Way } from './dial.ts'
-import { limits } from './limits.ts'
 import { createPool, type PoolList } from './pool.ts'
-import { runFile } from './proc.ts'
-import { errorHead } from './redact.ts'
 import { type End, endPair } from './splice.ts'
 
 export function createBoxes<S>(o: {

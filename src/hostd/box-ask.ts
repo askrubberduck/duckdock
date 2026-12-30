@@ -1,16 +1,16 @@
 // A host's containers, for the chat's host: each ask (box-serve.ts) is a stream of its own, whose end ends it there too.
 // The chat's own host is asked the same way. What the other host lacks goes there with the first create: the images, and
 // the network's.
-import { afterAnswer } from '../lines.ts'
+import { afterAnswer } from '../lib/lines.ts'
+import { limits } from '../node/limits.ts'
+import { within } from '../node/proc.ts'
 import { HostError, type PoolRoom } from '../protocol.ts'
 import type { BoxExec } from './box-engine.ts'
 import { NET_BASE, type Reach, serveNet } from './box-net.ts'
 import type { Answers, Ask, Op } from './box-serve.ts'
 import { pullImage } from './image-pull.ts'
 import { turns } from './in-turn.ts'
-import { limits } from './limits.ts'
 import { loopbackPorts } from './ports.ts'
-import { within } from './proc.ts'
 import type { End } from './splice.ts'
 
 const OUT_MS = 10 * 60_000

@@ -5,10 +5,10 @@ import { appendFileSync } from 'node:fs'
 
 import type { z } from 'zod'
 
-import type { McpServers } from '../external-plugin-schema.ts'
-import { hadLine } from '../heavy-had.ts'
+import { hadLine } from '../mcp/heavy-had.ts'
 import { type AdapterStart, type AgentMcp, envTaken } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
+import type { McpServers } from '../schema/external/plugin.ts'
+import { parse } from '../schema/settings.ts'
 
 export async function readConfig<S extends z.ZodType>(file: string, decode: (t: string) => unknown, schema: S) {
   try {
@@ -38,7 +38,7 @@ export const stdioOf = (from: string, servers: McpServers, use = (_name: string)
 
 // env, all that the agent's process gets, with the pool's wrappers in front (AdapterStart.heavy), for an agent whose shell
 // takes PATH and SHELL from it. What the adapter itself has set (a token among it) is no part of a command line: it goes to
-// no other host (heavy-had.ts).
+// no other host (mcp/heavy-had.ts).
 export function heavyEnv(heavy: AdapterStart['heavy'], env: Record<string, string | undefined>) {
   if (!heavy) return env
   appendFileSync(heavy.had, Object.entries(env).map(hadLine).join(''))

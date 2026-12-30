@@ -2,8 +2,8 @@
 import { afterEach, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
-import { applyPatch, capDiff, hunk, lineOf, unified } from '../diff.ts'
 import { cleanup, temp } from '../hostd/hostd-harness.ts'
+import { applyPatch, capDiff, hunk, lineOf, unified } from '../lib/diff.ts'
 import { type AdapterEvent, type AdapterStart, ASK_CAP, askNote, fitAsk, secretArgs } from '../protocol.ts'
 import { newAcpState } from './acp.ts'
 import { mapAgyUpdate } from './antigravity.ts'

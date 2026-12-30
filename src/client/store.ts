@@ -1,5 +1,6 @@
 // UI state (TUI and web app): host/session rows from the client, events per session, what each chat has seen.
 import { t, tn } from '../i18n/index.ts'
+import { shownCommand } from '../lib/shell-words.ts'
 import {
   isAcpId,
   type SessionId,
@@ -27,8 +28,7 @@ import {
   liveEvents,
   type HelperId,
 } from '../protocol.ts'
-import { shownCommand } from '../shell-words.ts'
-import { type Ticket, type TicketList } from '../tickets-shared.ts'
+import { type Ticket, type TicketList } from '../trackers/shared.ts'
 import { unread } from './attention.ts'
 import { tabbed, workProjects } from './children.ts'
 import {
@@ -733,7 +733,7 @@ export async function loadPrView(
   return v
 }
 
-// A project's tickets (tickets.ts), asked as its PRs are; list: serve's (the app) or tickets.ts's own (the TUI).
+// A project's tickets (trackers/tickets.ts), asked as its PRs are; list: serve's (the app) or trackers/tickets.ts's own (the TUI).
 export async function loadTickets(
   list: (origin: string, refresh?: boolean) => Promise<TicketList>,
   origin: string,

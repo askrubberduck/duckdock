@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 
-import { asSessionId } from './ids.ts'
 import {
   checksSum,
   dirName,
@@ -20,6 +19,7 @@ import {
   type FactoryWhyCode,
   type PrCheck,
 } from './protocol.ts'
+import { asSessionId } from './protocol/ids.ts'
 
 // whyText says every code (FACTORY_WHY), each arg in its text: hostd's reason, log and status read it.
 test('whyText is total over FACTORY_WHY and drops no arg', () => {

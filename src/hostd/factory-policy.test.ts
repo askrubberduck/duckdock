@@ -3,7 +3,6 @@ import { describe, expect, test } from 'bun:test'
 
 // The factory's pure decisions (factory-policy.ts), each on its inputs alone: no hostd, no git, no clock.
 import { stand } from '../client/lane-fixture.ts'
-import { asProjectId, asSessionId } from '../ids.ts'
 import {
   answerParts,
   because,
@@ -33,7 +32,8 @@ import {
   standingAt,
   type StepId,
 } from '../protocol.ts'
-import type { Ticket, TicketView } from '../tickets.ts'
+import { asProjectId, asSessionId } from '../protocol/ids.ts'
+import type { Ticket, TicketView } from '../trackers/tickets.ts'
 import { faultAct, foremanSays, keepsSay, keptText, needsSay, specSays, wordsIn } from './factory-policy-foreman.ts'
 
 // A why as hostd's text (null: none), as the item's reason and the log say it.

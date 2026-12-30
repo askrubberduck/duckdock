@@ -10,7 +10,7 @@ import { trackerLabel } from '../client/ticket-links.ts'
 import { t } from '../i18n/index.ts'
 import { sameTicket } from '../protocol.ts'
 import type { Project, PullRequest, Result, Workspace } from '../protocol.ts'
-import { type Ticket, ticketId } from '../tickets-shared.ts'
+import { type Ticket, ticketId } from '../trackers/shared.ts'
 import type { WsClient } from './app-types.ts'
 import { PickList } from './ui/menu.tsx'
 

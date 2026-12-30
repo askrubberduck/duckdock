@@ -4,8 +4,8 @@ import { cpus, freemem, hostname, networkInterfaces, release, totalmem, uptime }
 
 import { z } from 'zod'
 
-import { ttlCache } from '../cache.ts'
-import { type HostGpu, nvidiaSmiGpu } from '../external-schema.ts'
+import { ttlCache } from '../lib/cache.ts'
+import { runFile } from '../node/proc.ts'
 import {
   type HostDisk,
   type HostLoad,
@@ -15,7 +15,7 @@ import {
   LOAD_HISTORY,
   VERSION,
 } from '../protocol.ts'
-import { runFile } from './proc.ts'
+import { type HostGpu, nvidiaSmiGpu } from '../schema/external/external.ts'
 import { buildProcs, ownTotals, sampleProcs, type ProcRow } from './procs.ts'
 
 const startedAt = Date.now()

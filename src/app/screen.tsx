@@ -45,7 +45,7 @@ const taken = new WeakSet<ScreenAsk>()
 
 // This device's own kind: a page of that kind takes the tab's size.
 const ownSize = (): ScreenSizeName => (isPhone() ? 'phone' : touch() ? 'tablet' : 'computer')
-const side = (n: number) => Math.min(Math.max(Math.round(n), 200), 2560) // hostd's limits (params-screen-schema.ts)
+const side = (n: number) => Math.min(Math.max(Math.round(n), 200), 2560) // hostd's limits (schema/params/screen.ts)
 const RESIZE_MS = 200
 const LOGS_MAX = 300 // lines of the console
 

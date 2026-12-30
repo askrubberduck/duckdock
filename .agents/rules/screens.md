@@ -2,7 +2,7 @@
 paths:
   - 'src/protocol/screen.ts'
   - 'src/protocol/rpc-screen.ts'
-  - 'src/params-screen-schema.ts'
+  - 'src/schema/params/screen.ts'
   - 'src/hostd/cdp.ts'
   - 'src/hostd/screen*.ts'
   - 'src/hostd/server-screen.ts'

@@ -1,16 +1,16 @@
-import { lookNotes } from '../external-notes-schema.ts'
+import { errorHead } from '../lib/redact.ts'
+import { limits } from '../node/limits.ts'
 // The look back at a talk with a chat of an automation or a helper: once it is quiet, a model without tools reads what the human and
 // the agent said and names what a later chat needs. The usual result is nothing. It writes no order, and a note stays
 // only if the talk has its quote: a decision's in the human's own words.
 import { isKind, liveEvents, type Note, noteHolds, type NoteOwner, OWN_KINDS, type SessionEvent } from '../protocol.ts'
+import { lookNotes } from '../schema/external/notes.ts'
 import { human } from './approval-review.ts'
 import type { Db } from './db.ts'
 import { backendOf, gateEnv } from './decide.ts'
 import { parsed } from './factory-policy-causes.ts'
 import { data } from './factory-policy.ts'
-import { limits } from './limits.ts'
 import type { MemoryPort } from './notes.ts'
-import { errorHead } from './redact.ts'
 import type { Sessions } from './sessions.ts'
 import type { Settings } from './settings.ts'
 

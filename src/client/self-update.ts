@@ -4,8 +4,8 @@
 import { existsSync } from 'node:fs'
 
 import pkg from '../../package.json'
-import { siteLatest } from '../external-schema.ts'
 import { newer, UA, viaOf } from '../hostd/updates.ts'
+import { siteLatest } from '../schema/external/external.ts'
 import type { SelfUpdate } from './types.ts'
 
 const SITE = 'https://duckdock.dev/latest.json'

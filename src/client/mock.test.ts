@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test'
 
-import { asProjectId } from '../ids.ts'
+import { nativeName, tmuxNew } from '../lib/tmux.ts'
 import { type DockSettings, isKind, waitIdOf, placeOf } from '../protocol.ts'
+import { asProjectId } from '../protocol/ids.ts'
 import { until } from '../test-hostd.ts'
-import { nativeName, tmuxNew } from '../tmux.ts'
 import { applyRow } from './host-rows.ts'
 import { createMockClient, mockLimits, mockTickets } from './mock.ts'
 

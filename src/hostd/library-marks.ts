@@ -5,8 +5,8 @@
 // A copy lands only where nothing is kept (holds) or where it is wiped.
 import type { z } from 'zod'
 
-import type { libraryJson } from '../kit-schema.ts'
 import { HostError, LIBRARY_FORMAT, type LibraryState, type Params, readsLibrary } from '../protocol.ts'
+import type { libraryJson } from '../schema/kit.ts'
 
 export type Marks = z.infer<typeof libraryJson>
 

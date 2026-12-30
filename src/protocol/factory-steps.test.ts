@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import type { FactorySettings } from '../settings-schema.ts'
+import type { FactorySettings } from '../schema/settings.ts'
 import {
   canMove,
   hasPr,

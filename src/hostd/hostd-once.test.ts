@@ -3,6 +3,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { git } from '../node/git.ts'
 import {
   type Place,
   HostError,
@@ -14,7 +15,6 @@ import {
   type WorkspaceStatus,
 } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { git } from './git.ts'
 import {
   stood,
   chat,

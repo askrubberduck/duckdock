@@ -1,5 +1,5 @@
 // Slack as a bot meets it: the Web API and one socket, in this process. It delivers again what got no receipt.
-import { slack } from '../bot-slack.ts'
+import { slack } from '../messengers/slack.ts'
 import { until } from './hostd-harness.ts'
 
 export type Posted = { ts: string; thread: string; text: string; blocks: any[]; edits: number }

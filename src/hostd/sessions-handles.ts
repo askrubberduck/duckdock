@@ -1,12 +1,12 @@
-import { HANDLE_HELD_MS, handleFor, heldHandles, renamed } from '../ducks.ts'
+import { HANDLE_HELD_MS, handleFor, heldHandles, renamed } from '../lib/ducks.ts'
 import { isKind, type ProjectId, type SessionId } from '../protocol.ts'
 import type { HandleAsk } from './hub-member.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
-// The chats' handles (ducks.ts): one for a chat coming to a project, a restored chat's, and the origin's hub's.
+// The chats' handles (lib/ducks.ts): one for a chat coming to a project, a restored chat's, and the origin's hub's.
 export function createHandles(cx: Deps, mods: () => Ctx) {
   const { db, must, broadcast } = cx
-  // What a project's chats but one hold (ducks.ts heldHandles): their handles and aliases, their ids (a handle never
+  // What a project's chats but one hold (lib/ducks.ts heldHandles): their handles and aliases, their ids (a handle never
   // shadows an id), and the names the board's posts of the last week carry (a removed chat's too).
   const heldIn = (project: ProjectId, but?: SessionId) => {
     const now = Date.now(),

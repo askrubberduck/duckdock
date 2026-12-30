@@ -1,6 +1,6 @@
-import { jsonRpc } from '../external-codex-schema.ts'
-import { lines } from '../hostd/proc.ts'
-import { parse } from '../settings-schema.ts'
+import { lines } from '../node/proc.ts'
+import { jsonRpc } from '../schema/external/codex.ts'
+import { parse } from '../schema/settings.ts'
 
 export class RpcReplyError extends Error {
   constructor(

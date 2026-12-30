@@ -3,7 +3,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import { z } from 'zod'
 
-import { iceServers, type RelayLimit } from '../src/relay-schema.ts'
+import { iceServers, type RelayLimit } from '../src/schema/relay.ts'
 import { type Count, dayOf, KEY_S, limitOf, monthOf, QUERY } from './meter.ts'
 import { type Keys, room, type Sock } from './room.ts'
 

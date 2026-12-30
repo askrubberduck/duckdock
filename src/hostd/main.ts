@@ -1,15 +1,15 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { duckdockHome } from './home.ts'
-import { PATH_STALE, reloadPath } from './proc.ts'
+import { duckdockHome } from '../node/home.ts'
+import { PATH_STALE, reloadPath } from '../node/proc.ts'
+import { watchdog } from '../node/watchdog.ts'
 import { startServer } from './server.ts'
-import { watchdog } from './watchdog.ts'
 
 export async function main(args: string[]) {
   if (args.includes('--bridge')) {
     try {
-      return await (await import('./bridge.ts')).bridge()
+      return await (await import('../node/bridge.ts')).bridge()
     } catch (e) {
       console.error(`duckdock hostd --bridge: ${(e as Error).message}`)
       process.exit(1)

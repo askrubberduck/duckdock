@@ -1,8 +1,8 @@
 // The handoff text a fork or a plan's hand-off gives the next agent: labels, fences, cuts and budget.
 import { expect, test } from 'bun:test'
 
-import { asSessionId } from '../ids.ts'
 import type { AgentEvent } from '../protocol.ts'
+import { asSessionId } from '../protocol/ids.ts'
 import { handoffText, nativeCut, transcript } from './handoff.ts'
 
 test("a delivered message is labelled relayed, not the user's; the message events themselves are left out", () => {

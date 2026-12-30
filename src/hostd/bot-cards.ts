@@ -2,10 +2,10 @@
 // as buttons, and how it ended. Only what a later act undoes, or what goes on to a review, has a button there.
 import type { Database } from 'bun:sqlite'
 
-import type { Inbound, Outbound, Place } from '../bot-port.ts'
 import { actParams, askParams, titleOf, whyLine } from '../client/factory-words.ts'
 import { type Foreman, foremanOf, type Plain, type PlainAnswer, starts } from '../client/foreman.ts'
 import { inLang, langOf, type MsgKey, t } from '../i18n/index.ts'
+import type { Inbound, Outbound, Place } from '../messengers/port.ts'
 import {
   type BotKind,
   type FactoryItem,

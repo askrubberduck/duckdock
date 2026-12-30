@@ -7,7 +7,7 @@ import { act } from 'react'
 
 import { mockTickets } from '../client/mock.ts'
 import { t } from '../i18n/index.ts'
-import type { TicketView } from '../tickets.ts'
+import type { TicketView } from '../trackers/tickets.ts'
 import { board, host, text, mockClient } from './phone-harness.tsx'
 import { Select } from './ui/menu.tsx'
 import { TicketEdit } from './work-ticket.tsx'

@@ -5,7 +5,7 @@ import type { HostState } from '../../client/types.ts'
 import type { Card } from '../../client/work.ts'
 import { t } from '../../i18n/index.ts'
 import type { Project } from '../../protocol.ts'
-import type { Ticket } from '../../tickets-shared.ts'
+import type { Ticket } from '../../trackers/shared.ts'
 import type { MenuItems } from '../ui/menu.tsx'
 import { startItems } from './work-start.ts'
 

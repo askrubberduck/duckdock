@@ -1,4 +1,5 @@
-import { lifetime } from '../lifetime.ts'
+import { lifetime } from '../lib/lifetime.ts'
+import { mark } from '../node/watchdog.ts'
 import type {
   PoolRoom,
   PoolWait,
@@ -29,7 +30,7 @@ import type {
   WorkspaceId,
   ScreenAgents,
 } from '../protocol.ts'
-import type { BoxChoice, PeerHost } from '../settings-schema.ts'
+import type { BoxChoice, PeerHost } from '../schema/settings.ts'
 import type { Blobs } from './blob.ts'
 import type { Places } from './box-host.ts'
 import type { ChatMemory, Db, ProjectRow, QueuedRow } from './db.ts'
@@ -52,7 +53,6 @@ import type { Broadcast, Settings } from './settings.ts'
 import type { End } from './splice.ts'
 import type { openTerms } from './terms.ts'
 import type { createTrackers } from './trackers.ts'
-import { mark } from './watchdog.ts'
 
 type Mcp = {
   spec(
@@ -267,7 +267,7 @@ export type Ctx = Deps & {
   peerResult(id: SessionId, reader: SessionId): string | null // sessions-refs.ts: a chat's snapshot
   botsText(s: Session): string // sessions-turns.ts send: what bots were told and said here
   refsText(s: Session, text: string): Promise<string> // sessions-turns.ts send: the snapshots of a message's tags
-  // sessions-handles.ts: a chat's handle (ducks.ts). handleIn: one for a chat coming to a project (a moved one's kept if
+  // sessions-handles.ts: a chat's handle (lib/ducks.ts). handleIn: one for a chat coming to a project (a moved one's kept if
   // free); rehome: a restored chat's, again if another took it meanwhile; syncHandle: a chat's to its origin's hub.
   handleIn(project: ProjectId, ws: string, want?: string): string
   rehome(id: SessionId): void

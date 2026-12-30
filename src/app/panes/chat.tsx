@@ -26,7 +26,7 @@ import {
   type HostStatus,
   needOf,
 } from '../../protocol.ts'
-import { sessionLink } from '../../tickets-shared.ts'
+import { sessionLink } from '../../trackers/shared.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { LinkActs } from '../acts/links.ts'
 import type { TermTab, TabActs } from '../acts/tabs.ts'

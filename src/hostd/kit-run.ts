@@ -6,8 +6,8 @@
 // meanwhile.
 import type { Database } from 'bun:sqlite'
 
-import type { KitPlugin } from '../client/setup-kit.ts'
-import type { Kit } from '../kit.ts'
+import type { Kit } from '../kits/kit.ts'
+import type { KitPlugin } from '../kits/setup-kit.ts'
 import type { AgentKind, KitScript, KitTool } from '../protocol.ts'
 import { createKitBins } from './kit-bins.ts'
 import { createKitPlugins } from './kit-plugins.ts'

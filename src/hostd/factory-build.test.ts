@@ -6,6 +6,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, wr
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { git } from '../node/git.ts'
+import { limits } from '../node/limits.ts'
 import {
   placeOf,
   type AdapterFactory,
@@ -25,7 +27,6 @@ import {
   type ProjectId,
 } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { git } from './git.ts'
 import {
   putAt,
   act,
@@ -44,7 +45,6 @@ import {
   until,
   worded,
 } from './hostd-harness.ts'
-import { limits } from './limits.ts'
 
 afterEach(cleanup)
 const { createFails, ghCalls, ghFails, ghReset, landedIs, prIs } = fakeGh()
@@ -267,7 +267,7 @@ describe('enqueue to a PR and its end', () => {
   test('only hostd moves an item: no agent tool, resolve only from waiting-human', async () => {
     const { MCP_READ_TOOLS } = await import('../protocol.ts')
     expect(MCP_READ_TOOLS.some((t) => t.startsWith('factory'))).toBe(false)
-    const { listed } = await import('../mcp.ts') // a user's chat: factory_enqueue alone, to the gate (factory.submit); the reviewer's verdict in its chat alone
+    const { listed } = await import('../mcp/mcp.ts') // a user's chat: factory_enqueue alone, to the gate (factory.submit); the reviewer's verdict in its chat alone
     expect(
       listed({ write: true, tickets: true })
         .filter((t) => t.name.startsWith('factory'))

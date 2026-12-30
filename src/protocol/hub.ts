@@ -1,5 +1,5 @@
 // Hubs and kit libraries: epochs, join and leave rules, library marks. Free of zod and node imports: the app bundles it.
-import type { MachineId } from '../settings-schema.ts'
+import type { MachineId } from '../schema/settings.ts'
 
 // A member's hub as it keeps it (HostSettings.hub): its name (none: no hub) and its epoch, the newest a join or a
 // leave brought. moveHub (client/hub.ts) gives each move the hosts' greatest epoch + 1.

@@ -4,9 +4,9 @@ import { afterEach, expect, spyOn, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import * as gitModule from '../node/git.ts'
+import { git } from '../node/git.ts'
 import type { Project, Result, Workspace } from '../protocol.ts'
-import * as gitModule from './git.ts'
-import { git } from './git.ts'
 import {
   cleanup,
   client,

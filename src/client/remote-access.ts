@@ -6,8 +6,8 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { t } from '../i18n/index.ts'
-import type { RemoteAddr, RemoteStatus } from '../serve-schema.ts'
-import { isHttpsOrigin, isRelayOrigin, panelPortOk } from './https-origin.ts'
+import { isHttpsOrigin, isRelayOrigin, panelPortOk } from '../lib/https-origin.ts'
+import type { RemoteAddr, RemoteStatus } from '../schema/serve.ts'
 import { notServing } from './look.ts'
 
 const POLL_MS = 3000

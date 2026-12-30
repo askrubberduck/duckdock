@@ -18,7 +18,7 @@ import {
   placeOf,
   landed,
 } from '../protocol.ts'
-import { acceptanceOf, sessionTicket } from '../tickets-shared.ts'
+import { acceptanceOf, sessionTicket } from '../trackers/shared.ts'
 import { type Pip, pipsOf, type Shown, shownNeed } from './lane.ts'
 import { textLess } from './ticket-edit.ts'
 
@@ -62,7 +62,7 @@ export const taskText = (k: Task) =>
 // How many of them passed, "3/5"; none: "".
 export const taskScore = (k: Task) =>
   k.criteria.length ? `${k.criteria.filter((c) => c.pass).length}/${k.criteria.length}` : ''
-// "KEY: title" (tickets.ts draftOf's first line) off a prompt; the rest is the body.
+// "KEY: title" (trackers/tickets.ts draftOf's first line) off a prompt; the rest is the body.
 function splitPrompt(key: string, prompt: string): { title: string; body: string } {
   const [first = '', ...rest] = prompt.split('\n')
   return {

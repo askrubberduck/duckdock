@@ -3,9 +3,9 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { git } from '../node/git.ts'
 import { placeOf, AGENT_METHODS, type FactoryItem, type FactoryMetrics, type Session, waitOf } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { git } from './git.ts'
 import {
   act,
   agent,

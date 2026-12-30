@@ -1,7 +1,6 @@
 import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
 
-import { asChannelId, asProjectId, asSessionId } from '../ids.ts'
 import {
   type BoardChat,
   CHAT_NOTES,
@@ -18,6 +17,7 @@ import {
   type RelayChat,
   type SessionId,
 } from '../protocol.ts'
+import { asChannelId, asProjectId, asSessionId } from '../protocol/ids.ts'
 import { sqlIn, table } from './schema.ts'
 
 type PostRow = {

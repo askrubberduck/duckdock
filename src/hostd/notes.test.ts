@@ -3,7 +3,8 @@ import { afterEach, expect, mock, test } from 'bun:test'
 
 import * as oneshot from '../adapters/claude-oneshot.ts'
 import { fake } from '../adapters/fake.ts'
-import { asAutomationId, asHelperId } from '../ids.ts'
+import { git } from '../node/git.ts'
+import { limits } from '../node/limits.ts'
 import {
   type AdapterFactory,
   type Automation,
@@ -16,9 +17,8 @@ import {
   type Session,
   type Workspace,
 } from '../protocol.ts'
-import { git } from './git.ts'
+import { asAutomationId, asHelperId } from '../protocol/ids.ts'
 import { cleanup, client, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
-import { limits } from './limits.ts'
 import { createNotes } from './notes.ts'
 
 afterEach(cleanup)

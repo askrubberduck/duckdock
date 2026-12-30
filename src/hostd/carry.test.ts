@@ -21,7 +21,8 @@ import { fakeForks } from '../adapters/fake.ts'
 import { type HostCall, pullHost } from '../archive.ts'
 import { archiveRestore } from '../client/archive-restore.ts'
 import { type Call, copyChat, moveChat, moveLimits, moveWorkspace } from '../client/move.ts'
-import { asGroupId, asWorkspaceId } from '../ids.ts'
+import { cleanOrigin, git, originKey, tryGit } from '../node/git.ts'
+import { limits } from '../node/limits.ts'
 import {
   ARCHIVE_BLOCK,
   type ArchiveFile,
@@ -32,10 +33,10 @@ import {
   type Workspace,
   type WorkspaceStatus,
 } from '../protocol.ts'
+import { asGroupId, asWorkspaceId } from '../protocol/ids.ts'
 import { MAX_LIVE } from './blob.ts'
 import { autoRef, dropAuto, restoreRef } from './checkpoints.ts'
 import { openDb } from './db.ts'
-import { cleanOrigin, git, originKey, tryGit } from './git.ts'
 import {
   caller,
   carry,
@@ -62,7 +63,6 @@ import {
   waitStatus,
   withClaudeDir,
 } from './hostd-harness.ts'
-import { limits } from './limits.ts'
 import { restoreTrees } from './restore.ts'
 import { withVendorData } from './usage-fixtures.ts'
 

@@ -1,9 +1,9 @@
 // The scripted turns of the mock's chats, and the answers they get to a command's ask (hostd's sessions-turns.ts).
 
 import { isAgent } from '../../agents.ts'
+import { decide, ruleText } from '../../lib/rules.ts'
 import { permissionsOf, CODEX_PLAN, REVIEW_STOP, reviewVerdict, stopOf } from '../../protocol.ts'
 import type { AskReview, FileRef, ImageRef, Risk, Session } from '../../protocol.ts'
-import { decide, ruleText } from '../../rules.ts'
 import type { Deps } from './index.ts'
 import { MODELS, PATCH_TURN, stat, todoList, type Step } from './seed.ts'
 import type { Core } from './sessions-core.ts'

@@ -1,6 +1,6 @@
 // The factory's decisions: the decision providers and the journal. Free of zod and node imports: the app bundles it.
-import type { ProjectId } from '../params-schema.ts'
-import type { DecisionSettings, GateConfig, HostSettings } from '../settings-schema.ts'
+import type { ProjectId } from '../schema/params/params.ts'
+import type { DecisionSettings, GateConfig, HostSettings } from '../schema/settings.ts'
 
 // A gate's model (GateConfig): claude (one SDK turn, tools [], a call per question, its effort and fast) |
 // a decision provider by name (providerOf: its protocol's API, all the questions in one call; its model over the

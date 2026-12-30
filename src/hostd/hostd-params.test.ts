@@ -1,9 +1,9 @@
-// Dispatch checks params once (params-schema.ts): a malformed call is refused naming its path before the handler runs.
+// Dispatch checks params once (schema/params/params.ts): a malformed call is refused naming its path before the handler runs.
 // Each agent method's handler resolves its token first, so a field's error under a bogus token proves it never ran.
 import { afterEach, expect, test } from 'bun:test'
 
-import { PARAMS } from '../params-schema.ts'
 import { AGENT_METHODS, type Method, ONCE } from '../protocol.ts'
+import { PARAMS } from '../schema/params/params.ts'
 import { cleanup, client, start, temp } from './hostd-harness.ts'
 
 afterEach(cleanup)

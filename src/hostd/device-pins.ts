@@ -5,7 +5,7 @@ import type { ScreenAt, ScreenPin, ScreenPins, ScreenRect, ScreenSpot } from '..
 import type { DumpNode } from './device-tree.ts'
 import { cutWords, spotOf } from './screen-pins.ts'
 
-const WORDS_MAX = 200, // params-screen-schema.ts screenPin
+const WORDS_MAX = 200, // schema/params/screen.ts screenPin
   LOST = 'none' // a pin's css: its place cannot be kept, so it never shows
 type Picture = { width: number; height: number; density: number } // density: the device's pixels in one of the picture's
 

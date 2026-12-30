@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { asProjectId } from '../ids.ts'
 import { type Account, type AgentUsage, type SessionEvent, type UsageReport, type UsageRow } from '../protocol.ts'
+import { asProjectId } from '../protocol/ids.ts'
 import { accountsOf } from './accounts.ts'
 import type { Client } from './types.ts'
 import { fetchReport, spentOf, table, totals } from './usage.ts'

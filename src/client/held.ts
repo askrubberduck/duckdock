@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path'
 
 import type { Subprocess } from 'bun'
 
-import { configHome, exitOf } from '../hostd/proc.ts'
+import { configHome, exitOf } from '../node/proc.ts'
 
 // What the client holds outside its hosts' connections (logins, browsers through a host, keepers, forwards): one
 // registry that a client exiting ends, and the small helpers they share.

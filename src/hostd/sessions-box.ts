@@ -9,9 +9,13 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 
 import { traitsOf } from '../agents.ts'
-import { ttlCache } from '../cache.ts'
-import { asWorkspaceId } from '../ids.ts'
-import type { Lifetime } from '../lifetime.ts'
+import { ttlCache } from '../lib/cache.ts'
+import type { Lifetime } from '../lib/lifetime.ts'
+import { errorHead } from '../lib/redact.ts'
+import { quote } from '../lib/shell-words.ts'
+import { gitDirs, hasRef, symRef, tryGit } from '../node/git.ts'
+import { limits } from '../node/limits.ts'
+import { untilCut } from '../node/proc.ts'
 import {
   BOX_IMAGE,
   type BoxRun,
@@ -34,20 +38,16 @@ import {
   type Workspace,
   type WorkspaceId,
 } from '../protocol.ts'
-import type { BoxChoice, PeerHost } from '../settings-schema.ts'
-import { quote } from '../shell-words.ts'
+import { asWorkspaceId } from '../protocol/ids.ts'
+import type { BoxChoice, PeerHost } from '../schema/settings.ts'
 import { type BoxAt, type BoxPort, boxPort, boxState, boxThere } from './box-ask.ts'
 import { type BoxExec, sha } from './box-engine.ts'
 import { hasTree, keep, locksOf, mark, objectsAt, type Part, send, sendEnv, take, treeOf } from './box-files.ts'
 import type { BoxUse } from './box-use.ts'
 import { readsOnly } from './db.ts'
-import { gitDirs, hasRef, symRef, tryGit } from './git.ts'
 import { TOOLS_PATH, autoSetup } from './heavy-setup.ts'
 import { turns } from './in-turn.ts'
-import { limits } from './limits.ts'
 import { treePath } from './path.ts'
-import { untilCut } from './proc.ts'
-import { errorHead } from './redact.ts'
 import type { Ctx, Deps } from './sessions.ts'
 import { toFile } from './splice.ts'
 

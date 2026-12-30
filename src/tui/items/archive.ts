@@ -11,7 +11,7 @@ import {
   type DockSettings,
   type HostSettings,
 } from '../../protocol.ts'
-import type { ArchiveSettings } from '../../settings-schema.ts'
+import type { ArchiveSettings } from '../../schema/settings.ts'
 import { C } from '../views.tsx'
 import type { Cell, Item, Run, SetPop } from './pop.ts'
 

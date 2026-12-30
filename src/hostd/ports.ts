@@ -3,10 +3,10 @@
 // child of hostd. Its ancestors tell a script's or an agent's from the human's own.
 import { readFile, readlink, realpath } from 'node:fs/promises'
 
-import { ttlCache } from '../cache.ts'
+import { ttlCache } from '../lib/cache.ts'
+import { runFile } from '../node/proc.ts'
 import type { SessionId, WorkspaceId, WorkspacePort } from '../protocol.ts'
 import { inside } from './path.ts'
-import { runFile } from './proc.ts'
 
 type Listener = { pid: number; port: number; name: string; v6: boolean }
 const port = (addr: string) => Number(addr.slice(addr.lastIndexOf(':') + 1))

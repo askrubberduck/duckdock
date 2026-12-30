@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { loadPrs, loadTickets, msg } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { type Result } from '../../protocol.ts'
-import { type Tickets } from '../../tickets.ts'
+import { type Tickets } from '../../trackers/tickets.ts'
 import { findProject } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
 

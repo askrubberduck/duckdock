@@ -16,7 +16,7 @@ import type {
   SubagentStart,
   Workspace,
 } from '../protocol.ts'
-import type { SpawnSettings } from '../settings-schema.ts'
+import type { SpawnSettings } from '../schema/settings.ts'
 import { cleanup, client, fakeFetch, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
 
 afterEach(cleanup)

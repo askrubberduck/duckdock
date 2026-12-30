@@ -2,7 +2,23 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
 
 import { builtIn, traitsOf } from '../agents.ts'
-import { movedChats } from '../params-workspace-schema.ts'
+import { capRedacted } from '../lib/redact.ts'
+import {
+  checkBranch,
+  checkpoint,
+  cleanOrigin,
+  GIT_SHA,
+  git,
+  gitLimits,
+  hasRef,
+  netEnv,
+  refSha,
+  tryGit,
+  worktreeList,
+  worktreeRemove,
+} from '../node/git.ts'
+import { runFile } from '../node/proc.ts'
+import { sessionOptsOf } from '../node/settings-layers.ts'
 import {
   AGENTS,
   type AgentEvent,
@@ -27,28 +43,12 @@ import {
   type ProjectId,
   usesSecret,
 } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
+import { movedChats } from '../schema/params/workspace.ts'
+import { parse } from '../schema/settings.ts'
 import { tipRef } from './checkpoints.ts'
 import { newWorkspaceId, type ProjectRow } from './db.ts'
-import {
-  checkBranch,
-  checkpoint,
-  cleanOrigin,
-  GIT_SHA,
-  git,
-  gitLimits,
-  hasRef,
-  netEnv,
-  refSha,
-  tryGit,
-  worktreeList,
-  worktreeRemove,
-} from './git.ts'
 import { writerAt } from './handoff.ts'
-import { runFile } from './proc.ts'
-import { capRedacted } from './redact.ts'
 import type { Check, Ctx, Deps } from './sessions.ts'
-import { sessionOptsOf } from './settings-layers.ts'
 
 // A workspace's move to another host (export, import) and a chat's fork.
 export function createTransfer(cx: Deps, mods: () => Ctx) {

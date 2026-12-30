@@ -4,10 +4,10 @@ import { join } from 'node:path'
 
 import type { z } from 'zod'
 
-import { browserPrefs } from '../client-schema.ts'
-import { exitOf, userHome } from '../hostd/proc.ts'
 import { t } from '../i18n/index.ts'
+import { exitOf, userHome } from '../node/proc.ts'
 import { BROWSER_NAMES } from '../protocol.ts'
+import { browserPrefs } from '../schema/client.ts'
 import { alive, commandOf } from './held.ts'
 import { readHostBrowser, type BrowserProfile } from './prefs.ts'
 

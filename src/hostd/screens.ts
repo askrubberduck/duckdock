@@ -1,9 +1,8 @@
 // The screens of this host's workspaces, one each, and their viewers (screen.attach). What a screen is (a page in
 // Chrome, screen-web.ts; an Android device, screen-android.ts; an iOS simulator, screen-ios.ts) is behind ScreenPort. Here: who looks at it, how much of it is on the way to each, and when it
 // closes.
-import { asWorkspaceId } from '../ids.ts'
-import { lineBuffer } from '../lines.ts'
-import { screenInput } from '../params-screen-schema.ts'
+import { lineBuffer } from '../lib/lines.ts'
+import { limits } from '../node/limits.ts'
 import {
   HostError,
   type Params,
@@ -24,8 +23,9 @@ import {
   type Workspace,
   type WorkspaceId,
 } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
-import { limits } from './limits.ts'
+import { asWorkspaceId } from '../protocol/ids.ts'
+import { screenInput } from '../schema/params/screen.ts'
+import { parse } from '../schema/settings.ts'
 import type { End } from './splice.ts'
 
 export type ScreenSize = Pick<Params<'screen.attach'>, 'width' | 'height' | 'touch'>

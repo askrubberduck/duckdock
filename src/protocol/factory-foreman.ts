@@ -1,7 +1,7 @@
 // The foreman's advice on an item that stopped (hostd's factory-foreman.ts): a model without tools names one act and
 // why. The human's button acts, or hostd itself where a rule lets it (RULED). Free of zod and node imports: the app bundles it.
-import type { ProjectId } from '../params-schema.ts'
-import type { FactorySettings } from '../settings-schema.ts'
+import type { ProjectId } from '../schema/params/params.ts'
+import type { FactorySettings } from '../schema/settings.ts'
 import type { ActId, FactoryAct } from './factory-acts.ts'
 import { takesWip, type Place } from './factory-steps.ts'
 import type { Need } from './factory-waits.ts'

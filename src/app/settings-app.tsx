@@ -2,11 +2,11 @@
 // Settings › the app's own pages: General, Appearance, Notifications (with this device's push), Editor.
 import { useEffect, useState } from 'react'
 
-import { isBeta, SHARED_LABS, toggled } from '../client/labs.ts'
 import { BROWSER_PROFILES, langLabel, linksLabel, OPEN_LINKS, PREF_LANGS, profileLabel } from '../client/look.ts'
 import { notify } from '../client/notices.ts'
 import { msg } from '../client/store.ts'
 import { locale, t } from '../i18n/index.ts'
+import { isBeta, SHARED_LABS, toggled } from '../lib/labs.ts'
 import type { WsClient } from './app-types.ts'
 import { MOD } from './keys.ts'
 import { links } from './markdown.tsx'

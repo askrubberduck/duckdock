@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite'
 
-import type { Inbound } from '../bot-port.ts'
+import type { Inbound } from '../messengers/port.ts'
 import { createBotMail } from './bot-mail.ts'
 import type { secretStore } from './secrets.ts'
 

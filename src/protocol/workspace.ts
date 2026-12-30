@@ -1,7 +1,7 @@
 // Projects, workspaces, their setup and status, and secret references. Free of zod and node imports: the app bundles it.
-import type { WorkspaceTicket } from '../params-base-schema.ts'
-import type { ProjectId, SessionId, WorkspaceId } from '../params-schema.ts'
-import type { HostSettings, ProjectSettings } from '../settings-schema.ts'
+import type { WorkspaceTicket } from '../schema/params/base.ts'
+import type { ProjectId, SessionId, WorkspaceId } from '../schema/params/params.ts'
+import type { HostSettings, ProjectSettings } from '../schema/settings.ts'
 import type { AgentId, WorkspaceMode } from './base.ts'
 import type { ForgeInfo } from './forge.ts'
 import type { ProgramStatus } from './osc-status.ts'
@@ -33,7 +33,7 @@ export interface Project {
   // The git remote this copy fetches, pushes and opens PRs on, and whose URL is its origin (project.setRemote);
   // absent: origin.
   remote?: string
-  forge?: ForgeInfo // the approved origin's forge (hostd's forges.ts); absent: a local origin
+  forge?: ForgeInfo // the approved origin's forge (hostd's forges/forges.ts); absent: a local origin
   layout: ProjectLayout // hostd's layoutOf of the gated layers' layout; a change is sent as a project notification
   subchats?: true // ProjectSettings.subchats as the gated layers give it: a chats layout nests subchats under their parent
   // ProjectSettings.feed as the gated layers give it: false, its chats are out of the feed

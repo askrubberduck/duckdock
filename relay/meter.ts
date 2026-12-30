@@ -1,6 +1,6 @@
 // Who may have TURN keys, by the traffic Cloudflare counted: a machine's day, all machines' month. No traffic is paid
 // for, so with no fresh count nobody gets keys. Pure: index.ts keeps the state and calls Cloudflare.
-import type { RelayLimit } from '../src/relay-schema.ts'
+import type { RelayLimit } from '../src/schema/relay.ts'
 
 const GB = 1e9
 const BLIND_MS = 15 * 60_000 // a count is trusted for this long when Cloudflare gives no newer one

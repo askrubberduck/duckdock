@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, mock, test } from 'bun:test'
 
 import * as oneshot from '../adapters/claude-oneshot.ts'
-import { asHelperId } from '../ids.ts'
+import { git } from '../node/git.ts'
 import {
   AGENT_METHODS,
   type FactoryItem,
@@ -13,8 +13,8 @@ import {
   type Workspace,
   waitOf,
 } from '../protocol.ts'
+import { asHelperId } from '../protocol/ids.ts'
 import { openDb } from './db.ts'
-import { git } from './git.ts'
 import { act, agent, aTick, cleanup, client, commit, fakeGh, ids, line, start, until, seats } from './hostd-harness.ts'
 
 afterEach(cleanup)

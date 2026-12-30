@@ -38,11 +38,11 @@ import { relay } from '../client/relay.ts'
 import { pollSelfUpdate } from '../client/self-update.ts'
 import { openState, type Snapshot } from '../client/state.ts'
 import type { Screen, SelfUpdate, Terminal } from '../client/types.ts'
-import { exitOf, killGroup } from '../hostd/proc.ts'
 import { INSTALLABLE, installCmd, updateCmd } from '../install-cmd.ts'
-import { lifetime } from '../lifetime.ts'
+import { lifetime } from '../lib/lifetime.ts'
+import { tmuxVerb } from '../lib/tmux.ts'
+import { exitOf, killGroup } from '../node/proc.ts'
 import { ALIVE } from '../protocol.ts'
-import { tmuxVerb } from '../tmux.ts'
 // `duckdock serve`: backend for the desktop webview. Runs the same Client as the TUI and exposes it,
 // plus PTYs, over one token-guarded WebSocket on 127.0.0.1 (wire.ts). Exits when stdin closes.
 import { localeOf } from './env.ts' // first: fixes PATH before anything spawns

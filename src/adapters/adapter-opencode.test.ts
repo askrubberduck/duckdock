@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { stepOf } from '../client/steps.ts'
-import { oc as OC } from '../external-opencode-schema.ts'
 import { cleanup, temp } from '../hostd/hostd-harness.ts'
 import {
   type AdapterEvent,
@@ -15,7 +14,8 @@ import {
   NEEDS_V2,
   type SessionEvent,
 } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
+import { oc as OC } from '../schema/external/opencode.ts'
+import { parse } from '../schema/settings.ts'
 import { until } from '../test-hostd.ts'
 import { COMPACTION_LOOP, mapOpencodeEvent, newState } from './opencode-events.ts'
 import {

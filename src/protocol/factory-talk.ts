@@ -1,6 +1,6 @@
 // What an item's agents and the human said to each other, in one thread (factory.talk). Free of zod and node imports:
 // the app bundles it.
-import type { AskOption } from '../params-schema.ts'
+import type { AskOption } from '../schema/params/params.ts'
 import type { AgentKind } from './base.ts'
 import { FOREMAN_BY } from './factory-foreman.ts'
 import type { FactoryLog, FactoryVerdict, ItemChat } from './factory-item.ts'

@@ -10,8 +10,8 @@ import {
   type Status,
   type Ticket,
   type TicketView,
-} from '../../tickets-shared.ts'
-import type { Tickets } from '../../tickets.ts'
+} from '../../trackers/shared.ts'
+import type { Tickets } from '../../trackers/tickets.ts'
 import { ago } from './seed.ts'
 
 // Tickets for the Ticket source, badge and tab, whatever trackers.json says.

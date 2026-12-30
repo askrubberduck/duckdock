@@ -29,7 +29,7 @@ import {
   isOwn,
   nameOf,
 } from '../protocol.ts'
-import { blockerCleared, draftOf, ticketOpen, rankOf, type TicketView } from '../tickets.ts'
+import { blockerCleared, draftOf, ticketOpen, rankOf, type TicketView } from '../trackers/tickets.ts'
 import { still, type Effects } from './factory-acts.ts'
 import { raisedTo } from './factory-policy-line.ts'
 import { openBlockers } from './factory-policy-merge.ts'

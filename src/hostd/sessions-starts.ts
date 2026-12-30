@@ -1,6 +1,7 @@
 import { AGENT_TRAITS, boxDefault, boxSet, traitsOf } from '../agents.ts'
-import { defaultNamed } from '../ducks.ts'
-import { MAX_SEND } from '../params-schema.ts'
+import { defaultNamed } from '../lib/ducks.ts'
+import type { checkImages } from '../node/images.ts'
+import { checkSessionOpts } from '../node/settings-layers.ts'
 import {
   HostError,
   agentOffText,
@@ -16,15 +17,14 @@ import {
   type WorkspaceId,
   titleOf,
 } from '../protocol.ts'
+import { MAX_SEND } from '../schema/params/params.ts'
 import { type ChatMemory, newSessionId } from './db.ts'
 import type { checkFiles } from './files.ts'
-import type { checkImages } from './images.ts'
 import type { createAsks } from './sessions-asks.ts'
 import type { createHandles } from './sessions-handles.ts'
 import type { Live } from './sessions-live.ts'
 import { ordinaryTitleMessage, type createSessionTitles } from './sessions-titles.ts'
 import type { Check, Ctx, Deps, Via } from './sessions.ts'
-import { checkSessionOpts } from './settings-layers.ts'
 
 // What creating a chat needs of createTurns' own closure: its live chats, events, titles, handles and its calls.
 type Port = Pick<ReturnType<typeof createHandles>, 'handleIn' | 'fromHub' | 'heldIn' | 'syncHandle'>

@@ -1,7 +1,7 @@
 import type { ArchiveStatus, DockSettings, HostSettings } from '../protocol.ts'
 // The archive's rules that serve, the TUI and the app share (node-free: the app bundles it). Defaults: off, to "mac",
 // every 15 minutes.
-import type { ArchiveSettings } from '../settings-schema.ts'
+import type { ArchiveSettings } from '../schema/settings.ts'
 
 // A size in bytes as both frontends show it (here, not in store.ts: look.ts imports this module). byteParts: the
 // figure and its unit apart, the app sets the unit in a lighter face.

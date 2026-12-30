@@ -4,8 +4,8 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { ttlCache } from '../cache.ts'
-import { runFile, which } from './proc.ts'
+import { ttlCache } from '../lib/cache.ts'
+import { runFile, which } from '../node/proc.ts'
 
 const TOOLS = '$HOME/.duckdock-tools'
 export const TOOLS_PATH = `PATH="${TOOLS}/node_modules/.bin:$PATH"; export PATH`

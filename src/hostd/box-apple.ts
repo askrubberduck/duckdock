@@ -11,8 +11,9 @@ import { statfs } from 'node:fs/promises'
 import { cpus, homedir, release, totalmem } from 'node:os'
 import { join } from 'node:path'
 
-import { ttlCache } from '../cache.ts'
 import { MIN_APPLE } from '../install-cmd.ts'
+import { ttlCache } from '../lib/cache.ts'
+import { limits } from '../node/limits.ts'
 import { HostError } from '../protocol.ts'
 import {
   type BoxEngine,
@@ -31,7 +32,6 @@ import {
 import { NET_ADD, NET_BASE } from './box-net.ts'
 import { imageTar } from './image-pull.ts'
 import { turns } from './in-turn.ts'
-import { limits } from './limits.ts'
 import { toFile } from './splice.ts'
 import { available } from './system.ts'
 import { newer } from './updates.ts'

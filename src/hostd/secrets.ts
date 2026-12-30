@@ -15,11 +15,11 @@ import { join } from 'node:path'
 
 import type { z } from 'zod'
 
-import { SECRET_NAME, vaultSecrets } from '../kit-schema.ts'
-import { sha256 } from '../kit.ts'
+import { sha256 } from '../kits/kit.ts'
+import { withLockSync } from '../node/flock.ts'
 import { HostError, type Params, type Result, SECRET_REF } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
-import { withLockSync } from './flock.ts'
+import { SECRET_NAME, vaultSecrets } from '../schema/kit.ts'
+import { parse } from '../schema/settings.ts'
 
 // What redaction takes from a secrets.json that fails its read, for redaction's own rules (secretLines) to match:
 // every whole JSON string in it, keys too, each decoded alone (its raw text when that fails); and, for a damaged tail

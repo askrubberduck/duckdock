@@ -1,4 +1,5 @@
 // The automations' runs that go on in a chat, each till the chat's turn ends.
+import { head } from '../node/git.ts'
 import {
   type AutomationRun,
   midTurn,
@@ -11,7 +12,6 @@ import {
 import { madeSince } from './automation-forge.ts'
 import { type AutomationStore, NOTE } from './automation-store.ts'
 import type { Db } from './db.ts'
-import { head } from './git.ts'
 import type { Sessions } from './sessions.ts'
 
 // workspace: made for the run; none: a chat of the human's that a message went to.

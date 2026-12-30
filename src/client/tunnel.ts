@@ -1,4 +1,4 @@
-import { lines } from '../hostd/proc.ts'
+import { lines } from '../node/proc.ts'
 import { ssh } from './deploy.ts'
 import { ALIVE_OPTS } from './route.ts'
 

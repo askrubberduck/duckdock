@@ -4,6 +4,9 @@
 import { join } from 'node:path'
 
 import { installCmd, installResult, SUDO_EXIT, type Updatable, updateCmd } from '../install-cmd.ts'
+import { redactStream, secretLines } from '../lib/redact.ts'
+import { limits } from '../node/limits.ts'
+import { killGroup, userHome } from '../node/proc.ts'
 import {
   type DistTag,
   type HostOp,
@@ -16,9 +19,6 @@ import {
   type ToolStatus,
 } from '../protocol.ts'
 import type { AcpInstall, createAcpRegistry } from './acp-registry.ts'
-import { limits } from './limits.ts'
-import { killGroup, userHome } from './proc.ts'
-import { redactStream, secretLines } from './redact.ts'
 
 const BREW = ['/opt/homebrew/bin', '/usr/local/bin', '/home/linuxbrew/.linuxbrew/bin']
 const INSTALL_MS = 30 * 60_000 // an install or update at most

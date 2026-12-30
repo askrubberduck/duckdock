@@ -1,6 +1,6 @@
 // JSON-RPC methods of the host domain: name -> result (rpc.ts Methods).
-import type { SessionId } from '../params-schema.ts'
-import type { HostSettings, ProjectSettings } from '../settings-schema.ts'
+import type { SessionId } from '../schema/params/params.ts'
+import type { HostSettings, ProjectSettings } from '../schema/settings.ts'
 import type { AgentChannel, AgentProvider, SlashCommand } from './adapter.ts'
 import type { ArchiveFile, ArchiveStatus } from './archive.ts'
 import type { AcpId, AgentKind, Tool } from './base.ts'
@@ -73,7 +73,7 @@ export interface HostMethods {
   'host.ports': { ports: WorkspacePort[] }
   // sessions: the chats whose agent's own TUI (native-cmd.ts) runs in a terminal.
   'host.terms': { terms: HostTerm[]; sessions: SessionId[] }
-  // After its answer this connection is tmux's control mode (term-control.ts) on that terminal, both ways, byte for byte,
+  // After its answer this connection is tmux's control mode (lib/term-control.ts) on that terminal, both ways, byte for byte,
   // and no RPC: a host that no ssh command reaches (behind a hub). No workspace: the host's own terminal. open: started if it is not there; else no such one.
   // session: that chat's agent in its own TUI. hostd builds its command, and starts it only for a released chat.
   'term.attach': {}

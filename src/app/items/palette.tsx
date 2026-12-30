@@ -1,5 +1,4 @@
 /** @jsxImportSource react */
-import { labsTyped } from '../../client/labs.ts'
 import { prRole, prWords, agentName } from '../../client/look.ts'
 import { loginName, type LoginKind } from '../../client/native.ts'
 import { run } from '../../client/notices.ts'
@@ -10,6 +9,7 @@ import { ago, find, hitPath, key, marksOf, state, wsLabel, type WsParams } from 
 import { reposIn } from '../../client/task-folder.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
+import { labsTyped } from '../../lib/labs.ts'
 import type { Project, ProjectId, PullRequest, Session, Workspace } from '../../protocol.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { kbd } from '../keys.ts'

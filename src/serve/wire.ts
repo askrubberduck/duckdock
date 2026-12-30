@@ -1,16 +1,16 @@
 import type { CheckStep, SshKey } from '../client/deploy.ts'
 import type { StateMsg } from '../client/journal.ts'
-import type { Resolved } from '../client/sshconfig.ts'
 // `duckdock serve` WebSocket messages (JSON text frames), shared by serve and the web UI.
 // Requests with an id get exactly one {id, result} | {id, error}; pty.input/resize/close have no reply.
 import type { ClientUpdate, HostState, Passthrough, RowChange } from '../client/types.ts'
+import type { Resolved } from '../lib/sshconfig.ts'
 import type { Method } from '../protocol.ts'
 import { type ErrorKind, HostError, type SessionEvent } from '../protocol.ts'
-import type { ToServe } from '../serve-schema.ts'
+import type { ToServe } from '../schema/serve.ts'
 
 // ssh.aliases: duckdock's own blocks (own) and ~/.ssh/config's aliases, as `ssh -G` resolves them; added: a host already.
 export type SshAlias = { alias: string; own: boolean; added: boolean } & Partial<Resolved>
-// ssh.host.get: the alias's block (sshconfig.ts); not own: built from what ssh resolves, for a read-only view.
+// ssh.host.get: the alias's block (lib/sshconfig.ts); not own: built from what ssh resolves, for a read-only view.
 export type SshHost = { raw: string; own: boolean; bin?: string }
 export type { SshKey }
 
@@ -124,7 +124,7 @@ export const REMOTE_SCREEN: ReadonlySet<string> = new Set<ToServe['op'] | Method
   'screen.devices',
 ])
 
-// A page's frames: toServe (serve-schema.ts), parsed once where serve reads them.
+// A page's frames: toServe (schema/serve.ts), parsed once where serve reads them.
 export type { ToServe }
 
 export type FromServe =

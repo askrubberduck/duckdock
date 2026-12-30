@@ -37,7 +37,7 @@ import { trackerLabel } from '../client/ticket-links.ts'
 import { cardHost, type Card, type WorkWs } from '../client/work.ts'
 import { kindName, t } from '../i18n/index.ts'
 import { builderOf, reviewerOf, type PullRequest, type Session, type TodoItem, placeOf } from '../protocol.ts'
-import { onLineOf, otherRepo, ticketId, type Ticket } from '../tickets-shared.ts'
+import { onLineOf, otherRepo, ticketId, type Ticket } from '../trackers/shared.ts'
 import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, StatePip, Verdict } from './chat-cards.tsx'
 import { AmendAct, ForemanNeed } from './factory-foreman.tsx'
@@ -60,7 +60,7 @@ export const cardUsd = (c: Card) =>
 // The item's page: what needs the human on top (one banner, its acts in place), the header (pips, criteria, $, turns,
 // runs, the last review), its blockers; then the task (the ticket: description folded, criteria with the latest
 // verdict, subtasks, links) and the execution rail (lane.ts), the rail first in a narrow window. The ticket is read
-// when the page opens (tickets.ts caches the view); every connected host's factory.list, read while it is open (factory-reads.ts).
+// when the page opens (trackers/tickets.ts caches the view); every connected host's factory.list, read while it is open (factory-reads.ts).
 export function Item({
   client,
   c,

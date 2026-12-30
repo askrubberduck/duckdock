@@ -33,7 +33,7 @@ separate OS user or a sandbox limits that.
 
 ## Transport
 
-- **Local.** A client opens `hostd.sock` in duckdock's home. `src/hostd/home.ts` sets the home to mode 0700 at each
+- **Local.** A client opens `hostd.sock` in duckdock's home. `src/node/home.ts` sets the home to mode 0700 at each
   start. It does this also when the mode was wider.
 - **Remote.** The client runs `duckdock hostd --bridge` through `ssh`. The bridge copies bytes between its stdio and
   the socket. SSH is the only authentication.
@@ -123,7 +123,7 @@ Such an agent names its tools in free text, so no permission comes from that tex
 Such an agent also names the command that signs in to it. duckdock runs it in a terminal of that host only after you
 click "Log in", and the button's tip shows it.
 
-Permission rules are a convenience, not a sandbox (`src/rules.ts`). A deny rule sees through `;`, `&&`, `|`, `sh -c`,
+Permission rules are a convenience, not a sandbox (`src/lib/rules.ts`). A deny rule sees through `;`, `&&`, `|`, `sh -c`,
 `sudo` and `env`. It does not see through a script, an alias or `$(…)`.
 
 ## Secrets
@@ -137,7 +137,7 @@ Permission rules are a convenience, not a sandbox (`src/rules.ts`). A deny rule 
 - The vault's values do travel, from the vault's source to its hosts. Without a hub, your client carries them.
 - An agent gets hostd's own environment, plus the env of its settings.
 - duckdock keeps no copy of an agent's login. Each agent CLI keeps its own.
-- `src/hostd/redact.ts` is the one redactor. It replaces each known secret with `${secret:NAME}` in what hostd stores
+- `src/lib/redact.ts` is the one redactor. It replaces each known secret with `${secret:NAME}` in what hostd stores
   or sends. This covers events, errors, script output, MCP results, and tracker and forge errors.
 
 **Known limits:**
@@ -150,7 +150,7 @@ Permission rules are a convenience, not a sandbox (`src/rules.ts`). A deny rule 
 ## A project's own settings
 
 `.duckdock/settings.toml` is repository content, so anyone with a commit can change it. duckdock treats Conductor's
-files in its place the same way. The file is a trust boundary (`src/hostd/settings-layers.ts`,
+files in its place the same way. The file is a trust boundary (`src/node/settings-layers.ts`,
 `src/hostd/settings-file.ts`):
 
 - Its scripts, env and prompt apply only after you approve the file or mark the project trusted. Before that, only a
@@ -160,7 +160,7 @@ files in its place the same way. The file is a trust boundary (`src/hostd/settin
 - It cannot allow a tool. duckdock drops its `allow` rules and shows them as ignored. Its `ask` and `deny` rules stay.
 - It cannot name a secret.
 - It cannot set an env name that runs code or moves network traffic. Examples are `PATH`, `NODE_OPTIONS`, `LD_*` and
-  `GIT_*`. `EXEC_ENV` in `src/settings-schema.ts` has the others.
+  `GIT_*`. `EXEC_ENV` in `src/schema/settings.ts` has the others.
 - It cannot set a provider's env.
 - It cannot say what the factory's foreman may do.
 - It cannot send commands to another host.
@@ -239,7 +239,7 @@ Another host (`src/hostd/box-link.ts`, `src/hostd/box-serve.ts`, `src/hostd/mux.
 - The two hosts talk over SSH, on a connection of its own. The host that reaches the other one opens it. Whoever opened
   it, only the source asks.
 - The source never gets the executor's Docker socket. It can ask only for the operations in `boxAsk`
-  (`src/params-box-schema.ts`).
+  (`src/schema/params/box.ts`).
 - To make an image, the executor uses its own internet for two things: base images from a fixed list of public
   registries, and packages from a fixed list of public package registries (`src/hostd/image-pull.ts`,
   `src/hostd/box-net.ts`). It uses no login of its own for them. The setup of an image reaches all other addresses
@@ -484,7 +484,7 @@ An automation starts a chat or a command by itself. None starts until you turn i
   never an agent, a paired device or the hub that a Mac joins. The path has no `..` and goes through no link. The file
   must be the version that you saw (`src/hostd/folder-files.ts`).
 - duckdock runs `git` and `gh` with an argument list, never a shell string. It checks a branch name from a client
-  or from GitHub before git sees it (`src/hostd/git.ts`).
+  or from GitHub before git sees it (`src/node/git.ts`).
 - A project's scripts, a chat's shell and a sandbox's command are shell on purpose. You wrote or approved them.
 
 ## What the app renders
@@ -549,7 +549,7 @@ An agent's output is untrusted.
 3. Give an external command an argument list. Check a name from outside before you use it as an argument.
 4. A new method is the human's by default. Add it to `AGENT_METHODS` only with the human's decision. The same rule
    applies to a method that a paired device may call.
-5. A new key of a project's settings file is untrusted. Say in `settings-layers.ts` what it may not do.
+5. A new key of a project's settings file is untrusted. Say in `node/settings-layers.ts` what it may not do.
 6. Create a file with a secret at mode 0600. Never create it wide and then narrow it.
 7. If text from an agent, a tracker or another chat goes to a model, mark it as data.
 8. A test pins each of these rules. Extend the test that holds the property before you add one.

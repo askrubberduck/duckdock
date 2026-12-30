@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { inflateRawSync } from 'node:zlib'
 
 import { installedBrowsers } from '../client/browser.ts'
-import { afterAnswer, rpcLine } from '../lines.ts'
+import { afterAnswer, rpcLine } from '../lib/lines.ts'
+import { limits } from '../node/limits.ts'
 import {
   type ArtifactThread,
   type Project,
@@ -25,7 +26,6 @@ import {
 } from '../protocol.ts'
 import { setEnv, sh } from '../test-hostd.ts'
 import { agent, cleanup, client, repo, start, temp, until } from './hostd-harness.ts'
-import { limits } from './limits.ts'
 
 afterEach(cleanup)
 

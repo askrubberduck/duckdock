@@ -3,9 +3,10 @@
 
 import { modules } from '../adapters/index.ts'
 import { AGENT_TRAITS } from '../agents.ts'
-import { flights, ttlCache } from '../cache.ts'
 import { byEffort } from '../client/models.ts'
-import { sha256 } from '../kit.ts'
+import { sha256 } from '../kits/kit.ts'
+import { flights, ttlCache } from '../lib/cache.ts'
+import { limits } from '../node/limits.ts'
 import {
   AGENTS,
   HostError,
@@ -28,7 +29,6 @@ import {
   type UsageWindow,
 } from '../protocol.ts'
 import type { Db } from './db.ts'
-import { limits } from './limits.ts'
 import type { Broadcast, Settings } from './settings.ts'
 import { spentOf } from './usage.ts'
 

@@ -1,7 +1,7 @@
 // A chat: its permission, events, queue, feed marks, plans, diffs, review and the Session itself. Free of zod and node imports: the app bundles it.
-import type { HelperId } from '../params-base-schema.ts'
-import type { AskOption, ParamsOf, ProjectId, SessionId, WorkspaceId } from '../params-schema.ts'
-import type { BoxChoice, DockSettings, GateConfig, HostSettings } from '../settings-schema.ts'
+import type { HelperId } from '../schema/params/base.ts'
+import type { AskOption, ParamsOf, ProjectId, SessionId, WorkspaceId } from '../schema/params/params.ts'
+import type { BoxChoice, DockSettings, GateConfig, HostSettings } from '../schema/settings.ts'
 import type { ChannelPick, McpTrouble, NativeAt } from './adapter.ts'
 import type { AgentId } from './base.ts'
 import type { Child, FactoryNote, PostAuthor, PostId } from './board.ts'
@@ -142,7 +142,7 @@ export interface DiffStat {
   removed: number
   from?: string // a rename's old path
   revertable?: boolean // workspace.diff's branch view: workspace.revert takes it (a rename: both paths)
-  cut?: boolean // too large to send: its part of the patch is the header alone, no hunks (hostd limits.ts diffFileBytes)
+  cut?: boolean // too large to send: its part of the patch is the header alone, no hunks (hostd node/limits.ts diffFileBytes)
 }
 // The two trees a workspace.diff compared (a working tree's: its snapshot): workspace.blob reads a file of either, to
 // show the lines around a change.
@@ -163,7 +163,7 @@ export interface Hunk {
   newStart: number
   lines: string[]
 }
-// One file's change as a tool_result carries it (src/diff.ts). write: the tool wrote the file whole (a new one).
+// One file's change as a tool_result carries it (src/lib/diff.ts). write: the tool wrote the file whole (a new one).
 // cut: its hunks are only the start of its change, or none of it (capDiff; the result's patchCut has the totals).
 export interface FileDiff {
   path: string
@@ -245,7 +245,7 @@ export const NEEDS_V2 = (version: string) =>
 export const isV1 = (version: string | null | undefined) => !!version && /^(opencode )?v?1\./.test(version.trim())
 
 // A tool result's output, thinking and an error message as logged, at most: hostd cuts them after redacting
-// (hostd/redact.ts capRedacted), so a secret is never cut in half. Adapters send them whole.
+// (lib/redact.ts capRedacted), so a secret is never cut in half. Adapters send them whole.
 export const TEXT_CAP = 4000
 export const TASK_CMD = 500
 // A running command's live output (Notifications.output) at most: its last OUTPUT_LINES lines, OUTPUT_TAIL characters.
@@ -472,7 +472,7 @@ export type AgentEvent =
       kind?: StepKind
       locations?: Location[]
     }
-  // diff: the files the call changed, per file (src/diff.ts capDiff; patchCut: cut short, with the full totals)
+  // diff: the files the call changed, per file (src/lib/diff.ts capDiff; patchCut: cut short, with the full totals)
   | {
       type: 'tool_result'
       id: string
@@ -507,7 +507,7 @@ export type AgentEvent =
   // A plan's answer (session.approve of an ExitPlanMode ask): to, the chat it was handed off to, which runs it (host: on
   // that host, a copy of this chat); message,
   // the human's words with it (a deny's reason, an approval's note), shown on the plan and not as a user message of their own.
-  // by: who answered when not the human: 'rule', the rule named by rule (rules.ts ruleText), message its why;
+  // by: who answered when not the human: 'rule', the rule named by rule (lib/rules.ts ruleText), message its why;
   // 'reviewer', an auto chat's reviewer, risk its rating and message its why; 'agent', the agent closed the ask
   // (ask_closed): withdrawn (deny), or allowed on its own side (allow). stop: the human's deny stopped the turn too.
   | {
@@ -772,7 +772,7 @@ export interface Session {
   // Derived by hostd: out of the feed, and who turned it off (FeedOff); absent: in it. Off: no feed tools or rules, no
   // wakes, a tag of it refused.
   feedOff?: FeedOff
-  // Its name on the board (ducks.ts handleFor), tagged @handle; aliases: its former handles, tagged still. Absent: a chat
+  // Its name on the board (lib/ducks.ts handleFor), tagged @handle; aliases: its former handles, tagged still. Absent: a chat
   // a build before handles made, tagged by its id alone.
   handle?: string
   aliases?: string[]

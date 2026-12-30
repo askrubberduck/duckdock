@@ -9,8 +9,8 @@ import { codex } from '../adapters/codex.ts'
 import { fake } from '../adapters/fake.ts'
 import { adapterOf } from '../adapters/index.ts'
 import { opencode } from '../adapters/opencode.ts'
+import { git } from '../node/git.ts'
 import type { AdapterFactory, Project, Session, SessionEvent, Workspace, WorkspaceStatus } from '../protocol.ts'
-import { git } from './git.ts'
 import {
   answered,
   chat,

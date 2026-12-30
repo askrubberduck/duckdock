@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Right panel for the selected workspace: the PR's head (panel-pr.tsx), then Changes (the list, changes.tsx; a file opens
-// in the main view, diff.tsx), Checks (the PR's, pr-checks.tsx), Ticket (the workspace's, tickets.ts), Artifacts, Files,
+// in the main view, diff.tsx), Checks (the PR's, pr-checks.tsx), Ticket (the workspace's, trackers/tickets.ts), Artifacts, Files,
 // Status; the scripts are in the dock (dock.tsx). Refetches when `tick` moves (Status' fetch, a turn_end or a script
 // exit in this workspace, or a script run).
 import { type ReactNode, useRef } from 'react'

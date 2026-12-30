@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 
 import { t } from '../i18n/index.ts'
-import { asGroupId } from '../ids.ts'
 import type { HostKit, KitScript, KitTool, LibraryKit, VaultEntry } from '../protocol.ts'
+import { asGroupId } from '../protocol/ids.ts'
 import { askChoices, kitHostLook, vaultLook } from './kit-look.ts'
 
 const G = asGroupId('00000000-0000-4000-8000-000000000000')

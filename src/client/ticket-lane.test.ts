@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import { type FactoryItem, type FactoryLog, type FactoryVerdict, type Session } from '../protocol.ts'
+import { asProjectId, asSessionId, asWorkspaceId } from '../protocol/ids.ts'
 import { factoryItem, stand } from './lane-fixture.ts'
 import { cardsOf, chatLane, hasPr, taskOf } from './ticket-lane.ts'
 

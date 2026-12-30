@@ -1,5 +1,5 @@
 // JSON-RPC methods of the workspace domain: name -> result (rpc.ts Methods).
-import type { BlobInfo, DiffAt, MovedTree, MoveMeta, TaskMeta } from '../params-schema.ts'
+import type { BlobInfo, DiffAt, MovedTree, MoveMeta, TaskMeta } from '../schema/params/params.ts'
 import type { Artifact, ArtifactThread, FileContent } from './artifact.ts'
 import type { AgentKind } from './base.ts'
 import type { PrDetail, PullRequest } from './pr.ts'

@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 
-import { asProjectId } from '../ids.ts'
 import { SCREEN_FRAME, type ScreenPin } from '../protocol.ts'
+import { asProjectId } from '../protocol/ids.ts'
 import { readDump } from './android-tree.ts'
 import { pinAt, placesOf } from './device-pins.ts'
 import { createRefs } from './device-tree.ts'

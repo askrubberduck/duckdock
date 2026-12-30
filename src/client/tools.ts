@@ -1,5 +1,5 @@
-import { applyPatch, content, hunk, lineOf as hunkLine, unified } from '../diff.ts'
 import { t, tn, type MsgKey } from '../i18n/index.ts'
+import { applyPatch, content, hunk, lineOf as hunkLine, unified } from '../lib/diff.ts'
 // Claude Code's tool rows: an MCP tool's display name, and a file change's lines; what an approval would do.
 import {
   bareToolName,
@@ -42,7 +42,7 @@ const byBare =
     const n = bareToolName(name)
     return n !== undefined && Object.hasOwn(table, n) ? table[n] : undefined
   }
-// The approval question of duckdock's own dispatcher tools (mcp.ts), in app and TUI alike.
+// The approval question of duckdock's own dispatcher tools (mcp/mcp.ts), in app and TUI alike.
 export const duckdockAsk = byBare({
   factory_enqueue: 'ap.factoryEnqueue',
   ticket_edit: 'ap.ticketEdit',
@@ -91,7 +91,7 @@ export const approvalQuestion = (a: { tool: string; input: unknown; before?: Tic
   return k ? t(k) : t('ap.tool', { tool })
 }
 
-// duckdock's own tools (mcp.ts) by what a call does, in the app and the TUI alike (DD-171, DD-172). say: words to other
+// duckdock's own tools (mcp/mcp.ts) by what a call does, in the app and the TUI alike (DD-171, DD-172). say: words to other
 // chats (#, the board: board.ts boardSayOf) or to the factory (⚡: factorySayOf), an outgoing bubble; effect: a write
 // outside the chat, a verb row with its key that never folds; ticket: a write to tickets, a verb row that folds, its
 // keys in the fold's head (did); read: a verb row that folds. factory_ask and
@@ -547,7 +547,7 @@ export function askChanges(tool: string, input: unknown): Change[] {
 // A ticket_edit's ask with the ticket hostd read for it (approval_request.before): its title before and after when it
 // changes, and its description's change, the unchanged lines at either end folded as an Edit's. None without before
 // (the read failed): the ask shows its input.
-const FOLD = 3 // unchanged lines kept either side of a change, as diff.ts's context
+const FOLD = 3 // unchanged lines kept either side of a change, as lib/diff.ts's context
 export function ticketEditOf(a: { tool: string; input: unknown; before?: TicketBefore }) {
   const b = a.before,
     o = (a.input ?? {}) as { title?: unknown; body?: unknown }

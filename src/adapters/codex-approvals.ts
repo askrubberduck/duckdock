@@ -1,6 +1,6 @@
-import { CODEX_REQUESTS, codexRequest, type CodexItem, type CodexRequest } from '../external-codex-schema.ts'
 import { type ApprovalDecision } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
+import { CODEX_REQUESTS, codexRequest, type CodexItem, type CodexRequest } from '../schema/external/codex.ts'
+import { parse } from '../schema/settings.ts'
 
 export const requestOf = (method: string, params: unknown): CodexRequest | null =>
   CODEX_REQUESTS.has(method) ? parse(codexRequest, { method, params }, method) : null

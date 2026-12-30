@@ -3,11 +3,11 @@ import { afterEach, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
-import { asHelperId } from '../ids.ts'
+import { git } from '../node/git.ts'
 import type { AdapterFactory, Bot, Helper, Project, Result, Session, SessionEvent, SessionId } from '../protocol.ts'
+import { asHelperId } from '../protocol/ids.ts'
 import { type AskEvent, askOut } from './bot-asks.ts'
 import { mailPace } from './bot-mail.ts'
-import { git } from './git.ts'
 import { cleanup, client, repo, start, temp, until } from './hostd-harness.ts'
 import { fakeSlack, type Posted } from './slack-fixture.ts'
 

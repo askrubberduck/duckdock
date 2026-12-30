@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { asSessionId } from '../ids.ts'
+import { asSessionId } from '../protocol/ids.ts'
 import { renameParams } from './ducks.ts'
 
 // A chat's rename is one line in both frontends: its title, then @handle; an @name at its end sets the handle.

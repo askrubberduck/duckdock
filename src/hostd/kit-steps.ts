@@ -1,9 +1,9 @@
 // A kit's commands on this host (hostd/kit-run.ts): each runs into the kit's log, and a tool's run keeps its state here
 // (queued, running, asks, failed, its time), over what is on the host (toolLook). An installer that waits for an
 // answer is asks (KitAsk) till new output, and kit.answer writes the human's line to it.
+import { killGroup, userHome } from '../node/proc.ts'
 import { HostError, KIT_BUSY, KIT_LOG, type KitAsk, type KitTool, logTail, type Params } from '../protocol.ts'
 import { exec as run } from './host-ops.ts'
-import { killGroup, userHome } from './proc.ts'
 
 export const PKG_MS = 15 * 60_000 // a package's install at most
 // What a kit's command runs with: the host env, the kit's secrets in it, and what to redact.

@@ -2,11 +2,11 @@
 // box-apple.ts (Apple's container, a VM for each). Both are a program whose exec reaches into a container.
 import { createHash } from 'node:crypto'
 
-import type { ImageParts } from '../params-box-schema.ts'
+import { exitOf, killGroup, runFile } from '../node/proc.ts'
 import { ALIVE, type BoxEngineState } from '../protocol.ts'
+import type { ImageParts } from '../schema/params/box.ts'
 import RELAY from './box-relay.py' with { type: 'text' }
 import { type BoxUse, measured, readUse } from './box-use.ts'
-import { exitOf, killGroup, runFile } from './proc.ts'
 import { type End, programEnd, through } from './splice.ts'
 
 export const HOME = '/home/sandbox'

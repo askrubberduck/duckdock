@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { asProjectId } from '../ids.ts'
+import { asProjectId } from '../protocol/ids.ts'
 import { LIST_RETRY, LIST_TTL, modelsOf } from './scope.ts'
 import type { Client } from './types.ts'
 

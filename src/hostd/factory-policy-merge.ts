@@ -10,7 +10,7 @@ import {
   factOf,
   whyText,
 } from '../protocol.ts'
-import { type Ticket, blockerCleared } from '../tickets.ts'
+import { type Ticket, blockerCleared } from '../trackers/tickets.ts'
 import { reviewPassed } from './factory-policy-verdict.ts'
 import { isDoc, FP } from './factory-policy.ts'
 import type { ItemRow } from './factory-store.ts'

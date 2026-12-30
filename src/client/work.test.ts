@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 
-import { asProjectId, asWorkspaceId } from '../ids.ts'
 import type { Project, PullRequest, Session, SessionStatus, Workspace } from '../protocol.ts'
-import { keyOf, type Ticket, type TicketList } from '../tickets.ts'
+import { asProjectId, asWorkspaceId } from '../protocol/ids.ts'
+import { keyOf, type Ticket, type TicketList } from '../trackers/tickets.ts'
 import type { HostState } from './types.ts'
 import { closed, dropAct, workCards, type Card, type Column } from './work.ts'
 

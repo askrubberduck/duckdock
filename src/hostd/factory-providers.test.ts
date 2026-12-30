@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { git } from '../node/git.ts'
 import {
   agentOf,
   reviewerOf,
@@ -18,7 +19,6 @@ import {
 import { accountProbe, resetAccounts } from './accounts.ts'
 import { openDb } from './db.ts'
 import { createFactoryStore } from './factory-store.ts'
-import { git } from './git.ts'
 import {
   act,
   agent,

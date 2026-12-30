@@ -8,9 +8,10 @@ import { readdir, readFile } from 'node:fs/promises'
 import { cpus, totalmem } from 'node:os'
 import { join } from 'node:path'
 
-import { ttlCache } from '../cache.ts'
-import type { Lifetime } from '../lifetime.ts'
-import type { BoxAsk } from '../params-box-schema.ts'
+import { ttlCache } from '../lib/cache.ts'
+import type { Lifetime } from '../lib/lifetime.ts'
+import { limits } from '../node/limits.ts'
+import { runFile } from '../node/proc.ts'
 import {
   boxLimits,
   type BoxList,
@@ -23,13 +24,12 @@ import {
   type PoolRoom,
   type WorkspaceId,
 } from '../protocol.ts'
-import { type BoxSettings, machineId, parse } from '../settings-schema.ts'
+import type { BoxAsk } from '../schema/params/box.ts'
+import { type BoxSettings, machineId, parse } from '../schema/settings.ts'
 import { appleFits, appleThere, boxApple } from './box-apple.ts'
 import { boxDocker } from './box-docker.ts'
 import type { BoxEngine } from './box-engine.ts'
 import { turns } from './in-turn.ts'
-import { limits } from './limits.ts'
-import { runFile } from './proc.ts'
 import { available, cpuMeter } from './system.ts'
 
 const DAY_MS = 24 * 3_600_000

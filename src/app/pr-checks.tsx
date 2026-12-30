@@ -3,13 +3,13 @@
 // To chat sends a failed one's log to the agent; two or more failed: each for all, above the list.
 import { Fragment, useEffect, useState } from 'react'
 
-import { ttlCache } from '../cache.ts'
 import { CHECK_ROLE } from '../client/look.ts'
 import { notify } from '../client/notices.ts'
 import { checkTiming } from '../client/prs.ts'
 import { msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
+import { ttlCache } from '../lib/cache.ts'
 import { forgeCan, type PrCheck, type ProjectId } from '../protocol.ts'
 import { Link, links } from './markdown.tsx'
 import { type PrActs } from './pr-parts.tsx'

@@ -1,10 +1,10 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { errorHead } from '../lib/redact.ts'
+import { checkBranch, git, gitLimits, gitOp, hasRef, netEnv, tryGit } from '../node/git.ts'
+import { runFile } from '../node/proc.ts'
 import { HostError, type Params, type Workspace, type WorkspaceId, type WorkspaceStatus } from '../protocol.ts'
-import { checkBranch, git, gitLimits, gitOp, hasRef, netEnv, tryGit } from './git.ts'
-import { runFile } from './proc.ts'
-import { errorHead } from './redact.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
 type Port = {

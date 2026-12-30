@@ -1,7 +1,7 @@
 // A factory item as hostd puts it on the wire, its counts, metrics, reviews and logs. Free of zod and node imports: the app bundles it.
-import type { ProjectId, SessionId, WorkspaceId } from '../params-schema.ts'
-import type { AgentConfig } from '../settings-schema.ts'
-import { wilson } from '../stats.ts'
+import { wilson } from '../lib/stats.ts'
+import type { ProjectId, SessionId, WorkspaceId } from '../schema/params/params.ts'
+import type { AgentConfig } from '../schema/settings.ts'
 import type { AgentKind } from './base.ts'
 import { type FactoryKind, type FactoryWrite, type LineProject } from './factory-line.ts'
 import type { FactoryClassBy } from './factory-models.ts'
@@ -296,7 +296,7 @@ export interface FactoryFact {
   detail: string
   writes?: true
 }
-// brief: the ticket's part of the prompt the builder gets (tickets.ts draftOf; tracker text, untrusted; read again at
+// brief: the ticket's part of the prompt the builder gets (trackers/tickets.ts draftOf; tracker text, untrusted; read again at
 // the run's first start). blocks: the factory's own parts of it, in the prompt's order, the brief between instruction
 // (with why) and similar: instruction (the line's), kind (the kind's own
 // instruction, the owner's), why (the epic it serves and the project's goal), similar (past tasks like it); an empty

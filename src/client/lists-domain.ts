@@ -6,7 +6,7 @@ import { defineDomain, reduce } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
 
 import type { Result } from '../protocol.ts'
-import type { RepoEntry, TicketList } from '../tickets-shared.ts'
+import type { RepoEntry, TicketList } from '../trackers/shared.ts'
 
 type List = 'prs' | 'tickets'
 type ListsState = {

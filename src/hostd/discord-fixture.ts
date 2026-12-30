@@ -1,6 +1,6 @@
 // Discord as a bot meets it: the REST API and the Gateway, in this process. A session that goes on gets its later events
 // again; a thread exists once it is opened.
-import { discord } from '../bot-discord.ts'
+import { discord } from '../messengers/discord.ts'
 import { until } from './hostd-harness.ts'
 
 type DiscordPost = { id: string; channel: string; body: any; edits: number }

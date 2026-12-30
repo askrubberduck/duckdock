@@ -1,7 +1,8 @@
 // A host's PRs: pr.list and pr.view, cached by project, the PR edits (pr.ready, pr.merge, pr.edit…), pr.rerun and
-// pr.checkLog, through the project's forge (forges.ts), and the PR poll for autoArchiveOnMerge. The forge runs with
+// pr.checkLog, through the project's forge (forges/forges.ts), and the PR poll for autoArchiveOnMerge. The forge runs with
 // the host env (GH_TOKEN may be a secret).
-import { flights, ttlCache } from '../cache.ts'
+import { flights, ttlCache } from '../lib/cache.ts'
+import { limits } from '../node/limits.ts'
 import {
   checksSum,
   forgeCan,
@@ -19,7 +20,6 @@ import {
   forgeInfo,
 } from '../protocol.ts'
 import type { Db } from './db.ts'
-import { limits } from './limits.ts'
 import type { Sessions } from './sessions.ts'
 import type { Settings } from './settings.ts'
 

@@ -1,7 +1,7 @@
+import { limits } from '../node/limits.ts'
 import { because } from '../protocol.ts'
 import type { ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { limits } from './limits.ts'
 import { runCheck } from './scripts.ts'
 
 // The check stage: the project's check, in the worktree as its scripts run (scripts.ts), before a round's reviewers, or

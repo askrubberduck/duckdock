@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
+import { asProjectId, asSessionId, asWorkspaceId } from '../protocol/ids.ts'
 import { openDb } from './db.ts'
 
 const dirs: string[] = []

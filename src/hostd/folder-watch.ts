@@ -3,8 +3,8 @@
 // - macOS tells each watch its changes through fseventsd. When the system starts fseventsd again, each watch made before
 //   stays silent. A new pid of fseventsd is that start. Seen on a Mac under memory pressure (2026-12-22).
 // - Any other silence: a full look now and then finds what a watch missed.
-import type { Lifetime } from '../lifetime.ts'
-import { runFile } from './proc.ts'
+import type { Lifetime } from '../lib/lifetime.ts'
+import { runFile } from '../node/proc.ts'
 
 const FSEVENTSD_MS = 30_000,
   RECHECK_MS = 10 * 60_000

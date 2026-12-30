@@ -6,7 +6,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, truncateSync,
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
-import { asProjectId } from '../ids.ts'
+import { git } from '../node/git.ts'
+import { STYLE_TEXT } from '../node/settings-layers.ts'
 import {
   type AdapterFactory,
   type AdapterStart,
@@ -19,11 +20,10 @@ import {
   type Trust,
   type Workspace,
 } from '../protocol.ts'
+import { asProjectId } from '../protocol/ids.ts'
 import { openDb } from './db.ts'
-import { git } from './git.ts'
 import { cleanup, client, repo, settingsEnv, start, temp, until, waitStatus } from './hostd-harness.ts'
 import { BOARD_RULES } from './sessions-board.ts'
-import { STYLE_TEXT } from './settings-layers.ts'
 import { createSettings, readProjectFile } from './settings.ts'
 
 afterEach(cleanup)

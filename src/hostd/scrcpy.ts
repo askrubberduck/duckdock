@@ -5,8 +5,8 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
 import { join } from 'node:path'
 
+import { runFile, within } from '../node/proc.ts'
 import { kept } from './download.ts'
-import { runFile, within } from './proc.ts'
 import type { Packet } from './screen-device.ts'
 
 const VERSION = '5.2'

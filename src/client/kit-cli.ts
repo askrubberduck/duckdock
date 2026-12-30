@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join, resolve } from 'node:path'
 
 import { KIT_AGENTS } from '../agents.ts'
-import { encodeKit, filesOf, kitOf, readKit, shortVersion } from '../kit.ts'
+import { encodeKit, filesOf, kitOf, readKit, shortVersion } from '../kits/kit.ts'
 import type { GroupId, HostGroups, LibraryKit, Method, Params } from '../protocol.ts'
 import { download, uploaded } from './attach.ts'
 import { groupList, groupsWord, kitSlug, kitSource, reviewText } from './kit-look.ts'

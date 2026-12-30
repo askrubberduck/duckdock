@@ -6,7 +6,7 @@ import type { Database } from 'bun:sqlite'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-import { type Kit, scriptSteps, sha256 } from '../kit.ts'
+import { type Kit, scriptSteps, sha256 } from '../kits/kit.ts'
 import type { KitScript } from '../protocol.ts'
 import type { KitEnv, KitSteps } from './kit-steps.ts'
 import { table } from './schema.ts'

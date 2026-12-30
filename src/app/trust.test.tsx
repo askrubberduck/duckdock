@@ -2,8 +2,8 @@ import { expect, test } from 'bun:test'
 
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import { asProjectId } from '../ids.ts'
 import type { Project } from '../protocol.ts'
+import { asProjectId } from '../protocol/ids.ts'
 import { TrustIcon } from './settings-project.tsx'
 
 const proj = (trustColor: Project['trustColor'], trustMode: Project['trustMode'] = 'ask'): Project => ({

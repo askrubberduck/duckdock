@@ -1,9 +1,9 @@
 // The bots' conversations in a messenger: one account speaks for all of them, and each message says which bot wrote it.
 // What it shows is read from the chats' own logs and laid in the messenger's mail, so what a restart or a lost connection
 // cuts short is laid there again.
-import type { Inbound, Outbound, Place } from '../bot-port.ts'
 import { namesHint, trimDollars } from '../client/look.ts'
 import { langOf, locale, type MsgKey, t } from '../i18n/index.ts'
+import type { Inbound, Outbound, Place } from '../messengers/port.ts'
 import {
   BOT_KINDS,
   type BotKind,

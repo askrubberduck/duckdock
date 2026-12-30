@@ -1,9 +1,9 @@
+import { prepPkgs } from '../../kits/setup-kit.ts'
+import { aliasOf, blockError, extra, kv, type Resolved, validKeyFile } from '../../lib/sshconfig.ts'
 import { VERSION } from '../../protocol.ts'
 import type { Prep } from '../../serve/prep.ts'
 import type { CheckStep } from '../deploy.ts'
 import { prepPrompts, prepSteps } from '../host-prep.ts'
-import { prepPkgs } from '../setup-kit.ts'
-import { aliasOf, blockError, extra, kv, type Resolved, validKeyFile } from '../sshconfig.ts'
 // Add host and Settings › Connection without ssh: made-up ~/.ssh/config aliases, duckdock's own blocks in memory. A
 // check fails at connect for ~/.ssh/id_rsa (the host takes no such key), for mac-mini's unknown host key until trusted, and
 // passes otherwise.

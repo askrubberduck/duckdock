@@ -4,8 +4,8 @@ import { join } from 'node:path'
 
 import type { Subprocess } from 'bun'
 
-import { self } from '../hostd/bridge.ts'
-import { freePort, lines } from '../hostd/proc.ts'
+import { self } from '../node/bridge.ts'
+import { freePort, lines } from '../node/proc.ts'
 import { proxyFlag } from './browser.ts'
 import { alive, commandOf, loginLog } from './held.ts'
 import { tunnel } from './tunnel.ts'

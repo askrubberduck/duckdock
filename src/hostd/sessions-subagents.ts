@@ -1,5 +1,6 @@
 import { AGENT_TRAITS } from '../agents.ts'
-import { ttlCache } from '../cache.ts'
+import { ttlCache } from '../lib/cache.ts'
+import { hostLayersFactory } from '../node/settings-layers.ts'
 import {
   canSubchat,
   spawnPick,
@@ -18,7 +19,6 @@ import {
 } from '../protocol.ts'
 import { ask, askerOf, gateEnv, UNCLEAR } from './decide.ts'
 import type { Ctx, Deps } from './sessions.ts'
-import { hostLayersFactory } from './settings-layers.ts'
 
 type Port = {
   runningFor: (from: Session, but?: string) => number

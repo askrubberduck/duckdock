@@ -1,8 +1,8 @@
 import { statSync } from 'node:fs'
 
+import { capRedacted } from '../lib/redact.ts'
 import { liveIn, refNames, refsBlock, refsIn, taggable, type Session } from '../protocol.ts'
 import { unfence, unfenced } from './handoff.ts'
-import { capRedacted } from './redact.ts'
 import { attr } from './sessions-frame.ts'
 import type { Ctx, Deps } from './sessions.ts'
 

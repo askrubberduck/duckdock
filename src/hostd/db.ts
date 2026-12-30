@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { chmodSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
+import { ensureHome } from '../node/home.ts'
 import { ACTIVITY, chatKind, DEFAULT_REMOTE, ranModel, REPLY, saidOf, WAITING_TYPES, waiting } from '../protocol.ts'
 import type {
   AgentEvent,
@@ -41,11 +41,11 @@ import type {
   WorkspaceId,
   WorkspaceMode,
 } from '../protocol.ts'
-import type { BoxChoice, PeerHost } from '../settings-schema.ts'
+import { asProjectId, asSessionId, asWorkspaceId } from '../protocol/ids.ts'
+import type { BoxChoice, PeerHost } from '../schema/settings.ts'
 import { chatSearchTables, OWN, searchChats } from './chat-search.ts'
 import type { Kept } from './folder-sync.ts'
 import { heavyTables } from './heavy-log.ts'
-import { ensureHome } from './home.ts'
 import type { PoolList } from './pool.ts'
 import { type Bind, sqlIn, table } from './schema.ts'
 import { usageTables } from './usage.ts'

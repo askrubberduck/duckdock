@@ -3,7 +3,7 @@ import { afterEach, expect, spyOn, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, createElement, Fragment } from 'react'
 
-import { asProjectId } from '../ids.ts'
+import { asProjectId } from '../protocol/ids.ts'
 import { until } from '../test-hostd.ts'
 import { readFactory, useFactoryList, useReady } from './factory-reads.ts'
 import { FAILS } from './host-domain.ts'

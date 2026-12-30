@@ -13,9 +13,9 @@ import {
   togglePlugin,
 } from '../../client/kit-edit.ts'
 import { AGENT_NAME } from '../../client/look.ts'
-import { dropped, SETUP_GROUPS, REC, SETUP_ITEMS, type SetupId, setupLines, setupPlan } from '../../client/setup-kit.ts'
 import { t } from '../../i18n/index.ts'
-import { duckFirst, duckSkillsFirst, recPlugin, recSkill } from '../../marketplaces.ts'
+import { duckFirst, duckSkillsFirst, recPlugin, recSkill } from '../../kits/marketplaces.ts'
+import { dropped, SETUP_GROUPS, REC, SETUP_ITEMS, type SetupId, setupLines, setupPlan } from '../../kits/setup-kit.ts'
 import type { AgentKind, Marketplace, MarketPlugin } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import type { Item } from './pop.ts'

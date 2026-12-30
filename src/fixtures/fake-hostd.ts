@@ -5,7 +5,7 @@ import { appendFileSync } from 'node:fs'
 
 import { fake } from '../adapters/fake.ts'
 import { startServer } from '../hostd/server.ts'
-import { watchdog } from '../hostd/watchdog.ts'
+import { watchdog } from '../node/watchdog.ts'
 import type { AdapterFactory } from '../protocol.ts'
 
 const factory: AdapterFactory = async (o) => {

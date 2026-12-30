@@ -4,8 +4,8 @@ import { expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 
-import { asSessionId } from '../ids.ts'
 import type { QueuedMessage, SessionEvent } from '../protocol.ts'
+import { asSessionId } from '../protocol/ids.ts'
 import { QueueStrip } from './chat-queue.tsx'
 import { Chat } from './chat.tsx'
 

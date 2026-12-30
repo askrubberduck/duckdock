@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { mcpEditable } from '../client/env-list.ts'
 import type { Client } from '../client/types.ts'
-import { asGroupId } from '../ids.ts'
+import { asGroupId } from '../protocol/ids.ts'
 import { mcpPatch, saveMcp, type Draft } from './settings-host-mcp.tsx'
 
 const d = (x: Partial<Draft>): Draft => ({

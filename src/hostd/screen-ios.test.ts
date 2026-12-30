@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 
-import { asProjectId } from '../ids.ts'
 import { SCREEN_FRAME } from '../protocol.ts'
+import { asProjectId } from '../protocol/ids.ts'
 import { createRefs } from './device-tree.ts'
 import { cleanup, temp, until } from './hostd-harness.ts'
 import { readSimNodes } from './ios-tree.ts'

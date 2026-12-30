@@ -3,8 +3,8 @@
 // the ticket's fixVersion or label. Synced trackers (hostd serves them itself) on recorded shapes, a fake gh.
 import { afterEach, expect, test } from 'bun:test'
 
+import { git } from '../node/git.ts'
 import { originKey, type Project } from '../protocol.ts'
-import { git } from './git.ts'
 import { act, aTick, cleanup, fakeFetch, fakeGh, line, polls, type Req, until, type Mode } from './hostd-harness.ts'
 
 afterEach(cleanup)

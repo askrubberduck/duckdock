@@ -1,7 +1,7 @@
 // The host's own fonts, for a viewer that draws a page's content: with another machine's fonts its lines break elsewhere.
 import { readFile } from 'node:fs/promises'
 
-import { runFile } from './proc.ts'
+import { runFile } from '../node/proc.ts'
 
 export interface Face {
   file: string

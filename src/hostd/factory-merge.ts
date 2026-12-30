@@ -1,6 +1,8 @@
-import { ttlCache } from '../cache.ts'
-import type { ForgeCx, ForgePort, ForgePr } from '../forges.ts'
-import { sha256 } from '../kit.ts'
+import type { ForgeCx, ForgePort, ForgePr } from '../forges/forges.ts'
+import { sha256 } from '../kits/kit.ts'
+import { ttlCache } from '../lib/cache.ts'
+import { detached, gitRun } from '../node/git.ts'
+import { limits } from '../node/limits.ts'
 import {
   because,
   whyText,
@@ -13,15 +15,13 @@ import {
   hasPr,
   isOwn,
 } from '../protocol.ts'
-import type { Ticket } from '../tickets.ts'
+import type { Ticket } from '../trackers/tickets.ts'
 import { mergeBlockers, mergeFirstWait, mergeHead, shownWait, waitCode } from './factory-policy-merge.ts'
 import { lastSeat } from './factory-policy-verdict.ts'
 import { specNow, FP } from './factory-policy.ts'
 import type { Fetched } from './factory-release.ts'
 import { keysOf, whyOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { detached, gitRun } from './git.ts'
-import { limits } from './limits.ts'
 import { namedRun, runCheck } from './scripts.ts'
 
 // The merge step, [factory.merge] on an item with its PR: its facts, the merge queue, the test on the base, and the merge itself.

@@ -3,6 +3,7 @@
 // checks are GitHub's own colours (the gh- roles, tokens.css --gh-*): words on their emphasis fill, glyphs in the plain one.
 import { isAgent } from '../agents.ts'
 import { type Lang, locale, t, tn, type MsgKey } from '../i18n/index.ts'
+import { bareHost } from '../lib/https-origin.ts'
 import type {
   AgentEvent,
   AgentAuth,
@@ -46,8 +47,8 @@ import {
   type Place,
   placeOf,
 } from '../protocol.ts'
-import type { RelayTrouble, RemoteStatus } from '../serve-schema.ts'
-import type { AgentSettings, ArchiveSettings, AutoUpdate } from '../settings-schema.ts'
+import type { RelayTrouble, RemoteStatus } from '../schema/serve.ts'
+import type { AgentSettings, ArchiveSettings, AutoUpdate } from '../schema/settings.ts'
 import { acpName } from './acp.ts'
 import { archiveEvery, archivedHost, archiveStale } from './archive-rule.ts'
 import type { AutoState } from './automations.ts'
@@ -55,7 +56,6 @@ import type { ChangedFile } from './changes.ts'
 import type { ChildRow, ChildState } from './child-list.ts'
 import { checkTitle, subchatAsks } from './children.ts'
 import type { GitOp } from './git-ops-domain.ts'
-import { bareHost } from './https-origin.ts'
 import type { WayId } from './prefs.ts'
 import type { Step, StepKind } from './steps.ts'
 import { ago, type Ask, timer, tokens, type Mark } from './store.ts'

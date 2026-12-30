@@ -1,7 +1,7 @@
-import { defaultNamed } from '../ducks.ts'
+import { defaultNamed } from '../lib/ducks.ts'
+import { capRedacted } from '../lib/redact.ts'
 import { type AgentEvent, type SessionId, titleOf } from '../protocol.ts'
 import { human } from './approval-review.ts'
-import { capRedacted } from './redact.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
 // Mutable for tests.

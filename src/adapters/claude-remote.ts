@@ -3,9 +3,9 @@
 // pins its exact version.
 import type { PermissionMode as SdkPermissionMode, Query, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 
-import { claudeAiContent, claudeAnswered, claudeRemoteOn, claudeRemoteSays } from '../external-schema.ts'
 import { type AdapterEvent, HostError, type ImageInput } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
+import { claudeAiContent, claudeAnswered, claudeRemoteOn, claudeRemoteSays } from '../schema/external/external.ts'
+import { parse } from '../schema/settings.ts'
 
 type RemoteQuery = Query & {
   enableRemoteControl(on: boolean, name?: string, o?: { reattachSessionId?: string }): Promise<unknown>

@@ -20,7 +20,7 @@ import {
   type Tracker,
   type Trackers,
   type TrackersView,
-} from '../tickets-shared.ts'
+} from '../trackers/shared.ts'
 import { peekLists, scope, useDomainValue } from './scope.ts'
 
 // A key in text: DD-151 or #DD-151, upper case; none before a "…", where a cut row may have lost digits. TICKET_KEY: a whole string that is one.

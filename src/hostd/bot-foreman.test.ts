@@ -1,10 +1,10 @@
 import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 
-import type { Inbound, Outbound, Place } from '../bot-port.ts'
 import { t } from '../i18n/index.ts'
-import { asProjectId } from '../ids.ts'
+import type { Inbound, Outbound, Place } from '../messengers/port.ts'
 import { type FactoryLineTalk, HostError } from '../protocol.ts'
+import { asProjectId } from '../protocol/ids.ts'
 import { createBotForeman } from './bot-foreman.ts'
 import type { BotMail } from './bot-mail.ts'
 

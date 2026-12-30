@@ -1,12 +1,12 @@
+import { SignInError, type AdapterFactory, type AdapterStart, type AgentModule, type ListModels } from '../protocol.ts'
 import {
   acpResult,
   type AcpConfigOption,
   type AcpInitialize,
   type AcpModel,
   type AcpSession,
-} from '../external-acp-schema.ts'
-import { SignInError, type AdapterFactory, type AdapterStart, type AgentModule, type ListModels } from '../protocol.ts'
-import { isObj, isStr, parse } from '../settings-schema.ts'
+} from '../schema/external/acp.ts'
+import { isObj, isStr, parse } from '../schema/settings.ts'
 import { acpAdapter, isPlanMode, type AcpCalls, type AcpFacts, type AcpTool, type AcpToolCall } from './acp.ts'
 import { RpcReplyError } from './rpc.ts'
 

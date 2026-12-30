@@ -52,6 +52,300 @@
       "rules": {
         "typescript/await-thenable": "off"
       }
+    },
+    {
+      "files": ["src/node/**", "src/kits/**", "src/mcp/**", "src/trackers/**", "src/forges/**", "src/messengers/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/adapters/**", "**/hostd/**", "**/client/**", "**/serve/**", "**/app/**", "**/tui/**"],
+                "message": "A lower layer never imports a higher one (AGENTS.md, Folders). Move the shared code down."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/protocol/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/adapters/**", "**/hostd/**", "**/client/**", "**/serve/**", "**/app/**", "**/tui/**"],
+                "message": "A lower layer never imports a higher one (AGENTS.md, Folders). Move the shared code down."
+              },
+              {
+                "group": ["node:*", "bun", "bun:*", "zod"],
+                "message": "src/protocol stays free of node and zod: the app bundles it."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/lib/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/node/**",
+                  "**/adapters/**",
+                  "**/hostd/**",
+                  "**/client/**",
+                  "**/serve/**",
+                  "**/app/**",
+                  "**/tui/**"
+                ],
+                "message": "A lower layer never imports a higher one (AGENTS.md, Folders). Move the shared code down."
+              },
+              {
+                "group": ["node:*", "bun", "bun:*", "zod"],
+                "message": "src/lib stays free of node and zod: the app bundles it."
+              },
+              {
+                "group": ["**/schema/**"],
+                "allowTypeImports": true,
+                "message": "src/lib stays free of zod: import a schema for its type alone."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/schema/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/adapters/**",
+                  "**/hostd/**",
+                  "**/client/**",
+                  "**/serve/**",
+                  "**/app/**",
+                  "**/tui/**",
+                  "!**/client/host-prep.ts",
+                  "!**/client/journal.ts",
+                  "!**/client/look.ts",
+                  "!**/client/models.ts",
+                  "!**/client/move.ts",
+                  "!**/client/prefs.ts",
+                  "!**/serve/prep.ts"
+                ],
+                "message": "A lower layer never imports a higher one (AGENTS.md, Folders). Move the shared code down."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/adapters/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/hostd/**",
+                  "**/client/**",
+                  "**/serve/**",
+                  "**/app/**",
+                  "**/tui/**",
+                  "!**/hostd/updates.ts"
+                ],
+                "message": "A lower layer never imports a higher one (AGENTS.md, Folders). Move the shared code down."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/client/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/adapters/**",
+                  "**/hostd/**",
+                  "**/serve/**",
+                  "**/app/**",
+                  "**/tui/**",
+                  "!**/hostd/updates.ts",
+                  "!**/serve/devices.ts",
+                  "!**/serve/panel.ts",
+                  "!**/serve/prep.ts",
+                  "!**/serve/relay-wire.ts",
+                  "!**/serve/remote-cli.ts",
+                  "!**/serve/rtc-wire.ts",
+                  "!**/serve/wire.ts"
+                ],
+                "message": "A lower layer never imports a higher one (AGENTS.md, Folders). Move the shared code down."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/client/mock/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/adapters/**",
+                  "**/hostd/**",
+                  "**/serve/**",
+                  "**/app/**",
+                  "**/tui/**",
+                  "!**/hostd/automation-policy.ts",
+                  "!**/hostd/factory-path.ts",
+                  "!**/hostd/factory-policy.ts",
+                  "!**/hostd/factory-policy-line.ts",
+                  "!**/hostd/factory-policy-verdict.ts",
+                  "!**/hostd/files.ts",
+                  "!**/hostd/handoff.ts",
+                  "!**/hostd/library-marks.ts",
+                  "!**/serve/prep.ts"
+                ],
+                "message": "A lower layer never imports a higher one (AGENTS.md, Folders). Move the shared code down."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/hostd/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/client/**",
+                  "**/serve/**",
+                  "**/app/**",
+                  "**/tui/**",
+                  "!**/client/archive-restore.ts",
+                  "!**/client/archive-run.ts",
+                  "!**/client/browser.ts",
+                  "!**/client/conn.ts",
+                  "!**/client/factory-words.ts",
+                  "!**/client/foreman.ts",
+                  "!**/client/hosts.ts",
+                  "!**/client/kit-sync.ts",
+                  "!**/client/look.ts",
+                  "!**/client/models.ts",
+                  "!**/client/pool-sync.ts",
+                  "!**/client/route.ts",
+                  "!**/client/types.ts"
+                ],
+                "message": "A lower layer never imports a higher one (AGENTS.md, Folders). Move the shared code down."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/hostd/entry.ts"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/client/**", "**/app/**", "**/tui/**"],
+                "message": "A lower layer never imports a higher one (AGENTS.md, Folders). Move the shared code down."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/serve/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/app/**", "**/tui/**"],
+                "message": "A lower layer never imports a higher one (AGENTS.md, Folders). Move the shared code down."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/app/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/hostd/**", "**/tui/**"],
+                "message": "A lower layer never imports a higher one (AGENTS.md, Folders). Move the shared code down."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/tui/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/hostd/**", "**/app/**", "!**/app/ui/tokens.css"],
+                "message": "A lower layer never imports a higher one (AGENTS.md, Folders). Move the shared code down."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "src/**/*harness*",
+        "src/**/*fixture*",
+        "src/**/fixtures/**",
+        "src/client/sync-cases.ts"
+      ],
+      "rules": {
+        "eslint/no-restricted-imports": "off"
+      }
     }
   ],
   "env": {

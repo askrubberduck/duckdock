@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { asProjectId } from '../ids.ts'
+import { asProjectId } from '../protocol/ids.ts'
 import { doAct } from './factory-act.ts'
 import { shownNeed } from './lane.ts'
 import { createMockClient } from './mock.ts'

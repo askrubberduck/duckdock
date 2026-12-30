@@ -1,5 +1,5 @@
-import { ttlCache } from '../cache.ts'
-import { RELAY_TAGS } from '../params-schema.ts'
+import { ttlCache } from '../lib/cache.ts'
+import { capRedacted } from '../lib/redact.ts'
 import {
   BOARD_DEPTH,
   BOARD_PAGE,
@@ -37,10 +37,10 @@ import {
   taggable,
   shelved,
 } from '../protocol.ts'
-import { sessionTicket } from '../tickets-shared.ts'
+import { RELAY_TAGS } from '../schema/params/params.ts'
+import { sessionTicket } from '../trackers/shared.ts'
 import { boardYou, createBoardStore } from './board-store.ts'
 import { unfence } from './handoff.ts'
-import { capRedacted } from './redact.ts'
 import { attr } from './sessions-frame.ts'
 import type { Ctx, Deps } from './sessions.ts'
 

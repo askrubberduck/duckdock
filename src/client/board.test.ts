@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { asChannelId, asProjectId, asSessionId } from '../ids.ts'
 import type { Post } from '../protocol.ts'
+import { asChannelId, asProjectId, asSessionId } from '../protocol/ids.ts'
 import { boardPost as p } from './board-fixture.ts'
 import {
   boardRows,

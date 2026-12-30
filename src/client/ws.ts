@@ -1,11 +1,12 @@
-import type { ClipboardFiles } from '../client-schema.ts'
 import { t } from '../i18n/index.ts'
+import type { SetupSelection } from '../kits/setup-kit.ts'
 // Client over `duckdock serve` (wire.ts), for the web UI and tests. Browser-safe: global WebSocket only.
 // Its socket is link.ts's: a dropped one rejects pending calls (never retried) and is opened again; what a chat missed
 // meanwhile its store reads again (store.ts).
 import { type DockSettings, HostError, type Method, type Params, type Result } from '../protocol.ts'
 import type { ArchiveStatus, WorkspaceId } from '../protocol.ts'
-import type { PushKinds, RemoteAddr } from '../serve-schema.ts'
+import type { ClipboardFiles } from '../schema/client.ts'
+import type { PushKinds, RemoteAddr } from '../schema/serve.ts'
 import type { Device } from '../serve/devices.ts'
 import type { Moved } from '../serve/panel.ts'
 import type { Prep } from '../serve/prep.ts'
@@ -30,7 +31,7 @@ import type {
   Tracker,
   TrackersPatch,
   TrackersView,
-} from '../tickets.ts'
+} from '../trackers/tickets.ts'
 import type { LocalAtt } from './clip-files.ts'
 import type { CheckStep } from './deploy.ts'
 import { applyRow } from './host-rows.ts'
@@ -41,7 +42,6 @@ import type { CopyOpts, CopyResult, MoveChatOpts, MoveChatResult, MoveOpts, Move
 import type { DockRead, Links, WayId } from './prefs.ts'
 import { RTC_OPEN_MS, type SocketLike } from './rtc-socket.ts'
 import type { MoveOk } from './scope.ts'
-import type { SetupSelection } from './setup-kit.ts'
 import {
   type Client,
   type ClientUpdate,
@@ -352,7 +352,7 @@ export function createWsClient(
     stateApply: (b: Batch): Promise<{ hi: number; revs: Record<string, number> } | { busy: true }> =>
       rpc({ op: 'state.apply', by: b.client, from: b.from, ops: b.ops }),
     lostText: (lost: number): Promise<{ text: string | null }> => rpc({ op: 'state.lost', lost }),
-    // serve's trackers.json and the tickets it reaches (tickets.ts).
+    // serve's trackers.json and the tickets it reaches (trackers/tickets.ts).
     tickets: {
       config: (): Promise<TrackersView> => rpc({ op: 'trackers.get' }),
       configure: (patch: TrackersPatch): Promise<TrackersView> => rpc({ op: 'trackers.set', patch }),

@@ -3,12 +3,12 @@
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 
-import { tailscaleStatus } from '../client-schema.ts'
 import { ssh, terminalSsh, withTarget } from '../client/deploy.ts'
 import { authKeyUpload, type PrepOpts, prepCommand } from '../client/host-prep.ts'
-import { prepPkgs, type SetupId, type SetupSelection, setupKit } from '../client/setup-kit.ts'
-import { runFile } from '../hostd/proc.ts'
-import { manifestToml } from '../kit.ts'
+import { manifestToml } from '../kits/kit.ts'
+import { prepPkgs, type SetupId, type SetupSelection, setupKit } from '../kits/setup-kit.ts'
+import { runFile } from '../node/proc.ts'
+import { tailscaleStatus } from '../schema/client.ts'
 
 type Target = { alias?: string; raw?: string }
 // What the dialog sends: the script's options, the login's key file for a new user's authorized_keys (its .pub read
