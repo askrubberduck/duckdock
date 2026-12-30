@@ -1,5 +1,6 @@
 // The archive's rules that serve, the TUI and the app share (node-free: the app bundles it). Defaults: off, to "mac",
 // every 15 minutes.
+import { Duration } from '../../lib/time.ts'
 import type { ArchiveStatus, DockSettings, HostSettings } from '../../protocol.ts'
 import type { ArchiveSettings } from '../../schema/settings.ts'
 
@@ -12,7 +13,7 @@ export const archiveHere = (s: ArchiveSettings | undefined, where: 'mac' | 'hub'
   where === 'hub' ? s?.to === 'hub' : s?.to !== 'hub' || !member
 // Stale: connected, archived, and its last good run older than 3 × every.
 export const archiveStale = (s: ArchiveSettings | undefined, st: ArchiveStatus | undefined, now = Date.now()) =>
-  now - (st?.at ?? 0) > 3 * archiveEvery(s) * 60_000
+  now - (st?.at ?? 0) > 3 * archiveEvery(s) * Duration.Minute
 // A host's days past which its agent session files the archive holds go: its own, else every host's; undefined: never.
 export const archiveClean = (s: ArchiveSettings | undefined, host: string) => {
   const d = s?.hosts?.[host]?.clean ?? s?.clean

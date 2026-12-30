@@ -6,6 +6,7 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { ttlCache } from '../../lib/cache.ts'
+import { Duration } from '../../lib/time.ts'
 import { limits } from '../../node/limits.ts'
 import { runFile } from '../../node/proc.ts'
 import { HostError } from '../../protocol.ts'
@@ -23,7 +24,7 @@ export const mutagenRelease: { url: string; sha256: Record<string, string> } = {
     linux_arm64: 'bcba735aebf8cbc11da9b3742118a665599ac697fa06bc5751cac8dcd540db8a',
   },
 }
-const DOWNLOAD_MS = 15 * 60_000, // about 100 MB
+const DOWNLOAD_MS = 15 * Duration.Minute, // about 100 MB
   MAX_BYTES = 256 << 20
 
 export type MutagenFiles = ReturnType<typeof createMutagenFiles>

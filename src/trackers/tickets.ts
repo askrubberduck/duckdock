@@ -2,6 +2,7 @@
 // to it (agents "sync"; otherwise hosts never see a tracker token). Config is the client's trackers.json
 // (client/prefs.ts, trackers/config.ts). No UI imports: hostd uses it too.
 import { ttlCache } from '../lib/cache.ts'
+import { Duration } from '../lib/time.ts'
 import { originKey, type CreateReply, type TicketDraft } from '../protocol.ts'
 import { hasTracker } from './config.ts'
 import { githubTracker } from './github.ts'
@@ -68,8 +69,8 @@ const NOT_MAPPED = 'no tracker is chosen for this repo: choose one in Settings â
 // at each call, not at creation (a test stubs it for its file while one hostd serves several).
 export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fetch(url, init), login?: Login) {
   // Listings by origin apart from views: ownerOf reads the listings, so no view ever evicts one.
-  const lists = ttlCache<Promise<TicketList>>(60_000, 1000),
-    views = ttlCache<Promise<TicketView>>(60_000, 500)
+  const lists = ttlCache<Promise<TicketList>>(Duration.Minute, 1000),
+    views = ttlCache<Promise<TicketView>>(Duration.Minute, 500)
   const clear = () => (lists.clear(), views.clear())
   const req = trackerRequests(f, login)
 

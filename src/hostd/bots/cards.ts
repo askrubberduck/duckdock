@@ -5,6 +5,7 @@ import type { Database } from 'bun:sqlite'
 import { type Foreman, foremanOf, type Plain, type PlainAnswer, starts } from '../../client/factory/foreman.ts'
 import { actParams, askParams, titleOf, whyLine } from '../../client/factory/words.ts'
 import { inLang, langOf, type MsgKey, t } from '../../i18n/index.ts'
+import { Duration } from '../../lib/time.ts'
 import type { Inbound, Outbound, Place } from '../../messengers/port.ts'
 import {
   type BotKind,
@@ -40,7 +41,7 @@ type Row = {
 }
 // These stay in duckdock: to take the work over the review, its stop or a step, and to take the task off the line.
 const THERE: readonly string[] = ['toPr', 'skip', 'drop']
-const LOOK_MS = 60_000 // a look with nothing written: what moves by the clock alone
+const LOOK_MS = Duration.Minute // a look with nothing written: what moves by the clock alone
 const answerId = (a: PlainAnswer) => `a${Bun.hash(JSON.stringify(a.send)).toString(36)}`
 
 export function createBotCards(o: {

@@ -1,5 +1,6 @@
 // The mock's feed: its posts and channels, a chat's place in them, and the calls of agents that the mock has none for.
 
+import { Duration } from '../../lib/time.ts'
 import {
   chatNames,
   feedOffBy,
@@ -71,7 +72,7 @@ export function createBoard(cx: Deps, mods: () => Ctx, c: Core) {
     const h = hosts[0]!,
       [a, b = a] = h.sessions.filter((x) => x.workspace.projectId === h.sessions[0]?.workspace.projectId)
     if (a) {
-      const at = (min: number) => Date.now() - min * 60_000,
+      const at = (min: number) => Date.now() - min * Duration.Minute,
         base = { project: a.workspace.projectId, depth: 0, hidden: false, woke: [], stopped: false }
       const chat = (x: Session) => ({ kind: 'chat' as const, id: x.id, title: x.title })
       board.set(h.name, [

@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { capRedacted, redact } from '../../lib/redact.ts'
+import { Duration } from '../../lib/time.ts'
 import { checkpoint, gitLimits, netEnv, snapshot, tryGit } from '../../node/git.ts'
 import { runFile } from '../../node/proc.ts'
 import { CHECKPOINT_EVERY, type HostSettings, type WorkspaceId } from '../../protocol.ts'
@@ -15,7 +16,7 @@ export const autoRef = (w: WorkspaceId) => `refs/duckdock-checkpoints/auto-${w}`
 // An archived workspace's branch tip, kept while archive deleted the branch (deleteBranchOnArchive).
 export const tipRef = (w: WorkspaceId) => `refs/duckdock-checkpoints/branch-${w}`
 export const restoreRef = (w: WorkspaceId) => `refs/duckdock-restore/auto-${w}` // a restore's copy of it (archive/restore.ts)
-const SNAP_MS = 5 * 60_000 // a snapshot's git add: a hung clean filter or mount does not stop the rounds for good
+const SNAP_MS = 5 * Duration.Minute // a snapshot's git add: a hung clean filter or mount does not stop the rounds for good
 
 // A workspace gone or archived: its checkpoint dropped here and, best effort, on its project's remote (it may hold
 // untracked files). One a restore took (refs/duckdock-restore/auto-<id>, archive/restore.ts) has its checkpoint on the remote
@@ -80,7 +81,7 @@ export function createCheckpoints(o: {
     // Every minute (server/server.ts): a round once `every` minutes passed since the last, one round at a time.
     async tick(now = Date.now()) {
       const c = o.settings()
-      if (!c?.on || running || o.paused() || now - last < (c.every ?? CHECKPOINT_EVERY) * 60_000) return
+      if (!c?.on || running || o.paused() || now - last < (c.every ?? CHECKPOINT_EVERY) * Duration.Minute) return
       running = true
       last = now
       try {

@@ -3,6 +3,7 @@
 // answer names this machine.
 import { readRemote } from '../../client/prefs.ts'
 import type { Lifetime } from '../../lib/lifetime.ts'
+import { Duration } from '../../lib/time.ts'
 import type { RemoteDoubt } from '../../schema/serve.ts'
 import type { Front } from './front.ts'
 import { stopped, tell, told, untell } from './way-state.ts'
@@ -44,7 +45,7 @@ function keep(_port: number, life: Lifetime) {
     asking = true
     const doubt = await doubtOf(origin).finally(() => (asking = false))
     if (over) return
-    due = Date.now() + (doubt ? 10_000 : 60_000)
+    due = Date.now() + (doubt ? 10_000 : Duration.Minute)
     tell('proxy', { doubt })
     if (doubtWhy(doubt) !== said) console.error(`serve --remote: ${origin}: ${(said = doubtWhy(doubt))}`)
   }

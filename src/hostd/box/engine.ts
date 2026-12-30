@@ -2,6 +2,7 @@
 // box/apple.ts (Apple's container, a VM for each). Both are a program whose exec reaches into a container.
 import { createHash } from 'node:crypto'
 
+import { Duration } from '../../lib/time.ts'
 import { exitOf, killGroup, runFile } from '../../node/proc.ts'
 import { ALIVE, type BoxEngineState } from '../../protocol.ts'
 import type { ImageParts } from '../../schema/params/box.ts'
@@ -25,9 +26,9 @@ export const folders = (dir: string, work?: string) => [
   ...['sh', dir, HOME, work ?? ''],
 ]
 const TAIL = 64 << 10
-const CALL_MS = 60_000
+const CALL_MS = Duration.Minute
 export const mb = (gb: number) => Math.ceil(gb * 1024)
-export const LONG_MS = 10 * 60_000
+export const LONG_MS = 10 * Duration.Minute
 
 export type Box = { name: string; up: boolean }
 // use: what it took, where its container tells it.
@@ -92,7 +93,7 @@ export const words = (e: string) => e.trim().split('\n').at(-1) || 'no answer'
 export const GONE = /no such|not ?found|is not connected|already in progress/i
 
 export function engineCli(bin: 'docker' | 'container') {
-  const cli = (args: string[], ms = CALL_MS) => runFile([bin, ...args], { timeoutMs: ms })
+  const cli = (args: string[], ms: number = CALL_MS) => runFile([bin, ...args], { timeoutMs: ms })
   const must = async (args: string[], ms?: number) => {
     const r = await cli(args, ms)
     if (r.code !== 0) throw new Error(`${bin} ${args[0]}: ${r.code === null ? 'no answer in time' : words(r.stderr)}`)

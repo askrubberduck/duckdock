@@ -2,6 +2,7 @@
 // events left out, thinking left out. chatMarkdown is pure; exportChat reads the events, the caller writes the file.
 // hostd sends events redacted, so nothing here redacts.
 import { t } from '../../i18n/index.ts'
+import { isoDay } from '../../lib/time.ts'
 import { liveEvents } from '../../protocol.ts'
 import type { ApprovalDecision, Session, SessionEvent, SessionId } from '../../protocol.ts'
 import { artName } from '../artifacts.ts'
@@ -33,11 +34,6 @@ const quote = (s: string) => s.split('\n').map((l) => `> ${l}`.trimEnd())
 const output = (out: string) => {
   const f = fence(out)
   return ['<details><summary>' + t('export.output') + '</summary>', '', f, out.trimEnd(), f, '', '</details>']
-}
-// The local day, as the human's clock says it.
-const isoDay = (at: number) => {
-  const d = new Date(at)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 // The file's name: the title's slug and the day.
 export const chatFile = (title: string, at: number) =>

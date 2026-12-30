@@ -1,14 +1,14 @@
 // After the merge, without I/O: the held window, work landed outside the line, the release's facts.
 import type { ForgeLanded } from '../../../forges/forges.ts'
+import { Duration } from '../../../lib/time.ts'
 import { GIT_SHA } from '../../../node/git.ts'
 import { FACTORY_DEFAULTS, type FactoryWhy, because, type FactorySettings } from '../../../protocol.ts'
 import type { FactorySwitches } from '../../db.ts'
 import type { ItemRow } from '../store/store.ts'
-import { DAY } from './policy.ts'
 
 // When the held window of work merged at mergedAt ends, by heldDays as it is now (c: the project's factory settings).
 export const windowEnd = (mergedAt: number, c: Pick<FactorySettings, 'heldDays'> | null) =>
-  mergedAt + (c?.heldDays ?? FACTORY_DEFAULTS.heldDays) * DAY
+  mergedAt + (c?.heldDays ?? FACTORY_DEFAULTS.heldDays) * Duration.Day
 // git revert's trailer, a line of the body naming the landed SHA itself (a merge's: "…, reversing"): not a subject
 // quoting it.
 const reverts = (body: string[], sha: string) =>

@@ -16,6 +16,7 @@ import { join } from 'node:path'
 
 import { fileShaAsync } from '../../archive.ts'
 import { sha256 } from '../../kits/kit.ts'
+import { Duration } from '../../lib/time.ts'
 import { userHome } from '../../node/proc.ts'
 import { ARCHIVE_BLOCK, type ArchiveFile, type Params, type Result } from '../../protocol.ts'
 import { openVendor, type TranscriptRoots } from '../usage/scan.ts'
@@ -28,7 +29,6 @@ const MAX_FILES = 200_000
 const KEEP_LISTS = 4
 // A live SQLite file and its companions: the walk leaves them to the list's snapshot.
 const SQLITE_FILES = ['', '-wal', '-shm', '-journal']
-const DAY_MS = 86_400_000
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g // an agent session's id, in a transcript's path
 // The agent sessions of the chats kept here, live or not, now or earlier (a /clear's): a chat neither archived nor in an
 // archived workspace.
@@ -157,7 +157,7 @@ export function createArchive(o: {
     // The transcripts (a .jsonl under an agent's projects or sessions dir) past p.days that are as the archive holds them
     // (size, mtime and sha256), of no chat kept here: deleted. A file changed since, or a kept chat's, stays.
     async clean(p: Params<'archive.clean'>): Promise<Result<'archive.clean'>> {
-      const cut = Date.now() - p.days * DAY_MS,
+      const cut = Date.now() - p.days * Duration.Day,
         r = o.roots(),
         dirs = [...r.claude, ...r.codex]
       const keptNow = () =>

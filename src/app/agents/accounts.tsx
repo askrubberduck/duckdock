@@ -9,7 +9,6 @@ import {
   billingParts,
   setCharge,
   tierText,
-  ymd,
   type AccountEntry,
   type Reading,
 } from '../../client/agents/accounts.ts'
@@ -18,6 +17,7 @@ import { AGENT_NAME } from '../../client/look.ts'
 import { loadUsage } from '../../client/scope.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
+import { isoDay } from '../../lib/time.ts'
 import { AGENTS, type AgentKind } from '../../protocol.ts'
 import { useHostUsage } from '../hooks/use-host-usage.ts'
 import { UsageBar } from '../report.tsx'
@@ -173,7 +173,7 @@ function Billing({ e, onCharge }: { e: AccountEntry; onCharge?: (date: string) =
       <span className="acc-bill-val">
         {edit && charge ? (
           <ChargeInput
-            value={a?.billing?.next !== undefined ? ymd(a.billing.next) : ''}
+            value={a?.billing?.next !== undefined ? isoDay(a.billing.next) : ''}
             saved={set}
             done={(d) => (setEdit(false), d !== undefined && charge(d))}
           />

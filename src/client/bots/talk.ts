@@ -1,5 +1,6 @@
 // A bot's conversation as both frontends show it: what of its transcript is for the human, a task's row, the times.
 import { locale, t } from '../../i18n/index.ts'
+import { daysBetween } from '../../lib/time.ts'
 import {
   bareToolName,
   isSilent,
@@ -70,11 +71,9 @@ export const botName = (e: Ev<'bot_call'>) => (e.helper ? e.name : t('foreman.na
 export const didLine = ({ title, done }: { title: string; done: boolean }) =>
   t(done ? 'factory.chat.did' : 'factory.chat.missed', { title })
 export const talkTime = (ts: number, by?: string) => [clock(ts), by].filter(Boolean).join(' · ')
-const dayOf = (ts: number) => new Date(ts).setHours(0, 0, 0, 0)
-export const sameDay = (a: number, b: number) => dayOf(a) === dayOf(b)
 // Over the first message of a day: Today, Friday, December 12.
 export function dayLine(ts: number, now = Date.now()) {
-  const days = Math.round((dayOf(now) - dayOf(ts)) / 86_400_000)
+  const days = daysBetween(ts, now)
   const text =
     days < 2
       ? new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' }).format(-days, 'day')

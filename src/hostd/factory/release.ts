@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 
 import type { ForgeLanded, ForgePr } from '../../forges/forges.ts'
 import { ttlCache } from '../../lib/cache.ts'
+import { Duration } from '../../lib/time.ts'
 import { GIT_SHA, git, gitLimits, gitRun, tryGit } from '../../node/git.ts'
 import { runFile } from '../../node/proc.ts'
 import {
@@ -39,7 +40,7 @@ import { tableOf } from './policy/verdict.ts'
 import { isDoc } from './store/rows.ts'
 import { keysOf, said, wentAt, whyOf, type By, type ItemRow, type RunRow, type TicketRow } from './store/store.ts'
 
-const REVIEWS_MS = 60_000 // factory.reviews asks GitHub at most once a minute per PR
+const REVIEWS_MS = Duration.Minute // factory.reviews asks GitHub at most once a minute per PR
 const VERSION = /^v?\d+(\.\d+)+([\w.+-]*)$/
 export const isVersion = (x: string) => VERSION.test(x) && x.length <= 100 // a release's tag
 // The PR's own change at sha, against its merge base with base, as git patch-id has it; null: unread or empty. Two
@@ -221,7 +222,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       .set(dir, tryGit(dir, ['for-each-ref', '--format=%(objectname) %(refname)', 'refs/tags'], env, gitLimits.shortMs))
       .get(dir)!
   // run and SHA -> a hash of the tags its last git tag --contains saw (keptSince's 30 days and a day)
-  const tagsLooked = ttlCache<string>(31 * 86_400_000, Infinity, performance.now, true)
+  const tagsLooked = ttlCache<string>(31 * Duration.Day, Infinity, performance.now, true)
   // A landed SHA's release: the first version tag (by version order) of the project that contains it, as fetched.
   const releaseOf = async (r: ItemRow, dir: string, env: Record<string, string>, tags: Tags) => {
     if (r.release || !GIT_SHA.test(r.reason ?? '')) return
@@ -753,7 +754,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     for (const r of store.held()) once(runKey(r), () => held(r, heads, fetched, logs, tags))
     // Kept, its release still to come: looked for while it is recent.
     // ponytail: a release more than 30 days after the merge is never set; a release rule (DD-38) sets it itself.
-    for (const r of store.keptSince(Date.now() - 30 * 86_400_000)) {
+    for (const r of store.keptSince(Date.now() - 30 * Duration.Day)) {
       const dir = db.project(r.project)?.path
       if (!dir) continue
       once(`release\n${runKey(r)}`, () => {

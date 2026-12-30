@@ -4,13 +4,14 @@
 import { existsSync } from 'node:fs'
 
 import pkg from '../../../package.json'
+import { Duration } from '../../lib/time.ts'
 import { newer, UA, viaOf } from '../../node/versions.ts'
 import { siteLatest } from '../../schema/external/external.ts'
 import type { SelfUpdate } from '../types.ts'
 
 const SITE = 'https://duckdock.dev/latest.json'
 const CASK = 'https://raw.githubusercontent.com/askrubberduck/homebrew-tap/main/Casks/duckdock.rb'
-const SELF_UPDATE_MS = 3600_000
+const SELF_UPDATE_MS = Duration.Hour
 
 // How this duckdock was installed: the Linux formula (its binary in a Cellar), the macOS cask (its app is moved to
 // /Applications, so only the Caskroom says so), else neither.

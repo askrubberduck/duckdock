@@ -3,6 +3,7 @@
 // cuts short is laid there again.
 import { namesHint, trimDollars } from '../../client/look.ts'
 import { langOf, locale, type MsgKey, t } from '../../i18n/index.ts'
+import { Duration } from '../../lib/time.ts'
 import type { Inbound, Outbound, Place } from '../../messengers/port.ts'
 import {
   BOT_KINDS,
@@ -29,7 +30,6 @@ import type { createHelpers } from './helpers.ts'
 import type { BotMail } from './mail.ts'
 import { spokenTo } from './names.ts'
 
-const DAY = 86_400_000
 const PIECES = 3 // the messages that a long answer takes at most
 const SIGN = 250 // characters left for who wrote it
 
@@ -289,7 +289,7 @@ export function createBotTalk(o: {
     let e = e0
     const one = (f: () => unknown) => db.transaction(() => (f(), mail.done(kind, e.id), true))()
     if (!e.text) return one(() => e.files && reply(kind, e, { text: say(kind, 'bot.noFiles') }))
-    if (Date.now() - e.at > DAY)
+    if (Date.now() - e.at > Duration.Day)
       return one(() => reply(kind, e, { text: say(kind, 'bot.old'), note: say(kind, 'bot.oldNote') }))
     const all = bots(),
       to = spokenTo(e.text, all),

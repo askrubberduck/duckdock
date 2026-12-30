@@ -2,6 +2,7 @@
 // an item to its stage (factory/stage/review.ts). Each stage reads its facts, asks its decide in
 // factory/steps.ts, and applies it through the machine. A run's start and its builder's judgment are
 // factory/stage/build.ts's, the project's check factory/stage/check.ts's.
+import { Duration } from '../../lib/time.ts'
 import { limits } from '../../node/limits.ts'
 import {
   because,
@@ -118,7 +119,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     if (!at || !minutes || at.type === 'run') return false // a command's: its own limit
     const now = Date.now()
     if (!r.step_at || halted(r.project) || mods().lightView(r).waits.length) return (store.setStepAt(r, now), false)
-    if (now - r.step_at < minutes * 60_000) return false
+    if (now - r.step_at < minutes * Duration.Minute) return false
     const chats = midChats(r)
     hold(r, because('late', { step: nameOf(at.id), n: minutes }))
     for (const s of chats) void sessions.interrupt({ session: s.id }).catch(() => {})

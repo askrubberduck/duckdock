@@ -5,6 +5,7 @@ import { join, resolve as absolute } from 'node:path'
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
 import { sha256 } from '../../kits/kit.ts'
 import { flights, ttlCache } from '../../lib/cache.ts'
+import { Duration } from '../../lib/time.ts'
 import { agentHome, claudeJson, runFile, userHome, vendorData, which } from '../../node/proc.ts'
 import { nextMonthly, type Account, type AccountPlan, type AgentId, type AgentKind } from '../../protocol.ts'
 import { grokResult } from '../../schema/external/acp.ts'
@@ -31,7 +32,7 @@ interface Opts {
   now?: () => number
 }
 
-const cache = ttlCache<Promise<Account>>(60_000, 100)
+const cache = ttlCache<Promise<Account>>(Duration.Minute, 100)
 export const resetAccounts = () => cache.clear()
 
 // The one check of claude's login, `claude auth status --json`, for the account and the host status. Without the key,

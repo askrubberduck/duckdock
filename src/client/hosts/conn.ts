@@ -10,6 +10,7 @@ import { sharedLabs } from '../../lib/labs.ts'
 import { lifetime } from '../../lib/lifetime.ts'
 import { lineBuffer, rpcLine } from '../../lib/lines.ts'
 import { redact } from '../../lib/redact.ts'
+import { Duration } from '../../lib/time.ts'
 import { exitOf, runFile } from '../../node/proc.ts'
 import {
   ALIVE,
@@ -161,7 +162,7 @@ const FACTORY_READS: readonly Method[] = [
 // initMs: silence allowed in host.info and the lists after a connect; retryMs: the reconnect backoff's start and floor;
 // onceMs: how long a ONCE call cut by a disconnect waits for the reconnect to send it again; askMs: how long a
 // tracker.ask's answer is kept by its id
-export const connLimits = { initMs: 30_000, retryMs: 1000, onceMs: 60_000, askMs: 600_000 }
+export const connLimits = { initMs: 30_000, retryMs: 1000, onceMs: 1 * Duration.Minute, askMs: 10 * Duration.Minute }
 
 // One run at a time; asked for meanwhile, one more runs after it: the last run sees the latest state.
 const latest = (run: () => Promise<void>) => {

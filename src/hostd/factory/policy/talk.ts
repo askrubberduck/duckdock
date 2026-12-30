@@ -1,3 +1,4 @@
+import { isoDay } from '../../../lib/time.ts'
 import { type FactoryLineTalk, type ForemanFacts, type ProjectId, waitingOn } from '../../../protocol.ts'
 import { lineAnswer } from '../../../schema/external/foreman.ts'
 import { endOfDay, line, parsed } from './causes.ts'
@@ -62,7 +63,7 @@ export const talkAsk = (o: {
         : ['It has no task on the line.']),
       ...list(
         'Landed in the last days, newest first',
-        x.landed.map((y) => `- ${new Date(y.ts).toLocaleDateString('sv')} ${gist(y.title)}`),
+        x.landed.map((y) => `- ${isoDay(y.ts)} ${gist(y.title)}`),
       ),
       ...list(
         'Other questions that wait for the human',

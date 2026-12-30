@@ -1,6 +1,7 @@
 // GitHub through the host's `gh`: its own login, or GH_TOKEN in the host env. No token is read or sent here.
 import { homedir } from 'node:os'
 
+import { Duration } from '../lib/time.ts'
 import {
   checkBranch,
   GIT_SHA,
@@ -135,7 +136,7 @@ function noteList(j: GhView): PrNote[] {
 }
 
 // Repos outside any project: gh runs in the home dir. A clone or a push may take long, and never prompts.
-const LONG = 10 * 60_000
+const LONG = 10 * Duration.Minute
 
 // The login, then the orgs gh may read: without the read:org scope that read fails, and the login stands alone.
 export async function repoOwners(env: Record<string, string>) {

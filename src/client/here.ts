@@ -1,9 +1,10 @@
 // Whether the human works at this computer: serve --remote holds its pushes while they do (serve/remote/push.ts). serve and the
 // TUI tell every host (host.here). On a Mac the system says it, whatever app is in front (the human, 2026-12-23);
 // elsewhere the input in duckdock's own window does.
+import { Duration } from '../lib/time.ts'
 import type { Client } from './types.ts'
 
-const HERE = { lookMs: 15_000, idleMs: 5 * 60_000 }
+const HERE = { lookMs: 15_000, idleMs: 5 * Duration.Minute }
 
 const ioreg = (...args: string[]) =>
   new Response(Bun.spawn(['/usr/sbin/ioreg', ...args], { stdout: 'pipe', stderr: 'ignore' }).stdout).text()

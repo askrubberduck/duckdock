@@ -1,4 +1,5 @@
 // The board: posts, channels, tags, refs and peers. Free of zod and node imports: the app bundles it.
+import { Duration } from '../lib/time.ts'
 import type { AskOption, ChannelId, ProjectId, RelayAuthor, RelayChat, SessionId } from '../schema/params/params.ts'
 import { type Session, liveIn } from './session.ts'
 import type { SessionStatus } from './turn.ts'
@@ -167,5 +168,5 @@ export const factoryBody = (text: string) => text.replace(/^duckdock factory: /,
 export const THREAD_NOTES: readonly FactoryNote[] = ['task', 'rework']
 export const BOARD_DEPTH = 3,
   BOARD_WAKES = 10, // wakes of one chat per BOARD_WINDOW_MS
-  BOARD_WINDOW_MS = 10 * 60_000,
+  BOARD_WINDOW_MS = 10 * Duration.Minute,
   BOARD_PAGE = 100

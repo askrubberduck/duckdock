@@ -16,6 +16,7 @@ import { direct, marked, viaHub } from '../../client/hosts/route.ts'
 import { DOCK, PREFS, readPrefs, readRemote, TRACKERS, writePrefs } from '../../client/prefs.ts'
 import type { HostState } from '../../client/types.ts'
 import type { WayId } from '../../lib/client-choices.ts'
+import { Duration } from '../../lib/time.ts'
 import { withLock } from '../../node/flock.ts'
 import { runFile } from '../../node/proc.ts'
 import { VERSION } from '../../protocol.ts'
@@ -46,7 +47,7 @@ type Run = (
   stdin?: string | Blob,
   timeoutMs?: number,
 ) => Promise<{ ok: boolean; out: string }>
-const sshRun: Run = async (alias, cmd, stdin, timeoutMs = 60_000) => {
+const sshRun: Run = async (alias, cmd, stdin, timeoutMs = Duration.Minute) => {
   const r = await runFile([...ssh(), alias, cmd], { stdin, timeoutMs })
   return {
     ok: r.code === 0,
@@ -78,12 +79,12 @@ const routes = (to: string, hosts: string[], hub?: Hub) =>
 const ownSsh = () => (existsSync(SSH_CONFIG) ? readFileSync(SSH_CONFIG, 'utf8') : undefined)
 let queue: Promise<unknown> = Promise.resolve()
 // flock(2): a dead mover's lock is the kernel's to drop; a live one's move is waited for, up to a slow move's time.
-const MOVE_WAIT_MS = 600_000
+const MOVE_WAIT_MS = 10 * Duration.Minute
 const locked = <T>(fn: () => Promise<T>) =>
   withLock(
     join(dirname(PREFS), 'remote-move.lock'),
     MOVE_WAIT_MS,
-    `another move of the remote panel is under way for over ${MOVE_WAIT_MS / 60_000} min`,
+    `another move of the remote panel is under way for over ${MOVE_WAIT_MS / Duration.Minute} min`,
     fn,
   )
 
@@ -188,7 +189,7 @@ export function panel(
             ? ` && { [ "$(cat "$t/out")" != "[]" ] || { mkdir -p "$(dirname ${PANEL})" && mv -f "$t/p" ${PANEL}; }; }`
             : ''),
         new Blob([trackers, bytes]),
-        60_000 + bytes.length / 50,
+        Duration.Minute + bytes.length / 50,
       ) // a file part of a Blob is sent empty
       let failing: string[] | undefined
       try {
@@ -353,7 +354,10 @@ export function panel(
       queue = next.catch(() => {})
       // Failed (no answer, a move under way too long): tried again at an update a minute on.
       return next.catch(
-        (e: Error) => (log(`remote panel on ${m}: ${e.message}`), setTimeout(() => followed.delete(m), 60_000).unref()),
+        (e: Error) => (
+          log(`remote panel on ${m}: ${e.message}`),
+          setTimeout(() => followed.delete(m), Duration.Minute).unref()
+        ),
       )
     },
     status: async (): Promise<RemoteStatus> => ({ ...(await side(at()).status()), at: at() }),

@@ -5,6 +5,7 @@ import { join, relative } from 'node:path'
 import { mergedPr } from '../../forges/gh.ts'
 import type { Lifetime } from '../../lib/lifetime.ts'
 import { errorHead } from '../../lib/redact.ts'
+import { Duration } from '../../lib/time.ts'
 import {
   checkBranch,
   checkpoint,
@@ -42,7 +43,7 @@ import type { Ctx, Deps } from './sessions.ts'
 // tests; read at start.
 // ponytail: a sweep runs git status in each live worktree and snapshots a changed one (git add -A to a temp index);
 // watch it on hosts with many big trees.
-export const diffLimits = { delayMs: 2_000, sweepMs: 2 * 60_000 }
+export const diffLimits = { delayMs: 2_000, sweepMs: 2 * Duration.Minute }
 // origin: the project remote's copy (settings.remote), whatever its name.
 export type Base = { name: string; local: string | null; origin: string | null }
 

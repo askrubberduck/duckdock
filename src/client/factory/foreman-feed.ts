@@ -1,6 +1,7 @@
 // The foreman's page around its questions, for the app and the TUI: the tickets that go on without the human, in plain
 // words, and those that got done today. No codes, no keys.
 import { locale, t } from '../../i18n/index.ts'
+import { startOfDay } from '../../lib/time.ts'
 import {
   baseOf,
   type CauseMark,
@@ -149,7 +150,7 @@ const DONE = {
 } as const
 const doneAt = (to: string) => Object.entries(DONE).find(([k]) => k === to)?.[1]
 export function doneToday(toks: readonly ScreenTok[], now: number): FeedRow[] {
-  const day = new Date(now).setHours(0, 0, 0, 0)
+  const day = startOfDay(now)
   return toks.flatMap((x) => {
     const { p, i } = x,
       rows = p.log.filter((l) => l.key === i.key && l.run === i.run && l.ts >= day),

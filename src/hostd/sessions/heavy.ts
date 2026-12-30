@@ -10,6 +10,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 
 import { ttlCache } from '../../lib/cache.ts'
 import { errorHead } from '../../lib/redact.ts'
+import { Duration } from '../../lib/time.ts'
 import { tryGit } from '../../node/git.ts'
 import { limits } from '../../node/limits.ts'
 import {
@@ -61,7 +62,7 @@ const crowdNow = () => Math.max(1, loadavg()[0]! / cpus().length)
 
 export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
   const log = heavyLog(cx.db.raw)
-  const away = ttlCache<true>(60_000, Infinity) // a host that did not answer
+  const away = ttlCache<true>(Duration.Minute, Infinity) // a host that did not answer
   type Run = Pick<HeavyRun, 'project' | 'session' | 'cmd' | 'cls' | 'crowd' | 'beside' | 'waited'> & {
     files?: string | null
     release: () => void

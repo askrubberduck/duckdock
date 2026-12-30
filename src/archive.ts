@@ -24,6 +24,7 @@ import {
 import { basename, dirname, join, relative, resolve } from 'node:path'
 
 import { sha256 } from './kits/kit.ts'
+import { Duration } from './lib/time.ts'
 import {
   ARCHIVE_BLOCK,
   ARCHIVE_CLEAN_MAX,
@@ -109,7 +110,7 @@ type Read = (path: string, offset: number, length: number, put: (b: Buffer, at: 
 // its sha256 here, sent to the host in calls of ARCHIVE_CLEAN_MAX: the host deletes one only if its own sha256 matches
 // (a pull checks a tail's last bytes alone). What it deleted, all calls.
 async function cleanHost(call: HostCall, files: ArchiveFile[], days: number, local: (p: string) => string) {
-  const cut = Date.now() - days * 86_400_000
+  const cut = Date.now() - days * Duration.Day
   const held = files.filter((f) => {
     if (f.kind !== 'tail' || f.mtime >= cut) return false
     const st = statOf(local(f.path))

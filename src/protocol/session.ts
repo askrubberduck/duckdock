@@ -1,4 +1,5 @@
 // A chat: its permission, events, queue, feed marks, plans, diffs, review and the Session itself. Free of zod and node imports: the app bundles it.
+import { Duration } from '../lib/time.ts'
 import type { HelperId } from '../schema/params/base.ts'
 import type { AskOption, ParamsOf, ProjectId, SessionId, WorkspaceId } from '../schema/params/params.ts'
 import type { BoxChoice, DockSettings, GateConfig, HostSettings } from '../schema/settings.ts'
@@ -123,7 +124,7 @@ export const RISKS = ['low', 'medium', 'high', 'critical'] as const
 export type Risk = (typeof RISKS)[number]
 export const reviewVerdict = (risk: Risk, asked: boolean): 'allow' | 'ask' | 'deny' =>
   risk === 'critical' ? 'deny' : risk === 'high' && !asked ? 'ask' : 'allow'
-export const REVIEW_MS = 60_000
+export const REVIEW_MS = Duration.Minute
 export const REVIEW_STOP = { row: 3, of: 10, last: 50 } as const
 // The reviewer stops in a chat (Session.autoStop): REVIEW_STOP.row denies in a row, or .of of its .last answers.
 // denies: its answers there, newest last, true a deny.

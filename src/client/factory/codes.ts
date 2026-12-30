@@ -2,6 +2,7 @@
 // projection of its Place and fields (no protocol of its own). COND by priority FAIL > YOU > STOP > WAIT <its
 // object>; none while it runs normally. DETAIL is one "name value" fact, never a sentence. The words are board codes,
 // not translated; phrases (the YOU strip's question, the history) are the screens' own, through i18n.
+import { Duration } from '../../lib/time.ts'
 import {
   agentOf,
   reviewerOf,
@@ -239,7 +240,7 @@ export function fmt(i: FactoryItem, x: FmtCtx = {}): Fmt {
         return `merging ${prN(i)}`
       case 'HELD': {
         const h = heldWindow(i, x.config, now)
-        return h ? `${Math.ceil(h.left / 86_400_000)}d left` : 'held'
+        return h ? `${Math.ceil(h.left / Duration.Day)}d left` : 'held'
       }
       case 'RELEASE':
         return release === 'recipeRunning' ? `${tag} recipe` : `${tag} ready`

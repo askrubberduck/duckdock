@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { modules } from '../../adapters/index.ts'
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
 import { ttlCache } from '../../lib/cache.ts'
+import { Duration } from '../../lib/time.ts'
 import { runFile } from '../../node/proc.ts'
 import { BREW, newer, UA } from '../../node/versions.ts'
 import {
@@ -136,11 +137,11 @@ export async function toolUpdates(
   for (const [brew, ts] of brews) {
     asks.push(
       (async () => {
-        const up = await runFile([brew, 'update', '--quiet'], { timeoutMs: 120_000 }).catch(() => null)
+        const up = await runFile([brew, 'update', '--quiet'], { timeoutMs: 2 * Duration.Minute }).catch(() => null)
         if (up?.code !== 0) errs.push(`brew update ${up?.code === null ? 'timed out' : 'failed'}`) // outdated still answers, from what it has
-        const r = await runFile([brew, 'outdated', '--json=v2', '--greedy-auto-updates'], { timeoutMs: 60_000 }).catch(
-          () => null,
-        )
+        const r = await runFile([brew, 'outdated', '--json=v2', '--greedy-auto-updates'], {
+          timeoutMs: Duration.Minute,
+        }).catch(() => null)
         let j: {
           formulae?: { name: string; current_version: string }[]
           casks?: { name: string; current_version: string }[]
@@ -182,7 +183,7 @@ export function createUpdates(
   tag: Parameters<typeof toolUpdates>[1],
   registry: Parameters<typeof toolUpdates>[3],
 ) {
-  const cache = ttlCache<Promise<Result<'tool.updates'>>>(3600_000, 1)
+  const cache = ttlCache<Promise<Result<'tool.updates'>>>(Duration.Hour, 1)
   const ask = (p: Params<'tool.updates'>) => {
     const prev = cache.peek('updates')
     const v = cache.once('updates', p.refresh, () =>

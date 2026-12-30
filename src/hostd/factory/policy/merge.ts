@@ -1,4 +1,5 @@
 // The merge by rule and the blockers, without I/O: what a PR waits for, and whose turn it is in the merge queue.
+import { Duration } from '../../../lib/time.ts'
 import {
   type FactoryMerge,
   type FactoryVerdict,
@@ -173,7 +174,7 @@ export const shownWait = (
   if (w?.code !== 'M3none' && !(w?.code === 'M3' && Number(w.args.pending))) return w
   if (was?.code === 'M3late' && was.args.sha === w.args.sha) return was
   return factOf(was) === 'M3' && quietMs >= lateMs
-    ? because('M3late', { sha: w.args.sha!, n: Math.round(lateMs / 60_000) })
+    ? because('M3late', { sha: w.args.sha!, n: Math.round(lateMs / Duration.Minute) })
     : w
 }
 // [factory.merge] serial: a code item starts only while its project has no item in pr (inPr: its count).

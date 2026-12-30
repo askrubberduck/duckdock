@@ -5,6 +5,7 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { aliasOf, DEFAULT_BIN, extra, kv, resolved, type Resolved, validKeyFile } from '../../lib/sshconfig.ts'
+import { Duration } from '../../lib/time.ts'
 import { exitOf, runFile } from '../../node/proc.ts'
 import { type HostInfo, rpcError } from '../../protocol.ts'
 import {
@@ -80,7 +81,7 @@ export async function upload(alias: string, bin: string, to: string, then = '') 
       alias,
       `mkdir -p $(dirname ${to}) && ${unpack} > ${to}.tmp.$$ && chmod +x ${to}.tmp.$$ && mv ${to}.tmp.$$ ${to}${then}`,
     ],
-    60_000 + bytes.length / 50,
+    Duration.Minute + bytes.length / 50,
     new Blob([bytes]),
   ) // at least ~50 KB/s, plus a minute; $$: two clients at once don't share a tmp
 }

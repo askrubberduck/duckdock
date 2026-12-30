@@ -6,6 +6,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 
 import { sha256 } from '../../kits/kit.ts'
 import { ttlCache } from '../../lib/cache.ts'
+import { Duration } from '../../lib/time.ts'
 import { self } from '../../node/bridge.ts'
 import {
   HostError,
@@ -48,7 +49,7 @@ function todosText(items: TodoItem[]): string {
 }
 
 // mutable for tests. lateMs: how long a write's ask that ended unknown takes its late answer for a retry
-export const trackerLimits = { askMs: 30_000, lateMs: 86_400_000 }
+export const trackerLimits = { askMs: 30_000, lateMs: 1 * Duration.Day }
 export const NO_CLIENT = 'no duckdock client with trackers connected'
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>

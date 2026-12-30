@@ -13,6 +13,7 @@ import { ttlCache } from '../../lib/cache.ts'
 import type { Lifetime } from '../../lib/lifetime.ts'
 import { errorHead } from '../../lib/redact.ts'
 import { quote } from '../../lib/shell-words.ts'
+import { Duration } from '../../lib/time.ts'
 import { gitDirs, hasRef, symRef, tryGit } from '../../node/git.ts'
 import { limits } from '../../node/limits.ts'
 import { untilCut } from '../../node/proc.ts'
@@ -51,17 +52,17 @@ import { treePath } from '../path.ts'
 import { toFile } from '../splice.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
-const CALL_MS = 630_000 // one call in all: inside what an agent's MCP client waits (MCP_CALL_SEC)
-const RUN_MS = 600_000 // the command's end, then what it takes
+const CALL_MS = 10 * Duration.Minute + 30_000 // one call in all: inside what an agent's MCP client waits (MCP_CALL_SEC)
+const RUN_MS = 10 * Duration.Minute // the command's end, then what it takes
 const PREP_MS = 45_000 // a call waits this long at least for the container, whatever its command's timeout
 const TIMEOUT_SEC = 120
-const SETUP_MS = 20 * 60_000
+const SETUP_MS = 20 * Duration.Minute
 const READY_MS = 8000 // a chat in the pool waits no longer for another host to begin
-const QUEUED_MS = 60_000 // the same for a command that waits for a place here meanwhile: it loses nothing by it
-const WARM_MS = 10 * 60_000
-const QUICK_MS = 60 * 60_000
-const KEEP_MS = 60_000
-const LONG_KEEP_MS = 10 * 60_000 // an answer that nobody took
+const QUEUED_MS = Duration.Minute // the same for a command that waits for a place here meanwhile: it loses nothing by it
+const WARM_MS = 10 * Duration.Minute
+const QUICK_MS = Duration.Hour
+const KEEP_MS = Duration.Minute
+const LONG_KEEP_MS = 10 * Duration.Minute // an answer that nobody took
 const SOME: PoolNeed = { cores: 1, memory: 2 ** 30 } // what a sandbox's first command finds free, on a host picked for it
 const KEPT = '$HOME/.duckdock-run'
 // $1: the folder, $2: its stderr is its stdout, then the program. Its output goes to files: exec gives the end of it alone.
@@ -69,7 +70,7 @@ const WHOLE = `d="${KEPT}"; mkdir -p "$d" && : >"$d/out" && : >"$d/err" && ${TOO
 cd -- "$1" || exit 1; m=$2; shift 2
 [ "$m" ] && exec "$@" >"$d/out" 2>&1; exec "$@" >"$d/out" 2>"$d/err"`
 const WORK = '/work' // a sandbox's folder: no path of the host's
-const LATELY = 7 * 24 * 3_600_000
+const LATELY = Duration.Week
 const PROJECTS = 3 // that a host of the pool gets ready for, the last ones
 
 // One stream, so the output keeps its order.
@@ -327,7 +328,7 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
   // its branch gets into no other workspace's sandbox. No call waits for it: docker takes minutes to store one. The
   // sandbox that finds none runs setup itself, and then has it built for the next ones (build).
   const building = new Map<string, { ctl: AbortController; done: Promise<string | void> }>() // by host and image, as failed
-  const failed = ttlCache<true>(60 * 60_000, Infinity) // a setup that fails there is not tried for each sandbox
+  const failed = ttlCache<true>(Duration.Hour, Infinity) // a setup that fails there is not tried for each sandbox
   type Layer = { image: string; tree: string; locks: string }
   // sandbox: false: for the pool's commands, whose setup may use this host's network, so no sandbox starts from it.
   async function layerOf(
@@ -777,7 +778,7 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
 
   // The pool (sessions/heavy.ts): one program of the chat on another host, if its container there is ready and free. If not,
   // null, and it gets ready for the next one. An error past the program's start is of kind unknown: it may have run.
-  const cold = ttlCache<true>(30 * 60_000, Infinity) // one that could not get ready
+  const cold = ttlCache<true>(30 * Duration.Minute, Infinity) // one that could not get ready
   const warming = new Map<string, Promise<boolean>>() // true: it is ready
   async function boxQuick(s: Session, to: PeerHost, x: QuickRun): Promise<QuickEnd | null> {
     const until = Date.now() + (x.patience ?? 0)
@@ -875,7 +876,8 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
         const outs = x.outs ?? []
         // What a build left is there for no other command: here it may be another one by now.
         const clear = async () => {
-          if (outs.length) await b.exec(['rm', '-rf', '--', ...outs.map((f) => `./${f}`)], { ms: 60_000, signal })
+          if (outs.length)
+            await b.exec(['rm', '-rf', '--', ...outs.map((f) => `./${f}`)], { ms: Duration.Minute, signal })
         }
         await clear()
         const r = await b.exec(argv, { env: x.env, ms: QUICK_MS, signal })
@@ -953,10 +955,10 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
     if (used.some((x) => x.machine === to.machine && x.host === to.host)) return
     db.setSettings('boxHosts', { used: [...used.filter((x) => x.machine !== to.machine), to] })
   }
-  const asked = ttlCache<true>(10 * 60_000, Infinity) // one that does not answer
+  const asked = ttlCache<true>(10 * Duration.Minute, Infinity) // one that does not answer
   // A host of the pool gets the images of the last projects before a chat needs them: a new host at once, the others
   // once their default branch has other packages.
-  const looked = ttlCache<true>(60 * 60_000, Infinity)
+  const looked = ttlCache<true>(Duration.Hour, Infinity)
   async function ready() {
     for (const to of cx.pool() ?? [])
       for (const id of mods()

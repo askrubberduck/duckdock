@@ -5,6 +5,7 @@ import { realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import { redactStream } from '../lib/redact.ts'
+import { Duration } from '../lib/time.ts'
 import { exitOf, killGroup, psRows, runFile } from '../node/proc.ts'
 import type {
   Notifications,
@@ -25,7 +26,13 @@ import { type Broadcast, type Settings } from './settings/settings.ts'
 
 // Mutable for tests.
 // Ports: below the OS ephemeral ranges (Linux 32768+, macOS 49152+), so outgoing connections don't take them.
-export const limits = { teardownMs: 60_000, killMs: 5_000, logChars: 1 << 20, portFirst: 20000, portLast: 30000 }
+export const limits = {
+  teardownMs: 1 * Duration.Minute,
+  killMs: 5_000,
+  logChars: 1 << 20,
+  portFirst: 20000,
+  portLast: 30000,
+}
 // Output notifications are batched per script for NOTE_MS, or until NOTE_CHARS: a client gets a burst
 // in pieces it can take, not one message bigger than its send cap.
 const NOTE_MS = 50

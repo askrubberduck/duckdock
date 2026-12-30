@@ -8,6 +8,7 @@ import { flights } from '../../lib/cache.ts'
 import type { Lifetime } from '../../lib/lifetime.ts'
 import { capHead, capRedacted } from '../../lib/redact.ts'
 import { decide, ruleText } from '../../lib/rules.ts'
+import { Duration } from '../../lib/time.ts'
 import { git } from '../../node/git.ts'
 import { checkImages, createImages } from '../../node/images.ts'
 import { eventBytes } from '../../node/limits.ts'
@@ -75,7 +76,7 @@ const BUSY_EDIT =
 // An agent with no turn, approval, background task or shell run this long is stopped; the next send resumes it.
 // warmLeadMs: how long before its prompt cache lapses a keep-warm request goes (Session.keepWarm); the sweep runs
 // more often than that. Mutable for tests; read at start.
-export const idleLimits = { idleMs: 10 * 60_000, sweepMs: 30_000, warmLeadMs: 60_000 }
+export const idleLimits = { idleMs: 10 * Duration.Minute, sweepMs: 30_000, warmLeadMs: 1 * Duration.Minute }
 
 const KEEP_TASKS = 20
 
@@ -706,7 +707,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     // turn cut short (a stop, an exit, a usage limit)
     l.warm =
       completed && !l.limitHit
-        ? { ttl: use?.some((u) => (u.cache1h ?? 0) > 0) ? 60 * 60_000 : 5 * 60_000, at: Date.now(), pings: 0 }
+        ? {
+            ttl: use?.some((u) => (u.cache1h ?? 0) > 0) ? Duration.Hour : 5 * Duration.Minute,
+            at: Date.now(),
+            pings: 0,
+          }
         : undefined
     const end = await safeCheckpoint(id, ref(id, l.turn, 'end'))
     let diffstat

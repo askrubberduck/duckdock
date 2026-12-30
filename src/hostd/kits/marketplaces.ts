@@ -20,6 +20,7 @@ import {
 } from '../../kits/marketplaces.ts'
 import { ttlCache } from '../../lib/cache.ts'
 import { capRedacted } from '../../lib/redact.ts'
+import { Duration } from '../../lib/time.ts'
 import { netEnv } from '../../node/git.ts'
 import { agentHome, envOf, runFile, userHome, which } from '../../node/proc.ts'
 import type { AgentKind, HostSettings, Marketplace, MarketPlugin, Params } from '../../protocol.ts'
@@ -38,9 +39,9 @@ import { runPath } from '../host-ops.ts'
 import { inside } from '../path.ts'
 
 const CLI_MS = 30_000 // one CLI read at most
-const GIT_MS = 5 * 60_000 // a clone or fetch at most
-const READ_MS = 60_000 // a CLI's marketplace list, kept
-const CLONE_MS = 10 * 60_000 // a clone read again without a fetch this long
+const GIT_MS = 5 * Duration.Minute // a clone or fetch at most
+const READ_MS = Duration.Minute // a CLI's marketplace list, kept
+const CLONE_MS = 10 * Duration.Minute // a clone read again without a fetch this long
 const FILE_MS = 2000 // an installed list read from a file, kept: a status reads it for each plugin
 
 // A connected marketplace: its source (a kit's [[plugins]] source; null: a local path, or it comes with the agent) and

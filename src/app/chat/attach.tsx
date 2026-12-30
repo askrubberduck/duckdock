@@ -13,6 +13,7 @@ import { newId } from '../../client/journal.ts'
 import { notify } from '../../client/notices.ts'
 import { composerOf, putComposer, useComposerSlot } from '../../client/scope.ts'
 import { t } from '../../i18n/index.ts'
+import { Duration } from '../../lib/time.ts'
 import {
   cleanFileName,
   type FileRef,
@@ -684,7 +685,7 @@ const saveFile = (f: LoadFile, x: FileRef) =>
       a.href = url
       a.download = x.name
       a.click()
-      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      setTimeout(() => URL.revokeObjectURL(url), Duration.Minute)
     },
     (e: Error) => notify(e.message, 'error'),
   )

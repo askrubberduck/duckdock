@@ -1,6 +1,7 @@
 // A workspace's git as the app and the TUI show it: its status kept current, and the diff a changes view shows.
 import { useEffect, useRef, useState } from 'react'
 
+import { Duration } from '../lib/time.ts'
 import {
   isKind,
   type DiffAt,
@@ -117,7 +118,7 @@ export function useGitPoll(
   const poll = () => {
     const st = stRef.current
     if (!at?.up) return
-    if (fetch && st?.branch && st.origin && (!st.fetchedAt || Date.now() - st.fetchedAt > 2 * 60_000))
+    if (fetch && st?.branch && st.origin && (!st.fetchedAt || Date.now() - st.fetchedAt > 2 * Duration.Minute))
       void call(at.host, 'workspace.git', { id: at.ws, op: 'fetch' }).then(again, again)
     else again()
   }
@@ -129,7 +130,7 @@ export function useGitPoll(
   const pollRef = useRef(poll)
   pollRef.current = poll
   useEffect(() => {
-    const timer = setInterval(() => focused() && pollRef.current(), 60_000)
+    const timer = setInterval(() => focused() && pollRef.current(), Duration.Minute)
     return () => clearInterval(timer)
   }, [at?.host, at?.ws])
 }

@@ -1,4 +1,5 @@
 // JSON-RPC: the methods and their results, notifications, the agent-callable set, error kinds. Free of zod and node imports: the app bundles it.
+import { Duration } from '../../lib/time.ts'
 import type { FolderOpen } from '../../schema/params/folders.ts'
 import type {
   ParamsOf,
@@ -148,7 +149,7 @@ export const ONCE: readonly Method[] = [
 ]
 // A project's git remote unless project.setRemote names another (Project.remote).
 export const DEFAULT_REMOTE = 'origin'
-export const ONCE_MS = 30 * 86_400_000
+export const ONCE_MS = 30 * Duration.Day
 // The host settings' retentionDays when unset: off, everything kept (the human, 2026-11-23). A number: a ONCE row and an
 // untouched chat's events go after it (hostd/server/server.ts).
 export const RETENTION_DAYS: number | 'off' = 'off'

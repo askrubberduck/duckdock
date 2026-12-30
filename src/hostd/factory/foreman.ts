@@ -2,6 +2,7 @@
 // dispute. The human's button acts, or hostd itself where the human's level for the kind is
 // rule: only RULED's acts, only while its own facts allow it (mayRule). The model picks the act and words the note. An advice belongs to the wait it was asked on; a wait closed since shows it no more.
 import { flights } from '../../lib/cache.ts'
+import { Duration, isoDay } from '../../lib/time.ts'
 import {
   ACTS,
   actOfAnswer,
@@ -66,7 +67,7 @@ import {
   stopText,
 } from './policy/foreman.ts'
 import { limitsOf, overWeek } from './policy/line.ts'
-import { cut, DAY, descOf } from './policy/policy.ts'
+import { cut, descOf } from './policy/policy.ts'
 import { signalFacts } from './policy/signals.ts'
 import { repeatOf } from './policy/verdict.ts'
 import { createRoles } from './roles.ts'
@@ -120,7 +121,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       r.project,
       'factory: foreman',
       KEEP_SYSTEM,
-      keepsAsk({ ...told, known, today: new Date().toLocaleDateString('sv') }),
+      keepsAsk({ ...told, known, today: isoDay(Date.now()) }),
     )
     const x = out && keepsSay(out.text, known, Date.now())
     if (!x || !remember(r, about, words, x)) return
@@ -158,7 +159,8 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
   // share: of the day's dollars. The gate asks nothing by itself past a half: a backlog of proposals
   // leaves the rest to the work under way and to the human's own words.
   const spent = (project: ProjectId, more = 0, share = 1) =>
-    store.adviceUsd(project, Date.now() - DAY) + more >= (config(project)?.foreman?.maxUsd ?? FOREMAN_USD) * share
+    store.adviceUsd(project, Date.now() - Duration.Day) + more
+    >= (config(project)?.foreman?.maxUsd ?? FOREMAN_USD) * share
   async function askModel(project: ProjectId, title: string, system: string, text: string, share = 1) {
     const model = foremanModel(config(project)?.foreman)
     if (!model || cx.down || spent(project, 0, share)) return null

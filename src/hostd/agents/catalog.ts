@@ -6,6 +6,7 @@ import { AGENT_TRAITS } from '../../agents.ts'
 import { byEffort } from '../../agents.ts'
 import { sha256 } from '../../kits/kit.ts'
 import { flights, ttlCache } from '../../lib/cache.ts'
+import { Duration } from '../../lib/time.ts'
 import { limits } from '../../node/limits.ts'
 import {
   AGENTS,
@@ -32,7 +33,7 @@ import type { Db } from '../db.ts'
 import type { Broadcast, Settings } from '../settings/settings.ts'
 import { spentOf } from '../usage/usage.ts'
 
-const LOGIN_MS = 15 * 60_000 // a device code's life
+const LOGIN_MS = 15 * Duration.Minute // a device code's life
 
 export function createAgentCatalog(o: {
   db: Db
@@ -191,7 +192,7 @@ export function createAgentCatalog(o: {
   const sameWindow = (a: UsageWindow, b: UsageWindow) =>
     a.label === b.label
     && (a.resetsAt !== null && b.resetsAt !== null
-      ? Math.abs(a.resetsAt - b.resetsAt) < 60_000
+      ? Math.abs(a.resetsAt - b.resetsAt) < Duration.Minute
       : (a.resetsAt ?? b.resetsAt ?? Infinity) > Date.now())
   // Windows with what others say of them: a percentage that they lack, with its reset, and the windows that they lack.
   const filled = (windows: UsageWindow[], from: UsageWindow[]) => [

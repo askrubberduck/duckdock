@@ -9,6 +9,7 @@
 // capability, a mount, the docker socket or a variable of the host's.
 import { SANDBOX_RUNTIME } from '../../install-cmd.ts'
 import { ttlCache } from '../../lib/cache.ts'
+import { Duration } from '../../lib/time.ts'
 import { exitOf, pipeWrite } from '../../node/proc.ts'
 import { HostError } from '../../protocol.ts'
 import { available } from '../system.ts'
@@ -47,7 +48,7 @@ export function boxDocker({ id, pulls }: { id: string; pulls: boolean }): BoxEng
   const USED = /no such|not found|conflict|is being used/i // a container took the image meanwhile
 
   type Facts = Awaited<ReturnType<BoxEngine['state']>> & { vm: boolean }
-  const facts = ttlCache<Promise<Facts>>(60_000, 1)
+  const facts = ttlCache<Promise<Facts>>(Duration.Minute, 1)
   const read = async (): Promise<Facts> => {
     const none = (error: string): Facts => ({ state: 'docker', error, cpus: 0, memory: 0, vm: false })
     if (!Bun.which('docker')) return none('docker is not installed')

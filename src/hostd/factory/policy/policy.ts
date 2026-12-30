@@ -2,6 +2,7 @@
 // each takes what it decides on, the time too, and returns the decision; none reads the store, git, gh or the clock.
 import { sha256 } from '../../../kits/kit.ts'
 import { priceOf } from '../../../lib/prices.ts'
+import { Duration } from '../../../lib/time.ts'
 import { GIT_SHA } from '../../../node/git.ts'
 import {
   FACTORY_DEFAULTS as DEFAULTS,
@@ -40,7 +41,6 @@ import {
 } from '../../../trackers/tickets.ts'
 import { type Asking, type ItemRow, type RunRow, whyTextOf, type Out, type ProviderWas } from '../store/rows.ts'
 
-export const DAY = 86_400_000
 export type FactoryConfig = typeof DEFAULTS & FactorySettings & LineConfig
 export type Kinds = Record<string, FactoryKindSettings & { done: 'commits' | 'document' }>
 
@@ -156,12 +156,12 @@ export const watchNote = (
   w: { repeats: number; silentMin: number; turnMin: number },
   now: number,
 ) => {
-  const min = (t: number) => `${Math.floor((now - t) / 60_000)}m`
+  const min = (t: number) => `${Math.floor((now - t) / Duration.Minute)}m`
   return a.n >= w.repeats
     ? `repeats ${a.tool} ×${a.n}`
-    : now - a.at >= w.silentMin * 60_000
+    : now - a.at >= w.silentMin * Duration.Minute
       ? `silent ${min(a.at)}`
-      : a.turn && now - a.turn >= w.turnMin * 60_000
+      : a.turn && now - a.turn >= w.turnMin * Duration.Minute
         ? `turn ${min(a.turn)}`
         : null
 }
@@ -290,7 +290,8 @@ export const readOf = (ks: Kinds, v: TicketView & { desc?: string }) => {
 export const ticketCols = ({ at: _, spec: _s, links: _l, blockers: _b, ...cols }: ReturnType<typeof readOf>) => cols
 // A run's first start whose ticket was unreadable: when it is tried again, a minute doubling with each wait (waits) to
 // 15.
-export const unreadUntil = (waits: number | null, now: number) => now + Math.min(2 ** (waits ?? 0), 15) * 60_000
+export const unreadUntil = (waits: number | null, now: number) =>
+  now + Math.min(2 ** (waits ?? 0), 15) * Duration.Minute
 
 // The line's waits from ks on, at any depth (a proposal's too), of items still blocked (blockersOf: an item's keys, a
 // cleared one's none): one back to key is a cycle.
@@ -401,9 +402,8 @@ export const statusText = (f: {
 
 // Provider outages (DD-103).
 
-const HOUR = 3_600_000
 // A provider's next probe after waits outages (and failed probes) in a row: 5, 10, ... 60 minutes on.
-export const backoff = (waits: number, now: number) => now + Math.min(5 * 2 ** waits, 60) * 60_000
+export const backoff = (waits: number, now: number) => now + Math.min(5 * 2 ** waits, 60) * Duration.Minute
 
 // The agents of a line's builder lists (code and routine).
 export const buildersIn = (c: FactoryConfig) =>
@@ -416,7 +416,7 @@ export const maybeOut = (outs: Out[], agent: AgentKind, account: string | undefi
   outs.some((x) => x.agent === agent && (account === undefined || covers(x, agent, account)))
 
 // When an out provider is probed next: at its reset, and once an hour till then, since the human may raise the plan.
-export const probeAt = (reset: number, now: number) => Math.min(reset, now + HOUR)
+export const probeAt = (reset: number, now: number) => Math.min(reset, now + Duration.Hour)
 
 // An outage's entry for its provider (was: its row, out or back): none while it is out already (it stays as it is);
 // else out for the backoff, from its waits while out (its probe due) or back within the hour, else afresh.
@@ -426,7 +426,7 @@ export function outEntry(
   now: number,
 ): Out | null {
   if (was?.until != null && was.until > now) return null
-  const waits = was && (was.until != null || (was.back_at != null && now - was.back_at < HOUR)) ? was.waits : 0
+  const waits = was && (was.until != null || (was.back_at != null && now - was.back_at < Duration.Hour)) ? was.waits : 0
   const { err, ...rest } = e
   return { ...rest, until: backoff(waits, now), reason: err.slice(0, 300), waits: waits + 1 }
 }

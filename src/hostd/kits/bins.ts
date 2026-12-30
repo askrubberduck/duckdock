@@ -18,6 +18,7 @@ import {
 import { dirname, join } from 'node:path'
 
 import { type Kit, sha256 } from '../../kits/kit.ts'
+import { Duration } from '../../lib/time.ts'
 import type { KitTool } from '../../protocol.ts'
 import { binDir, sys } from '../host-ops.ts'
 import { table } from '../schema.ts'
@@ -81,7 +82,7 @@ export function createKitBins(o: { home: string; raw: Database; steps: KitSteps 
     if (!want) throw new Error(`${b.name}: no build for ${binPlatform()}`)
     const url = b.url.replaceAll('{os}', process.platform).replaceAll('{arch}', process.arch)
     say(kit, `fetch ${url}\n`)
-    const r = await fetch(url, { signal: AbortSignal.timeout(300_000) })
+    const r = await fetch(url, { signal: AbortSignal.timeout(5 * Duration.Minute) })
     if (!r.ok) throw new Error(`${b.name}: ${url} answered ${r.status}`)
     const dl = new Uint8Array(await r.arrayBuffer())
     if (sha256(dl) !== want) throw new Error(`${b.name}: the download's sha256 is not the kit's; nothing written`)

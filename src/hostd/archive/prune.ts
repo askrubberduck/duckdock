@@ -1,5 +1,6 @@
 // What the host drops as it ages: at the start and every PRUNE_MS (server/server.ts). One run at a time, chained; stop ends one
 // at its next step and waits for that before the DB closes.
+import { Duration } from '../../lib/time.ts'
 import { isKind, type Session, type SessionId, settled, type WorkspaceId } from '../../protocol.ts'
 import type { openDb } from '../db.ts'
 import type { Once } from '../once.ts'
@@ -57,7 +58,7 @@ export function createPrune({
   async function workspaces() {
     const days = archivedDays()
     if (days === undefined) return
-    const before = Date.now() - days * 86_400_000
+    const before = Date.now() - days * Duration.Day
     for (const w of db.workspaces()) {
       if (stopped) break
       if (w.parent || !w.archivedAt || w.archivedAt >= before || needed(w.id)) continue // a task takes its worktrees

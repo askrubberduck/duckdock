@@ -21,6 +21,7 @@ import {
 import { dirname, join, relative } from 'node:path'
 
 import { fileSha } from '../../archive.ts'
+import { Duration } from '../../lib/time.ts'
 import { git, gitLimits, netEnv, refSha, tryGit } from '../../node/git.ts'
 import { userHome } from '../../node/proc.ts'
 import type { Params, Result, WorkspaceId } from '../../protocol.ts'
@@ -34,8 +35,8 @@ const STAGE = /^\d{1,16}$/ // a stage's dir: its stamp
 const DONE = '.done' // in a stage: archive.restore marked it
 const OK = '.ok' // in a stage: its state.db's sha256 matched the archive's (archive.restore takes no other)
 const OWN = new Set([DONE, OK])
-const STALE_MS = 3_600_000 // a stage not done this long: a restore cut short, dropped by the next one
-const BEFORE_MS = 7 * 86_400_000 // what a restore replaced, kept this long (before-<stamp>)
+const STALE_MS = Duration.Hour // a stage not done this long: a restore cut short, dropped by the next one
+const BEFORE_MS = Duration.Week // what a restore replaced, kept this long (before-<stamp>)
 // A staged file's path in its stage: the target's, under $HOME relative, else under _root.
 const staged = (abs: string) =>
   abs.startsWith(userHome() + '/') ? abs.slice(userHome().length + 1) : join('_root', abs)

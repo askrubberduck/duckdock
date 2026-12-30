@@ -1,3 +1,4 @@
+import { Duration } from '../../lib/time.ts'
 import { limits } from '../../node/limits.ts'
 // A bot's own look at its projects: from time to time hostd tells it what changed there, and it decides itself what to do
 // about it. Nothing changed: it is not asked and spends nothing. Once a day it takes stock, news or not. What it chose
@@ -41,7 +42,7 @@ import type { createJournal } from './journal.ts'
 const MOST = 30 // of the chats, and of the tasks of the line, in one look
 const SAID = 300 // of a chat's last words
 const ASKED = 600 // of a question, and of an option
-const LATELY = 3 * 86_400_000 // what bot_look shows
+const LATELY = 3 * Duration.Day // what bot_look shows
 
 const TAKE = `If the human needs nothing of it, answer with ${SILENT} alone.`
 const STOCK = [

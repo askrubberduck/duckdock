@@ -3,7 +3,9 @@ import { randomInt } from 'node:crypto'
 import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
-const DOWNLOAD_MS = 60_000
+import { Duration } from '../lib/time.ts'
+
+const DOWNLOAD_MS = Duration.Minute
 
 export async function download(
   url: string,

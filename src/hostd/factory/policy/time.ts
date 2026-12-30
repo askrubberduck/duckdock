@@ -1,8 +1,8 @@
 // Where the line's tickets spend their time, without I/O: from the moves of the runs that went on it.
+import { Duration } from '../../../lib/time.ts'
 import { baseOf, isEnd, type Place, PLACES } from '../../../protocol.ts'
 
 type Moves = readonly { to_state: Place; ts: number }[]
-const MIN = 60_000
 // The middle value, and the one that nine of ten do not pass; none of no values.
 const spread = (xs: number[]) => {
   const by = [...xs].sort((a, b) => a - b),
@@ -20,7 +20,7 @@ export const staysOf = (runs: readonly Moves[], since: number) => {
         ms = at < 0 ? all : all.slice(0, at + 1)
       return ms.slice(1).flatMap((m, i) => {
         const { to_state: place, ts } = ms[i]!
-        return m.ts < since || isEnd(place) ? [] : [{ place, min: (m.ts - ts) / MIN }]
+        return m.ts < since || isEnd(place) ? [] : [{ place, min: (m.ts - ts) / Duration.Minute }]
       })
     }),
     (x) => x.place,
@@ -35,7 +35,7 @@ export const leadOf = (runs: readonly Moves[], since: number) => {
   const xs = runs.flatMap((ms) => {
     const go = ms.find((m) => m.to_state === 'queued'),
       merged = ms[mergeAt(ms)]
-    return go && merged && merged.ts >= since ? [(merged.ts - go.ts) / MIN] : []
+    return go && merged && merged.ts >= since ? [(merged.ts - go.ts) / Duration.Minute] : []
   })
   return xs.length ? spread(xs) : null
 }

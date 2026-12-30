@@ -1,3 +1,4 @@
+import { Duration } from '../lib/time.ts'
 import type { AdapterEvent, UsageWindow } from '../protocol.ts'
 
 type Limit = Extract<AdapterEvent, { type: 'usage_limit' }>
@@ -25,7 +26,7 @@ const OVERLOAD = /\brate[\s_-]*limit|\b(?:overloaded(?:_error)?|capacity|429|529
 // A turn that failed at the provider, not at the task: a usage limit or an overload. Waiting mends it.
 export const outage = (message: string) => !notALimit(message) && (QUOTA.test(message) || OVERLOAD.test(message))
 
-const UNIT: Record<string, number> = { h: 3_600_000, m: 60_000, s: 1000 }
+const UNIT: Record<string, number> = { h: Duration.Hour, m: Duration.Minute, s: 1000 }
 
 export function usageLimit(
   message: string,

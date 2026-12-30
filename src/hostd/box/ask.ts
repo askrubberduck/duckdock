@@ -2,6 +2,7 @@
 // The chat's own host is asked the same way. What the other host lacks goes there with the first create: the images, and
 // the network's.
 import { afterAnswer } from '../../lib/lines.ts'
+import { Duration } from '../../lib/time.ts'
 import { limits } from '../../node/limits.ts'
 import { within } from '../../node/proc.ts'
 import { HostError, type PoolRoom } from '../../protocol.ts'
@@ -13,7 +14,7 @@ import { turns } from './in-turn.ts'
 import { NET_BASE, type Reach, serveNet } from './net.ts'
 import type { Answers, Ask, Op } from './serve.ts'
 
-const OUT_MS = 10 * 60_000
+const OUT_MS = 10 * Duration.Minute
 const SHUT_MAX = 20
 
 // The ask is on its way; signal cuts the stream. off: it does no more.

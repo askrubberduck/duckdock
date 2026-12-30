@@ -15,6 +15,7 @@ import { isEngineTool } from '../../install-cmd.ts'
 import { ttlCache } from '../../lib/cache.ts'
 import { lifetime } from '../../lib/lifetime.ts'
 import { errorHead } from '../../lib/redact.ts'
+import { Duration } from '../../lib/time.ts'
 import { lockNow } from '../../node/flock.ts'
 import { ensureHome } from '../../node/home.ts'
 import { fit, limits } from '../../node/limits.ts'
@@ -378,7 +379,7 @@ export async function startServer(
   // PRUNE_MS (below).
   const keepMs = () => {
     const d = settings.retentionDays()
-    return d === 'off' ? Infinity : d * 86_400_000
+    return d === 'off' ? Infinity : d * Duration.Day
   }
   const once = createOnce(db.raw, Date.now, keepMs)
   // ponytail: script output goes to every client; subscribe per workspace if it gets chatty.
@@ -1015,10 +1016,10 @@ export async function startServer(
     devices: devicesOf({ android: createAndroidScreens(home), ios: createIosScreens(home) }),
     workspace: sessions.workspaceTerm,
     live: (id) => db.workspaces().some((w) => w.id === id && !w.archivedAt),
-    idleMs: () => settings.screen().idle * 60_000,
+    idleMs: () => settings.screen().idle * Duration.Minute,
   })
   life.add(screens.stop)
-  life.every(60_000, screens.tick, { unref: true, name: 'timer screens' })
+  life.every(Duration.Minute, screens.tick, { unref: true, name: 'timer screens' })
   const kitAgent = createKitAgent({
     library,
     chat: (t) => db.get(sessions.chatCaller(t))!,
@@ -1219,7 +1220,7 @@ export async function startServer(
     return r
   }
   // The agents whose login or program is gone (host.status), kept a minute or till a login's check: a task's pick leaves them out.
-  const outLast = ttlCache<Promise<AgentKind[]>>(60_000, 1)
+  const outLast = ttlCache<Promise<AgentKind[]>>(Duration.Minute, 1)
   const signedOut = () =>
     outLast.once('', false, async () => {
       const { agents, tools } = await handlers['host.status']({}, NO_SOCK)

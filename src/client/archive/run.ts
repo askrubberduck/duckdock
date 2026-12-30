@@ -7,6 +7,7 @@ import { join } from 'node:path'
 
 import { pullHost } from '../../archive.ts'
 import { validAlias } from '../../lib/sshconfig.ts'
+import { Duration } from '../../lib/time.ts'
 import { withLock } from '../../node/flock.ts'
 import { type ArchiveStatus, midTurn } from '../../protocol.ts'
 import type { ArchiveSettings, DockSettings } from '../../schema/settings.ts'
@@ -15,7 +16,7 @@ import type { Client } from '../types.ts'
 import { archiveRestore } from './restore.ts'
 import { archiveClean, archiveEvery, archivedHost, archiveHere } from './rule.ts'
 
-const AFTER_TURN_MS = 60_000
+const AFTER_TURN_MS = Duration.Minute
 const TICK_MS = 15_000
 const BUSY = 'archive: another run holds this host'
 
@@ -103,9 +104,9 @@ export function archiveRunner(o: {
       const end = turnEnd.get(h.name)
       if (
         last === undefined
-        || now - last >= archiveEvery(s) * 60_000
+        || now - last >= archiveEvery(s) * Duration.Minute
         // a turn's end, but not sooner than every / 3 after the last run: busy chats would pull every minute
-        || (end !== undefined && now - end >= AFTER_TURN_MS && now - last >= (archiveEvery(s) * 60_000) / 3)
+        || (end !== undefined && now - end >= AFTER_TURN_MS && now - last >= (archiveEvery(s) * Duration.Minute) / 3)
       )
         void run(h.name).catch(() => {}) // its failure is in its archive.json
     }

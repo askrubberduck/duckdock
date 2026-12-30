@@ -1,5 +1,6 @@
 // What the line shows: its list, an item's thread, metrics and router.
 import { wilson } from '../../lib/stats.ts'
+import { Duration } from '../../lib/time.ts'
 import {
   counted,
   originKey,
@@ -162,7 +163,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
       metrics(p: Params<'factory.metrics'>): FactoryMetrics[] {
         const days = p.days ?? 7
         const now = Date.now(),
-          since = now - days * 86_400_000
+          since = now - days * Duration.Day
         return (p.project === undefined ? db.projects().map((x) => x.id) : [p.project]).map((project) => {
           const runs = new Map<string, LogRow[]>()
           for (const l of store.logOf(project)) {
@@ -213,7 +214,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           const merged = all.filter((x) => x.real.some((l) => baseOf(l.to_state) === 'window' && l.ts >= since)),
             moved = all.filter((x) => x.real.some((l) => l.ts >= since))
           // The minutes runs waited for the human within the period, pending ones up to now.
-          const within = (a: number, b: number) => Math.max(0, Math.min(b, now) - Math.max(a, since)) / 60_000
+          const within = (a: number, b: number) => Math.max(0, Math.min(b, now) - Math.max(a, since)) / Duration.Minute
           let humanMin = 0
           for (const { k, ls, real } of all) {
             const asked: number[] = [],

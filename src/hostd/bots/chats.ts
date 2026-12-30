@@ -3,6 +3,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { Duration } from '../../lib/time.ts'
 import {
   atGate,
   type AutomationId,
@@ -47,7 +48,6 @@ export type Woken = Automation & { bot?: HelperId }
 
 type Row = ReturnType<Db['projects']>[number]
 type Journal = ReturnType<typeof createJournal>
-const DAY = 86_400_000
 const TIMES = 100 // of a cron expression that a bot gives, checked for how close they are
 export function createBotChats(o: {
   db: Db
@@ -190,7 +190,7 @@ export function createBotChats(o: {
     const all = parse(wakes, made, 'wakes') // a time that never comes would stop every automation of the host
     for (const { on } of all) {
       const times = on.kind === 'schedule' ? nextTimes(on, Date.now(), TIMES) : []
-      if (times.some((t, i) => i && t - times[i - 1]! < LOOK_MINUTES.least * 60_000))
+      if (times.some((t, i) => i && t - times[i - 1]! < LOOK_MINUTES.least * Duration.Minute))
         throw new HostError('refused', `an exact time comes at most each ${LOOK_MINUTES.least} minutes`)
     }
     return all
@@ -205,7 +205,7 @@ export function createBotChats(o: {
         && s.status === 'idle'
         && s.workspace.mode === 'worktree'
         && !s.workspace.archivedAt
-        && (s.activeAt ?? s.createdAt) < Date.now() - DAY
+        && (s.activeAt ?? s.createdAt) < Date.now() - Duration.Day
         && !db.sessionOpts(s.id).call
       )
         await tidy(o, s).catch(() => {}) // the next sweep takes it
@@ -433,7 +433,7 @@ export function createBotChats(o: {
           s.talk
           && !shelved(s)
           && !(s.helper && helpers.has(s.helper))
-          && (s.activeAt ?? s.createdAt) < Date.now() - DAY
+          && (s.activeAt ?? s.createdAt) < Date.now() - Duration.Day
         )
           void sessions.archive({ session: s.id }).catch(() => {}) // the next sweep takes it
       void tidyTasks()

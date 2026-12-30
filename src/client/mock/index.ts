@@ -1,5 +1,6 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
 import { ttlCache } from '../../lib/cache.ts'
+import { Duration } from '../../lib/time.ts'
 import { nativeOf, termOf, tmuxName } from '../../lib/tmux.ts'
 import type {
   AgentEvent,
@@ -188,7 +189,8 @@ export function createMockClient(
   const once = <R>(key: string, m: Method, run: () => R): R => {
     const hit = done.get(key)
     if (hit !== undefined) return (JSON.parse(hit) as { r: R }).r
-    if (ran.has(key)) throw new HostError('done', `${m} ran over ${ONCE_MS / 86_400_000} days ago: its result is gone`)
+    if (ran.has(key))
+      throw new HostError('done', `${m} ran over ${ONCE_MS / Duration.Day} days ago: its result is gone`)
     const r = run()
     ran.add(key)
     done.set(key, JSON.stringify({ r }))
@@ -207,7 +209,7 @@ export function createMockClient(
       s1.connected = true
       deps.emit({ type: 'hosts', host: s1.name })
     }, 8000)
-  }, 60000)
+  }, Duration.Minute)
   const { api: host, ...h } = createHosts(deps, mods, seed)
   const { api: workspaces, ...w } = createWorkspaces(deps, mods, seed)
   const { api: hub, ask: hubAsk, drop: hubDrop, hubMembers, joinedTo, lines: hubLines } = createHub(deps, mods)

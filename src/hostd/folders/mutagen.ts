@@ -9,6 +9,7 @@ import type { z } from 'zod'
 
 import { lineBuffer } from '../../lib/lines.ts'
 import { quote } from '../../lib/shell-words.ts'
+import { Duration } from '../../lib/time.ts'
 import { self } from '../../node/bridge.ts'
 import { exitOf, runFile, within } from '../../node/proc.ts'
 import { type ConflictFile, MAX_FOLDER_FILES, type ProblemFile } from '../../protocol.ts'
@@ -18,8 +19,8 @@ import type { FolderEngine, PairId, PairState } from './engine.ts'
 import { type MutagenFiles, VERSION } from './mutagen-files.ts'
 
 const START_MS = 15_000,
-  CALL_MS = 60_000, // a create or a resume waits for the other machine
-  MAX_WAIT_MS = 60_000 // between two starts of a daemon that ends
+  CALL_MS = Duration.Minute, // a create or a resume waits for the other machine
+  MAX_WAIT_MS = Duration.Minute // between two starts of a daemon that ends
 // Mutagen halts a pair by itself, with no option against it, if one side lost its root or all of its files at once.
 const HALTED: Record<string, string> = {
   'halted-on-root-deletion': 'the folder was gone on one side. Nothing was deleted on the other side',
@@ -78,7 +79,7 @@ export function createMutagen(o: {
     cleared = false, // its end is wanted
     timer: Timer | undefined
 
-  async function run(args: string[], timeoutMs = CALL_MS) {
+  async function run(args: string[], timeoutMs: number = CALL_MS) {
     const r = await runFile([bin, ...args], { env, timeoutMs, signal: quit.signal })
     if (r.code === 0) return r.stdout
     // it draws its progress with \r before the error

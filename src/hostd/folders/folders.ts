@@ -11,6 +11,7 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { ttlCache } from '../../lib/cache.ts'
+import { Duration } from '../../lib/time.ts'
 import {
   centerRow,
   foldersOn,
@@ -64,8 +65,8 @@ type Row = Name & {
   pair?: Pair & { opening: string }
 }
 
-const RETRY_MS = 60_000, // a pair that did not start; it doubles up to MAX_RETRY_MS
-  MAX_RETRY_MS = 30 * 60_000
+const RETRY_MS = Duration.Minute, // a pair that did not start; it doubles up to MAX_RETRY_MS
+  MAX_RETRY_MS = 30 * Duration.Minute
 const key = (x: Name) => `${x.group}/${x.folder}`
 const hash = (x: unknown) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 40)
 const textOf = (e: unknown) => String((e as Error)?.message ?? e)

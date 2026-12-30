@@ -25,6 +25,7 @@ import { relay } from '../../client/relay.ts'
 import { openState, type Snapshot } from '../../client/state.ts'
 import type { Screen, Terminal } from '../../client/types.ts'
 import { lifetime } from '../../lib/lifetime.ts'
+import { Duration } from '../../lib/time.ts'
 import { termName, termOf, tmuxAttach, tmuxName, tmuxNew, tmuxVerb } from '../../lib/tmux.ts'
 import { ALIVE, REMOTE_DENIED, VERSION } from '../../protocol.ts'
 import { callMac } from '../../protocol/relay-wire.ts'
@@ -185,7 +186,7 @@ export async function main() {
   const seenAt = new Map<string, number>()
   const seen = (device: string) => {
     const now = Date.now()
-    if (now - (seenAt.get(device) ?? 0) > 60_000) (seenAt.set(device, now), devices.seen(device, now))
+    if (now - (seenAt.get(device) ?? 0) > Duration.Minute) (seenAt.set(device, now), devices.seen(device, now))
   }
 
   // Web Push (remote/push.ts): what a chat tells, at once; every 10 s while a device is subscribed, each connected host's Needs

@@ -1,6 +1,7 @@
 // The human's one talk with the foreman about every line of the host: one call without tools an answer. It moves nothing
 // by itself: hostd puts a queued task first on the human's order or button, and keeps an order for the foreman on their
 // yes. A project whose foreman is off is not in it.
+import { Duration, isoDay } from '../../lib/time.ts'
 import {
   FOREMAN_USD,
   type FactoryLineTalk,
@@ -20,7 +21,6 @@ import {
 import type { Ctx, Deps } from './factory.ts'
 import { headOf } from './policy/causes.ts'
 import { foremanModel } from './policy/foreman.ts'
-import { DAY } from './policy/policy.ts'
 import { inTurn, TALK_SYSTEM, talkAsk, TALKED, type TalkLine, type TalkTask, talkSays } from './policy/talk.ts'
 import { keysOf, type LineTalkRow } from './store/store.ts'
 
@@ -91,16 +91,16 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
     const usd = (n: number) => `$${n.toFixed(2)}`,
       week = store
         .listItems(project)
-        .filter((r) => r.updated_at >= now - 7 * DAY)
+        .filter((r) => r.updated_at >= now - 7 * Duration.Day)
         .reduce((n, r) => n + mods().lightView(r).costUsd, 0)
-    return `The tasks that moved in the last 7 days cost ${usd(week)} in all, each over its whole life. ${cap ? `Of that, ${usd(mods().weekSpent(project))} of ${usd(cap)} a week went on work that the line took with no go from the human. ` : ''}You yourself spent ${usd(store.adviceUsd(project, now - DAY))} in the last day.`
+    return `The tasks that moved in the last 7 days cost ${usd(week)} in all, each over its whole life. ${cap ? `Of that, ${usd(mods().weekSpent(project))} of ${usd(cap)} a week went on work that the line took with no go from the human. ` : ''}You yourself spent ${usd(store.adviceUsd(project, now - Duration.Day))} in the last day.`
   }
 
   const lineOf = (id: ProjectId, now: number): TalkLine => ({
     id,
     name: db.project(id)?.name ?? '',
     queued: store.queueOf(id).length,
-    landed: store.landedLast(id, now - LANDED_DAYS * DAY, LANDED).map((x) => ({ title: headOf(x), ts: x.ts })),
+    landed: store.landedLast(id, now - LANDED_DAYS * Duration.Day, LANDED).map((x) => ({ title: headOf(x), ts: x.ts })),
     money: moneyOf(id, config(id)?.weekUsd, now),
     halted: !!halted(id),
     notes: memory
@@ -159,7 +159,7 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
         chat,
         before: said.toSorted((x, y) => x.ts - y.ts).slice(-TALKED),
         ask: asked,
-        today: new Date(now).toLocaleDateString('sv'),
+        today: isoDay(now),
       }),
     )
     const out = await mods().askModel(payer, 'factory: foreman', TALK_SYSTEM, text)
@@ -191,7 +191,8 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
     if (!may.length) throw new Error(at ? 'the foreman is off in this project' : 'the foreman is off')
     if (flying !== undefined) throw new HostError('busy', 'the foreman still answers')
     // the one with the most dollars left first, the next one if its model gives no answer
-    const left = (x: ProjectId) => (config(x)?.foreman?.maxUsd ?? FOREMAN_USD) - store.adviceUsd(x, Date.now() - DAY),
+    const left = (x: ProjectId) =>
+        (config(x)?.foreman?.maxUsd ?? FOREMAN_USD) - store.adviceUsd(x, Date.now() - Duration.Day),
       payers = may.filter((x) => !mods().spent(x)).toSorted((x, y) => left(y) - left(x))
     if (!payers.length) throw new Error("the foreman's daily limit is spent")
     // the words as the chat hides its own secrets in them
@@ -239,7 +240,7 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
           lines: settings.redactStored(store.lineTalk().map(view)),
           off: !ids.length,
           spent: ids.length > 0 && ids.every((x) => mods().spent(x)),
-          usd: ids.reduce((n, x) => n + store.adviceUsd(x, Date.now() - DAY), 0),
+          usd: ids.reduce((n, x) => n + store.adviceUsd(x, Date.now() - Duration.Day), 0),
           maxUsd: ids.reduce((n, x) => n + (config(x)?.foreman?.maxUsd ?? FOREMAN_USD), 0),
         }
       },

@@ -5,6 +5,7 @@ import { test } from 'bun:test'
 import { join } from 'node:path'
 
 import { bridge } from './hostd/hostd-harness.ts'
+import { Duration } from './lib/time.ts'
 import { git } from './node/git.ts'
 import { testHome } from './test-hostd.ts'
 import { tuiHarness } from './tui/tui-harness.ts'
@@ -19,5 +20,5 @@ test('waits to be killed', async () => {
   tui.launch()
   await tui.until('the workspaces', (s) => s.includes('Request logging'))
   console.log('UP')
-  await Bun.sleep(60_000)
+  await Bun.sleep(Duration.Minute)
 }, 70_000)

@@ -1,12 +1,12 @@
 // What a new bot could take on, told by what went on here in the last week: the human picks one, or writes their own.
+import { Duration } from '../../lib/time.ts'
 import { limits } from '../../node/limits.ts'
 import type { HelperOffer, ItemKind, Project, Result } from '../../protocol.ts'
 import type { Db } from '../db.ts'
 import type { Bind } from '../schema.ts'
 import type { Settings } from '../settings/settings.ts'
 
-const WEEK = 7 * 86_400_000
-const LONG = 2 * 3_600_000 // a chat waited for the human
+const LONG = 2 * Duration.Hour // a chat waited for the human
 const LOOKED = 5 // projects, the last used first: each costs calls of the forge's CLI
 
 export function createOffers(o: { db: Db; settings: Settings }) {
@@ -25,8 +25,8 @@ export function createOffers(o: { db: Db; settings: Settings }) {
     `)
     return db
       .list()
-      .filter((s) => s.kind === 'chat' && !s.helper && !s.parent && (s.activeAt ?? 0) > now - WEEK)
-      .filter((s) => query.get(s.id, now - WEEK, LONG, now)!.n > 0).length
+      .filter((s) => s.kind === 'chat' && !s.helper && !s.parent && (s.activeAt ?? 0) > now - Duration.Week)
+      .filter((s) => query.get(s.id, now - Duration.Week, LONG, now)!.n > 0).length
   }
   async function counted(p: Pick<Project, 'id' | 'name' | 'path'>, now: number): Promise<HelperOffer[]> {
     const { f, cx } = settings.forge(p.id, p.path, settings.hostEnv().env, true)
@@ -35,7 +35,7 @@ export function createOffers(o: { db: Db; settings: Settings }) {
         (xs) =>
           kind === 'pr'
             ? xs.filter((x) => x.open && x.pr?.failed).length
-            : xs.filter((x) => x.open && x.at > now - WEEK).length,
+            : xs.filter((x) => x.open && x.at > now - Duration.Week).length,
         () => 0, // no login, no such forge: nothing to offer there
       )
     const [checks, issues] = await Promise.all([count('pr'), count('issue')])

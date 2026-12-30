@@ -4,7 +4,7 @@
 import { Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { boardRuns } from '../../client/board/board.ts'
-import { sameDay, talkEvents } from '../../client/bots/talk.ts'
+import { talkEvents } from '../../client/bots/talk.ts'
 import { poolWaits } from '../../client/box/box.ts'
 import { useCleared } from '../../client/chat/cleared.ts'
 import type { HandoffAt, PlaceAt } from '../../client/chat/handoff.ts'
@@ -48,6 +48,7 @@ import {
   compactOf,
 } from '../../client/store.ts'
 import { t, tn } from '../../i18n/index.ts'
+import { sameDay } from '../../lib/time.ts'
 import {
   midTurn,
   type AgentId,

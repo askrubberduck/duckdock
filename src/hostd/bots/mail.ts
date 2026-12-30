@@ -4,20 +4,20 @@ import type { Database } from 'bun:sqlite'
 import { randomInt } from 'node:crypto'
 
 import { langOf, t } from '../../i18n/index.ts'
+import { Duration } from '../../lib/time.ts'
 import { BOT_PORTS } from '../../messengers/bots.ts'
 import { BotError, type BotPort, type Inbound, type Outbound, type Place } from '../../messengers/port.ts'
 import { type Bot, BOT_KINDS, type BotHealth, type BotKind, BOTS, type HelperId, HostError } from '../../protocol.ts'
 import { type Bind, table } from '../schema.ts'
 import type { secretStore } from '../settings/secrets.ts'
 
-const DAY = 86_400_000
-const KEEP = 7 * DAY // how far back a bot reads what it missed, and tells of what did not go out
-const FIND = 90 * DAY // how long a reply finds the dialog of the message that it is to
-const LINK_MS = 10 * 60_000
+const KEEP = 7 * Duration.Day // how far back a bot reads what it missed, and tells of what did not go out
+const FIND = 90 * Duration.Day // how long a reply finds the dialog of the message that it is to
+const LINK_MS = 10 * Duration.Minute
 const LINK_TRIES = 5
 const THREADS = 20 // the newest dialogs that a bot reads again after a lost connection
 // mutable for tests
-export const mailPace = { firstMs: 1000, mostMs: 60_000, giveUpMs: DAY }
+export const mailPace = { firstMs: 1000, mostMs: 1 * Duration.Minute, giveUpMs: 1 * Duration.Day }
 
 // When to try again after e, the tries before it counted.
 const pauseOf = (e: BotError, tries: number) => e.afterMs ?? Math.min(mailPace.firstMs * 2 ** tries, mailPace.mostMs)

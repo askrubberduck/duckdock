@@ -1,5 +1,6 @@
 // The providers out: an outage puts its chat's provider out, its items wait with it, a probe or the human brings it back.
 import { builtIn } from '../../agents.ts'
+import { Duration } from '../../lib/time.ts'
 import {
   midTurn,
   type Account,
@@ -167,7 +168,7 @@ export function createOutage(cx: Deps, mods: () => Ctx) {
     const o = await outFor(s.agent, was.project, s.id),
       r = current(was)
     if (!r) return
-    patch(r, { wait_until: Math.max(o?.until ?? 0, Date.now() + 60_000) }) // not again each tick
+    patch(r, { wait_until: Math.max(o?.until ?? 0, Date.now() + Duration.Minute) }) // not again each tick
     if (o) return
     // refused: the chat keeps its limit, tried again later unless it is uncertain now
     await sessions.resumeLimit({ session: s.id, seq: limit.seq }).catch(() => {})

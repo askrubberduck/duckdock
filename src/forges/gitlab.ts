@@ -1,5 +1,6 @@
 // GitLab.com and self-hosted GitLab through the host's `glab`: its own login (`glab auth login`), or GITLAB_TOKEN in
 // the host env. Each call is `glab api` on REST v4 at the repository's own host, so one login per host serves all.
+import { Duration } from '../lib/time.ts'
 import { netEnv } from '../node/git.ts'
 import { runFile } from '../node/proc.ts'
 import {
@@ -18,7 +19,7 @@ import type { ForgeCx, ForgePort, ForgePr } from './forges.ts'
 import { cannot, homeCx, logTail, ownerName, PAGES, prRef, publish, rerunEach, subjectOf } from './rest.ts'
 
 const LIMIT_MS = 30_000,
-  LONG_MS = 10 * 60_000 // a clone or a first push
+  LONG_MS = 10 * Duration.Minute // a clone or a first push
 // The owners, the repositories and a new project are gitlab.com's. shortcut: one host; take it from the login's hosts
 // (ForgeAuth.logins) once a human asks for a self-hosted GitLab here.
 const HOME_HOST = 'gitlab.com'

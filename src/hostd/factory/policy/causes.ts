@@ -2,6 +2,7 @@
 // the past tasks that its card draws.
 import type { z } from 'zod'
 
+import { isoDay } from '../../../lib/time.ts'
 import type { CauseMark, FactoryCause, FactoryCauseSeen } from '../../../protocol.ts'
 import { causeFix, causeNames } from '../../../schema/external/foreman.ts'
 import { acceptanceOf } from '../../../trackers/shared.ts'
@@ -70,7 +71,7 @@ export const parsed = <T>(text: string, schema: z.ZodType<T>, clean: <V>(v: V) =
 // The end of the day that an answer names; null: it has passed, or there is no such day.
 export const endOfDay = (day: string, now: number) => {
   const at = Date.parse(`${day}T23:59:59`)
-  return at > now && new Date(at).toLocaleDateString('sv') === day ? at : null
+  return at > now && isoDay(at) === day ? at : null
 }
 export const words = (s: string) =>
   s

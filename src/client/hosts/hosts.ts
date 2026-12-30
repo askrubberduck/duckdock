@@ -15,6 +15,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { aliasOf, blockError, DEFAULT_BIN, ERRORS, extra, kv, urlBlock, validAlias } from '../../lib/sshconfig.ts'
+import { Duration } from '../../lib/time.ts'
 import { withLock } from '../../node/flock.ts'
 import { configHome } from '../../node/proc.ts'
 import { isKind, silentSource } from '../../protocol.ts'
@@ -190,7 +191,7 @@ export function writeOwn(text: string) {
 // seconds, and two at once would each write back the file it read before the other's block. In this process a queue;
 // across processes (the app's serve, `duckdock host rm`) flock(2) on a lock file beside it (withLock).
 const LOCK = `${SSH_CONFIG}.lock`
-export const lockLimits = { waitMs: 60_000 }
+export const lockLimits = { waitMs: 1 * Duration.Minute }
 let editing: Promise<unknown> = Promise.resolve()
 export function editOwn<T>(fn: () => T | Promise<T>): Promise<T> {
   const p = editing.then(() =>

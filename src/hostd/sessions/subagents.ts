@@ -1,6 +1,7 @@
 // The agent's own subagent starts: the bounds check, the task route, and session.subagent.
 import { AGENT_TRAITS } from '../../agents.ts'
 import { ttlCache } from '../../lib/cache.ts'
+import { Duration } from '../../lib/time.ts'
 import { hostLayersFactory } from '../../node/settings-layers.ts'
 import {
   canSubchat,
@@ -96,7 +97,7 @@ export function createSubagents(cx: Deps, mods: () => Ctx, p: Port) {
   // The start then passes subagentWhy again on the model it runs.
   // ponytail: taskPick's out leaves the signed-out agents in (session.start asks them, slowly); add them if a deny
   // offers an agent that cannot start.
-  const ROUTE_TTL = 60_000
+  const ROUTE_TTL = Duration.Minute
   const HAIKU: GateConfig = { agent: 'claude', model: 'haiku' }
   type Routed = { task: string; by: 'rule' | GateConfig['agent']; reason: string; usd?: number }
   const classified = ttlCache<Promise<Routed | null>>(ROUTE_TTL, 200)

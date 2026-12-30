@@ -3,10 +3,11 @@
 import { type SyntaxStyle } from '@opentui/core'
 
 import { type HelperRow, ideas } from '../client/bots/helpers.ts'
-import { botName, dayLine, didLine, sameDay, talkTime, taskRow, type TaskState, wokenBy } from '../client/bots/talk.ts'
+import { botName, dayLine, didLine, talkTime, taskRow, type TaskState, wokenBy } from '../client/bots/talk.ts'
 import { type Ev, type Item } from '../client/chat/transcript.ts'
 import { key, sessionOf } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
+import { sameDay } from '../lib/time.ts'
 import { hasJob, type HelperOffer, type SessionId } from '../protocol.ts'
 import { cut } from './keys.ts'
 import { Gutter } from './transcript/parts.tsx'

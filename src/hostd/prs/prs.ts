@@ -2,6 +2,7 @@
 // pr.checkLog, through the project's forge (forges/forges.ts), and the PR poll for autoArchiveOnMerge. The forge runs with
 // the host env (GH_TOKEN may be a secret).
 import { flights, ttlCache } from '../../lib/cache.ts'
+import { Duration } from '../../lib/time.ts'
 import { limits } from '../../node/limits.ts'
 import {
   checksSum,
@@ -98,7 +99,7 @@ export function createPrs(o: {
   const viewRuns = flights<View>()
   // pr.rerun's checks, by project#number#url (an Actions check has one): the check's startedAt before the rerun. Until GitHub starts the new
   // attempt, gh shows the check failed with that startedAt; pr.view reads it pending meanwhile.
-  const reran = ttlCache<string>(10 * 60_000, Infinity, () => performance.now(), true)
+  const reran = ttlCache<string>(10 * Duration.Minute, Infinity, () => performance.now(), true)
   const rerunMark = (k: string, c: PrCheck) => reran.set(`${k}#${c.url}`, c.startedAt ?? '')
   const rerunning = (k: string, v: View): View => ({
     ...v,

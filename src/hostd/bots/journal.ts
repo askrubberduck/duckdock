@@ -1,10 +1,11 @@
 // What the bots did by themselves, written by hostd and not by their agents: the human reads it in About, Journal.
 import type { Database } from 'bun:sqlite'
 
+import { Duration } from '../../lib/time.ts'
 import type { HelperDeed, HelperId, SessionId } from '../../protocol.ts'
 import { type Bind, table } from '../schema.ts'
 
-const KEPT = 30 * 86_400_000
+const KEPT = 30 * Duration.Day
 const SHOWN = 100
 const TEXT = 300 // characters of what it wrote
 

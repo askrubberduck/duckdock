@@ -22,6 +22,7 @@ import {
 
 import { compactText } from '../agents.ts'
 import { words } from '../lib/shell-words.ts'
+import { Duration } from '../lib/time.ts'
 import { claudeJson } from '../node/proc.ts'
 import {
   MCP_UNASKED,
@@ -671,7 +672,7 @@ const fork: NonNullable<AdapterFactory['fork']> = async (src, o) => {
 // settings hooks (SessionStart, UserPromptSubmit, Stop) run for none: hooks are not in the prompt, so the prefix stays.
 // It ends after WARM_MS, or with o.signal: a stalled CLI holds no chat's renewals.
 const denyAll = { behavior: 'deny', message: 'duckdock: a keep-warm request runs no tool' } as const
-const WARM_MS = 2 * 60_000
+const WARM_MS = 2 * Duration.Minute
 const warm: NonNullable<AdapterFactory['warm']> = async (o) => {
   const base = claudeOptions({ ...o, emit: () => {}, beforeTool: async () => {} }, mustExe(o), new Map())
   const abortController = new AbortController(),

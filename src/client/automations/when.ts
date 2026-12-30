@@ -1,5 +1,6 @@
 // An automation's schedule: cron and the fields that the form shows of it, and its words.
 import { locale, t } from '../../i18n/index.ts'
+import { Duration, daysBetween } from '../../lib/time.ts'
 import { type Automation, type ForgeSource } from '../../protocol.ts'
 import { span } from '../format.ts'
 import { clock } from '../look.ts'
@@ -68,10 +69,11 @@ const conditions = ({ event, author, branch, label }: ForgeSource) => [
   branch && t('auto.if.branch', { branch }),
   author !== 'team' && event !== 'release-new' && t(`auto.who.${author}`),
 ]
-export const inText = (at: number, now = Date.now()) => t('auto.in', { time: span(Math.max(60_000, at - now), ' ') })
+export const inText = (at: number, now = Date.now()) =>
+  t('auto.in', { time: span(Math.max(Duration.Minute, at - now), ' ') })
 // Today's time alone, another day's with its date.
 export function atText(at: number, now = Date.now()) {
-  const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000)
+  const days = daysBetween(now, at)
   if (!days) return clock(at)
   const day = new Intl.DateTimeFormat(locale(), { weekday: 'short', day: 'numeric', month: 'short' }).format(at)
   return `${day}, ${clock(at)}`

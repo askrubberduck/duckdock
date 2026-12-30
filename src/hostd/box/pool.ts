@@ -2,11 +2,12 @@
 // chats here may run theirs on. A client gives its list, and the hub gives its members another one: each is whole, and
 // takes the place of the giver's own list alone. A host that left them all is out. Each giver says its list again every
 // day (client/box/pool-sync.ts): the list of one that is gone for good ends by itself.
+import { Duration } from '../../lib/time.ts'
 import type { MachineId, Params, PeerHost, PoolGiver, PoolHost } from '../../protocol.ts'
 
 // Who gives a hub's list. A host has one hub at most, so the list of the next one takes the place of the last one's.
 export const hubGiver = (hub: string) => `hub:${hub}`
-const KEEP_MS = 30 * 86_400_000 // a list that its giver did not say again
+const KEEP_MS = 30 * Duration.Day // a list that its giver did not say again
 // name: the giver's machine. at: the last time that it gave the list.
 export type PoolList = { hosts: PoolHost[]; name?: string; at: number }
 const isHub = (by: string) => by.startsWith(hubGiver(''))

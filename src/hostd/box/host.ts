@@ -10,6 +10,7 @@ import { join } from 'node:path'
 
 import { ttlCache } from '../../lib/cache.ts'
 import type { Lifetime } from '../../lib/lifetime.ts'
+import { Duration } from '../../lib/time.ts'
 import { limits } from '../../node/limits.ts'
 import { runFile } from '../../node/proc.ts'
 import {
@@ -32,7 +33,6 @@ import { boxDocker } from './docker.ts'
 import type { BoxEngine } from './engine.ts'
 import { turns } from './in-turn.ts'
 
-const DAY_MS = 24 * 3_600_000
 const GB = 2 ** 30
 const YOUNG_MS = 10_000 // the load does not show a command that began so lately
 const MIN_CORES = 0.5
@@ -539,14 +539,14 @@ export function createBoxHost(o: {
       const busy = held.has(key(w, b.name)),
         gone = !!b.workspace && !o.alive(b.workspace),
         idle = Date.now() - b.at
-      if (gone || (!busy && idle > keepDays * DAY_MS)) await remove(w, b.name)
+      if (gone || (!busy && idle > keepDays * Duration.Day)) await remove(w, b.name)
       else if (up && !busy && (idle > (e.idleMs ?? limits.boxIdleMs) || !known.has(key(w, b.name))))
         await e.down(b.name)
     }
     for (const name of there.keys()) if (!held.has(key(w, name))) await remove(w, name)
     if (kept(w).length || [...held.values()].some((h) => h.owner === w)) return
     // The images too, once the last container is gone as long and nobody asked for one: the next one starts from them.
-    if (Date.now() - statSync(join(dir, w)).mtimeMs < keepDays * DAY_MS) return
+    if (Date.now() - statSync(join(dir, w)).mtimeMs < keepDays * Duration.Day) return
     await e.clear()
     if (!kept(w).length && ![...held.values()].some((h) => h.owner === w))
       rmSync(join(dir, w), { recursive: true, force: true })
