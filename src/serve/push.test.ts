@@ -7,7 +7,7 @@ import { runInNewContext } from 'node:vm'
 
 import { createMockClient } from '../client/mock.ts'
 import { type ClientUpdate, key as chatKey } from '../client/types.ts'
-import { secretStore } from '../hostd/secrets.ts'
+import { secretStore } from '../hostd/settings/secrets.ts'
 import type { Session } from '../protocol.ts'
 import { openDevices, type PushSub } from './devices.ts'
 import {

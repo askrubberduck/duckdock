@@ -18,7 +18,7 @@ import {
   TERMINAL_MS,
   type ToolStatus,
 } from '../protocol.ts'
-import type { AcpInstall, createAcpRegistry } from './acp-registry.ts'
+import type { AcpInstall, createAcpRegistry } from './agents/acp-registry.ts'
 
 const BREW = ['/opt/homebrew/bin', '/usr/local/bin', '/home/linuxbrew/.linuxbrew/bin']
 const INSTALL_MS = 30 * 60_000 // an install or update at most
@@ -210,7 +210,7 @@ async function execPty(argv: string[], x: ExecOpts, pty: NonNullable<ExecOpts['p
 type End = Pick<HostOp, 'state' | 'code'>
 // env: an install's env (floorplan's: the claude home its chats get); status: the tool as host.status finds it;
 // reload: hostd's login PATH read again; updated: the update check run again; tag: the npm dist-tag an npm update
-// installs (updates.ts readChannel); acp: the catalog's install or update of an agent over ACP. exec, termMs: tests' fake and bound.
+// installs (agents/updates.ts readChannel); acp: the catalog's install or update of an agent over ACP. exec, termMs: tests' fake and bound.
 export function createHostOps(o: {
   changed: (ops: HostOp[]) => void
   lines: () => [string, string][]

@@ -3,7 +3,7 @@ paths:
   - "src/hostd/once.ts"
   - "src/hostd/host-ops.ts"
   - "src/hostd/sessions/turns.ts"
-  - "src/hostd/trackers.ts"
+  - "src/hostd/trackers/trackers.ts"
   - "src/client/installs.ts"
   - "src/protocol/rpc/rpc.ts"
 ---
@@ -24,5 +24,5 @@ paths:
   for good). A sync run's writes and its done share one transaction.
 - A run that waits for an effect is running until done. After a restart it is unknown: its retry gets kind
   `unknown` and runs nothing.
-- An agent's `ticket_create` and `ticket_comment` take their own `rid` (`src/hostd/trackers.ts`), never a dedupe by
+- An agent's `ticket_create` and `ticket_comment` take their own `rid` (`src/hostd/trackers/trackers.ts`), never a dedupe by
   content.

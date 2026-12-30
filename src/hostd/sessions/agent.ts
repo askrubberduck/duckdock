@@ -41,10 +41,10 @@ import {
   type StopReason,
   handoffTitle,
 } from '../../protocol.ts'
-import { resolveAccount } from '../accounts.ts'
+import { resolveAccount } from '../agents/accounts.ts'
 import { readsOnly } from '../db.ts'
-import { nativeCut } from '../handoff.ts'
 import { makeShim } from '../heavy/shim.ts'
+import { nativeCut } from './handoff.ts'
 import { bgCount, knownAccounts, ref, type Live } from './live.ts'
 import type { Check, Ctx, Deps } from './sessions.ts'
 
@@ -411,7 +411,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       return false
     }
   }
-  // A settings write (settings.ts writes): a held agent whose env's settings moved shows it; an idle one restarts at its
+  // A settings write (settings/settings.ts writes): a held agent whose env's settings moved shows it; an idle one restarts at its
   // next send (retrust).
   settings.writes.after = () => {
     for (const [id, l] of lives) {
@@ -506,7 +506,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     await (await p.catch(() => null))?.stop()
   }
 
-  // The fork's agent session at its cut (handoff.ts nativeCut, AdapterFactory.fork), the chat's to resume; the agent
+  // The fork's agent session at its cut (sessions/handoff.ts nativeCut, AdapterFactory.fork), the chat's to resume; the agent
   // its create started stops; returns its id. Undefined: no such cut, no fork, or it failed: the chat takes the
   // transcript instead.
   async function nativeFork(s: Session) {

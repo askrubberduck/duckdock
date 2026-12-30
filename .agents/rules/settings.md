@@ -1,7 +1,7 @@
 ---
 paths:
   - "src/schema/settings.ts"
-  - "src/hostd/settings.ts"
+  - "src/hostd/settings/settings.ts"
   - "src/node/settings-layers.ts"
   - "src/lib/env-over.ts"
   - "src/protocol/groups.ts"
@@ -11,7 +11,7 @@ paths:
 # Settings
 
 - A retired setting never breaks a thing and never nags (the human, 2026-11-21). Delete its key from the schema.
-  The sweep of the saved layers (`createSettings`, `src/hostd/settings.ts`) drops it silently (`unknownKey`). Show no
+  The sweep of the saved layers (`createSettings`, `src/hostd/settings/settings.ts`) drops it silently (`unknownKey`). Show no
   error, no warning and no `!` for a key that changes nothing. A key from a repo's file still shows as ignored,
   because that file is a trust boundary.
 - Only the human's layers set `factory.foreman`. `checkProject` drops it from a repo's file and shows it as ignored: an

@@ -9,7 +9,7 @@ import { encodeKit, KIT_LIMITS, type KitFiles, kitOf, manifestToml, partName, sc
 import { envOver } from '../../lib/env-over.ts'
 import { agentHome, userHome } from '../../node/proc.ts'
 import { type AgentKind, type BlobInfo, type HostSettings, type Params, SECRET_ONLY } from '../../protocol.ts'
-import type { Marketplaces } from '../marketplaces.ts'
+import type { Marketplaces } from './marketplaces.ts'
 
 // An agent's dir as its chats get it: its own under their $HOME, else its home (node/proc.ts agentHome).
 export const kitRoot = (a: AgentKind, h: HostSettings) => {

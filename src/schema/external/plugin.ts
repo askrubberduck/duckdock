@@ -3,11 +3,11 @@ import { z } from 'zod'
 import { bool as b, str as s } from '../settings.ts'
 import { obj, list } from './external.ts'
 
-// Claude Code's plugins/installed_plugins.json (host-status.ts findTools): each plugin's installs, by "name@marketplace".
+// Claude Code's plugins/installed_plugins.json (hostd/agents/host-status.ts findTools): each plugin's installs, by "name@marketplace".
 export const claudePlugins = obj({
   plugins: z.record(z.string(), list(obj({ installPath: s, version: s.nullish() }))).nullish(),
 })
-// Plugin marketplaces (hostd/marketplaces.ts). `claude plugin marketplace list --json`: source github (repo) or git (url).
+// Plugin marketplaces (hostd/kits/marketplaces.ts). `claude plugin marketplace list --json`: source github (repo) or git (url).
 export const claudeMarkets = list(obj({ name: s, repo: s.nullish(), url: s.nullish(), installLocation: s.nullish() }))
 // `codex plugin marketplace list --json`: marketplaceSource git (a URL) or local (a path); none: codex's own.
 export const codexMarkets = obj({

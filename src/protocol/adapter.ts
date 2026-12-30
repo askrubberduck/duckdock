@@ -336,7 +336,7 @@ export interface AgentModule {
   // Its TUI's args and env that add these MCP servers to its own for one run (nativeCmd); none: it reads them from its
   // config files alone
   nativeMcp?: (mcp: NonNullable<AdapterStart['mcp']>, servers: AdapterStart['servers']) => NativeMcp
-  // The npm dist-tag that its own update follows, from its config (hostd/updates.ts distTag); none: latest
+  // The npm dist-tag that its own update follows, from its config (hostd/agents/updates.ts distTag); none: latest
   channel?: (env: Record<string, string | undefined>) => AgentChannel
   // Sets the release channel in its user config, every other key kept (AGENT_TRAITS.channel: the human picks it in
   // duckdock); null: removes the one duckdock wrote (was), if it is still that. pin: the installed version, which a

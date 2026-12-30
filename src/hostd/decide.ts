@@ -19,8 +19,8 @@ import {
 import { systemone, systemoneAnswer, systemoneModels, type Systemone } from '../schema/external/typesafe.ts'
 import { parse as check } from '../schema/settings.ts'
 import type { Db } from './db.ts'
-import type { Settings } from './settings.ts'
-import { recordUsage } from './usage.ts'
+import type { Settings } from './settings/settings.ts'
+import { recordUsage } from './usage/usage.ts'
 
 export const UNCLEAR = 'unclear'
 type Reply = { text: string; usd: number }

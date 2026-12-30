@@ -17,7 +17,7 @@ import {
 } from '../../protocol.ts'
 import { mcpServer, parse } from '../../schema/settings.ts'
 import type { Db } from '../db.ts'
-import type { Settings } from '../settings.ts'
+import type { Settings } from '../settings/settings.ts'
 import { mcpFound } from './found.ts'
 import { lists } from './run.ts'
 

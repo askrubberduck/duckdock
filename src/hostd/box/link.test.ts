@@ -1,4 +1,4 @@
-// Commands on another host: the connection (box/link.ts, mux.ts) over real hostds, their bridges and sockets.
+// Commands on another host: the connection (box/link.ts, box/mux.ts) over real hostds, their bridges and sockets.
 import { Database } from 'bun:sqlite'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { once } from 'node:events'
@@ -28,10 +28,10 @@ import { asAutomationId } from '../../protocol/ids.ts'
 import type { BoxChoice, PeerHost, PoolHost } from '../../schema/settings.ts'
 import { setEnv, sh } from '../../test-hostd.ts'
 import { agent, cleanup, client, repo, servers, temp, until } from '../hostd-harness.ts'
-import { createMux } from '../mux.ts'
 import { startServer } from '../server/server.ts'
 import { type End, socketEnd, splice } from '../splice.ts'
 import { boxDocker } from './docker.ts'
+import { createMux } from './mux.ts'
 
 const MAIN = join(import.meta.dir, '../../main.ts'),
   MB = 1 << 20

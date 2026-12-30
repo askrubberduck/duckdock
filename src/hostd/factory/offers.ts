@@ -10,7 +10,7 @@ import {
   type Result,
   titleOf,
 } from '../../protocol.ts'
-import { human } from '../approval-review.ts'
+import { human } from '../sessions/approval-review.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { headOf } from './policy/causes.ts'
 import { foremanModel } from './policy/foreman.ts'

@@ -95,7 +95,7 @@ export const HUB_PARAMS = {
   'tracker.answer': P({ id: str, result: z.unknown().optional(), error: str.optional(), pass: bool.optional() }),
   'tracker.call': P({
     ...token,
-    ...rid, // create's and comment's: the agent's id for the write, the same on its retry (trackers.ts)
+    ...rid, // create's and comment's: the agent's id for the write, the same on its retry (hostd/trackers/trackers.ts)
     op: rule<TrackerOp>(TRACKER_OPS.join(', '), (v) => TRACKER_OPS.includes(v as TrackerOp)),
     args: trackerArgs.optional(),
   }),

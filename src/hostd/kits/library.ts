@@ -77,8 +77,8 @@ import type { Marks } from './library-marks.ts'
 export function createKitLibrary(o: {
   dir: () => string
   marks: string // <home>/library.json
-  replaced: string // <home>/replaced: what an import took the place of (vault.ts hidden keeps it out of the archive)
-  vault: string // the vault's dir (hostd/vault.ts): it moves with the library
+  replaced: string // <home>/replaced: what an import took the place of (settings/vault.ts hidden keeps it out of the archive)
+  vault: string // the vault's dir (hostd/settings/vault.ts): it moves with the library
   vaultFiles: () => string[] // its files a snapshot carries, under that dir
   secrets: () => string[] // the values a key scan looks for: this host's secrets and the vault's
   take: (token: string) => Buffer // a blob's bytes, the blob removed
@@ -485,7 +485,7 @@ export function createKitLibrary(o: {
         if (f.startsWith('.approved/') && !ok(a, k)) throw new Error(`${f} runs what the library never approved`)
       }
       if (!groups) dropFolders() // a wiped library's own, which would sync again
-      // an old copy of its own, or put here by hand since the wipe: kept, as vault.ts keeps a host's own file
+      // an old copy of its own, or put here by hand since the wipe: kept, as settings/vault.ts keeps a host's own file
       for (const n of names()) {
         const b = readFileSync(file(n))
         if (!kitFiles.some(([f, x]) => f === `${n}.ddkit` && x.equals(b)))

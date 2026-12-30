@@ -119,7 +119,7 @@ export interface HostMethods {
   'settings.dock': {}
   // The client's Labs hostd acts on (prefs.json), sent with the app layer: board off, no chat sees the board.
   'settings.labs': {}
-  // The host's group's env and MCP servers, whole, over the app layer's (hostd/settings.ts), from the kits' source:
+  // The host's group's env and MCP servers, whole, over the app layer's (hostd/settings/settings.ts), from the kits' source:
   // a hub's member from its hub alone (else kind hub).
   'settings.group': {}
   // JSON merge patch on the copy's local layer, or edit: one factory key's, refused (kind stale) when keyMoved by the
@@ -165,7 +165,7 @@ export interface HostMethods {
   'archive.now': {}
   // The hub's restore of a member's archive (from) onto another member (to), as a client's (client/archive/restore.ts).
   'archive.restoreTo': {}
-  // A restore here of another host's archive (hostd/restore.ts), in two steps. write: a file of it by its wire path
+  // A restore here of another host's archive (hostd/archive/restore.ts), in two steps. write: a file of it by its wire path
   // (ArchiveFile's), staged in <home>/restore/<stamp>/, appended at offset (0 starts it), the last chunk checked by the
   // whole file's sha256; nothing live is touched. skipped: a path outside the set's roots (an archive's extra paths),
   // not written. restore: marks the stage done (its state.db written, no other stage waiting) and stops hostd; its next

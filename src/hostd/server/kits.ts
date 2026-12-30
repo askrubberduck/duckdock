@@ -6,9 +6,9 @@ import type { createKitAgent } from '../kits/agent.ts'
 import type { createKitCapture } from '../kits/capture.ts'
 import type { createKits } from '../kits/kits.ts'
 import type { createKitLibrary } from '../kits/library.ts'
-import type { Marketplaces } from '../marketplaces.ts'
-import type { Broadcast, Settings } from '../settings.ts'
-import type { createVault } from '../vault.ts'
+import type { Marketplaces } from '../kits/marketplaces.ts'
+import type { Broadcast, Settings } from '../settings/settings.ts'
+import type { createVault } from '../settings/vault.ts'
 import type { Handlers } from './server.ts'
 
 type KitsDeps = {

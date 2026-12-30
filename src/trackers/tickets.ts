@@ -63,7 +63,7 @@ const PORTS: Record<TrackerKind, (at: { site: string }, r: Req, origin: string |
 const NOT_SET = 'no tracker is set up'
 const NOT_MAPPED = 'no tracker is chosen for this repo: choose one in Settings › Trackers'
 
-// read: the saved config, read on every call (Settings edits it; hostd's trackers.ts keeps one client while it holds).
+// read: the saved config, read on every call (Settings edits it; hostd's hostd/trackers/trackers.ts keeps one client while it holds).
 // Listings and views are cached 60 s (refresh skips that), one request per key at a time. f: the global fetch as it is
 // at each call, not at creation (a test stubs it for its file while one hostd serves several).
 export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fetch(url, init), login?: Login) {

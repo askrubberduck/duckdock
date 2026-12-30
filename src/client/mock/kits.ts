@@ -81,7 +81,7 @@ const seedKit = (
     ]),
   )
 
-// The marketplaces a host reads (hostd/marketplaces.ts): their plugins by source ([name, what, skills]), the ones each
+// The marketplaces a host reads (hostd/kits/marketplaces.ts): their plugins by source ([name, what, skills]), the ones each
 // host's agent has connected (null source: it comes with the agent), and the plugins installed there.
 const SUPER = [
   'brainstorming',

@@ -4,7 +4,9 @@ paths:
   - "src/hostd/**/*store.ts"
   - "src/hostd/factory/store/**"
   - "src/hostd/db.ts"
-  - "src/hostd/{once,review,usage,vault}.ts"
+  - "src/hostd/{once,review}.ts"
+  - "src/hostd/usage/usage.ts"
+  - "src/hostd/settings/vault.ts"
   - "src/hostd/hub/{feed,line}.ts"
   - "src/hostd/kits/{kits,bins,plugins,script,tools}.ts"
 ---

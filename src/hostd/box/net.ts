@@ -1,6 +1,6 @@
 // The network of a container that commands run in: it is the source's, the host of the chat, wherever the container is. The
 // container has no way out of Docker's at all. A relay (box/relay.py) in one next to it takes each connection and each
-// name. It passes them down its stdin and stdout, as streams of a mux (mux.ts), to the source, which connects and
+// name. It passes them down its stdin and stdout, as streams of a mux (box/mux.ts), to the source, which connects and
 // resolves by itself (serveNet), and for a sandbox goes to public addresses alone. The connection gone, there is no
 // network.
 import { type LookupAddress } from 'node:dns'
@@ -9,8 +9,8 @@ import { connect, type Socket } from 'node:net'
 
 import { isPublic } from '../../node/public-ip.ts'
 import { HostError, PACKAGES } from '../../protocol.ts'
-import { createMux } from '../mux.ts'
 import { type End, endPair, socketEnd, taker, through } from '../splice.ts'
+import { createMux } from './mux.ts'
 
 // What the relay's image is made of (box/docker.ts): Python's, and iptables from Alpine by the source's network, which
 // may come up a moment later.

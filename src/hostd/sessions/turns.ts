@@ -48,15 +48,15 @@ import {
   BOX_TOOL,
 } from '../../protocol.ts'
 import { MAX_SEND } from '../../schema/params/params.ts'
-import { human } from '../approval-review.ts'
 import { BOT_RID, isRunRid } from '../automation/chats.ts'
 import { chargeOf } from '../factory/policy/policy.ts'
 import { checkFiles, createFiles, filesText } from '../files.ts'
-import { FORKED_EARLIER, forkedEarlier, handoffText, unfenced, writers } from '../handoff.ts'
-import { recordUsage, settleAccount } from '../usage.ts'
+import { recordUsage, settleAccount } from '../usage/usage.ts'
 import { createAgent } from './agent.ts'
+import { human } from './approval-review.ts'
 import { createAsks } from './asks.ts'
 import { createHandles } from './handles.ts'
+import { FORKED_EARLIER, forkedEarlier, handoffText, unfenced, writers } from './handoff.ts'
 import { createLifecycle } from './lifecycle.ts'
 import { createUsageLimits } from './limits.ts'
 import { bgCount, knownAccounts, ref, restartCuts, type Live, type Queued } from './live.ts'
@@ -333,8 +333,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const ask = e.type === 'approval_request' || e.type === 'question'
     const q = ask && l.ending ? queue(l, e.id) : undefined
     const run = () => (q && unqueue(l, q), db.has(id) ? handle(id, l, e, q) : undefined)
-    // A ticket_edit's question waits for its ticket's read (trackers.ts before), the events after it queued behind. It
-    // offers no "always": every edit is asked, so each call is its open question's (trackers.ts).
+    // A ticket_edit's question waits for its ticket's read (trackers/trackers.ts before), the events after it queued behind. It
+    // offers no "always": every edit is asked, so each call is its open question's (trackers/trackers.ts).
     if (e.type === 'approval_request' && mcp?.before && bareToolName(e.tool) === 'ticket_edit') {
       const read = mcp.before.bind(mcp),
         { always: _, ...edit } = e,
@@ -366,7 +366,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const rec = e.type === 'ask_closed' && !atOnce ? l.queued?.find((x) => x.id === e.id && !x.closed) : undefined
     if (rec && e.type === 'ask_closed') {
       rec.closed = { allowed: !!e.allowed }
-      // a ticket_edit the agent's side allowed: its call may come while its read runs (trackers.ts decided); its record
+      // a ticket_edit the agent's side allowed: its call may come while its read runs (trackers/trackers.ts decided); its record
       // still logs the allow when it comes up, a stop between or not
       if (e.allowed && l.edits?.has(e.id)) mcp?.decided?.(id, e.id, true)
     }
@@ -512,7 +512,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       // Nothing to ask the human in a sandbox: what take writes is refused in a chat that asks (sessions/box.ts).
       if (ours && !v && BOX_TOOL.test(e.tool) && mods().boxFor(must(id))?.sandbox)
         return void l.adapter?.then((a) => a.approve(e.id, 'allow'))
-      // An auto chat's reviewer answers what no rule matched (approval-review.ts): a rule's ask is the human's. The ask
+      // An auto chat's reviewer answers what no rule matched (sessions/approval-review.ts): a rule's ask is the human's. The ask
       // stays out of the log till it does, then its allow or deny goes there with the call, its ask (or none in time)
       // on to the human.
       const gate = ours && !e.review && !v ? reviewerOf(id, l) : undefined

@@ -1,5 +1,5 @@
 import type { ChildNews, DuckEvent, ForgeEvent, SessionId } from '../../protocol.ts'
-import { unfence } from '../handoff.ts'
+import { unfence } from './handoff.ts'
 
 // What a delivered session.start task's receiving agent gets: the text fenced, with no fence marker left inside it or in
 // the title and workspace (those also lose quotes, line breaks and >), so it can neither close the fence nor fake a frame.

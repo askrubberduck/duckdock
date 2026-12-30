@@ -3,7 +3,7 @@ import { afterEach, expect, test } from 'bun:test'
 
 import type { Inbound } from '../../messengers/port.ts'
 import { cleanup, temp, until } from '../hostd-harness.ts'
-import { secretStore } from '../secrets.ts'
+import { secretStore } from '../settings/secrets.ts'
 import { fakeDiscord } from './discord-fixture.ts'
 import { mailTo } from './mail-fixture.ts'
 import { mailPace } from './mail.ts'

@@ -77,7 +77,7 @@ export function createFiles(home: string) {
       }
       return { refs, paths }
     },
-    // The chat's whole history as text, for an agent that got a condensed transcript (handoff.ts): written anew each
+    // The chat's whole history as text, for an agent that got a condensed transcript (sessions/handoff.ts): written anew each
     // time, by store's rules. Its path relative to dir.
     history(dir: string, session: string, text: string): string {
       const path = join(workDir(dir, session), HISTORY)

@@ -24,7 +24,7 @@ export const limits = {
   automationForgeMs: 60_000, // how often a repository of GitHub or GitLab is asked for news (hostd/automation/forge.ts)
   automationCheckMs: 10 * 60_000, // an automation's check's cap
   automationRunMs: 60 * 60_000, // and its command's
-  notesQuietMs: 30 * 60_000, // how long a talk is quiet before its look back (notes-look.ts)
+  notesQuietMs: 30 * 60_000, // how long a talk is quiet before its look back (hostd/notes/look.ts)
   offersTickMs: 10 * 60_000, // how often the foreman looks whether a proposal of its own is due (hostd/factory/offers.ts); read at start
   notesTickMs: 60_000, // how often the quiet ones are looked for; read at start
   usagePollMs: 15 * 60_000, // how often a logged-in agent's usage is read again; read at start
@@ -33,7 +33,7 @@ export const limits = {
   remoteTickMs: 60_000, // how often remote.ts makes lost Remote Control links again; read at start
   hubLeaveMs: 5000, // how often a hub joins new connections and tries a dropped member's hub.leave
   hubHandleMs: 3000, // how long a chat's start waits for its hub's handle (hostd/hub/member.ts handle)
-  checkpointTickMs: 60_000, // how often checkpoints.ts looks whether a round is due; read at start
+  checkpointTickMs: 60_000, // how often hostd/sessions/checkpoints.ts looks whether a round is due; read at start
   diffFileBytes: 256 << 10,
   diffBytes: 4 << 20,
   factoryCheckMs: 20 * 60_000,

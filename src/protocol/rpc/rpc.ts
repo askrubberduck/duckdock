@@ -113,7 +113,7 @@ export const isAgentMethod = (m: string): m is AgentMethod => AGENT_SET.has(m)
 // ONCE_MS, kind done after, and runs again once the row is gone; kind unknown if that run was cut before its end (a
 // hostd restart). The agents' token methods (board.post,
 // session.start, session.review) take it too, though the MCP server sends none: an
-// agent's repeat is a new call. An agent's ticket_create and ticket_comment carry their own rid (hostd/trackers.ts).
+// agent's repeat is a new call. An agent's ticket_create and ticket_comment carry their own rid (hostd/trackers/trackers.ts).
 export const ONCE: readonly Method[] = [
   'session.create',
   'session.fork',

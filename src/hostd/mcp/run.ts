@@ -83,8 +83,8 @@ async function open(
   return { req: (m, x) => req(m, x), kill: () => p.kill() }
 }
 
-// defs: the host settings' servers; env: a server's env resolved, and the secret values in it (settings.ts mcpEnv);
-// hide: redaction with every secret of this host and extra's (settings.ts redact); cwd: where they run.
+// defs: the host settings' servers; env: a server's env resolved, and the secret values in it (settings/settings.ts mcpEnv);
+// hide: redaction with every secret of this host and extra's (settings/settings.ts redact); cwd: where they run.
 export function createMcpRunner(
   defs: () => HostSettings['mcp'],
   env: (e: Record<string, string>) => { env: Record<string, string>; secrets: Record<string, string> },

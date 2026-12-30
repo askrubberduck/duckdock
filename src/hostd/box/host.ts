@@ -26,11 +26,11 @@ import {
 } from '../../protocol.ts'
 import type { BoxAsk } from '../../schema/params/box.ts'
 import { type BoxSettings, machineId, parse } from '../../schema/settings.ts'
-import { turns } from '../in-turn.ts'
 import { available, cpuMeter } from '../system.ts'
 import { appleFits, appleThere, boxApple } from './apple.ts'
 import { boxDocker } from './docker.ts'
 import type { BoxEngine } from './engine.ts'
+import { turns } from './in-turn.ts'
 
 const DAY_MS = 24 * 3_600_000
 const GB = 2 ** 30

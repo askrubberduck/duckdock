@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { bool as b, str as s } from '../settings.ts'
 import { obj } from './external.ts'
 
-// `claude auth status --json` (hostd/accounts.ts, host-status.ts claudeAuth); codex's auth.json and its id_token's claims.
+// `claude auth status --json` (hostd/agents/accounts.ts, hostd/agents/host-status.ts claudeAuth); codex's auth.json and its id_token's claims.
 export const claudeAuthStatus = obj({
   loggedIn: b.nullish(),
   authMethod: s.nullish(),

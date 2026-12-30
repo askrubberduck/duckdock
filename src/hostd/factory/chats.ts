@@ -10,7 +10,7 @@ import {
   placeOf,
   standsFast,
 } from '../../protocol.ts'
-import { human } from '../approval-review.ts'
+import { human } from '../sessions/approval-review.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { overOf } from './policy/line.ts'
 import { inRound, actAfter, backoff, chargeOf, isDoc, paid, watchLog, watchNote, type Act } from './policy/policy.ts'

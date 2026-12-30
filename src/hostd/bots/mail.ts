@@ -8,7 +8,7 @@ import { BOT_PORTS } from '../../messengers/bots.ts'
 import { BotError, type BotPort, type Inbound, type Outbound, type Place } from '../../messengers/port.ts'
 import { type Bot, BOT_KINDS, type BotHealth, type BotKind, BOTS, type HelperId, HostError } from '../../protocol.ts'
 import { type Bind, table } from '../schema.ts'
-import type { secretStore } from '../secrets.ts'
+import type { secretStore } from '../settings/secrets.ts'
 
 const DAY = 86_400_000
 const KEEP = 7 * DAY // how far back a bot reads what it missed, and tells of what did not go out

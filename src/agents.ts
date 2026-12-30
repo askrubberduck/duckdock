@@ -91,10 +91,10 @@ export interface AgentTraits {
   // (url, vendor, the shell it needs, then env assignments). update: 'script' runs the installer again, a string its own
   // update (sh -c); null: only brew's or npm's.
   install: { cask: string | null; script: string[]; update: 'script' | { sh: string } | null }
-  // Its newest version (hostd/updates.ts): brew's or npm's when they installed it, else its npm package's (npm null:
+  // Its newest version (hostd/agents/updates.ts): brew's or npm's when they installed it, else its npm package's (npm null:
   // none); null: not checked (opencode's v2 npm versions, 0.0.0-beta-N, don't compare).
   latest: { npm: string | null } | null
-  // The fields of its login (AgentAuth.info) that name the login a lost-login notice keeps (hostd/login-loss.ts).
+  // The fields of its login (AgentAuth.info) that name the login a lost-login notice keeps (hostd/agents/login-loss.ts).
   loginFields: readonly string[]
   // Its CLI's argv to sign in to an MCP server (client/native.ts); null: it says nothing of its servers.
   mcpLogin: string[] | null

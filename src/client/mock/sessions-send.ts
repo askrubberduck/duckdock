@@ -2,7 +2,7 @@
 
 import { steersNow } from '../../agents.ts'
 import { checkFiles } from '../../hostd/files.ts'
-import { FORKED_EARLIER, forkedEarlier, handoffText, nativeCut } from '../../hostd/handoff.ts'
+import { FORKED_EARLIER, forkedEarlier, handoffText, nativeCut } from '../../hostd/sessions/handoff.ts'
 import { sha256 } from '../../kits/kit.ts'
 import { checkImages } from '../../node/images.ts'
 import {

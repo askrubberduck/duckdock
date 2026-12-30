@@ -16,7 +16,7 @@ import {
   type Session,
   waitOf,
 } from '../../protocol.ts'
-import { accountProbe, resetAccounts } from '../accounts.ts'
+import { accountProbe, resetAccounts } from '../agents/accounts.ts'
 import { openDb } from '../db.ts'
 import {
   act,

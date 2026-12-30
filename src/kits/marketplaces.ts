@@ -1,4 +1,4 @@
-// Plugin marketplaces as the kit editor offers them (hostd/marketplaces.ts reads them on a host): the ones duckdock
+// Plugin marketplaces as the kit editor offers them (hostd/kits/marketplaces.ts reads them on a host): the ones duckdock
 // knows, what it recommends, and their order. Zod- and node-free: the app bundles it.
 import { AGENT_TRAITS, DUCK_MARKET } from '../agents.ts'
 import type { AgentKind } from '../protocol.ts'

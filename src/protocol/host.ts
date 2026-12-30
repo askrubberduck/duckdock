@@ -19,7 +19,7 @@ export interface HostInfo {
   hub?: { name: string; connected: boolean; error?: string }[] // a hub's members (hub.set), as its connections stand
   hubSince?: number // with hub: when it last began connecting to them (a hub.set or hostd's start)
   member?: HubEpoch // the hub this host joined, and its epoch (HostSettings.hub)
-  restored?: string // the archive.restore stamp this start took (hostd/restore.ts takeRestore)
+  restored?: string // the archive.restore stamp this start took (hostd/archive/restore.ts takeRestore)
   trees?: true // a restore's projects or worktrees not all back yet: hostd tries again at its next start
 }
 export interface ToolStatus {

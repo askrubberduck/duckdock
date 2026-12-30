@@ -45,9 +45,9 @@ import {
 } from '../../protocol.ts'
 import { movedChats } from '../../schema/params/workspace.ts'
 import { parse } from '../../schema/settings.ts'
-import { tipRef } from '../checkpoints.ts'
 import { newWorkspaceId, type ProjectRow } from '../db.ts'
-import { writerAt } from '../handoff.ts'
+import { tipRef } from './checkpoints.ts'
+import { writerAt } from './handoff.ts'
 import type { Check, Ctx, Deps } from './sessions.ts'
 
 // A workspace's move to another host (export, import) and a chat's fork.

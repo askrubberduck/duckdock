@@ -7,7 +7,7 @@ import type { Project, Result, SettingsView, Workspace } from '../protocol.ts'
 import { asProjectId } from '../protocol/ids.ts'
 import { cleanup, client, realTemp, repo as baseRepo, start, until } from './hostd-harness.ts'
 import { limits, runNamed } from './scripts.ts'
-import type { Settings } from './settings.ts'
+import type { Settings } from './settings/settings.ts'
 
 const saved = { ...limits }
 const savedServer = { ...serverLimits }

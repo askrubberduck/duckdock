@@ -40,8 +40,8 @@ import {
 import { RELAY_TAGS } from '../../schema/params/params.ts'
 import { sessionTicket } from '../../trackers/shared.ts'
 import { boardYou, createBoardStore } from '../board-store.ts'
-import { unfence } from '../handoff.ts'
 import { attr } from './frame.ts'
+import { unfence } from './handoff.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
 // The line's factory_* methods whose calls go on the board as their chat's post (server/server.ts), and the post's text: the

@@ -21,10 +21,10 @@ import {
   type SessionId,
   watchRest,
 } from '../../protocol.ts'
-import { human } from '../approval-review.ts'
 import type { Db } from '../db.ts'
+import { human } from '../sessions/approval-review.ts'
 import { expandHome } from '../sessions/projects.ts'
-import type { Settings } from '../settings.ts'
+import type { Settings } from '../settings/settings.ts'
 import type { AutomationStore } from './store.ts'
 
 export type WatchDeps = {

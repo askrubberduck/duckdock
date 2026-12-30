@@ -6,7 +6,7 @@ import { modules } from '../../adapters/index.ts'
 import { envOf } from '../../node/proc.ts'
 import { AGENTS, type FoundMcp } from '../../protocol.ts'
 import type { Db } from '../db.ts'
-import type { Settings } from '../settings.ts'
+import type { Settings } from '../settings/settings.ts'
 
 export async function mcpFound(settings: Settings, db: Db): Promise<FoundMcp[]> {
   const ok = (id: Parameters<Settings['trusted']>[0]) => {

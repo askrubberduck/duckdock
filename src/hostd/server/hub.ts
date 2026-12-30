@@ -1,4 +1,5 @@
 import type { createBoxes } from '../box/boxes.ts'
+import { hubGiver } from '../box/pool.ts'
 import type { Db } from '../db.ts'
 import type { createFactory } from '../factory/factory.ts'
 import type { createFolderLink } from '../folders/link.ts'
@@ -7,10 +8,9 @@ import type { createHubMember } from '../hub/member.ts'
 import type { createMcpAgent } from '../mcp/agent.ts'
 import { mcpFound } from '../mcp/found.ts'
 import type { createMcpRelay } from '../mcp/relay.ts'
-import { hubGiver } from '../pool.ts'
 import type { Sessions } from '../sessions/sessions.ts'
-import type { Broadcast, Settings } from '../settings.ts'
-import type { createTrackers } from '../trackers.ts'
+import type { Broadcast, Settings } from '../settings/settings.ts'
+import type { createTrackers } from '../trackers/trackers.ts'
 import type { Handlers, Sock } from './server.ts'
 
 type HubDeps = {

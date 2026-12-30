@@ -25,8 +25,8 @@ import {
   liveEvents,
 } from '../../protocol.ts'
 import { MAX_SEND } from '../../schema/params/params.ts'
-import { review, reviewState } from '../approval-review.ts'
 import { askerOf, gateEnv } from '../decide.ts'
+import { review, reviewState } from './approval-review.ts'
 import type { Ask, Live, Queued } from './live.ts'
 import type { Deps, Via } from './sessions.ts'
 

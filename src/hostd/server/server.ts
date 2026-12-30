@@ -57,11 +57,15 @@ import {
 } from '../../protocol.ts'
 import { PARAMS } from '../../schema/params/params.ts'
 import { parse } from '../../schema/settings.ts'
-import { resolveAccount } from '../accounts.ts'
-import { createAcpRegistry } from '../acp-registry.ts'
-import { createAgentCatalog } from '../agent-catalog.ts'
-import { createArchive } from '../archive.ts'
-import { authProbe } from '../auth-probe.ts'
+import { resolveAccount } from '../agents/accounts.ts'
+import { createAcpRegistry } from '../agents/acp-registry.ts'
+import { authProbe } from '../agents/auth-probe.ts'
+import { createAgentCatalog } from '../agents/catalog.ts'
+import { findAcp, findAllAcp, findTools, homeEnv, toolVersion } from '../agents/host-status.ts'
+import { createUpdates, readChannel, versionNumber } from '../agents/updates.ts'
+import { createArchive } from '../archive/archive.ts'
+import { createPrune } from '../archive/prune.ts'
+import { createRestore, restoreTrees, takeRestore } from '../archive/restore.ts'
 import { createAutoUpdate } from '../auto-update.ts'
 import { createAutomations } from '../automation/automation.ts'
 import { createAutomationDraft } from '../automation/draft.ts'
@@ -75,7 +79,6 @@ import { appleThere } from '../box/apple.ts'
 import { createBoxes } from '../box/boxes.ts'
 import { boxDocker } from '../box/docker.ts'
 import type { Places } from '../box/host.ts'
-import { createCheckpoints } from '../checkpoints.ts'
 import { openDb, readsOnly } from '../db.ts'
 import { createFactory } from '../factory/factory.ts'
 import { createFolderFiles } from '../folders/files.ts'
@@ -88,28 +91,24 @@ import { createFolderSync } from '../folders/sync.ts'
 import { keepWatching } from '../folders/watch.ts'
 import { createHelpers } from '../helpers.ts'
 import { createHostOps } from '../host-ops.ts'
-import { findAcp, findAllAcp, findTools, homeEnv, toolVersion } from '../host-status.ts'
 import { createHub } from '../hub/hub.ts'
 import { createHubMember, dropHubKeys } from '../hub/member.ts'
-import { issuesApi } from '../issues-api.ts'
 import { createKitAgent } from '../kits/agent.ts'
 import { createKitCapture } from '../kits/capture.ts'
 import { createKits } from '../kits/kits.ts'
 import { createKitLibrary } from '../kits/library.ts'
+import { createMarketplaces } from '../kits/marketplaces.ts'
 import { createKitRun } from '../kits/run.ts'
-import { createMarketplaces } from '../marketplaces.ts'
 import { createMcpAgent } from '../mcp/agent.ts'
 import { createMcpRelay } from '../mcp/relay.ts'
 import { createMcpRunner } from '../mcp/run.ts'
-import { createNotesAgent } from '../notes-agent.ts'
-import { createNotesLook } from '../notes-look.ts'
-import { createNotes, notesHandlers } from '../notes.ts'
+import { createNotesAgent } from '../notes/agent.ts'
+import { createNotesLook } from '../notes/look.ts'
+import { createNotes, notesHandlers } from '../notes/notes.ts'
 import { createOnce, PRUNE_MS } from '../once.ts'
 import { startedByUs } from '../peer.ts'
-import { createPrs } from '../prs.ts'
-import { createPrune } from '../prune.ts'
+import { createPrs } from '../prs/prs.ts'
 import { createRemote, type Remote } from '../remote.ts'
-import { createRestore, restoreTrees, takeRestore } from '../restore.ts'
 import { createReview } from '../review.ts'
 import { createAndroidScreens } from '../screens/android.ts'
 import { createIosScreens } from '../screens/ios.ts'
@@ -117,15 +116,16 @@ import { createScreens, devicesOf } from '../screens/screens.ts'
 import { createWebScreens } from '../screens/web.ts'
 import { createScripts } from '../scripts.ts'
 import { BOARD_TOOLS } from '../sessions/board.ts'
+import { createCheckpoints } from '../sessions/checkpoints.ts'
 import { createSessions } from '../sessions/sessions.ts'
-import { type Broadcast, createSettings } from '../settings.ts'
+import { type Broadcast, createSettings } from '../settings/settings.ts'
+import { createVault } from '../settings/vault.ts'
 import type { End } from '../splice.ts'
 import { sampleHist } from '../system.ts'
-import { createTrackers } from '../trackers.ts'
-import { createUpdates, readChannel, versionNumber } from '../updates.ts'
-import { createScanner } from '../usage-scan.ts'
-import { settlePending } from '../usage.ts'
-import { createVault } from '../vault.ts'
+import { issuesApi } from '../trackers/issues-api.ts'
+import { createTrackers } from '../trackers/trackers.ts'
+import { createScanner } from '../usage/scan.ts'
+import { settlePending } from '../usage/usage.ts'
 import { botHandlers } from './bot.ts'
 import { factoryHandlers } from './factory.ts'
 import { folderHandlers } from './folders.ts'
@@ -471,7 +471,7 @@ export async function startServer(
     broadcast('kits', { library: false }),
     hub.kitsChanged(false)
   )
-  // The env that the agent's chats get (host-status.ts), where its config is.
+  // The env that the agent's chats get (agents/host-status.ts), where its config is.
   const chatEnv = (a: AgentKind) => ({
     ...process.env,
     ...homeEnv(settings.get({}).host, a),
@@ -479,7 +479,7 @@ export async function startServer(
   })
   // The last failure to write the human's channel into an agent's config (channelsChanged), by agent.
   const chanErr = new Map<AgentKind, string>()
-  // A tool's channel (updates.ts readChannel), from the agent's config, with that failure.
+  // A tool's channel (agents/updates.ts readChannel), from the agent's config, with that failure.
   const tagOf = async (t: Tool | AcpId): Promise<AgentChannel> => {
     const e = isAgent(t) ? chanErr.get(t) : undefined
     return { ...(await readChannel(t, isAgent(t) ? chatEnv(t) : process.env)), ...(e && { error: e }) }
@@ -1052,7 +1052,7 @@ export async function startServer(
     { unref: true, name: 'timer hub' },
   )
   life.add(runner.stop)
-  // autoArchiveOnMerge with no client listing PRs (prs.ts poll).
+  // autoArchiveOnMerge with no client listing PRs (prs/prs.ts poll).
   life.every(limits.prPollMs, prs.poll, { unref: true, name: 'timer PRs' })
 
   // factory {project} when a project's part of factory.list changed: whatever wrote it (a call, the line's own tick, a

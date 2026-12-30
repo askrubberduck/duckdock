@@ -16,7 +16,7 @@ import {
 } from '../../protocol.ts'
 import type { StoredLimit } from '../db.ts'
 import type { createFiles } from '../files.ts'
-import { handoffText } from '../handoff.ts'
+import { handoffText } from './handoff.ts'
 import type { Deps, Relay, Via } from './sessions.ts'
 
 type UsageLimitDeps = Pick<Deps, 'db' | 'settings'> & {

@@ -4,7 +4,7 @@
 // hub/hub.ts) as mcp.ask, the origin with it for the runner to check again. A read-only chat (allowed false) gets none.
 // A server of this host's left out for a secret it lacks (skipped) is said in the chat's workspace (note), unless an
 // offerer serves the name: once a chat, server and missing set, till forget (the servers changed) or hostd's restart.
-// An offerer that lets an ask time out goes first in the order, as trackers.ts's: the next call goes to another one, and
+// An offerer that lets an ask time out goes first in the order, as trackers/trackers.ts's: the next call goes to another one, and
 // a tools/list is asked of it at once. A tools/call is not: the silent one may still run it, so it ends unknown.
 // A tools/call stays open by (token, server, tool and arguments) until its answer: the same call meanwhile waits for it,
 // and a late answer goes to the first one asked again. Its offerer closed unanswered: the same call is refused unknown

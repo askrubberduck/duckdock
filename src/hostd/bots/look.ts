@@ -15,12 +15,12 @@ import {
   SILENT,
   titleOf,
 } from '../../protocol.ts'
-import { byHand } from '../approval-review.ts'
 import type { Db } from '../db.ts'
 import { data } from '../factory/policy/policy.ts'
 import type { createHelpers } from '../helpers.ts'
+import { byHand } from '../sessions/approval-review.ts'
 import type { Sessions } from '../sessions/sessions.ts'
-import type { Settings } from '../settings.ts'
+import type { Settings } from '../settings/settings.ts'
 import type { BotChats } from './chats.ts'
 
 const MOST = 30 // of the chats, and of the tasks of the line, in one look

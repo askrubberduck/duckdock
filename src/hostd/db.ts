@@ -43,12 +43,12 @@ import type {
 } from '../protocol.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../protocol/ids.ts'
 import type { BoxChoice, PeerHost } from '../schema/settings.ts'
+import type { PoolList } from './box/pool.ts'
 import { chatSearchTables, OWN, searchChats } from './chat-search.ts'
 import type { Kept } from './folders/sync.ts'
 import { heavyTables } from './heavy/log.ts'
-import type { PoolList } from './pool.ts'
 import { type Bind, sqlIn, table } from './schema.ts'
-import { usageTables } from './usage.ts'
+import { usageTables } from './usage/usage.ts'
 
 // The tables' rows as the queries select them; JSON columns as text, decoded by toSession, toWorkspace, toEvent.
 type ProjectDbRow = { id: ProjectId; path: string; name: string; git: number; created_at: number; rank: number | null }
@@ -135,7 +135,7 @@ const COST =
 const TURNS = "SELECT count(*) FROM events e WHERE e.session_id = s.id AND e.type = 'turn_start'"
 // Chat s was forked: few chats are, so the rest skip the sort of all their user events (sessionSql agent_open).
 const FORKED = "SELECT 1 FROM events e INDEXED BY events_type WHERE e.session_id = s.id AND e.type = 'forked'"
-// A user event that the human wrote: no relay and of no origin (approval-review.ts human).
+// A user event that the human wrote: no relay and of no origin (sessions/approval-review.ts human).
 const HUMAN = "type = 'user' AND json_extract(payload, '$.origin') IS NULL AND json_extract(payload, '$.relay') IS NULL"
 
 export function openDb(home: string) {
@@ -473,7 +473,7 @@ export function openDb(home: string) {
   })
 
   return {
-    raw: db, // usage.ts takes the Database itself
+    raw: db, // usage/usage.ts takes the Database itself
     ranOf,
     close: () => db.close(),
     // Every chat's own env (live or archived).
@@ -774,7 +774,7 @@ export function openDb(home: string) {
         .run(scope, JSON.stringify(v))
     ),
     // This connection's writes of what the settings' snapshot reads so far: setSettings, deleteSettings, removeProject,
-    // setProjectName and setProjectRanks are their only writers (settings.ts's snapshot gate; another connection's show
+    // setProjectName and setProjectRanks are their only writers (settings/settings.ts's snapshot gate; another connection's show
     // in PRAGMA data_version).
     settingsRev: () => settingsRev,
     // An aside's answer (Session.reply, as stored): its own last assistant text after its fork point, not its parent's
@@ -853,7 +853,7 @@ export function openDb(home: string) {
       db.query('UPDATE workspaces SET review = ? WHERE id = ?').run(r ? JSON.stringify(r) : null, id),
     setDiff: (id: WorkspaceId, d: Workspace['diff'] | null) =>
       db.query('UPDATE workspaces SET diff = ? WHERE id = ?').run(d ? JSON.stringify(d) : null, id),
-    // The task-list comments trackers.ts mirrors into the workspace's tickets, by key: the comment's id, the text last sent.
+    // The task-list comments trackers/trackers.ts mirrors into the workspace's tickets, by key: the comment's id, the text last sent.
     ticketTodos: (id: WorkspaceId): TodoNotes =>
       JSON.parse(
         db.query<Pick<WorkspaceRow, 'ticket_todos'>, Bind>('SELECT ticket_todos FROM workspaces WHERE id = ?').get(id)
@@ -1033,7 +1033,7 @@ interface RemoteRow {
 }
 // sessions.opts: session.create's settings layer (checkSessionOpts) and what started the chat (sessions/sessions.ts create's link).
 export type StoredLimit = LimitState & { mode?: LimitMode; retrySeq?: number }
-// Whose notes the chat's agent has (notes-agent.ts). read: it changes none (someone else's event is in it, or it is a
+// Whose notes the chat's agent has (notes/agent.ts). read: it changes none (someone else's event is in it, or it is a
 // subchat).
 export type ChatMemory = { owner: NoteOwner; read?: true }
 type SessionOpts = {
@@ -1090,11 +1090,11 @@ type Scopes = {
   dock: DockSettings
   trackers: SyncedTrackers
   hold: { on?: true }
-  trees: { on?: true; half?: WorkspaceId[] } // a restore's trees not all back yet (restore.ts restoreTrees)
+  trees: { on?: true; half?: WorkspaceId[] } // a restore's trees not all back yet (archive/restore.ts restoreTrees)
   labs: { board?: boolean; artifacts?: boolean; browser?: boolean; automations?: boolean; bots?: boolean }
   group: Pick<DockSettings, 'env' | 'mcp' | 'autoUpdate'> // the host group's (settings.group)
   boxGrants: { from?: PeerHost[] } // the hosts whose chats may run commands here (box/boxes.ts)
-  boxPool: Record<string, PoolList> // the pool's other hosts, by who gave the list (pool.ts)
+  boxPool: Record<string, PoolList> // the pool's other hosts, by who gave the list (box/pool.ts)
   boxGvisor: { tried?: true } // its install started by itself (box/boxes.ts)
   boxHosts: { used?: PeerHost[] } // the hosts that chats here ran commands on (sessions/box.ts)
   folderHub: { alias?: string } // the hub that this machine joins for its folders (folders/link.ts)
@@ -1106,7 +1106,7 @@ type Scopes = {
   & Record<`trust:${string}`, { hash?: string }>
   & Record<`mode:${string}`, { mode?: TrustMode }>
   & Record<`repo:${string}`, { on?: true }>
-  & Record<`origin:${string}`, { origin?: string }> // the approved origin (hostd/settings.ts approvedOf)
+  & Record<`origin:${string}`, { origin?: string }> // the approved origin (hostd/settings/settings.ts approvedOf)
   & Record<`remote:${string}`, { remote?: string }> // project.setRemote's; none: origin
   & Record<`factory:${string}`, FactorySwitches>
 export type TodoNotes = Record<string, { comment: string; text: string }>

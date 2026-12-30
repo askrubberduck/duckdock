@@ -50,10 +50,10 @@ import {
   type ProjectId,
   DEFAULT_REMOTE,
 } from '../../protocol.ts'
-import { dropAuto, tipRef } from '../checkpoints.ts'
-import { copyIgnored } from '../copy-ignored.ts'
 import { newWorkspaceId, type ProjectRow } from '../db.ts'
 import { openTerms } from '../terms.ts'
+import { dropAuto, tipRef } from './checkpoints.ts'
+import { copyIgnored } from './copy-ignored.ts'
 import type { Ctx, Deps } from './sessions.ts'
 import { createWorkspaceGit } from './workspace-git.ts'
 
