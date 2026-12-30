@@ -2838,7 +2838,7 @@ export const en = {
   'pr.stackRebaseFirst': 'Rebase the stack first',
   'pr.stackWaits': 'Waits for #{n}',
   'pr.stackMerged': '{n} merged|{n} merged',
-  'pr.stackGreen': 'all green',
+  'pr.behind': 'Needs a rebase',
   'pr.behindHint': 'Needs a rebase: its base moved on',
   'pr.stackRebaseBtn': 'Rebase',
   'pr.stackRebaseHint':
@@ -2866,6 +2866,7 @@ export const en = {
   'pr.syncNone': 'No layer of this stack needs a rebase',
   'pr.stackRebased': 'The layer is on {onto}',
   'pr.stackOf': 'Stack · {i} of {n}',
+  'pr.stackAll': 'Stack · all {n} merged into {base}',
   'pr.toWs': 'Go to {name}',
   'pr.note.approved': 'approved',
   'pr.note.changes': 'requested changes',

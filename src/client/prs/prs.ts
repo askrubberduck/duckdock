@@ -10,7 +10,7 @@ import {
   type WorkspaceId,
 } from '../../protocol.ts'
 import type { ElapsedTime } from '../clock.ts'
-import { prState, prStatus, prWords, type PrStatus } from '../look.ts'
+import { prRole, prState, prStatus, prWords, type GhRole, type PrStatus } from '../look.ts'
 import { wsLabel, type Client, type HostState } from '../types.ts'
 
 // The PR of a branch: pass the live one (workspace.status) once loaded, else Workspace.branch. An open PR wins,
@@ -73,10 +73,38 @@ export function stackOf(prs: PullRequest[], pr: PullRequest): PullRequest[] | nu
 
 // pr's place in its stack: GitHub's position and size (they count the merged layers that pr.list no longer has), else
 // its index in the guess.
-export const stackPlace = (stack: PullRequest[], pr: PullRequest) =>
+const stackPlace = (stack: PullRequest[], pr: PullRequest) =>
   pr.stack
     ? { i: pr.stack.position, n: pr.stack.size }
     : { i: stack.findIndex((p) => p.number === pr.number) + 1, n: stack.length }
+
+// Its head in words. All its layers merged (stackDone): that, in place of pr's own place in it.
+export const stackDone = (stack: PullRequest[]) => stack.every((p) => p.state === 'merged')
+export const stackTitle = (stack: PullRequest[], pr: PullRequest) =>
+  stackDone(stack)
+    ? t('pr.stackAll', { n: stackPlace(stack, pr).n, base: stackBase(stack, pr) })
+    : t('pr.stackOf', stackPlace(stack, pr))
+
+// The stack's rows, top layer first, each in its true place: merged neighbours are one row (an array), but pr is always
+// its own. A stack merged whole has no such row.
+export function stackRows(stack: PullRequest[], pr: PullRequest): (PullRequest | PullRequest[])[] {
+  const rows: PullRequest[][] = [],
+    folds = (p?: PullRequest) => p?.state === 'merged' && p.number !== pr.number && !stackDone(stack)
+  for (const p of stack.toReversed()) {
+    const last = rows.at(-1)
+    if (last && folds(p) && folds(last[0])) last.push(p)
+    else rows.push([p])
+  }
+  return rows.map((r) => (r.length > 1 ? r : r[0]!))
+}
+
+// A layer's colour, and what holds it in words: none for a merged or a ready one.
+export function layerLook(p: PullRequest): { role: GhRole; words?: string } {
+  const s = prStatus(p)
+  const behind = p.state === 'open' && p.behind,
+    words = [s !== 'ready' && s !== 'merged' && prWords(p), behind && t('pr.behind')].filter(Boolean).join(' · ')
+  return { role: behind && s === 'ready' ? 'gh-attention' : prRole(p), ...(words && { words }) }
+}
 
 // What a stack merge up to pr merges (gh stack merge: each open layer up to it), and the lowest of them that holds it:
 // prStatus's draft, conflict, failed or running checks, or a base that moved on (behind). pr's own other blocks are
@@ -125,12 +153,12 @@ export const holdWords = (h: StackHold, long?: boolean) =>
       ? `#${h.pr.number}: ${prWords(h.pr)}`
       : t('pr.stackWaits', { n: h.pr.number })
 // A folded stack in a few words (the app's folded block, the TUI's head): a rebase it needs, else its lowest open
-// layer that is not ready, else all green.
+// layer that is not ready. Nothing holds it: undefined.
 export function stackSum(stack: PullRequest[]) {
   const open = stack.filter((p) => p.state === 'open')
   if (open.some((p) => p.behind)) return t('pr.stackRebase')
   const p = open.find((x) => prStatus(x) !== 'ready')
-  return p ? `#${p.number} ${prWords(p)}` : t('pr.stackGreen')
+  return p && `#${p.number} ${prWords(p)}`
 }
 
 // The live workspace of the project that has p; own (the workspace asked from) before any other.

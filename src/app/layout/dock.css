@@ -698,46 +698,179 @@ html:is(.phone, .tablet) .run-details {
   padding: var(--sp-3) 0;
 }
 
-/* The panel's stack block under the PR head (pr/parts.tsx StackBlock, pr-stack.html): capped, so a tall stack leaves
-   room for the tabs under it. */
+/* The panel's stack block under the PR head (pr/parts.tsx StackBlock): capped, so a tall stack leaves room for the tabs
+   under it. Its head stays while the layers scroll. */
 .stack-block {
+  --ground: var(--surface-1);
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  gap: 2px;
   max-height: 40%;
   overflow: auto;
-  padding: var(--sp-2) var(--sp-3);
+  padding: 0 var(--sp-3);
   border-bottom: 1px solid var(--border);
 }
-.stack-block > .stack-head {
+.stack-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--sp-2);
-  min-height: 24px;
+  min-height: 36px;
+  background: var(--ground);
 }
 .stack-head > .fold-row {
   min-width: 0;
+  min-height: 24px;
   padding: 0;
   font: 500 var(--t-xs) / 18px var(--font-mono);
+  text-align: left;
 }
-.stack-block .row {
-  min-height: 26px;
-  padding: 0 var(--sp-1) 0 var(--sp-2);
-  margin-inline: calc(-1 * var(--sp-2));
+/* folded: a segment a layer; the button is taller than what it paints */
+.stack-strip {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
 }
-.stack-block .row.on {
-  font-weight: 500;
+.stack-seg {
+  flex: 1 1 0;
+  min-width: 4px;
+  height: 24px;
+  padding: 0;
 }
-.stack-block > .stack-merged {
+.stack-seg::before {
+  content: "";
+  display: block;
+  height: 8px;
+  background: var(--gh-fg);
+}
+.stack-seg.draft::before {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--gh-fg);
+}
+.stack-seg:is(:hover, [aria-current])::before {
+  height: 14px;
+}
+.stack-seg[aria-current] {
+  margin-inline: 2px;
+}
+.stack-seg[aria-current]::before {
+  outline: 1px solid var(--fg);
+  outline-offset: 1px;
+}
+.stack-says {
+  flex: none;
+  margin-top: calc(-1 * var(--sp-1));
+  padding: 0 0 var(--sp-2) 20px;
+  color: var(--fg-muted);
   font-size: var(--t-xs);
 }
-.stack-block .trunk {
-  padding-left: var(--sp-1);
+/* The layers on one line down to the trunk: a mark is as tall as its row and draws its part of the line */
+.stack-list {
+  --pad: 4px;
+  flex: none;
+  padding-bottom: var(--sp-2);
 }
-.stack-behind {
+.stack-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  min-height: 0;
+  padding: var(--pad) var(--sp-1) var(--pad) var(--sp-2);
+  font: 400 var(--t-sm) / 20px var(--font-sans);
+  text-align: left;
+}
+.stack-block .stack-row {
+  width: calc(100% + 2 * var(--sp-2));
+  margin-inline: calc(-1 * var(--sp-2));
+}
+.stack-row.on {
+  font-weight: 500;
+}
+.stack-mark {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-self: stretch;
+  align-items: center;
+  width: 16px;
+  margin-block: calc(-1 * var(--pad));
+}
+.stack-mark > .lead {
+  display: flex;
+  align-items: center;
+  height: 20px;
+}
+.stack-mark::before,
+.stack-mark::after {
+  content: "";
+  width: 1px;
+  background: var(--border-strong);
+  opacity: 0.6;
+}
+.stack-mark::before {
+  height: var(--pad);
+}
+.stack-mark::after {
+  flex: 1;
+}
+.stack-row:first-child > .stack-mark::before,
+.stack-row.trunk > .stack-mark::after {
+  visibility: hidden;
+}
+.stack-row[aria-expanded="true"] .chev {
+  transform: rotate(90deg);
+}
+.stack-n {
+  flex: none;
+  color: var(--fg-muted);
+  font: 400 var(--t-xs) / 20px var(--font-mono);
+}
+.stack-row > .grow,
+.stack-row .trunc {
+  min-width: 0;
+}
+.stack-sub {
+  display: flex;
+  gap: var(--sp-2);
+  font: 400 var(--t-xs) / 16px var(--font-sans);
+}
+.stack-ws {
   display: inline-flex;
-  color: var(--warn);
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  color: var(--fg-muted);
+}
+.stack-ws:hover {
+  color: var(--fg);
+  text-decoration: underline;
+}
+/* ⋯ lies over the title's end, so the title has the whole row; on touch it has its own place */
+.stack-more > .icon-btn {
+  height: 20px;
+}
+@media (hover: hover) {
+  .stack-more {
+    position: absolute;
+    top: var(--pad);
+    right: var(--sp-1);
+    display: flex;
+    background: linear-gradient(var(--hover), var(--hover)) var(--ground, var(--bg));
+    opacity: 0;
+  }
+  .stack-row.on > .stack-more {
+    background: linear-gradient(var(--selected), var(--selected)) var(--ground, var(--bg));
+  }
+  .stack-row:is(:hover, :focus-visible) > .stack-more,
+  .stack-more:is(:focus-within, :has([aria-expanded="true"])) {
+    opacity: 1;
+  }
 }
 
 .cm-card {
