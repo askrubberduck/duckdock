@@ -6,10 +6,13 @@ import {
   type FactoryItem,
   HostError,
   isKind,
+  needOf,
+  waitIdOf,
   type Params,
   type ProjectId,
   type Session,
 } from '../../protocol.ts'
+import { itemDraft, noteMoved, noteSent } from '../scope.ts'
 import type { Client } from '../types.ts'
 import type { Told } from './foreman.ts'
 import { readFactory } from './reads.ts'
@@ -27,6 +30,20 @@ export function doAct(
 ) {
   const p = 'waits' in at ? actParams(at, act) : { project: at.project, key: at.key, wait: at.id, act }
   return orStale(call, host, at, call(host, 'factory.act', { ...p, ...(draft !== undefined && { wait: draft }) }))
+}
+// An act with the note of the form k (scope.ts itemDraft), on the wait that the note was begun for. Refused as stale, the
+// words stay for the wait open by then: the human has seen that it changed.
+export async function sendNoted(call: Client['call'], host: string, k: string, i: FactoryItem, a: FactoryAct) {
+  const { note, wait } = itemDraft(k)
+  try {
+    await doAct(call, host, i, a, note?.trim() ? wait : undefined)
+    noteSent(k, note)
+  } catch (e) {
+    const r = isKind(e, 'stale') && (await readFactory(call, host).catch(() => null)),
+      now = r && r.items.find((x) => x.project === i.project && x.key === i.key)
+    if (r) noteMoved(k, now ? (waitIdOf(now, a.do) ?? needOf(now)?.id) : undefined)
+    throw e
+  }
 }
 // The human's word to the foreman, on the stop that the item was drawn with.
 export const askForeman = (call: Client['call'], host: string, i: FactoryItem, text: string, pick?: number) =>

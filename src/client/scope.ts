@@ -23,7 +23,7 @@ import {
   type HostTerm,
 } from '../protocol.ts'
 import { kept } from './chat/tags.ts'
-import { answers, type AnswerDraft } from './domains/answers.ts'
+import { answers, type AnswerDraft, type GatePicks, type ItemDraft } from './domains/answers.ts'
 import { board } from './domains/board.ts'
 import { chips } from './domains/chips.ts'
 import { composers, type ComposerSlot, type PendingSend } from './domains/composer.ts'
@@ -169,6 +169,31 @@ export function useKeepAnswer(k: string, draft: () => AnswerDraft | null) {
 
 // An answer sent as its card had gone: nothing of it comes back.
 export const dropAnswer = (k: string) => void scope.emit('answers.keep', { k, draft: null }).catch(report)
+
+// The unsent words and picks on the factory items' own forms (domains/answers.ts), by host/project/key.
+export const useItemDrafts = () => useDomainValue('answers', (s) => s.items)
+const setItemDraft = (k: string, draft: ItemDraft | null) => void scope.emit('answers.item', { k, draft }).catch(report)
+export const itemDraft = (k: string): ItemDraft => scope.read('answers').items[k] ?? {}
+// The note as typed; wait: the one open now, kept from the first letter on.
+export function typeNote(k: string, note: string, wait: string | undefined) {
+  const d = itemDraft(k)
+  setItemDraft(k, { ...d, note, wait: note.trim() && d.note?.trim() ? d.wait : wait })
+}
+// The note that the form shows, undefined: none, the foreman's draft stands. One cleared hides the draft of its own wait
+// alone.
+export const noteOf = (d: ItemDraft | undefined, wait: string | undefined) =>
+  d?.note?.trim() || d?.wait === wait ? d?.note : undefined
+// Its send landed: gone, but for words typed meanwhile. The picks stay, for an act that leaves the item at the gate.
+export function noteSent(k: string, sent: string | undefined) {
+  const d = itemDraft(k)
+  if (d.note === sent) setItemDraft(k, d.picks ? { picks: d.picks } : null)
+}
+// Refused as stale and seen: the words stay, for the wait open now.
+export const noteMoved = (k: string, wait: string | undefined) => setItemDraft(k, { ...itemDraft(k), wait })
+export const picksOf = (d: ItemDraft | undefined, run: number): GatePicks =>
+  d?.picks && d.picks.run === run ? d.picks : {}
+export const pickGate = (k: string, run: number, p: GatePicks) =>
+  setItemDraft(k, { ...itemDraft(k), picks: { ...picksOf(itemDraft(k), run), ...p, run } })
 
 // The hub's move (client/hub.ts moveHub, by go) to a host; one refused as both sides hold is kept for the Kits banner.
 export const setRefused = (to: string | null) => void scope.emit('hub.refused', to).catch(report)

@@ -8,7 +8,7 @@ import { factoryItem, lineProject, stand } from '../../client/factory/lane-fixtu
 import { needsYou } from '../../client/factory/lane.ts'
 import { readFactory } from '../../client/factory/reads.ts'
 import { createMockClient, mockTickets } from '../../client/mock.ts'
-import { scope } from '../../client/scope.ts'
+import { scope, typeNote } from '../../client/scope.ts'
 import { connect, loadTickets, resetStore, state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { because, type ActId, type Result, needOf, waitIdOf, placeOf } from '../../protocol.ts'
@@ -1155,13 +1155,16 @@ test('the strip: an approval opens its chat, broken settings open their project'
   m.done()
 })
 
-test('a note begun before its item moved is not sent on the new wait: refused once, the text stays', async () => {
+test('a note outlives its page; begun before its item moved, it is refused once on the new wait, the text stays', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
-  const m = await mount({ tickets: mockTickets(), call: mock.call } as never)
+  const sent: unknown[] = [],
+    call = (h: string, k: string, p: any) => (k === 'factory.act' && sent.push(p.act), (mock.call as any)(h, k, p)),
+    client = { tickets: mockTickets(), call } as never
+  let m = await mount(client)
   await m.open('FP-1')
   const row = () => m.find((e) => e.props['data-gate'] === 'FP-1'),
-    note = () => all(row()).find((e) => e.type === 'textarea' || e.props.className === 'input')!.props
+    note = () => all(row()).find((e) => e.type === 'textarea' || e.type === 'input')!.props
   const go = async () => {
     const b = all(m.find((e) => e.props['data-verdicts'], row())).find((e) => label(e) === 'Put on the line')!
     await act(async () => b.props.onClick({ stopPropagation() {} }))
@@ -1169,6 +1172,9 @@ test('a note begun before its item moved is not sent on the new wait: refused on
   }
   await act(async () => note().onChange({ target: { value: 'as it reads now' } }))
   await m.settle()
+  m.done() // off to another page and back
+  m = await mount(client)
+  await m.open('FP-1')
   const i = (await mock.call('local', 'factory.list', {})).items.find((x) => x.key === 'FP-1')!
   await mock.call('local', 'factory.act', {
     project: i.project,
@@ -1185,4 +1191,8 @@ test('a note begun before its item moved is not sent on the new wait: refused on
     phase: 'queued',
     why: { args: { text: 'as it reads now' } },
   })
+  // the strip's button, the card shut: the words that do not show do not go
+  await typeNote('local/p1/FP-2', 'which parser?', '1')
+  await m.you('FP-2')
+  expect(sent.at(-1)).toEqual({ do: 'go' })
 })

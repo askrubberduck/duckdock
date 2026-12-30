@@ -61,8 +61,12 @@ test('the Gate: a write batch, an edit as its diff and the rest quoted, each row
     await act(async () => boxes()[2]!.props.onChange()) // the changed row, checked again
     await m.settle()
     expect(html(row())).toContain('2 of 3 checked')
+    await m.press('Defer', row()) // it stays at the gate: so do the flips
     await m.press('Apply checked', row())
-    expect(sent).toEqual([{ project: 'p1', key: 'FP-1', wait: expect.any(String), act: { do: 'go', rows: [1, 2] } }])
+    expect(sent[0]).toMatchObject({ act: { do: 'defer' } })
+    expect(sent.slice(1)).toEqual([
+      { project: 'p1', key: 'FP-1', wait: expect.any(String), act: { do: 'go', rows: [1, 2] } },
+    ])
   } finally {
     m.done()
   }

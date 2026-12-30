@@ -1,13 +1,13 @@
 /** @jsxImportSource react */
 // Factory › a proposal at the gate (the ticket card's answer form): its untrusted text, kind and class, why it is here,
 // and the human's verdict on it.
-import type { Dispatch, SetStateAction } from 'react'
-
+import type { GatePicks } from '../../client/domains/answers.ts'
 import { foremanOf } from '../../client/factory/foreman.ts'
+import { checkedRows } from '../../client/factory/gate.ts'
 import { CLASS_NAMES, gateVerdicts, whyLine } from '../../client/factory/lane.ts'
 import { kindsFor } from '../../client/tickets/edit.ts'
 import { kindName, t } from '../../i18n/index.ts'
-import { waitIdOf, type FactoryItem, type FactoryKind, type GateVerdict } from '../../protocol.ts'
+import { waitIdOf, type FactoryItem, type GateVerdict } from '../../protocol.ts'
 import { Link } from '../chat/markdown.tsx'
 import { kbd } from '../keys.ts'
 import { WriteRows } from './enqueue.tsx'
@@ -15,35 +15,27 @@ import { ForemanCard } from './foreman.tsx'
 import { type FactoryProject } from './parts.tsx'
 
 export type GateEntry = { p: FactoryProject; i: FactoryItem; k: string }
-type GateModel = {
-  kinds: Record<string, FactoryKind>
-  classes: Record<string, string>
-  off: Record<string, number[]>
-}
 type GateActions = {
-  setKinds: Dispatch<SetStateAction<Record<string, FactoryKind>>>
-  setClasses: Dispatch<SetStateAction<Record<string, string>>>
-  setOff: Dispatch<SetStateAction<Record<string, number[]>>>
+  pick: (x: GateEntry, p: GatePicks) => void
   prim: (f: () => unknown) => () => unknown
   note: (
     k: string,
     wait: string | undefined,
   ) => { value?: string; onChange: (e: { target: { value: string } }) => void }
   where: (p: FactoryProject) => string
-  checked: (x: GateEntry) => number[]
   verdict: (x: GateEntry, v: GateVerdict) => unknown
   ask: (x: GateEntry, text: string) => Promise<unknown>
 }
 
-export const gateForm = (
-  g: GateEntry,
-  { kinds, classes, off }: GateModel,
-  { setKinds, setClasses, setOff, prim, note, where, checked, verdict, ask }: GateActions,
-) => {
+export const gateForm = (g: GateEntry, picks: GatePicks, { pick, prim, note, where, verdict, ask }: GateActions) => {
   const f = g.i.writes ? null : foremanOf(g.i),
     draft = f?.pick === 'clarify' ? f.note : undefined,
     main = f?.pick ?? 'go',
     Field = draft ? 'textarea' : 'input', // a draft is read before it goes: whole
+    off = picks.off ?? [],
+    kind = picks.kind ?? g.i.kind,
+    cls = picks.class ?? g.i.class,
+    checked = checkedRows(g.i, off),
     typed = note(g.k, waitIdOf(g.i, 'go'))
   return (
     <div
@@ -53,13 +45,8 @@ export const gateForm = (
       {g.i.writes ? (
         <WriteRows
           ws={g.i.writes}
-          off={off[g.k] ?? []}
-          toggle={(n) =>
-            setOff({
-              ...off,
-              [g.k]: off[g.k]?.includes(n) ? off[g.k]!.filter((x) => x !== n) : [...(off[g.k] ?? []), n],
-            })
-          }
+          off={off}
+          toggle={(n) => pick(g, { off: off.includes(n) ? off.filter((x) => x !== n) : [...off, n] })}
         />
       ) : (
         <div className="vstack gap-1">
@@ -94,9 +81,9 @@ export const gateForm = (
               {kindsFor(g.p.config).map((x) => (
                 <button
                   key={x}
-                  className={(kinds[g.k] ?? g.i.kind) === x ? 'on' : undefined}
-                  aria-pressed={(kinds[g.k] ?? g.i.kind) === x}
-                  onClick={() => setKinds({ ...kinds, [g.k]: x })}
+                  className={kind === x ? 'on' : undefined}
+                  aria-pressed={kind === x}
+                  onClick={() => pick(g, { kind: x })}
                 >
                   {kindName(x)}
                 </button>
@@ -116,10 +103,10 @@ export const gateForm = (
             {CLASS_NAMES.map((x) => (
               <button
                 key={x}
-                className={(classes[g.k] ?? g.i.class) === x ? 'on' : undefined}
+                className={cls === x ? 'on' : undefined}
                 data-class={x}
-                aria-pressed={(classes[g.k] ?? g.i.class) === x}
-                onClick={() => setClasses({ ...classes, [g.k]: x })}
+                aria-pressed={cls === x}
+                onClick={() => pick(g, { class: x })}
               >
                 {x}
               </button>
@@ -163,13 +150,11 @@ export const gateForm = (
           ))}
           <span className="grow" />
           {g.i.writes && (
-            <span className="muted">
-              {t('factory.writes.checked', { n: checked(g).length, of: g.i.writes.length })}
-            </span>
+            <span className="muted">{t('factory.writes.checked', { n: checked.length, of: g.i.writes.length })}</span>
           )}
           <button
             className={main === 'go' ? 'btn sm solid' : 'btn sm'}
-            disabled={!!g.i.writes && !checked(g).length}
+            disabled={!!g.i.writes && !checked.length}
             onClick={main === 'go' ? prim(() => verdict(g, 'go')) : () => verdict(g, 'go')}
           >
             {t(g.i.writes ? 'factory.writes.apply' : 'factory.enqueue')}

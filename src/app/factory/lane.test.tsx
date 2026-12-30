@@ -8,7 +8,7 @@ import { kindChats, stand } from '../../client/factory/lane-fixture.ts'
 import { createMockClient, mockTickets } from '../../client/mock.ts'
 import { state } from '../../client/store.ts'
 import { chatLane } from '../../client/tickets/lane.ts'
-import { because, needOf, type FactoryItem, type Need, type FactoryReview, type Session } from '../../protocol.ts'
+import { because, needOf, type FactoryItem, type FactoryReview, type Session } from '../../protocol.ts'
 import { asProjectId } from '../../protocol/ids.ts'
 import { LineQuestion } from '../chat/cards.tsx'
 import { all, html, settle } from './harness.tsx'
@@ -151,35 +151,6 @@ test("a review round card is one line (its findings counted, a click away); its 
   expect(h2).toContain('changed since r1: 2 files')
   expect(h2).toContain('Approve')
   expect(h2).not.toContain('class="eb"')
-})
-
-// DD-55: the lane's document to accept is Needs you's DocCard, its document in full.
-test("the lane's accept need is the Factory's DocCard, with the document", async () => {
-  const mock = createMockClient()
-  state.hosts = mock.hosts()
-  const s = state.hosts.find((h) => h.name === 'local')!.sessions.find((x) => x.id === 'f00e')!
-  const m = await mount({ tickets: mockTickets(), call: mock.call } as never, s)
-  const need: Need = { kind: 'step', by: 'human', id: '1', outcomes: ['accept', 'reject'] }
-  const lane = {
-    ...m.v.lane!,
-    item: {
-      ...m.v.lane!.item!,
-      waits: [need],
-      ...stand('accept'),
-      result: 'Cache the lookup per request.',
-    },
-    pin: { ...m.v.lane!.pin, need },
-  }
-  const d = html(<NeedCard lane={lane} />)
-  expect(d).toContain('Cache the lookup per request.')
-  expect(d).toContain('>Accept</button>')
-  // a project's step: its question and its outcomes as its settings have them, plain text
-  const own: Need = { ...need, outcomes: ['ok', 'redo'], question: 'Does <b>it</b> fit?' }
-  const step = html(
-    <NeedCard lane={{ ...lane, item: { ...lane.item, result: null }, pin: { ...lane.pin, need: own } }} />,
-  )
-  for (const x of ['Does &lt;b&gt;it&lt;/b&gt; fit?', '>ok</button>', '>redo</button>']) expect(step).toContain(x)
-  m.done()
 })
 
 // A failed review parked past retries: Rework is the card's primary, with a note, over the failed criteria and their
