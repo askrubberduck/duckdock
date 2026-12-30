@@ -23,6 +23,7 @@ import { routeSend } from '../../client/chat/send-route.ts'
 import { answerParams, answerPlan, type Answer, type PlanAct } from '../../client/chat/tools.ts'
 import { recall, sentTexts } from '../../client/chat/transcript.ts'
 import { unlessBusy } from '../../client/force.ts'
+import { chatNamed } from '../../client/hosts/rows.ts'
 import { copiedLine, copyHosts } from '../../client/look.ts'
 import type { Placed } from '../../client/new-ws.ts'
 import { notify, run } from '../../client/notices.ts'
@@ -54,7 +55,7 @@ import {
   type SessionId,
   type WorkspaceId,
 } from '../../protocol.ts'
-import { fastOf, loadout, nextEffort, type Slot } from '../agents/models.tsx'
+import { fastOf, nextEffort, type Slot } from '../agents/models.tsx'
 import type { Row, WsClient } from '../app-types.ts'
 import { sendable } from '../chat/attach.tsx'
 import type { ForkAt } from '../chat/chat.tsx'
@@ -66,6 +67,7 @@ import { imeKey } from '../keys.ts'
 import { undoable } from '../notices.ts'
 import type { SetDialog } from '../overlay.ts'
 import { setPrefs } from '../prefs.ts'
+import { loadout } from '../shared-prefs.ts'
 import type { WorkspaceActs } from './workspace.ts'
 
 // What chatActs reads from App.
@@ -153,7 +155,7 @@ export function chatActs(deps: ChatDeps) {
     if (r) void configure(r, next)
     else deps.setSel(next)
   }
-  // A chat of cur's host by id (a handoff's other end); the id once it is gone.
+  // A chat of cur's host by id (a handoff's other end); a removed one by its last name, no open.
   const chatLink = (id: string) => {
     const { cur } = deps
     const r = cur && rows().find((x) => x.key === key(cur.host.name, id))
@@ -164,7 +166,7 @@ export function chatActs(deps: ChatDeps) {
           status: r.session.status,
           open: () => deps.pickChat(r.host.name, r.session),
         }
-      : { title: id }
+      : { title: id, ...(cur && chatNamed(cur.host, id)) }
   }
   const approve = (d: Answer, id = deps.pending?.id) =>
     deps.cur

@@ -1,3 +1,4 @@
+// What the line shows: its list, an item's thread, metrics and router.
 import { wilson } from '../../lib/stats.ts'
 import {
   counted,
@@ -26,7 +27,6 @@ import { byKind, routeFrom } from './policy/router.ts'
 import { leadOf, staysOf } from './policy/time.ts'
 import { logOf, type LogRow } from './store/store.ts'
 
-// What the line shows: its list, an item's thread, metrics and router.
 export function createMetrics(cx: Deps, mods: () => Ctx) {
   const { config, db, halted, settings, store, switches } = cx
   // The router (protocol.ts FactoryRoute), from the project's moves, runs and items as stored now.

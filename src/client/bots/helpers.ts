@@ -2,13 +2,17 @@
 // form, and its acts.
 import { useEffect, useState } from 'react'
 
-import { t, tn } from '../../i18n/index.ts'
+import { locale, t, tn } from '../../i18n/index.ts'
 import type {
   Automation,
   Bot,
   Helper,
   HelperAsk,
+  HelperDeed,
   HelperId,
+  HelperMay,
+  HelperOffer,
+  HelperRules,
   HelperState,
   KitHelper,
   NoteOwner,
@@ -26,6 +30,7 @@ import {
   hasJob,
   kindsFor,
   LOOK_MINUTES,
+  mergesOf,
   midTurn,
   NO_JOB,
   OWN_USD,
@@ -224,6 +229,8 @@ const whereText = (host: string, x: Pick<Helper, 'projects'>) =>
         .map((p) => p.name)
         .join(', ') || t('helper.nowhereShort')
     : t('helper.everywhere')
+export const spentText = ({ x, today }: Pick<HelperRow, 'x' | 'today'>) =>
+  x.maxUsd === undefined ? usd(today) : t('helper.today', { usd: usd(today), max: usd(x.maxUsd) })
 // What it may do, a line each: the panel's and the card's of a change.
 export function mayLines(host: string, x: Helper, today?: number): [label: string, value: string][] {
   const slot = slotOf(x)
@@ -249,15 +256,133 @@ export const wakeWhen = (host: string, { on, project }: Wake) => {
   return [scheduleText({ sources: [on] }), p].filter(Boolean).join(' · ')
 }
 // The change that a bot asks for against what it is: the lines that differ.
-export function askLines({ host, x }: HelperRow, ask: HelperAsk): [label: string, value: string][] {
+export function askLines({ host, x, state: s }: HelperRow, ask: HelperAsk): [label: string, value: string][] {
   const all = (y: Helper): [string, string][] => [
     [t('helper.f.name'), y.name],
     [t('helper.what'), hasJob(y) ? y.prompt : ''],
     ...mayLines(host, y),
   ]
   const was = new Map(all(x))
-  return all(ask.helper).filter(([k, v]) => v !== was.get(k))
+  const { may, asks } = ask.rules ?? {},
+    gone = asks && s?.asks?.filter((y) => !asks.includes(y))
+  return [
+    ...all(ask.helper).filter(([k, v]) => v !== was.get(k)),
+    ...(may
+      ? [
+          [
+            t('helper.doesAlone'),
+            mayWords(
+              may.filter((y) => !s?.may?.includes(y)),
+              'does',
+            ).join('. '),
+          ] as [string, string],
+        ]
+      : []),
+    ...(gone?.length ? [[t('helper.asksNoMore'), listText(gone)] as [string, string]] : []),
+  ]
 }
+const mayWords = (may: readonly HelperMay[], kind: 'will' | 'does') =>
+  // the greater right to merge says the lesser one
+  may.filter((y) => y !== 'merge-small' || !may.includes('merge-usual')).map((y) => t(`helper.${kind}.${y}`))
+// What a bot does by itself and what it leaves to the human, in words. The first card says it as a promise, About as a
+// fact (kind).
+export const doesLines = (host: string, s: Pick<HelperRules, 'may' | 'on' | 'wakes'>, kind: 'will' | 'does') => [
+  ...mayWords(s.may ?? [], kind),
+  ...(s.on?.includes('chat-failed') ? [t(`helper.${kind}.wake`)] : []),
+  ...s.wakes.map((w) => `${wakeWhen(host, w)}: ${w.text.split('\n')[0]!}`),
+  t(`helper.${kind}.morning`),
+]
+const listText = (xs: readonly string[]) => new Intl.ListFormat(locale(), { type: 'conjunction' }).format(xs)
+export const asksLines = ({ asks = [], may }: Pick<HelperRules, 'asks' | 'may'>) => [
+  ...asks.map((what) => t('helper.asksAbout', { what })),
+  t(`helper.asksAlways.${mergesOf(may)}`),
+]
+export const askTitle = (ask: HelperAsk) =>
+  ask.merged
+    ? t('helper.mergeAsk')
+    : ask.first
+      ? `${t('helper.understood')}: ${ask.helper.name}`
+      : ask.needs
+        ? t('helper.need', { name: ask.needs.name })
+        : t('helper.changeAsk')
+// Where it works, and whether it asks about commands there.
+export const boundsText = (host: string, x: Helper) =>
+  `${x.projects ? whereText(host, x) : t('helper.f.all')} · ${t('helper.commands')}: ${t(`helper.perm.${x.permission}`)}`
+// The card of a new bot: its job, what it will do, what it asks about, and where, for how much and with which rights.
+export function firstCard({ host, state: s }: HelperRow, ask: HelperAsk) {
+  const y = ask.helper,
+    rules = { wakes: [], ...s, ...ask.rules }
+  return {
+    job: y.prompt,
+    does: doesLines(host, rules, 'will'),
+    asks: t('helper.will.ask', {
+      list: listText([...(rules.asks ?? []), t('helper.plans'), t(`helper.merge.${mergesOf(rules.may)}`)]),
+    }),
+    foot: [
+      boundsText(host, y),
+      y.maxUsd === undefined ? t('helper.noMax') : t('helper.maxDay', { max: usd(y.maxUsd) }),
+    ].join(' · '),
+  }
+}
+// The human's word on a service that the bot lacks: it goes into the conversation as theirs.
+export const answerNeed = async (call: Client['call'], { host, x, talk }: HelperRow, ask: HelperAsk, yes: boolean) => {
+  const text = t(yes ? 'helper.needYes' : 'helper.needNo', { name: ask.needs!.name })
+  // first: should it fail, the card stays
+  if (talk) await call(host, 'session.send', { session: talk.id, rid: crypto.randomUUID(), text })
+  await call(host, 'helper.decide', { id: x.id, at: ask.at })
+}
+
+// What a new bot could take on: first what the week here shows, then the rest. say: the human's first words.
+const IDEAS = ['chats', 'checks', 'issues', 'notes', 'deps', 'docs'] as const
+export type Idea = { id: (typeof IDEAS)[number]; say: string; note: string }
+export function ideas(offers: readonly HelperOffer[]): Idea[] {
+  const fact = (o: HelperOffer) =>
+    o.kind === 'chats' ? tn('helper.fact.chats', o.n) : t(`helper.fact.${o.kind}`, { project: o.project, n: o.n })
+  const seen = offers.map((o) => o.kind)
+  return [...seen, ...IDEAS.filter((k) => !seen.some((s) => s === k))].map((id) => {
+    const o = offers.find((y) => y.kind === id)
+    return { id, say: t(`helper.idea.${id}`), note: o ? fact(o) : t(`helper.ideaNote.${id}`) }
+  })
+}
+// None yet: hostd still looks.
+export function useOffers(call: Client['call'], row: HelperRow | undefined) {
+  const [offers, setOffers] = useState<readonly HelperOffer[]>(),
+    host = row?.host,
+    active = !!row && !hasJob(row.x)
+  useEffect(() => {
+    if (!active || !host) return
+    let on = true
+    call(host, 'helper.offers', {}).then(
+      (r) => on && setOffers(r.offers),
+      () => on && setOffers([]), // a host before 0.18.0 has none
+    )
+    return () => void (on = false)
+  }, [active, host])
+  return offers
+}
+
+// What it did by itself, the last first; anew with each word of its conversation.
+export function useJournal(call: Client['call'], row: HelperRow | undefined) {
+  const [deeds, setDeeds] = useState<readonly HelperDeed[]>([]),
+    { host, x, up, talk } = row ?? {}
+  useEffect(() => {
+    if (!host || !x || !up) return
+    let on = true
+    call(host, 'helper.did', { id: x.id }).then(
+      (r) => on && setDeeds(r.deeds),
+      () => on && setDeeds([]),
+    )
+    return () => void (on = false)
+  }, [host, x?.id, up, talk?.lastSeq])
+  return deeds
+}
+export const deedText = (d: HelperDeed) => t(`helper.did.${d.kind}`, { title: d.title })
+export const doneToday = (deeds: readonly HelperDeed[], now = Date.now()) =>
+  deeds.filter((d) => d.ts >= new Date(now).setHours(0, 0, 0, 0))
+export const notSo = (d: HelperDeed) => t('helper.notSoSay', { what: deedText(d) })
+// The words under the composer of a bot's conversation.
+export const talkPlaceholder = (r: HelperRow | undefined) =>
+  t(!r || hasJob(r.x) ? 'helper.write' : r.state?.ask ? 'helper.correct' : 'helper.ownWords')
 // The messenger where the bots of a host write: the first connected.
 export const mailOf = (r: HelperRow) => r.mail[0]
 export const mailName = (b: Bot) => BOTS[b.kind].name

@@ -1,3 +1,4 @@
+// Chats reading chats: session.peers, read and start, and the start task's deliver.
 import { randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
@@ -36,11 +37,11 @@ import {
   titleOf,
   worksIn,
 } from '../../protocol.ts'
+import { handoffText, transcript } from '../../protocol/handoff.ts'
 import { asSessionId } from '../../protocol/ids.ts'
 import type { BoxChoice } from '../../schema/settings.ts'
 import { slugOf as ticketSlug, type Ticket, type TicketView } from '../../trackers/tickets.ts'
 import { framed, type Why } from './frame.ts'
-import { handoffText, transcript } from './handoff.ts'
 import type { Check, Ctx, Deps } from './sessions.ts'
 import { createSubagents } from './subagents.ts'
 
@@ -56,7 +57,6 @@ const FOREMAN_READS = 12_000 // characters of a chat, its end first
 const OWN_AGENT_MAX = 20_000 // characters of an own agent's instructions (session.start as)
 const OWN_AGENT_FILE = 256 << 10 // bytes of its file, read whole
 
-// Chats reading chats: session.peers, read and start, and the start task's deliver.
 export function createPeers(cx: Deps, mods: () => Ctx) {
   const { db, mcp, must, redact, broadcast, settings, helpers } = cx
   // The chat whose running agent holds an MCP token (session.peers, the board).

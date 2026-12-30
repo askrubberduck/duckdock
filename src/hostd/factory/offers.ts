@@ -1,3 +1,6 @@
+// What the foreman proposes by itself, OFFERS_A_DAY a project at most: once a day its model reads what the human keeps
+// asking the agents of the chats, and what stopped tasks on the line; a queued task that others wait for needs no
+// model. The human's yes acts, and hostd does it. A declined one never comes again.
 import {
   HostError,
   type FactoryOffer,
@@ -39,9 +42,6 @@ import { keysOf, type OfferRow } from './store/store.ts'
 
 const bodyOf = (x: OfferRow) => JSON.parse(x.body) as OfferBody // this file's own
 
-// What the foreman proposes by itself, OFFERS_A_DAY a project at most: once a day its model reads what the human keeps
-// asking the agents of the chats, and what stopped tasks on the line; a queued task that others wait for needs no
-// model. The human's yes acts, and hostd does it. A declined one never comes again.
 export function createOffers(cx: Deps, mods: () => Ctx) {
   const { config, db, get, halted, logHere, memory, must, raw, sessions, settings, store } = cx
   let busy = false

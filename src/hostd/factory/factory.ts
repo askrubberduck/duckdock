@@ -1,12 +1,9 @@
-// The factory line (protocol.ts factory.*): a human enqueues a ticket by key (or its tracker status brings it in,
-// [factory.intake]), each source's checked by the same facts at the gate; hostd reads it and runs it in its own worktree
-// chat and judges the chat's claim of done by artifacts (commits ahead, a clean tree), never by what the agent says.
-// Only factory/machine.ts moves an item; its agent tools, the reviewer's factory_verdict, the builder's factory_propose and
-// factory_ask are checked like any input. A proposal waits in the gate (proposed) for the
-// human's go. A document kind's done is its builder's factory_result (stored, judged by the
-// reviewer, accepted by the human). A builder's question goes to the human; the
-// builder waits, unjudged, for the answer as its next message; so it does for the human's verdict on a criterion it
-// disputes (factory_dispute).
+// The factory line (protocol.ts factory.*): tickets that chats of the line build, review and merge. createFactory builds
+// the modules of this folder and joins them. Read Ctx first: it lists each module with what it gives the others.
+// engine.ts steps an item to its stage (stage/), and only machine.ts moves it. policy/ decides without I/O, store/ holds
+// the rows. docs/factory.md tells what the human sees.
+// hostd judges a claim of done by artifacts (commits ahead, a clean tree), never by what the agent says, and checks the
+// agents' tools (factory_verdict, factory_propose, factory_ask, factory_result, factory_dispute) like any input.
 import type { Changes } from 'bun:sqlite'
 
 import type { ForgeCx, ForgePort, ForgePr } from '../../forges/forges.ts'
@@ -19,6 +16,7 @@ import {
   needOf,
   lineConfig,
   lineModels,
+  mayAlone,
   reviewerOrder,
   FACTORY_DEFAULTS as DEFAULTS,
   type Account,
@@ -27,6 +25,7 @@ import {
   type AgentKind,
   type AgentUsage,
   type FactoryItem,
+  type HelperId,
   type FactoryCause,
   type FactoryOffer,
   type FactFail,
@@ -48,6 +47,7 @@ import {
   type WorkspaceId,
   type ProjectId,
   waitOf,
+  type Place,
   placeOf,
   isJudging,
   isStep,
@@ -60,9 +60,9 @@ import {
 } from '../../protocol.ts'
 import { KEY } from '../../schema/params/params.ts'
 import type { TicketList, TicketView } from '../../trackers/tickets.ts'
+import type { createHelpers } from '../bots/helpers.ts'
 import type { Db, FactorySwitches } from '../db.ts'
 import type { gateEnv } from '../decide.ts'
-import type { createHelpers } from '../helpers.ts'
 import type { HubMember } from '../hub/member.ts'
 import type { MemoryPort } from '../notes/notes.ts'
 import type { Sessions } from '../sessions/sessions.ts'
@@ -86,6 +86,7 @@ import { createMetrics } from './metrics.ts'
 import { createOffers } from './offers.ts'
 import { createOutage } from './outage.ts'
 import type { Failed } from './policy/causes.ts'
+import { takenRow } from './policy/merge.ts'
 import { inRound, kindsFrom, type FactoryConfig, type Kinds } from './policy/policy.ts'
 import { createRelease, type Fetched } from './release.ts'
 import { createSeats } from './seats.ts'
@@ -120,7 +121,7 @@ export type Deps = {
   settings: Settings
   sessions: Sessions
   memory: Pick<MemoryPort, 'recall' | 'save' | 'list'> // the foreman's
-  helpers: Pick<ReturnType<typeof createHelpers>, 'advisers' | 'paid'>
+  helpers: Pick<ReturnType<typeof createHelpers>, 'advisers' | 'paid' | 'get' | 'merges'>
   // createFactory's tracker callbacks; track, fileTicket, tell and released as mine (factory/writes.ts) wraps them.
   answered: () => void // the foreman, to the human's question about the line
   track: (project: ProjectId, key: string, state: 'started' | 'done') => Promise<unknown>
@@ -224,6 +225,12 @@ export type Ctx = Deps & {
     sha: string | null | undefined,
     globs: string[],
   ): Promise<FactoryWhy | null>
+  // what tells how big the change from base to sha is; lines null: git cannot say
+  sizeFacts(
+    r: ItemRow,
+    base: string | null | undefined,
+    sha: string,
+  ): Promise<{ hit: FactoryWhy | null; lines: number | null; binary: boolean; near: boolean }>
   // what a when reads of its branch at sha, as its columns (none when no step of its line asks); null: git cannot say
   diffAt(r: ItemRow, st: Result<'workspace.status'>, sha: string | null | undefined): Promise<{ diff?: string } | null>
   seat(r: ItemRow, c: FactoryConfig): Promise<(LineModel & { fallback: AgentKind | null }) | null>
@@ -346,6 +353,14 @@ export type Ctx = Deps & {
 // get), null when no mapped tracker has it here. released: sets its release version (trackers/trackers.ts release), as track.
 // writeOf: a line chat's tracker write (trackers/trackers.ts write), as track. probe: whether an out provider's agent (with the
 // project's env) is back, else till when its usage says; no model call (server/server.ts).
+// What a bot put on the line went on to a place. from: the one before. alone: hostd merged it with nobody's accept. taken: takenRow of its.
+export type BotItem = {
+  item: FactoryItem & { bot: HelperId }
+  from: Place
+  to: Place
+  alone: boolean
+  taken: number[]
+}
 type FactoryArgs = Pick<
   Deps,
   | 'db'
@@ -364,6 +379,7 @@ type FactoryArgs = Pick<
   | 'probe'
   | 'member'
 > & {
+  botItem: (e: BotItem) => void
   held?: boolean // host.shutdown's hold: every line halts before its first step
 }
 export function createFactory({
@@ -382,6 +398,7 @@ export function createFactory({
   writeOf,
   probe,
   member,
+  botItem,
   held = false,
 }: FactoryArgs) {
   const raw = db.raw
@@ -635,6 +652,21 @@ export function createFactory({
     if (CHAT_COLS.some((c) => c in f)) bindings.shown(r)
   })
   machine.on('move', (r, now, to) => {
+    const { bot } = r,
+      from = placeOf(now)
+    if (bot)
+      queueMicrotask(() =>
+        botItem({
+          item: { ...cx.lightView(must(r.project, r.key)), bot },
+          from,
+          to,
+          alone: store.mergedAlone(r),
+          // where no rule merges a small change, there is no right to ask for
+          taken: takenRow(
+            store.signedOf(bot).filter((x) => mayAlone('small', config(x.project)?.merge?.alone ?? 'none')),
+          ),
+        }),
+      )
     const s = bindings.of(r, 'builder')?.session
     // Let go: its waiting wakes go now; back to its build, after the turn of the line's message (its end drains them).
     if (s && holdsTree(placeOf(now)) && !holdsTree(to) && to !== 'build') queueMicrotask(() => sessions.boardWake(s))

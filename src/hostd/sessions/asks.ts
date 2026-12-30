@@ -1,3 +1,4 @@
+// The live chats' asks: approvals and questions, the dead ones a restart left, plans, the auto reviewer.
 import { traitsOf } from '../../agents.ts'
 import { maskAnswers } from '../../lib/redact.ts'
 import {
@@ -54,7 +55,6 @@ type Port = {
   }
 }
 
-// The live chats' asks: approvals and questions, the dead ones a restart left, plans, the auto reviewer.
 export function createAsks(cx: Deps, t: Port) {
   const { db, settings, mcp, must, redact, broadcast } = cx
   const { lives, live, append, setStatus, track, endTurn, setPlan, handle, cutShort, liveSession } = t
@@ -432,7 +432,8 @@ export function createAsks(cx: Deps, t: Port) {
       })
     },
 
-    async answer(p: Params<'session.answer'>) {
+    // bot: the name of the bot that answers, not the human.
+    async answer(p: Params<'session.answer'>, bot?: string) {
       liveSession(p.session)
       const l = lives.get(p.session),
         ask = l?.asks.get(p.id),
@@ -440,7 +441,8 @@ export function createAsks(cx: Deps, t: Port) {
       if (!l || !ask?.qs || (!ask.dead && !adapter))
         throw new Error(`no pending question ${p.id} in session ${p.session}`)
       if (ask.away) throw new HostError('stale', AWAY)
-      const qs = ask.qs
+      const qs = ask.qs,
+        by = bot ? { bot } : {}
       const bad = (m: string) => new Error(`answers ${m}`)
       if (p.answers !== null) {
         if (p.answers.length !== qs.length) throw bad(`must be null or one array per question (${qs.length})`)
@@ -469,12 +471,12 @@ export function createAsks(cx: Deps, t: Port) {
         // each question, then its answers: what the agent's own call would have got
         const text = p.answers ? qs.map((q, i) => `${q.text}\n${p.answers![i]!.join(', ')}`).join('\n') : ''
         const answers = p.answers && maskAnswers(qs, p.answers)
-        const t = await deadReply(p.session, l, { type: 'answered', id: p.id, answers }, text)
+        const t = await deadReply(p.session, l, { type: 'answered', id: p.id, answers, ...by }, text)
         if (t) await resume({ session: p.session, text: '' }, { told: t })
         return {}
       }
       l.asks.delete(p.id)
-      append(p.session, { type: 'answered', id: p.id, answers: p.answers && maskAnswers(qs, p.answers) })
+      append(p.session, { type: 'answered', id: p.id, answers: p.answers && maskAnswers(qs, p.answers), ...by })
       setStatus(p.session, turnStatus(l))
       ;(await adapter)?.answer?.(p.id, p.answers)
       return {}

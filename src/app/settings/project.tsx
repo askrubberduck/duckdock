@@ -24,7 +24,7 @@ import {
   repoKey,
   DEFAULT_REMOTE,
 } from '../../protocol.ts'
-import { lab } from '../agents/models.tsx'
+import { lab } from '../shared-prefs.ts'
 import { Icon, type IconName } from '../ui/icons.tsx'
 import { Seg, Select } from '../ui/menu.tsx'
 import { Confirm, ConfirmDialog, IconButton, Switch, Loading } from '../ui/ui.tsx'

@@ -20,9 +20,9 @@ import {
   type HostLoad,
 } from '../../protocol.ts'
 import type { HostEntry } from '../domains/host.ts'
+import { span } from '../format.ts'
 import { trimDollars } from '../look.ts'
 import { useHostsLoad } from '../scope.ts'
-import { span } from '../store.ts'
 import { hotCause, type Loads } from '../system.ts'
 import type { Client } from '../types.ts'
 

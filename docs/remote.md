@@ -91,7 +91,10 @@ the device to this machine.
 - The service lets in a new device only while a pairing code waits.
 
 The service pays for no traffic, so it has limits: 5 GB a day for one machine, and 900 GB a month for all machines. Past
-a limit the relay stops within minutes. The device and Settings show when it is back. Access over LAN and VPN has no limit.
+a limit the relay stops within minutes. The device and Settings show when it is back. In one network, five machines a day
+can use the relay. For the others it gives no answer until the next day, UTC. To count them, the service keeps the network
+address of each machine that used the relay until the end of that day. It also knows the address of a machine or a device
+while that is connected to it. Access over LAN and VPN has no limit.
 
 If the network of this machine blocks outgoing UDP, this way does not work. Use your own domain there.
 
@@ -127,8 +130,8 @@ You can run the service in your own Cloudflare account. Then the limits are your
 6. Connect each paired device one time over LAN or VPN, so that it learns the address. A new device gets it from the QR
    code.
 
-To update the relay, run `deploy` again without `--secrets-file`, with the same `--domain`. The limits are `DAY_GB` and
-`MONTH_GB` in `relay/wrangler.jsonc`. **Cloudflare bills you for the traffic past its free volume.** To stop the relay,
+To update the relay, run `deploy` again without `--secrets-file`, with the same `--domain`. The limits are `DAY_GB`,
+`MONTH_GB` and `NET_ROOMS` (the machines of one network in a day) in `relay/wrangler.jsonc`. **Cloudflare bills you for the traffic past its free volume.** To stop the relay,
 delete its TURN key in the dashboard.
 
 ## What a paired device may do

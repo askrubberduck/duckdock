@@ -19,6 +19,7 @@ import { lockNow } from '../../node/flock.ts'
 import { ensureHome } from '../../node/home.ts'
 import { fit, limits } from '../../node/limits.ts'
 import { reloadPath, transcriptRoots, userHome, which, within } from '../../node/proc.ts'
+import { versionNumber } from '../../node/versions.ts'
 import { lastMark, mark } from '../../node/watchdog.ts'
 import {
   AGENTS,
@@ -65,7 +66,7 @@ import { createAcpRegistry } from '../agents/acp-registry.ts'
 import { authProbe } from '../agents/auth-probe.ts'
 import { createAgentCatalog } from '../agents/catalog.ts'
 import { findAcp, findAllAcp, findTools, homeEnv, toolVersion } from '../agents/host-status.ts'
-import { createUpdates, readChannel, versionNumber } from '../agents/updates.ts'
+import { createUpdates, readChannel } from '../agents/updates.ts'
 import { createArchive } from '../archive/archive.ts'
 import { createPrune } from '../archive/prune.ts'
 import { createRestore, restoreTrees, takeRestore } from '../archive/restore.ts'
@@ -75,24 +76,26 @@ import { createAutomationDraft } from '../automation/draft.ts'
 import { createBlobs } from '../blob.ts'
 import { createOutbox } from '../board-store.ts'
 import { type BotChats, createBotChats } from '../bots/chats.ts'
+import { createHelpers } from '../bots/helpers.ts'
+import { createJournal } from '../bots/journal.ts'
 import { createBotLook } from '../bots/look.ts'
 import { createBotMail } from '../bots/mail.ts'
+import { createOffers } from '../bots/offers.ts'
 import { type BotTalk, createBotTalk } from '../bots/talk.ts'
 import { appleThere } from '../box/apple.ts'
-import { createBoxes } from '../box/boxes.ts'
+import { createBoxes } from '../box/box.ts'
 import { boxDocker } from '../box/docker.ts'
 import type { Places } from '../box/host.ts'
 import { openDb, readsOnly } from '../db.ts'
 import { createFactory } from '../factory/factory.ts'
 import { createFolderFiles } from '../folders/files.ts'
+import { createFolderSync } from '../folders/folders.ts'
 import { createFolderHost } from '../folders/host.ts'
 import { createFolderLink, type FolderEnds } from '../folders/link.ts'
 import { createMutagenFiles } from '../folders/mutagen-files.ts'
 import { createMutagen, forgetPairs } from '../folders/mutagen.ts'
 import { createPlaces } from '../folders/place.ts'
-import { createFolderSync } from '../folders/sync.ts'
 import { keepWatching } from '../folders/watch.ts'
-import { createHelpers } from '../helpers.ts'
 import { createHostOps } from '../host-ops.ts'
 import { createHub } from '../hub/hub.ts'
 import { createHubMember, dropHubKeys } from '../hub/member.ts'
@@ -111,7 +114,7 @@ import { createNotes, notesHandlers } from '../notes/notes.ts'
 import { createOnce, PRUNE_MS } from '../once.ts'
 import { startedByUs } from '../peer.ts'
 import { createPrs } from '../prs/prs.ts'
-import { createRemote, type Remote } from '../remote.ts'
+import { createRemote, type Remote } from '../remote-control.ts'
 import { createReview } from '../review.ts'
 import { createAndroidScreens } from '../screens/android.ts'
 import { createIosScreens } from '../screens/ios.ts'
@@ -337,6 +340,7 @@ export async function startServer(
   let folderSync: ReturnType<typeof createFolderSync> | undefined // as remote
   let automations: ReturnType<typeof createAutomations> | undefined // as remote
   let botChats: BotChats | undefined // as remote
+  let botLook: ReturnType<typeof createBotLook> | undefined // as remote
   let botTalk: BotTalk | undefined // as remote
   let notesAgent: ReturnType<typeof createNotesAgent> | undefined // as remote
   const broadcast: Broadcast = (method, params, clients) => {
@@ -364,6 +368,7 @@ export async function startServer(
       line?.onSession(params as Session)
       automations?.onSession(params as Session)
       botChats?.onSession(params as Session)
+      botLook?.onSession(params as Session)
     }
     if (method === 'scriptExit') automations?.onScriptExit(params as Notifications['scriptExit'])
   }
@@ -612,6 +617,14 @@ export async function startServer(
   void settlePending(db.raw, hostAccount)
   // host.shutdown's hold: this start, once, starts no chat by itself and halts the factory lines.
   const held = !!db.settings('hold').on
+  // The project has a factory: none while its settings are broken.
+  const hasLine = (id: ProjectId) => {
+    try {
+      return !!db.project(id)?.git && !!settings.effective(id).factory
+    } catch {
+      return false
+    }
+  }
   const helpers = createHelpers({
     db: db.raw,
     on: settings.botsOn,
@@ -619,7 +632,11 @@ export async function startServer(
     redactStored: settings.redactStored,
     project: (id) => !!db.project(id),
     unsafe: settings.unsafe,
-    projects: () => db.projects().filter((p) => !settings.isAuto(p)),
+    projects: () =>
+      db
+        .projects()
+        .filter((p) => !settings.isAuto(p))
+        .map((p) => ({ ...p, factory: hasLine(p.id) })),
     kits: () => kits.helpers(),
   })
   const sessions = createSessions({
@@ -666,6 +683,7 @@ export async function startServer(
     fileTicket: trackers.create,
     tell: trackers.comment,
     answered: () => botTalk?.look(),
+    botItem: (e) => botLook?.onItem(e),
     ticketOf: trackers.get,
     released: trackers.release,
     listOf: trackers.list,
@@ -735,15 +753,20 @@ export async function startServer(
     got: (kind) => botTalk?.got(kind),
     hint: (kind, lang) => botTalk?.hint(lang),
   })
+  const journal = createJournal({ db: db.raw, redact: (s) => settings.redact(s), redactStored: settings.redactStored }),
+    offers = createOffers({ db, settings })
   const bots = (botChats = createBotChats({
     ...{ db, home, settings, sessions, helpers, checkModel },
     changed: () => (botTalk?.meet(), broadcast('bots', {})),
+    did: journal.did,
+    line: { has: hasLine, put: (t) => line!.putBot(t), of: (id) => line!.ofBot(id) },
   }))
-  const looks = createBotLook({
+  const looks = (botLook = createBotLook({
     ...{ db, settings, sessions, helpers, chats: bots },
     items: () => line.list({}).items,
     changed: () => broadcast('bots', {}),
-  })
+    did: journal.did,
+  }))
   const factories = () => db.projects().filter((p) => !!settings.effective(p.id).factory)
   const messengers = (botTalk = createBotTalk({
     ...{ db, mail, sessions, helpers, chats: bots },
@@ -1316,6 +1339,8 @@ export async function startServer(
     ...helpers.handlers,
     ...bots.handlers,
     ...looks.handlers,
+    'helper.did': ({ id }) => ({ deeds: journal.list(id) }),
+    'helper.offers': offers,
     ...notesHandlers(notes),
     ...notesAgent.handlers,
     ...botHandlers({ mail, talk: messengers, known: helpers.has }),

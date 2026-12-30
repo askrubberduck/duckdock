@@ -19,7 +19,7 @@ import { state } from '../../client/store.ts'
 import { msg, type Client, type HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { BoxNet, ProjectId, Session } from '../../protocol.ts'
-import { lab } from '../agents/models.tsx'
+import { lab } from '../shared-prefs.ts'
 import { isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton, type MenuItems } from '../ui/menu.tsx'
@@ -45,8 +45,9 @@ function boxItems(
   },
   set: (p: BoxPick) => void,
 ): MenuItems {
-  const others = isRemote ? [] : all.filter((h) => h.name !== source) // hostd takes no other host from a paired device
-  const { pool, hosts, sandbox } = boxOptions({ source, others, now, pick, fixed: form, net })
+  // hostd takes no other host from a paired device
+  const offered = isRemote ? all.filter((h) => h.name === source) : all
+  const { pool, hosts, sandbox } = boxOptions({ source, all: offered, now, pick, fixed: form, net })
   return [
     ...(pool
       ? [

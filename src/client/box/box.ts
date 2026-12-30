@@ -17,10 +17,9 @@ import {
   type WorkspaceId,
 } from '../../protocol.ts'
 import type { BoxChoice, PeerHost } from '../../schema/settings.ts'
-import { bytes } from '../archive/rule.ts'
+import { bytes, ago, timer } from '../format.ts'
 import type { Role } from '../look.ts'
 import { labOn, scope } from '../scope.ts'
-import { ago, timer } from '../store.ts'
 import type { Client, HostState } from '../types.ts'
 
 const ROLE: Record<BoxRow['state'], Role> = { run: 'ok', build: 'warn', idle: 'muted', stopped: 'muted' }
@@ -148,14 +147,24 @@ export async function openSite(call: Call, host: string, project: ProjectId, sit
   const next = [...sites.filter((x) => x !== site), ...(open ? [site] : [])]
   await call(host, 'settings.setLocal', { project, patch: { sandbox: { sites: next } } })
 }
-// Whether to is this client's host: by its machine once that is known, else by the name it was picked under.
-export const isBoxAt = (to: string | PeerHost, host: string, now: BoxesNow) =>
-  typeof to === 'string' ? to === host : now[host] ? now[host].machine === to.machine : (to.host ?? 'local') === host
+// This client's host that to is: by its machine, or, if no host has that one, by the name it was picked under among
+// those that have not told theirs (never connected yet, or before 0.18.0). Of two names of one machine, the one that
+// is connected.
+export function boxHost<H extends Pick<HostState, 'name' | 'machine'> & { connected?: boolean }>(
+  to: string | PeerHost,
+  hosts: H[],
+  now: BoxesNow,
+) {
+  if (typeof to === 'string') return hosts.find((h) => h.name === to)
+  const machine = (h: H) => now[h.name]?.machine ?? h.machine
+  const same = hosts.filter((h) => machine(h) === to.machine)
+  return same.find((h) => h.connected) ?? same[0] ?? hosts.find((h) => !machine(h) && h.name === (to.host ?? 'local'))
+}
 // Whether the chat takes a choice: the lab is on or a choice is there.
 export const boxesOn = (s: Pick<Session, 'box'>) => labOn('boxes') || !!s.box
 // Whether the host picked is one of this client's and is down.
 export const boxDown = ({ to }: BoxPick, hosts: HostState[], now: BoxesNow) =>
-  !!to && hosts.some((h) => isBoxAt(to, h.name, now) && !h.connected)
+  !!to && boxHost(to, hosts, now)?.connected === false
 
 const GB = 2 ** 30
 const spec = (host: string) => {
@@ -164,25 +173,26 @@ const spec = (host: string) => {
 }
 // The chooser's rows: the pool (none with no other host), the chat's host, the sandbox, and the other hosts: only those
 // that the chat has already, unless fixed. fixed: an automation's, whose pool is for sandboxes.
-// others: the hosts it offers besides source; now: what each said of its containers as the chooser opened. pick: the
+// all: the hosts it offers, source among them; now: what each said of its containers as the chooser opened. pick: the
 // choice that the row makes.
 type BoxOption = { on: boolean; off: boolean; note?: string; pick: BoxPick }
 export function boxOptions({
   source,
-  others,
+  all,
   now,
   pick: { to, sandbox, pool },
   fixed,
   net: open,
 }: {
   source: string
-  others: HostState[]
+  all: HostState[]
   now: BoxesNow
   pick: BoxPick
   fixed?: boolean
   net?: BoxNet // what the project opens to its sandboxes; none: not known yet
 }): { pool?: BoxOption; hosts: (BoxOption & { host: string })[]; sandbox: BoxOption } {
-  const at = to ? others.find((h) => isBoxAt(to, h.name, now)) : undefined
+  const others = all.filter((h) => h.name !== source),
+    at = to ? boxHost(to, all, now) : undefined
   const target = to ? at?.name : source,
     there = target === undefined ? undefined : now[target],
     engine = there?.engine.state
@@ -202,8 +212,9 @@ export function boxOptions({
         ? t('box.m.gvisor', { host: target! })
         : undefined
   const net = there?.limits.network === false ? t('box.m.netOff') : open && t(`box.m.net.${open}`)
-  // The pool has them all: one that the chat names already stays to be seen.
-  const shown = fixed || !mine ? others : others.filter((h) => h === at)
+  // The pool has them all: one that the chat names already stays to be seen. Not even until source answers: a row that
+  // goes takes the human's pick with it.
+  const shown = fixed ? others : others.filter((h) => h === at)
   return {
     ...((pool || n || (!fixed && others.length && mine)) && {
       pool: {
@@ -222,7 +233,7 @@ export function boxOptions({
     hosts: [
       {
         host: source,
-        on: !to && !pool,
+        on: !pool && (!to || at?.name === source),
         off: false,
         note: sandbox ? undefined : t('box.m.thisNote'),
         pick: { sandbox },
@@ -260,7 +271,8 @@ export function boxOptions({
 export function boxFoot({ to, sandbox, pool }: BoxPick, source: string, now: BoxesNow) {
   if (pool) return t(sandbox ? 'box.m.footPoolSandbox' : 'box.m.footPool', { source })
   if (!to) return t('box.m.foot')
-  const days = Object.entries(now).find(([h]) => isBoxAt(to, h, now))?.[1]?.limits.keepDays
+  const there = typeof to === 'string' ? now[to] : Object.values(now).find((l) => l?.machine === to.machine)
+  const days = there?.limits.keepDays
   return t(sandbox ? 'box.m.footThereSandbox' : 'box.m.footThere', {
     source,
     host: hostName(to),

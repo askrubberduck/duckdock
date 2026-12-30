@@ -5,9 +5,10 @@ import { dirname, join } from 'node:path'
 
 import { channel } from '../../adapters/claude-channel.ts'
 import { updateCmd } from '../../install-cmd.ts'
+import { viaOf } from '../../node/versions.ts'
 import type { AgentChannel, ToolStatus } from '../../protocol.ts'
 import { findAllAcp } from './host-status.ts'
-import { toolUpdates, viaOf } from './updates.ts'
+import { toolUpdates } from './updates.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'dd-updates-'))
 const latest = async () => ({ channel: 'latest' as const })

@@ -58,14 +58,17 @@ export type PoolPlan = {
 // would end there, as far as is known. off: it cannot take this one at all.
 export type PoolSpot = { id: string; room?: PoolRoom | null; ms: number | null; off?: PoolWhy }
 // now: where to run it, the best first, the chat's own host as the last. queue: where to wait for the first place, if
-// none of now takes it. fresh: nobody knows yet whether it changes files.
+// none of now takes it. after: how long (ms) it waits at home alone before it waits at that host too: what it would lose
+// there. most: how long it can wait at home at all. fresh: nobody knows yet whether it changes files.
 export function choosePlace(
   need: PoolNeed | undefined,
   home: PoolSpot & { room: PoolRoom },
   others: PoolSpot[],
+  most: number,
   fresh = false,
 ) {
-  const why: Record<string, PoolWhy> = {}
+  const why: Record<string, PoolWhy> = {},
+    after: Record<string, number> = {}
   const sec = (x: PoolSpot) => Math.round((x.ms ?? 0) / 1000)
   const full = home.room.waiting ? ({ k: 'queue', n: home.room.waiting } as const) : noPlace(home.room, need, true)
   const quicker = (x: PoolSpot) =>
@@ -73,15 +76,19 @@ export function choosePlace(
   const free: PoolSpot[] = [],
     queue: string[] = []
   for (const x of others) {
+    const loses = full && home.ms !== null && x.ms !== null ? Math.max(0, x.ms - home.ms) : 0
     if (x.off) why[x.id] = x.off
     else if (!full && fresh) why[x.id] = { k: 'new' }
-    else if (!full && !quicker(x)) why[x.id] = { k: 'slower', sec: sec(x) }
+    else if (full ? loses >= most : !quicker(x)) why[x.id] = { k: 'slower', sec: sec(x) }
     else if (x.room === null) why[x.id] = { k: 'away' }
     else {
       const no = x.room && (x.room.waiting ? ({ k: 'queue', n: x.room.waiting } as const) : noPlace(x.room, need))
       if (no) why[x.id] = no
+      else if (loses) why[x.id] = { k: 'slower', sec: sec(x) }
       else free.push(x)
-      if (no && no.k !== 'big') queue.push(x.id)
+      if (no ? no.k === 'big' : !loses) continue
+      queue.push(x.id)
+      if (loses) after[x.id] = loses
     }
   }
   free.sort((a, b) => (a.ms ?? Infinity) - (b.ms ?? Infinity))
@@ -95,5 +102,5 @@ export function choosePlace(
         ? { k: 'new' }
         : { k: 'first', sec: sec(home) })
   const now = [...free.map((x) => x.id), ...(full ? [] : [''])]
-  return { now, queue: [...queue, ''], why }
+  return { now, queue: [...queue, ''], after, why }
 }

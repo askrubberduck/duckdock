@@ -27,7 +27,6 @@ import { en } from '../../i18n/en.ts'
 import { t, tn } from '../../i18n/index.ts'
 import type { Project, PullRequest, Session, Workspace } from '../../protocol.ts'
 import { entryOf, mapsOf, parseTicketId, type RepoMap, type Ticket } from '../../trackers/shared.ts'
-import { lab } from '../agents/models.tsx'
 import type { WsClient } from '../app-types.ts'
 import { links } from '../chat/markdown.tsx'
 import type { Enqueue } from '../factory/factory.tsx'
@@ -37,6 +36,7 @@ import { TicketBadge } from '../panel/ticket.tsx'
 import { usePhone } from '../phone/phone.tsx'
 import { PrBadge, prAct } from '../pr/parts.tsx'
 import { useLoad } from '../settings/kit.tsx'
+import { lab } from '../shared-prefs.ts'
 import { copy } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { type Anchor, type MenuItems, MenuButton, Seg, Select } from '../ui/menu.tsx'
@@ -612,7 +612,7 @@ export function Work({
                         onKeyDown={cardKey(c)}
                         {...menu.on(() => cardMenu(c))}
                         draggable={!pending.has(c.id)}
-                        // setDrag after dragstart, as side.tsx's: rendering the drop zones in it would end the drag at once
+                        // setDrag after dragstart, as sidebar.tsx's: rendering the drop zones in it would end the drag at once
                         onDragStart={(e) => (
                           e.dataTransfer.setData('text/x-dd-card', c.id),
                           (e.dataTransfer.effectAllowed = 'move'),

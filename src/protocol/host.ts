@@ -1,7 +1,7 @@
 // A host: its info, tools, agents' sign-in, load, processes, ports, terminals and its op queue. Free of zod and node imports: the app bundles it.
 import type { HostGpu } from '../schema/external/external.ts'
 import type { SessionId, WorkspaceId } from '../schema/params/params.ts'
-import type { HostSettings } from '../schema/settings.ts'
+import type { HostSettings, MachineId } from '../schema/settings.ts'
 import { isAcpId, type AcpId, type AgentId, type AgentKind, type Tool } from './base.ts'
 import type { ForgeAuth, ForgeKind } from './forge.ts'
 import type { HubEpoch } from './hub.ts'
@@ -15,6 +15,7 @@ export interface HostInfo {
   pid: number
   busy: { sessions: number; scripts: number } // chats working, awaiting approval or with background work; running script processes
   home: string // the hostd user's home dir
+  machine?: MachineId // its lasting id, as box.list gives it; absent: a hostd before 0.18.0, or its library does not read
   root?: true // hostd runs as root: claude refuses bypass there (rootBlocked)
   hub?: { name: string; connected: boolean; error?: string }[] // a hub's members (hub.set), as its connections stand
   hubSince?: number // with hub: when it last began connecting to them (a hub.set or hostd's start)

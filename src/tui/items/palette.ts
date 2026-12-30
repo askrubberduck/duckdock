@@ -1,9 +1,9 @@
-import { decisionRow, type journal } from '../../client/decisions.ts'
-import { MARK_LOOK, markGlyph, agentName } from '../../client/look.ts'
-import { mcpText } from '../../client/look.ts'
+import { decisionRow, type journal } from '../../client/factory/decisions.ts'
+import { ago } from '../../client/format.ts'
+import { MARK_LOOK, markGlyph, agentName, mcpText } from '../../client/look.ts'
 import { portUrl } from '../../client/ports/ports.ts'
 import { peekPorts } from '../../client/scope.ts'
-import { find, hitPath, ago, lastActive, fuzzy } from '../../client/store.ts'
+import { find, hitPath, lastActive, fuzzy } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { McpTrouble } from '../../protocol.ts'
 import { type Chat } from '../hooks/use-chat.ts'
@@ -108,7 +108,7 @@ export function paletteItems(
       ]
     : [...hits, ...acts]
 }
-// The decisions journal (client/decisions.ts journal), newest first: a row a decisionLine (the CLI's), its project
+// The decisions journal (client/factory/decisions.ts journal), newest first: a row a decisionLine (the CLI's), its project
 // and host on the right.
 export const decisionItems = (
   rows: Awaited<ReturnType<typeof journal>>,

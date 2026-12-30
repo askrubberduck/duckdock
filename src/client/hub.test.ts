@@ -71,13 +71,20 @@ test('moveHub: no host that can be a member: refused before anything moves', asy
   expect(calls).toEqual([])
 })
 
-test('forgetHost: the hub lets it go, then it erases; off line only the hub is asked; one that answers and does not erase throws', async () => {
+test('forgetHost: the hub lets it go, the others end its access, then it erases; off line they know it by its name; one that answers and does not erase throws', async () => {
   const calls: string[] = []
   let fail: Error | undefined
   const call = (async (h: string, m: string) => {
     calls.push(`${h} ${m}`)
     if (m === 'host.forget' && fail) throw fail
-    return {}
+    if (m === 'box.revoke' && h === 'hub') throw new Error('no such access')
+    return {
+      machine: `${h}-id`,
+      from: [
+        { machine: 'a-id', name: 'a' },
+        { machine: 'c-id', name: 'c' },
+      ],
+    }
   }) as unknown as Parameters<typeof forgetHost>[0]
   const hosts = (connected: boolean) => [
     { name: 'hub', connected: true, hub: ['a', 'b'] },
@@ -85,9 +92,10 @@ test('forgetHost: the hub lets it go, then it erases; off line only the hub is a
     { name: 'b', connected: true },
   ]
   expect(await forgetHost(call, hosts(false), 'a')).toBe(false)
-  expect(calls.splice(0)).toEqual(['hub hub.drop'])
+  const ends = ['hub box.revoke', 'b box.revoke']
+  expect(calls.splice(0)).toEqual(['hub hub.drop', 'hub box.list', 'b box.list', ...ends])
   expect(await forgetHost(call, hosts(true), 'a')).toBe(true)
-  expect(calls).toEqual(['hub hub.drop', 'a host.forget'])
+  expect(calls).toEqual(['hub hub.drop', 'a box.pool', ...ends, 'a host.forget'])
   fail = new HostError('disconnected', 'gone')
   expect(await forgetHost(call, hosts(true), 'a')).toBe(false) // off line meanwhile: removed as one off line
   fail = new Error('secrets-shared.json is held')
@@ -114,7 +122,7 @@ test('removeHost: a hub with members that answers is refused before anything; a 
   expect(isKind(await rm(true, 'hub').catch((e: Error) => e), 'refused')).toBe(true)
   expect(done).toEqual([])
   await rm(false, 'hub')
-  expect(done.splice(0)).toEqual(['unlist hub', 'disconnect hub'])
+  expect(done.splice(0)).toEqual(['a box.list', 'unlist hub', 'disconnect hub'])
   await rm(true, 'a')
-  expect(done).toEqual(['hub hub.drop', 'a host.forget', 'unlist a', 'disconnect a'])
+  expect(done).toEqual(['hub hub.drop', 'a box.pool', 'hub box.list', 'a host.forget', 'unlist a', 'disconnect a'])
 })

@@ -16,7 +16,7 @@ import type {
   WorkspacePort,
   HostTerm,
 } from '../host.ts'
-import type { Session } from '../session.ts'
+import type { GoneChats, Session } from '../session.ts'
 import type { SettingsView, Trust } from '../settings.ts'
 import type { AgentOption, ModelInfo, UsageReport } from '../usage.ts'
 import type { Project, Workspace } from '../workspace.ts'
@@ -30,8 +30,13 @@ interface ForgeRepos {
 export interface HostMethods {
   'host.info': HostInfo
   // A client's connect in one round trip: host.info and the project, workspace and chat lists. chatsOnly (a hub's
-  // link): no projects and workspaces, both empty.
-  'host.bootstrap': HostInfo & { projects: Project[]; workspaces: Workspace[]; sessions: Session[] }
+  // link): no projects and workspaces, both empty, and no gone. gone: absent before 0.18.0.
+  'host.bootstrap': HostInfo & {
+    projects: Project[]
+    workspaces: Workspace[]
+    sessions: Session[]
+    gone?: GoneChats
+  }
   // Stops hostd (sessions resume from the DB on the next start; scripts die). Refused while
   // host.info's busy is non-zero unless force. With hold, the next start alone starts no chat by itself (no resend of a
   // delivery the stop cut, no board wake) and halts every factory line of the host (factory.halt, by the human).
@@ -122,8 +127,7 @@ export interface HostMethods {
   // The host's group's env and MCP servers, whole, over the app layer's (hostd/settings/settings.ts), from the kits' source:
   // a hub's member from its hub alone (else kind hub).
   'settings.group': {}
-  // JSON merge patch on the copy's local layer, or edit: one factory key's, refused (kind stale) when keyMoved by the
-  // settings as they are at the write. Returns the new local layer.
+  // JSON merge patch on the copy's local layer. Returns the new local layer.
   'settings.setLocal': ProjectSettings
   // hash: Trust.hash as shown by settings.get; refused if the file changed since.
   'settings.trust': Trust

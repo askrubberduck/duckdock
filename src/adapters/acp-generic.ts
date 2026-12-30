@@ -1,3 +1,4 @@
+// An agent over ACP that duckdock knows only by its command (acp.ts does the work).
 import { SignInError, type AdapterFactory, type AdapterStart, type AgentModule, type ListModels } from '../protocol.ts'
 import {
   acpResult,

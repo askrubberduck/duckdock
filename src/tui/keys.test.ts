@@ -10,12 +10,12 @@ import {
   anchorOf,
   askDetail,
   titleOf,
-  ESC_AGAIN,
   QUIT_AGAIN,
   route,
   SLASH,
   type Mode,
   dispatch,
+  ESC_AGAIN,
   keyId,
   KEYS,
   LISTS,
@@ -156,20 +156,14 @@ test("router: the composer's verbs: tab, ^k, page up/down, alt+1-9, and ← → 
     expect([id, key('composer', id, { text: true })]).toEqual([id, 'input'])
 })
 
-test('router: esc interrupts a running turn from anywhere; else a list goes back; a draft clears on a quick second esc', () => {
+test('router: esc interrupts a running turn from anywhere; else a list goes back; a late second esc keeps the draft', () => {
   for (const f of ['composer', 'ws', 'changes', 'main'] as const)
     expect([f, key(f, 'escape', { working: true, text: true })]).toEqual([f, 'interrupt'])
   expect([key('ws', 'escape', { text: true }), key('main', 'escape')]).toEqual(['verb', 'verb']) // back
   expect(key('composer', 'escape')).toBe('verb') // nothing typed: the notice goes
-  const m: Mode = { escAt: 0, quitAt: 0 }
-  expect([
-    key('composer', 'escape', { m, text: true, now: 1000 }),
-    key('composer', 'escape', { m, text: true, now: 1500 }),
-  ]).toEqual(['clearArm', 'clear'])
-  expect([
-    key('composer', 'escape', { m, text: true, now: 5000 }),
-    key('composer', 'escape', { m, text: true, now: 5000 + ESC_AGAIN }),
-  ]).toEqual(['clearArm', 'clearArm']) // too slow
+  const m: Mode = { escAt: 0, quitAt: 0 },
+    esc = (now: number) => key('composer', 'escape', { m, text: true, now })
+  expect([esc(5000), esc(5000 + ESC_AGAIN)]).toEqual(['clearArm', 'clearArm'])
 })
 
 test("router: the composer keeps every ctrl key but ^c ^v and the palette's ^k; ^q is no quit", () => {

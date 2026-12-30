@@ -1,3 +1,4 @@
+// [factory.release]: the release cut by its rule, the human's sign-off on its candidate, an escaped run settled.
 import { detached, GIT_SHA, gitLimits, tryGit } from '../../node/git.ts'
 import { limits } from '../../node/limits.ts'
 import { runFile } from '../../node/proc.ts'
@@ -17,7 +18,6 @@ import { releaseHeldOf, releaseNext } from './policy/release.ts'
 import { isVersion, type Fetched } from './release.ts'
 import { whyTextOf, type ItemRow, type RunRow } from './store/store.ts'
 
-// [factory.release]: the release cut by its rule, the human's sign-off on its candidate, an escaped run settled.
 export function createCut(cx: Deps, mods: () => Ctx) {
   const { config, db, flip, get, gitEnv, halted, log, logHere, settings, store, switches } = cx
   // [factory.release]'s facts on the project's candidate, origin's default branch head (protocol.ts FactoryRelease), in

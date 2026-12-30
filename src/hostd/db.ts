@@ -1,3 +1,5 @@
+// hostd's database: projects, workspaces, chats, their events and queues, and the settings, with the migrations. The
+// board's rows are board-store.ts's, the factory's factory/store/'s.
 import { Database } from 'bun:sqlite'
 import { randomBytes } from 'node:crypto'
 import { chmodSync, existsSync } from 'node:fs'
@@ -19,6 +21,7 @@ import type {
   Params,
   DockSettings,
   FileRef,
+  GoneChats,
   HelperId,
   HostSettings,
   ImageRef,
@@ -45,7 +48,7 @@ import { asProjectId, asSessionId, asWorkspaceId } from '../protocol/ids.ts'
 import type { BoxChoice, PeerHost } from '../schema/settings.ts'
 import type { PoolList } from './box/pool.ts'
 import { chatSearchTables, OWN, searchChats } from './chat-search.ts'
-import type { Kept } from './folders/sync.ts'
+import type { Kept } from './folders/folders.ts'
 import { heavyTables } from './heavy/log.ts'
 import { type Bind, sqlIn, table } from './schema.ts'
 import { usageTables } from './usage/usage.ts'
@@ -257,6 +260,17 @@ export function openDb(home: string) {
       agent_session TEXT NOT NULL,
       kind TEXT NOT NULL,
       PRIMARY KEY (agent, agent_session)
+    )
+  `,
+  )
+  // The removed chats (GoneChats).
+  table(
+    db,
+    `
+    CREATE TABLE IF NOT EXISTS gone_chats (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      agent TEXT NOT NULL
     )
   `,
   )
@@ -610,10 +624,21 @@ export function openDb(home: string) {
         db.query('DELETE FROM events WHERE session_id = ?').run(id)
         db.query('DELETE FROM queued_messages WHERE session_id = ?').run(id)
         db.query('DELETE FROM agent_sessions WHERE session_id = ?').run(id)
+        db.query(
+          'INSERT OR REPLACE INTO gone_chats (id, title, agent) SELECT id, title, agent FROM sessions WHERE id = ?',
+        ).run(id)
         db.query('DELETE FROM sessions WHERE id = ?').run(id)
       })()
     },
-    // The chats whose newest event is older than before: the prune's candidates (server/server.ts pruneChats).
+    goneChats: (): GoneChats =>
+      Object.fromEntries(
+        db
+          .query<{ id: SessionId } & GoneChats[SessionId], Bind>('SELECT id, title, agent FROM gone_chats')
+          .all()
+          .map(({ id, title, agent }) => [id, { title, agent }]),
+      ),
+    isGone: (id: SessionId) => db.query('SELECT 1 FROM gone_chats WHERE id = ?').get(id) !== null,
+    // The chats whose newest event is older than before: the prune's candidates (hostd/archive/prune.ts).
     idleChats: (before: number) =>
       db
         .query<{ id: SessionId }, Bind>(`SELECT id FROM sessions s WHERE ${IDLE} ORDER BY rowid`)
@@ -646,7 +671,7 @@ export function openDb(home: string) {
           .all(agent)
           .map((r) => [r.agent_session, r.kind]),
       ),
-    // Remote Control (remote.ts): the claude.ai session's id, to link again, and its page.
+    // Remote Control (remote-control.ts): the claude.ai session's id, to link again, and its page.
     remote: (id: SessionId): RemoteRow | null =>
       one(
         db.query<{ remote: string }, Bind>('SELECT remote FROM sessions WHERE id = ? AND remote IS NOT NULL').get(id),
@@ -1093,14 +1118,14 @@ type Scopes = {
   trees: { on?: true; half?: WorkspaceId[] } // a restore's trees not all back yet (archive/restore.ts restoreTrees)
   labs: { board?: boolean; artifacts?: boolean; browser?: boolean; automations?: boolean; bots?: boolean }
   group: Pick<DockSettings, 'env' | 'mcp' | 'autoUpdate'> // the host group's (settings.group)
-  boxGrants: { from?: PeerHost[] } // the hosts whose chats may run commands here (box/boxes.ts)
+  boxGrants: { from?: PeerHost[] } // the hosts whose chats may run commands here (box/box.ts)
   boxPool: Record<string, PoolList> // the pool's other hosts, by who gave the list (box/pool.ts)
-  boxGvisor: { tried?: true } // its install started by itself (box/boxes.ts)
+  boxGvisor: { tried?: true } // its install started by itself (box/box.ts)
   boxHosts: { used?: PeerHost[] } // the hosts that chats here ran commands on (sessions/box.ts)
   folderHub: { alias?: string } // the hub that this machine joins for its folders (folders/link.ts)
   folders: { open?: AllowedFolder[] } // the folders that the human opened to the sync here (folders/host.ts)
   folderHosts: Partial<Params<'folders.hosts'>> // the hosts of the sync whose center is here, as the client sent them
-  folderSync: Kept // what the center last knew of them (folders/sync.ts)
+  folderSync: Kept // what the center last knew of them (folders/folders.ts)
   channels: Partial<Record<AgentKind, DistTag>> // the channel duckdock wrote last into each agent's config (server/server.ts)
 } & Record<`local:${string}`, ProjectSettings>
   & Record<`trust:${string}`, { hash?: string }>

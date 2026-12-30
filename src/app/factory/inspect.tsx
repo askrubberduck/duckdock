@@ -1,8 +1,9 @@
 /** @jsxImportSource react */
-// Factory's inspector (client/inspect.ts): a ticket card's details, and a release candidate's panel, fixed at the top
+// Factory's inspector (client/factory/inspect.ts): a ticket card's details, and a release candidate's panel, fixed at the top
 // right: its R1–R5 and the runs it joins.
 import type { ReactNode } from 'react'
 
+import { inspectHead, inspectOf, inspectReads, type InspectRow } from '../../client/factory/inspect.ts'
 import {
   candidateFacts,
   candidateOf,
@@ -13,7 +14,6 @@ import {
   titleOf,
 } from '../../client/factory/lane.ts'
 import { useReady, useReviews } from '../../client/factory/reads.ts'
-import { inspectHead, inspectOf, inspectReads, type InspectRow } from '../../client/inspect.ts'
 import { AGENT_NAME, itemWord } from '../../client/look.ts'
 import { t } from '../../i18n/index.ts'
 import { type FactoryItem, waitOf } from '../../protocol.ts'

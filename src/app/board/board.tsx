@@ -31,6 +31,7 @@ import {
   useBoardPage,
 } from '../../client/board/board.ts'
 import { titleOf } from '../../client/factory/lane.ts'
+import { chatNamed } from '../../client/hosts/rows.ts'
 import { agentName } from '../../client/look.ts'
 import { run } from '../../client/notices.ts'
 import { state, ticketIdOf } from '../../client/store.ts'
@@ -210,6 +211,7 @@ export function Board({
   const d: PostDeps = {
     chats,
     chat,
+    named: (id) => h && chatNamed(h, id)?.title,
     ticket,
     picked: (p) => pickedOf(p, posts) ?? (answering.current === p.id ? '' : undefined),
     reply: (p) => (setReply(p), box.current?.focus()),

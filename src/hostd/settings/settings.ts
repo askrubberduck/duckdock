@@ -31,8 +31,6 @@ import {
   spawnBounds,
   taskRows,
   HostError,
-  keyMoved,
-  keyPatch,
   layoutOf,
   repoKey,
   type AgentId,
@@ -230,7 +228,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const vault = { strays: (): [string, string][] => [], redaction: () => none }
   const kits = {
     instructions: (): string[] => [],
-    root: (_: AgentKind): string | null => null, // an agent's kit dir (kits/kits.ts rootOf)
+    root: (_: AgentKind): string | null => null, // an agent's kit dir (kits/kits.ts)
     // the kits' MCP servers (kit: whose), under the app's and the host's
     mcp: (): Record<string, NonNullable<HostSettings['mcp']>[string] & { kit: KitRef }> => ({}),
   }
@@ -566,7 +564,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     artifactsOn: () => db.settings('labs').artifacts === true,
     // The screen, the same way: off, no chat gets the screen's tools, and a call of one is refused.
     screenOn: () => db.settings('labs').browser === true,
-    // The Labs' bots (hostd/helpers.ts), the same way: off, none works here.
+    // The Labs' bots (hostd/bots/helpers.ts), the same way: off, none works here.
     botsOn: () => db.settings('labs').bots === true,
     screen: () => screenSettings(host().screen),
     // Project.feed, as viewOf reads it; settings that do not read now (a broken file) leave it on, as envMoved does
@@ -723,20 +721,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       observe(row)
       return {}
     },
-    // An edit is judged by the view as it is now, and written in the same synchronous turn: no write comes between.
     setLocal(p: Params<'settings.setLocal'>) {
-      const id = project(p.project).id
-      let patch = p.patch
-      if (p.edit) {
-        const { path, x, seen } = p.edit,
-          now = api.get({ project: id })
-        if (keyMoved(now, path, x, seen, snap(id).f.mode === 'unsafe'))
-          throw new HostError('stale', `factory.${path} changed since it was shown: look again`)
-        patch = keyPatch(now, path, 'local', x)
-      }
-      const scope = `local:${id}` as const,
-        { v, saved } = checked(scope, patch, (line) =>
-          checkProject(merge(db.settings(scope), patch), 'local', undefined, line),
+      const scope = `local:${project(p.project).id}` as const,
+        { v, saved } = checked(scope, p.patch, (line) =>
+          checkProject(merge(db.settings(scope), p.patch), 'local', undefined, line),
         )
       put(scope, v)
       saved()
@@ -819,7 +807,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     },
     // project.remove's: the copy's cached origin goes with it.
     forget: (id: ProjectId) => void (origins.delete(id), snaps.delete(id)),
-    // The repo layers this host's projects get (usesRepo), by their origins (server/server.ts agentHomes).
+    // The repo layers this host's projects get (usesRepo), by their origins (server/server.ts roots).
     repoLayers: () =>
       (app().repos ? db.projects() : []).flatMap((p) => {
         const s = snap(p.id),
@@ -933,7 +921,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     mcp,
     mcpLayers,
     baseEnv,
-    // dock.env as it runs on this host, its secrets not resolved (hostd/remote.ts, host.status)
+    // dock.env as it runs on this host, its secrets not resolved (hostd/remote-control.ts, host.status)
     sharedEnv: () => shared().env,
     // A project MCP server's env (HostSettings.mcp) over the shared and host layers, secrets resolved (mcp/run.ts); secrets: the
     // values, for masking them in what it answers.

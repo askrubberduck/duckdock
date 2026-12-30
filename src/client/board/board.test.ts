@@ -15,7 +15,6 @@ import {
   withTag,
   waitingOf,
   youOpen,
-  postView,
   termPost,
   threadOf,
   onTagged,
@@ -87,15 +86,6 @@ test('sideOf: wait count, unread per chat since its read; readAll reads the view
   expect(side.you).toBe(1)
   expect(side.chats.map((c) => [c.id, c.unread])).toEqual([[asSessionId('s1'), 2]])
   expect(readAll(posts, { k: 'all' }, { read: {}, muted: [] }).read).toEqual({ all: 5 })
-})
-
-test('postView: a verdict call is its card, a dispute its own', () => {
-  const criteria = [{ id: 'c1', pass: true, evidence: 'ran it' }]
-  const v = postView(p('a', 1, { call: { method: 'factory.verdict', args: { criteria, notes: 'ok' } } }))
-  expect(v.kind === 'call' && v.verdict).toEqual({ criteria, notes: 'ok' })
-  expect(v.kind === 'call' && v.score).toEqual({ k: 1, n: 1 })
-  const d = postView(p('b', 1, { call: { method: 'factory.dispute_open', args: { criterion: 'c2', why: 'no' } } }))
-  expect(d.kind === 'call' && d.dispute).toEqual({ criterion: 'c2', why: 'no' })
 })
 
 test("threadOf: from its post or any reply, hidden posts too; termPost cleans the call's strings too", () => {

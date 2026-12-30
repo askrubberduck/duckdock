@@ -40,9 +40,10 @@ import {
   planItem,
   verdictCall,
 } from '../../client/chat/transcript.ts'
+import { summary } from '../../client/format.ts'
 import { FROM_LOOK, fmtTime, MARK_LOOK, prevModels, stepLook, turnFoot } from '../../client/look.ts'
 import { answeredBy } from '../../client/settings/rules-edit.ts'
-import { isAgentTool, key, report, sessionOf, summary } from '../../client/store.ts'
+import { isAgentTool, key, report, sessionOf } from '../../client/store.ts'
 import { locale, t, tn } from '../../i18n/index.ts'
 import { type FactoryItem, type Session, type SessionEvent, type SessionId } from '../../protocol.ts'
 import { LineQuestion, Verdict, Diff, Approval } from '../cards.tsx'
@@ -52,6 +53,7 @@ import { C, Click, TextLine } from '../views.tsx'
 import { eventEntry } from './event.tsx'
 import {
   chatNear,
+  namedNear,
   Gutter,
   KIND,
   Live,
@@ -285,7 +287,7 @@ export const Entry = memo(
       )
     if (i.k === 'group') {
       // back-to-back steps (collapse), one line as a thread: what they did, failures, +/-; open, its steps on a │ line
-      const h = groupLine(i, (id, from) => chatNear(from, id)?.title),
+      const h = groupLine(i, (id, from) => namedNear(from, id)?.title),
         stat = h.add || h.del ? ` +${h.add} −${h.del}` : '',
         bad = h.failed ? `  ${h.failed} ✕` : ''
       return (
@@ -360,7 +362,7 @@ export const Entry = memo(
       const say =
         c && ok
           ? (i.told && factoryNote(i.told, item))
-            || (i.said && postNote(i.said, (id) => chatNear(c.session, id)?.title))
+            || (i.said && postNote(i.said, (id) => namedNear(c.session, id)?.title))
           : undefined
       if (c && say)
         return (
@@ -379,7 +381,8 @@ export const Entry = memo(
         const d = i.decision,
           to = i.ans?.to,
           far = i.ans?.host, // a copy on that host
-          runs = to && (far ? sessionOf(key(far, to)) : chatNear(i.call ? i.call.session : i.ask.session, to))
+          near = i.call ? i.call.session : i.ask.session,
+          runs = to && (far ? sessionOf(key(far, to)) : chatNear(near, to))
         return (
           <PlanBlock
             top={1}
@@ -393,7 +396,8 @@ export const Entry = memo(
             run={
               to && (
                 <>
-                  {t('ap.planRunBy')} <span fg={C.accentText}>{(runs && runs.title) || to}</span>
+                  {t('ap.planRunBy')}{' '}
+                  <span fg={C.accentText}>{(runs && runs.title) || (!far && namedNear(near, to)?.title) || to}</span>
                   {far && ` · ${far}`}
                   {runs && ` · ${t(`status.${runs.status}`)}`}
                 </>

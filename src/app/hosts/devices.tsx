@@ -9,6 +9,7 @@
 import { type ReactNode, useEffect, useState } from 'react'
 
 import { useTick } from '../../client/clock.ts'
+import { ago } from '../../client/format.ts'
 import {
   anywhere,
   devicePlaces,
@@ -23,19 +24,18 @@ import {
   wayOff,
 } from '../../client/look.ts'
 import { typedDomain, typedPort, typedRelay, useRemoteAccess } from '../../client/remote-access.ts'
-import { ago } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { WayId } from '../../lib/client-choices.ts'
 import { bareHost } from '../../lib/https-origin.ts'
+import { RELAY_HOST } from '../../protocol/relay-wire.ts'
 import type { RemoteAddr } from '../../schema/serve.ts'
 import type { RemoteStatus } from '../../serve/remote/cli.ts'
 import type { Device } from '../../serve/remote/devices.ts'
 import type { Moved } from '../../serve/remote/panel.ts'
-import { RELAY_HOST } from '../../serve/remote/relay-wire.ts'
 import type { Issued } from '../../serve/wire.ts'
-import { lab } from '../agents/models.tsx'
 import { qr } from '../qr.ts'
 import { AutoField, ChipFold, Err, Row, type Save, Sec, useLoad, useSave } from '../settings/kit.tsx'
+import { lab } from '../shared-prefs.ts'
 import { copy } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { List, ListRow } from '../ui/list.tsx'

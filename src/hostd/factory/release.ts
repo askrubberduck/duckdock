@@ -1,3 +1,5 @@
+// After the review: the PR, its reviews and its ticket's status comment, held windows and escapes. The
+// merge is factory/merge.ts's, the release cut factory/cut.ts's.
 import { existsSync } from 'node:fs'
 
 import type { ForgeLanded, ForgePr } from '../../forges/forges.ts'
@@ -57,8 +59,6 @@ async function patchOf(dir: string, base: string, sha: string, env: Record<strin
 }
 
 export type Fetched = Map<string, Promise<{ code: number | null; stderr: string }>>
-// After the review: the PR, its reviews and its ticket's status comment, held windows and escapes. The
-// merge is factory/merge.ts's, the release cut factory/cut.ts's.
 export function createRelease(cx: Deps, mods: () => Ctx) {
   const {
     current,

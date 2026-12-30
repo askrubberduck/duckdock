@@ -38,7 +38,6 @@ import { cardHost, type Card, type WorkWs } from '../../client/work.ts'
 import { kindName, t } from '../../i18n/index.ts'
 import { builderOf, reviewerOf, type PullRequest, type Session, type TodoItem, placeOf } from '../../protocol.ts'
 import { onLineOf, otherRepo, ticketId, type Ticket } from '../../trackers/shared.ts'
-import { lab } from '../agents/models.tsx'
 import type { WsClient } from '../app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, StatePip, Verdict } from '../chat/cards.tsx'
 import { LinkHost, links, Markdown, TicketScope } from '../chat/markdown.tsx'
@@ -48,6 +47,7 @@ import { useAsk } from '../hooks/use-ask.ts'
 import { MarkGlyph } from '../marks.tsx'
 import { PrBadge } from '../pr/parts.tsx'
 import { Err, useLoad } from '../settings/kit.tsx'
+import { lab } from '../shared-prefs.ts'
 import { Icon } from '../ui/icons.tsx'
 import { ConfirmDialog, IconButton } from '../ui/ui.tsx'
 import { TicketTalk } from './ticket-talk.tsx'
@@ -59,7 +59,7 @@ export const cardUsd = (c: Card) =>
 
 // The item's page: what needs the human on top (one banner, its acts in place), the header (pips, criteria, $, turns,
 // runs, the last review), its blockers; then the task (the ticket: description folded, criteria with the latest
-// verdict, subtasks, links) and the execution rail (lane.ts), the rail first in a narrow window. The ticket is read
+// verdict, subtasks, links) and the execution rail (client/factory/lane.ts), the rail first in a narrow window. The ticket is read
 // when the page opens (trackers/tickets.ts caches the view); every connected host's factory.list, read while it is open (client/factory/reads.ts).
 export function Item({
   client,

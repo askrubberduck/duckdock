@@ -18,6 +18,7 @@ import {
   sayOnBoard,
 } from '../../client/board/board.ts'
 import { useFeedAll } from '../../client/board/use-feed-all.ts'
+import { chatNamed } from '../../client/hosts/rows.ts'
 import { run } from '../../client/notices.ts'
 import { projectOrigin, state, ticketIdOf } from '../../client/store.ts'
 import { ticketIdIn } from '../../client/tickets/links.ts'
@@ -67,7 +68,8 @@ export function BoardAll({
     answering = useRef<PostId | null>(null),
     stick = useRef(true)
 
-  const sessionsOf = (s: { host: string }) => state.hosts.find((h) => h.name === s.host)?.sessions ?? []
+  const hostOf = (s: { host: string }) => state.hosts.find((h) => h.name === s.host)
+  const sessionsOf = (s: { host: string }) => hostOf(s)?.sessions ?? []
   const { shown, waiting, youIn, muted } = feedAllView(prefsMarks, scopes, { posts, where }, v.only)
   const feedThreads = threads(shown, { k: 'all' })
   const thread = open ? threadOf(posts, open) : undefined
@@ -111,11 +113,13 @@ export function BoardAll({
   }
   // A post's deps by the copy it was read from (its host's chats, hides and mutes there), labelled with its scope.
   const depsOf = (c: { host: string; project: ProjectId } | undefined, s: FeedScope | undefined): PostDeps => {
-    const ss = c ? sessionsOf(c) : []
+    const h = c && hostOf(c),
+      ss = h?.sessions ?? []
     return {
       origin: c && projectOrigin(c.host, c.project),
       chats: c ? ss.filter((x) => liveIn(x, c.project)) : [],
       chat: (id) => ss.find((x) => x.id === id),
+      named: (id) => h && chatNamed(h, id)?.title,
       ticket: (key) => (
         <TicketChip
           key={`t:${key}`}

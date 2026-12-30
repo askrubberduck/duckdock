@@ -1,3 +1,6 @@
+// The review stage: a claimed item's way to its reviewers (protected paths, risk seats, its first round), each seat's
+// reviewer chat asked for its verdict, the round's verdict settled (a pass to its PR or delivery, a fail back to the
+// builder), a failed review handed to another builder (swap), and the reviewer's own tool (factory_verdict).
 import { builtIn } from '../../../agents.ts'
 import {
   AGENTS,
@@ -47,9 +50,6 @@ import {
   type ItemRow,
 } from '../store/store.ts'
 
-// The review stage: a claimed item's way to its reviewers (protected paths, risk seats, its first round), each seat's
-// reviewer chat asked for its verdict, the round's verdict settled (a pass to its PR or delivery, a fail back to the
-// builder), a failed review handed to another builder (swap), and the reviewer's own tool (factory_verdict).
 export function createReview(cx: Deps, mods: () => Ctx) {
   const {
     bindings,

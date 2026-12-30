@@ -1,3 +1,4 @@
+import { ago } from '../../client/format.ts'
 import {
   anywhere,
   devicePlaces,
@@ -13,16 +14,16 @@ import {
 } from '../../client/look.ts'
 import { typedDomain, typedPort, typedRelay } from '../../client/remote-access.ts'
 import { labOn } from '../../client/scope.ts'
-import { ago, msg } from '../../client/store.ts'
+import { msg } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { WayId } from '../../lib/client-choices.ts'
 import { bareHost } from '../../lib/https-origin.ts'
+import { RELAY_HOST } from '../../protocol/relay-wire.ts'
 import { deviceName, type RemoteAddr, remoteAddr } from '../../schema/serve.ts'
 import { parse } from '../../schema/settings.ts'
 import type { RemoteStatus } from '../../serve/remote/cli.ts'
 import type { Device } from '../../serve/remote/devices.ts'
 import type { panel } from '../../serve/remote/panel.ts'
-import { RELAY_HOST } from '../../serve/remote/relay-wire.ts'
 import { C } from '../views.tsx'
 import { heading, type Item, type Pop, type SetPop } from './pop.ts'
 

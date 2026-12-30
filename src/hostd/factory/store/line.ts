@@ -1,7 +1,10 @@
+// The store of the line itself: items, runs, the log, events, verdicts, results and providers.
 import type { SQLQueryBindings } from 'bun:sqlite'
 
 import {
+  type FactoryLogCode,
   hasPr,
+  type HelperId,
   isBegun,
   isOffLine,
   takesWip,
@@ -56,6 +59,9 @@ const PLACE = placeSql()
 const LANDED = `${baseSql('to_state')} = 'window' AND ${baseSql('from_state')} IS NOT 'window'`
 // A run in its held window, where a revert still escapes it.
 const HOLDS = `${baseSql('step')} = 'window'`
+const sameRun = (t: string) => `${t}.project = l.project AND ${t}.key = l.key AND ${t}.run = l.run`
+// The place in column c is a PR's.
+const inPr = (c: string) => `coalesce(${baseSql(c)}, '') IN (${inPlaces(hasPr)})`
 type Stood = Pick<ItemRow, keyof Standing | 'hold'>
 
 // The line's rows: items, runs, log, events, verdicts, results and the providers out.
@@ -609,6 +615,52 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
             )
         `)
         .get(project, key, run, run),
+    // How a run of the project that hostd merged as a change of this size, with nobody's accept, ended since; the newest first.
+    aloneSince: (project: string, code: FactoryLogCode, since: number) =>
+      raw
+        .query<{ undone: number | null; kept: number | null }, Bind>(`
+          SELECT
+            (SELECT max(ts) FROM factory_log e WHERE ${sameRun('e')} AND e.to_state = 'escaped') AS undone,
+            (SELECT max(ts) FROM factory_log e WHERE ${sameRun('e')} AND e.to_state = 'kept') AS kept
+          FROM factory_log l
+          WHERE project = ? AND code = ? AND by = 'rule merge' AND ts >= ?
+          ORDER BY l.rowid DESC
+        `)
+        .all(project, code, since),
+    // The small merges of a bot's tasks that the human signed, the newest first, and the tasks that they gave up after
+    // the build. taken: they took it, and sent it back to no builder.
+    signedOf: (bot: HelperId) =>
+      raw
+        .query<{ project: ProjectId; ts: number; taken: number; undone: number | null }, Bind>(`
+          SELECT l.project, l.ts,
+            l.code IS 'mergedSmall' AND NOT EXISTS (
+              SELECT 1 FROM factory_log e
+              WHERE ${sameRun('e')} AND e.by = 'the human' AND e.from_state = 'hold' AND e.to_state = 'build'
+            ) AS taken,
+            (SELECT max(ts) FROM factory_log e WHERE ${sameRun('e')} AND e.to_state = 'escaped') AS undone
+          FROM factory_log l
+          JOIN factory_items i ON i.project = l.project AND i.key = l.key AND i.run = l.run
+          WHERE i.bot = ? AND (
+            (l.code = 'mergedSmall' AND l.by = 'the human')
+            OR (l.to_state = 'dropped' AND l.by = 'the human' AND (l.from_state = 'hold' OR ${inPr('l.from_state')}))
+            OR (l.to_state = 'closed' AND ${inPr('l.from_state')})
+          )
+          ORDER BY l.rowid DESC LIMIT 50
+        `)
+        .all(bot),
+    // hostd merged this run with nobody's accept.
+    mergedAlone: (r: Run) =>
+      !!raw
+        .query(`
+          SELECT 1 FROM factory_log
+          WHERE project = ? AND key = ? AND run = ? AND by = 'rule merge' AND code LIKE 'merged%'
+        `)
+        .get(r.project, r.key, r.run),
+    // What a bot put on the line that has not landed or ended.
+    ofBot: (bot: HelperId) =>
+      raw
+        .query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE bot = ? AND ${PLACE} NOT IN (${inPlaces(isOffLine)})`)
+        .all(bot),
     escapesSince: (project: string, since: number) =>
       raw
         .query<Pick<LogRow, 'key' | 'run'>, Bind>(`

@@ -11,14 +11,15 @@ import { t } from '../../i18n/index.ts'
 import { tmuxNew } from '../../lib/tmux.ts'
 import { HostError, type Workspace, type HostTerm } from '../../protocol.ts'
 import { asProjectId, asWorkspaceId } from '../../protocol/ids.ts'
-import { syncLoadout } from '../agents/models.tsx'
 import { areaOf } from '../hooks/panes-area.ts'
 import { Panel } from '../panel/fixture.tsx'
 import { Activity } from '../pr/activity.tsx'
+import { syncLoadout } from '../shared-prefs.ts'
 import { asRemote } from '../tauri.ts'
 import { LogView, Term } from '../term/term.tsx'
 import { Tab } from '../ui/ui.tsx'
-import { Dock, type DockWs, type Docked, runRow, ScriptRow, useDock, useScripts } from './dock.tsx'
+import { runRow, ScriptRow } from './dock-tabs.tsx'
+import { Dock, type DockWs, type Docked, useDock, useScripts } from './dock.tsx'
 
 // The dock's state runs in OpenTUI's test renderer (its hook is renderer-agnostic); Dock itself is a plain function of
 // that state, so its tree is read, and its buttons pressed, without a DOM.

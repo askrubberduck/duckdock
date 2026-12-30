@@ -1,5 +1,5 @@
 // `duckdock serve --rtc <panel port> <udp port>`: the remote panel for a browser that connects to this machine directly,
-// over WebRTC (remote/rtc-wire.ts). Started and stopped by serve --remote (remote/front-rtc.ts), a process apart from it: only this one
+// over WebRTC (protocol/rtc-wire.ts). Started and stopped by serve --remote (remote/front-rtc.ts), a process apart from it: only this one
 // parses packets from the network. The panel sees a WebSocket from 127.0.0.1, its rules unchanged.
 // One UDP port for all pages: a page's first STUN request names it (its ufrag), and each remote address then has a loopback
 // socket to that page's own ICE socket. Nothing is behind the handshake but a pairing code or a device's token.
@@ -9,12 +9,22 @@ import { chmodSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { CipherContext, type RTCDataChannel, RTCPeerConnection } from 'werift'
 
 import { VERSION } from '../../protocol.ts'
+import {
+  BIN,
+  control,
+  CTL,
+  FIN,
+  pageOffer,
+  piece,
+  readUfrag,
+  SCREEN_CHANNEL,
+  type Told,
+} from '../../protocol/rtc-wire.ts'
 import { rtcAsk } from '../../schema/serve.ts'
 import { isLossy } from '../wire.ts'
 import { addresses, APP_ORIGIN, BUSY, fingerprint, IDENTITY, relayHost } from './front-rtc.ts'
 import { panelSocket } from './panel-socket.ts'
 import { relay } from './relay.ts'
-import { BIN, control, CTL, FIN, pageOffer, piece, readUfrag, SCREEN_CHANNEL, type Told } from './rtc-wire.ts'
 
 const rtcLimits = {
   loginMs: 10_000, // from the first packet to an open panel socket

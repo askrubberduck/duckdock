@@ -1,21 +1,24 @@
 /** @jsxImportSource react */
 // A bot's conversation inside the transcript: what the rows read of the bot (Talk), a task's row, the time lines, the
 // first words; and a bot's answer in an ordinary chat. The page around it is bots/page.tsx.
-import { createContext, type ReactNode, useContext } from 'react'
+import { createContext, type ReactNode, useContext, useState } from 'react'
 
-import type { HelperRow } from '../../client/bots/helpers.ts'
+import { type HelperRow, ideas, useOffers } from '../../client/bots/helpers.ts'
 import { botName, dayLine, didLine, talkTime, taskRow, wokenBy } from '../../client/bots/talk.ts'
 import type { Ev, Item } from '../../client/chat/transcript.ts'
-import { key, timer } from '../../client/store.ts'
+import { timer } from '../../client/format.ts'
+import { run } from '../../client/notices.ts'
+import { key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { hasJob, type Session } from '../../protocol.ts'
+import type { WsClient } from '../app-types.ts'
 import { Markdown } from '../chat/markdown.tsx'
 import { useRow } from '../hooks/use-slice.ts'
 import { Elapsed } from '../ui/elapsed.tsx'
 import { Icon } from '../ui/icons.tsx'
 
 // cards: what waits for the human there, under the transcript.
-type TalkOf = { row: HelperRow; open: (s: Session) => void; cards: ReactNode }
+type TalkOf = { client: WsClient; row: HelperRow; open: (s: Session) => void; cards: ReactNode }
 export const Talk = createContext<TalkOf | undefined>(undefined) // none: an ordinary chat
 
 export function TaskRow({ e }: { e: Ev<'message_sent'> }) {
@@ -55,9 +58,61 @@ export function TurnTime({ ts, items }: { ts: number; items: readonly Item[] }) 
     </div>
   )
 }
+const FEW = 3 // of what a new bot could take on, the rest behind "More examples"
+// The first words of a bot. A new one offers what it could take on: a click says it for the human.
 export function Greeting() {
-  const { x } = useContext(Talk)!.row
-  return <p className={hasJob(x) ? 'muted' : ''}>{t(hasJob(x) ? 'helper.talkStart' : 'helper.greet')}</p>
+  const { client, row } = useContext(Talk)!,
+    offers = useOffers(client.call, row),
+    [all, setAll] = useState(false),
+    [said, setSaid] = useState(false)
+  if (hasJob(row.x)) return <p className="muted">{t('helper.talkStart')}</p>
+  if (!offers)
+    return (
+      <p
+        className="muted"
+        role="status"
+      >
+        {t('helper.offersWait')}
+      </p>
+    )
+  const say = (text: string) => {
+    setSaid(true)
+    void run(
+      client
+        .call(row.host, 'session.send', { session: row.talk!.id, text, rid: crypto.randomUUID() })
+        .catch((e) => (setSaid(false), Promise.reject(e))),
+    )
+  }
+  return (
+    <>
+      <p>{t(offers.length ? 'helper.offersSeen' : 'helper.offersNone')}</p>
+      <div className="bot-ideas">
+        {ideas(offers)
+          .slice(0, all ? undefined : FEW)
+          .map((i) => (
+            <button
+              key={i.id}
+              type="button"
+              className="bot-idea"
+              disabled={said || !row.up}
+              onClick={() => say(i.say)}
+            >
+              <b>{i.say}</b>
+              <span className="muted">{i.note}</span>
+            </button>
+          ))}
+      </div>
+      {!all && (
+        <button
+          type="button"
+          className="btn ghost sm bot-more"
+          onClick={() => setAll(true)}
+        >
+          {t('helper.offersMore')}
+        </button>
+      )}
+    </>
+  )
 }
 
 // The human's @call of a bot in a chat, and its answer once it came. The chat's own agent does not read them.

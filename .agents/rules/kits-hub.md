@@ -138,7 +138,7 @@ to sync one folder (`AllowedFolder`). A pair is one folder on the center and on 
 - hostd does not catch a disk that was away unseen and came back with the same device number. This gap is accepted.
 - Store a new id in the step that gets the answer (`seen`), before anything trusts the answer.
 - Mutagen sees a vanished root late or never. So hostd checks each open folder itself and ends the stream.
-- Only the pass of `src/hostd/folders/sync.ts` ends a pair, and only if the groups and the openings do not want it.
+- Only the pass of `src/hostd/folders/folders.ts` ends a pair, and only if the groups and the openings do not want it.
   What the pass could not read stays as last known and ends no pair.
 - An await makes what a pass read before it old. Take the gate, the ends and the plan from one view with no await in
   it. After a later await, read the gate or the library again.
@@ -154,6 +154,6 @@ to sync one folder (`AllowedFolder`). A pair is one folder on the center and on 
 - `moveHub` refuses with kind `behind` while a machine is behind, till the human confirms.
 - `folderRoles` (`src/client/kits/sync.ts`) alone tells the center its hosts and this computer its hub. An opening on
   the human's computer starts only from an act of its human.
-- `mutagen.ts` knows no group, hub or machine, and `hostd/folders/sync.ts` knows no Mutagen (`FolderEngine`). Never read or
+- `mutagen.ts` knows no group, hub or machine, and `hostd/folders/folders.ts` knows no Mutagen (`FolderEngine`). Never read or
   touch the human's own Mutagen.
 - Every raw connection (a terminal, a folder) goes through `splice` (`src/hostd/splice.ts`).

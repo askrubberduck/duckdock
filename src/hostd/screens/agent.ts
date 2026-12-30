@@ -1,4 +1,4 @@
-// What an agent reads of a page and does on it (screens/screens.ts ScreenHands), over CDP: the accessibility tree with a ref for
+// What an agent reads of a page and does on it (createHands), over CDP: the accessibility tree with a ref for
 // each element, the console and the network, and clicks, text and keys that land on a ref.
 import { HostError, type ScreenDo, type ScreenLog } from '../../protocol.ts'
 import type { ScreenAct } from './screens.ts'

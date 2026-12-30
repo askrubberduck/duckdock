@@ -2,6 +2,7 @@
 import { agentHeld, type AgentHeld, AGENT_TRAITS, isAgent, builtIn } from '../../agents.ts'
 import { locale, type MsgKey, t, tn } from '../../i18n/index.ts'
 import {
+  type ProjectId,
   configText,
   TYPESAFE_MODEL,
   providerOf,
@@ -18,6 +19,8 @@ import {
 } from '../../protocol.ts'
 import type { Slot } from '../../schema/client.ts'
 import { AGENT_NAME, ctxSize, TYPESAFE_NAME, usd, agentName } from '../look.ts'
+import { loadModels, peekModels } from '../scope.ts'
+import type { Client } from '../types.ts'
 import { acpAuth } from './acp.ts'
 
 // One loadout slot: a model of one agent with its effort and fast mode, picked together.
@@ -43,6 +46,11 @@ export const offered = (
   list && !list.error && !list.models.length && !isAgent(agent)
     ? [{ id: '', name: agentName(agent), efforts: [] }]
     : (list?.models ?? [])
+// A render's read of a listing (the TUI's menus): asks it as loadModels does, shows what is there.
+export const modelsOf = (call: Client['call'], host: string, agent: AgentId, project?: ProjectId, at?: number) => (
+  loadModels(call, host, agent, project, at),
+  offered(agent, peekModels(host, agent, project))
+)
 // Why a slot cannot run on this host, or null. Unknown (nothing loaded yet) counts as available. keep: a running chat's
 // own agent, which goes on when turned off (only its new chats are refused).
 export function unavailable(
@@ -110,15 +118,6 @@ export const modelLabel = (s: Slot, models?: { id: string; name: string }[]) =>
   [s.model ? (listedName(models, s.model) ?? s.model) : t('common.default'), s.effort, s.fast && t('models.fast')]
     .filter(Boolean)
     .join(' · ')
-
-// Effort levels from the lowest up: every model menu lists a model's levels in this order. A level not named here goes
-// last, in the agent's own order.
-const EFFORT_RANK = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']
-const rank = (e: string) => {
-  const i = EFFORT_RANK.indexOf(e)
-  return i < 0 ? EFFORT_RANK.length : i
-}
-export const byEffort = (efforts: string[]) => efforts.toSorted((a, b) => rank(a) - rank(b))
 
 // Next effort of the model: its levels in order, then back to the default ("").
 export function nextEffort(efforts: string[], cur: string) {

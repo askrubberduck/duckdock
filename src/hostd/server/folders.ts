@@ -1,6 +1,6 @@
 import type { Db } from '../db.ts'
+import type { createFolderSync } from '../folders/folders.ts'
 import type { createFolderLink } from '../folders/link.ts'
-import type { createFolderSync } from '../folders/sync.ts'
 import type { Handlers, Sock } from './server.ts'
 
 type FolderDeps = {

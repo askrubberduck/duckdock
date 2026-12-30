@@ -56,16 +56,20 @@ html.phone .lane-pin > .need {
 .ecard {
   margin: var(--sp-1) 0; /* a run of them reads as one list */
 }
-.ecard .eh {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
+.ecard > .list-row {
   width: 100%;
-  height: auto;
-  padding: var(--sp-1) var(--sp-2);
-  text-align: left;
 }
-.ecard .eh a {
+/* the title and the link share the row and wrap; neither gets narrower than a word, or than a PR's number */
+.ecard > .list-row > b {
+  min-width: 6em;
+  overflow-wrap: anywhere;
+}
+.ecard > .list-row > :is(.badge, .muted) {
+  flex: none;
+}
+.ecard > .list-row a {
+  min-width: 6ch;
+  overflow-wrap: anywhere;
   color: var(--fg);
   font-family: var(--font-mono);
 }
@@ -156,8 +160,8 @@ html.phone .lane-pin > .need {
   gap: var(--sp-1);
 }
 .ecard .find {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--sp-2);
   align-items: baseline;
   padding: var(--sp-1) 0;
@@ -167,9 +171,13 @@ html.phone .lane-pin > .need {
   border-top: 0;
 }
 .ecard .find .what {
+  flex: 1 1 12em;
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--fg);
 }
 .ecard .find .loc {
+  overflow-wrap: anywhere;
   color: var(--accent-text);
   font-size: var(--t-xs);
 }

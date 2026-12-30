@@ -5,9 +5,9 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 
 import type { Links } from '../../client/prefs.ts'
 import { t } from '../../i18n/index.ts'
-import { lab, syncLoadout } from '../agents/models.tsx'
 import { fakeDocument } from '../fake-dom.ts'
-import { Sidebar } from '../side/side.tsx'
+import { lab, syncLoadout } from '../shared-prefs.ts'
+import { Sidebar } from '../sidebar/sidebar.tsx'
 import { Labs } from './labs.tsx'
 
 // As shared.test: the sidebar in OpenTUI's test renderer, its tree read without a DOM.

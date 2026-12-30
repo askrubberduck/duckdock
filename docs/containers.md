@@ -37,6 +37,9 @@ making of an image does, and only for public base images and packages.
   and Alpine. All other sites are closed. Change this in the project's settings, under Scripts › Internet:
   - **Packages only** is the default. Add more sites there, for example for the browsers of Playwright, for Electron or
     for a dependency from GitHub. Commands can download from such a site and send to it.
+    Some packages lie on GitHub, not in a registry, and GitHub stays closed by default. The Gradle wrapper needs
+    `github.com` and `release-assets.githubusercontent.com` for its distribution. Composer needs `api.github.com` and
+    `codeload.github.com` for most packages. You can also put Gradle or the packages into the project's image.
   - **All** opens the public internet. The code can then send the repository's content out.
   - **None** closes it. The setup installs the packages beforehand, from the default branch. New packages of a chat's branch
     do not install, and a task of several repositories gets none. Use it for secret code.
@@ -72,8 +75,11 @@ host where they end first.
 - A host that you add to duckdock comes into the pool by itself. It takes commands of all chats at once, the open ones
   too. Host groups do not matter.
 - The agent keeps its own shell: you and the agent change nothing. duckdock times each test and check program. It sends
-  the program to another host if earlier runs say that it ends sooner there, or if the chat's host has no place. The first
-  run is on the chat's host, unless that host has no place.
+  the program to another host if earlier runs say that it ends sooner there. The first run is on the chat's host, unless
+  that host has no place.
+- If the chat's host has no place, the program goes at once to a free host that ends it no later. A slower host gets it
+  only after a wait on the chat's host: for the time that the program would lose there. If that is two minutes or more,
+  the program does not go there.
 - Commands of one project can wait for each other on one host, for example at a lock of the project's own. duckdock learns
   this from earlier runs, and sends the next one to another host.
 - duckdock measures the cores and the memory of each run in a container. A host has a place for a command only if this
@@ -82,9 +88,9 @@ host where they end first.
   no more. A command that no container has measured yet runs alone on a host.
 - A command can wait for a host that is not ready yet: for half of the time that this host saves. It waits
   a minute at most for all such hosts together.
-- If no host has a place, the command waits at each host that fits it, and takes the first place. The chat shows what is
-  missing. On the chat's own host it waits two minutes at most, because the agent's shell has a limit. Then it runs there
-  without a place.
+- If none of these hosts has a place, the command waits at each host that fits it, and takes the first place. At a
+  slower host its wait begins later, by the rule above. The chat shows what is missing. On the chat's own host it
+  waits two minutes at most, because the agent's shell has a limit. Then it runs there without a place.
 - Settings › Containers shows for each host what is free, how many commands run and about how many more fit. Open a row to
   see the commands. **Memory** and **Cores** there are all that the host gives to commands.
 - `duckdock pool explain "<command>"`, run in the folder of a project, says where the command would go now and why.
@@ -103,11 +109,11 @@ host where they end first.
   Neither is what one command changes past 100 MB. The agent is told that the sandbox is a new one. A
   command that ran at that moment does not run again.
 - To keep the pool's commands off a host, turn off **Give power to the pool** in Settings › Containers. The chats of that
-  host still use the other hosts.
+  host still use the other hosts. A host that you chose in a chat or in an automation still runs its commands there.
 - To keep a project's commands on the chat's host, turn off **Pool** in the project's settings. A file in the repository
   cannot change this.
 - A host gets ready for the projects that ran tests, checks or builds in the last week, three at most: it makes an image
-  with the project's packages. It starts as the host comes into the pool. Until a host is ready for a workspace, the
+  with the project's packages. The image stays while that is so, also with no container on the host. It starts as the host comes into the pool. Until a host is ready for a workspace, the
   commands of that workspace go to the other hosts, or wait if that still ends sooner.
 - A project can say what one command needs at least, and where it may run. The key is the command or its first words, in
   any folder of the project. `memory` is in GB. If duckdock measured more, that holds. `memory` counts only after a first

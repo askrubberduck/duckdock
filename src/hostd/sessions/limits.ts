@@ -1,3 +1,5 @@
+// A chat that hit its account's usage limit: kept with the chat, shown, and the chat resumed once the limit resets.
+// The limits themselves are read by agents/catalog.ts (agent.usage).
 import type { Lifetime } from '../../lib/lifetime.ts'
 import type { createImages } from '../../node/images.ts'
 import {
@@ -14,9 +16,9 @@ import {
   type SessionId,
   type UsageLimit,
 } from '../../protocol.ts'
+import { handoffText } from '../../protocol/handoff.ts'
 import type { StoredLimit } from '../db.ts'
-import type { createFiles } from '../files.ts'
-import { handoffText } from './handoff.ts'
+import type { createFiles } from './attachments.ts'
 import type { Deps, Relay, Via } from './sessions.ts'
 
 type UsageLimitDeps = Pick<Deps, 'db' | 'settings'> & {

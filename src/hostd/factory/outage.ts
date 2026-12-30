@@ -1,3 +1,4 @@
+// The providers out: an outage puts its chat's provider out, its items wait with it, a probe or the human brings it back.
 import { builtIn } from '../../agents.ts'
 import {
   midTurn,
@@ -25,7 +26,6 @@ import {
 } from './policy/policy.ts'
 import { said, type ItemRow, type Out } from './store/store.ts'
 
-// The providers out: an outage puts its chat's provider out, its items wait with it, a probe or the human brings it back.
 export function createOutage(cx: Deps, mods: () => Ctx) {
   const { current, db, get, logHere, patch, settings, store, probe, verdictOf, sessions } = cx
   // The host's out providers (kept in factory-store): a restart keeps them. A chat's account (id: a live

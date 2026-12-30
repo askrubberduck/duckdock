@@ -1,5 +1,5 @@
 // The app's preferences (localStorage), read once and cached; the theme follows them. The language: serve's prefs file
-// (agents/models.tsx links), applied here. And last.ts's store.
+// (shared-prefs.ts), applied here. And last.ts's store.
 import { NO_MARKS, type BoardMarks, type MarksStore } from '../client/board/board.ts'
 import type { WsLayout } from '../client/domains/layout.ts'
 import type { HostMoves } from '../client/domains/moves.ts'
@@ -208,7 +208,7 @@ export function setPrefs(p: Partial<Prefs>) {
   changed()
 }
 
-// The language applied last: only the first paint's, until serve's prefs file comes again (agents/models.tsx syncLoadout).
+// The language applied last: only the first paint's, until serve's prefs file comes again (shared-prefs.ts syncLoadout).
 const LANG_KEY = 'duckdock.lang'
 // auto: the browser's language. The caller re-renders (changed).
 export function applyLang(lang: PrefLang) {
@@ -249,7 +249,7 @@ try {
 applyLang(hint ? langOf(hint) : 'auto')
 prefs() // the theme is set before the first render
 
-// The system's prefers-reduced-motion: ui.css stops the CSS motion, script motion (files/diff.tsx, use-flip.ts) asks this.
+// The system's prefers-reduced-motion: ui.css stops the CSS motion, script motion asks this.
 export const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 // What the human read of a board and the labels muted (client/board/board.ts), the app's, in its prefs by "host/projectId".
 export const prefsMarks: MarksStore = {

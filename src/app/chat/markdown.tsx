@@ -368,6 +368,8 @@ function inline(ts: Token[] | undefined, d = 0, refs = true): ReactNode {
   })
 }
 
+// A table's text starts at the left, numbers may end at the right: centred, a wide column loses its text off a phone's edges.
+const RIGHT = { textAlign: 'right' } as const
 function blocks(ts: Token[], d = 0): ReactNode {
   if (d > DEPTH)
     return (
@@ -449,7 +451,7 @@ function blocks(ts: Token[], d = 0): ReactNode {
                   {x.header.map((c, j) => (
                     <th
                       key={j}
-                      style={{ textAlign: c.align ?? undefined }}
+                      style={c.align === 'right' ? RIGHT : undefined}
                     >
                       {inline(c.tokens, d)}
                     </th>
@@ -462,7 +464,7 @@ function blocks(ts: Token[], d = 0): ReactNode {
                     {r.map((c, n) => (
                       <td
                         key={n}
-                        style={{ textAlign: c.align ?? undefined }}
+                        style={c.align === 'right' ? RIGHT : undefined}
                       >
                         {inline(c.tokens, d)}
                       </td>

@@ -1,3 +1,4 @@
+// The adapters by agent (AgentModule), each loaded at its first use.
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import type { AdapterFactory, AgentId, AgentKind, AgentLogin, AgentModule } from '../protocol.ts'
 

@@ -8,8 +8,7 @@ paths:
   - "src/schema/params/factory.ts"
   - "src/hostd/server/factory.ts"
   - "src/schema/external/foreman.ts"
-  - "src/client/factory/{foreman,foreman-did,foreman-settings,foremen,held-by,line-talk,offer}.ts"
-  - "src/client/board/feed.ts"
+  - "src/client/factory/{foreman,foreman-did,foreman-settings,foreman-feed,foremen,held-by,line-talk,offer}.ts"
   - "src/client/mock/factory*.ts"
   - "src/app/factory/{cause,did,feed,foreman,foreman-about,foreman-page,offer}*.tsx"
   - "src/tui/items/foreman.ts"
@@ -70,13 +69,13 @@ paths:
 - A cause goes to the human after two tasks failed for it (the human, 2026-12-27). The card shows each failure and the
   whole task. A yes puts that task on the line. It becomes a check or a rule of the project, never a text in a prompt.
 - The Causes tab lists a cause from its second task on (`factory.causes`). A change is judged only by the tasks after it
-  landed, and by fewer than ten not at all (`causeNow`, `src/client/board/feed.ts`).
+  landed, and by fewer than ten not at all (`causeNow`, `src/client/factory/foreman-feed.ts`).
 - A failure counts from the human's last no, or from the landing of the last change against its cause. While that
   change is on the line, hostd asks nothing.
 - An advice belongs to one wait (`factory_advice.wait`). An act carries the advice's id, and `refusalOf` refuses a
   stale one.
 - `factory.foreman_ask` and `factory.foreman_undo` are the human's alone, never an agent's.
-- An advice, and each text of the foreman's page (`src/client/board/feed.ts`), has no codes: no ticket key, criterion
+- An advice, and each text of the foreman's page (`src/client/factory/foreman-feed.ts`), has no codes: no ticket key, criterion
   id, round or commit. hostd's own words (`doesOf`) say what an answer does, never the model's.
 - Read the human's level for a kind of decision through `advisesOn`. A new kind goes into `FOREMAN_KINDS` only with
   the advice behind it: a control that changes nothing is a defect. Merge, release, a change of a criterion and the

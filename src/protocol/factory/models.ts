@@ -2,8 +2,8 @@
 import { AGENT_TRAITS, traitsOf } from '../../agents.ts'
 import type { AgentConfig, FactorySettings, TaskRow } from '../../schema/settings.ts'
 import { AGENTS, type AgentId, type AgentKind } from '../base.ts'
-import { taskPick, taskRows, type SpawnBounds } from '../board.ts'
 import type { EffectiveSettings } from '../settings.ts'
+import { taskPick, taskRows, type SpawnBounds } from '../spawn.ts'
 import { FACTORY_DEFAULTS } from './line.ts'
 import { because } from './why.ts'
 

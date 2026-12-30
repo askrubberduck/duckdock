@@ -3,6 +3,7 @@ import { wilson } from '../../lib/stats.ts'
 import type { ProjectId, SessionId, WorkspaceId } from '../../schema/params/params.ts'
 import type { AgentConfig } from '../../schema/settings.ts'
 import type { AgentKind } from '../base.ts'
+import type { HelperId } from '../helper.ts'
 import { type FactoryKind, type FactoryWrite, type LineProject } from './line.ts'
 import type { FactoryClassBy } from './models.ts'
 import { type LineStep, type Place, placeOf, type Standing } from './steps.ts'
@@ -59,7 +60,8 @@ export interface FactoryItem extends Standing {
   // class: its class (FACTORY_CLASSES), set once: the default,
   // and raised to FACTORY_PROTECTED_CLASS when its branch touches a protected path; classBy says which. The human's (the acts go and class)
   // is never changed by the line. null: not set yet. limits: its class's.
-  source: 'human' | 'agent' | 'chat' | `tracker:${string}`
+  source: 'human' | 'agent' | 'chat' | 'bot' | `tracker:${string}`
+  bot?: HelperId // the bot that put it on the line
   spawnedFrom: string | null
   parent: string | null // its ticket's parent in the tracker (a subtask's, an epic child's), as read with the ticket
   parentTitle: string | null // that parent's title as the tracker gave it (untrusted text), null: none read
@@ -93,7 +95,7 @@ export const stepChatOf = (
 export const agentOf = (i: Pick<FactoryItem, 'chats' | 'pick'>): AgentKind | null =>
   builderOf(i)?.agent ?? i.pick ?? null
 // What the Factory's counts read while it is closed (factory.counts): factory.list's items, causes and
-// projects cut to the fields that lane.ts needsYou and serve's needsOf read. A factory.list result
+// projects cut to the fields that client/factory/lane.ts needsYou and serve's needsOf read. A factory.list result
 // is one too.
 type CountedItem = Pick<FactoryItem, 'project' | 'key' | 'run' | keyof Standing | 'waits' | 'chats' | 'review'>
 export type CountedProject = Pick<LineProject, 'signoff' | 'settingsError' | 'foreman'>
@@ -296,7 +298,7 @@ export interface FactoryFact {
   detail: string
   writes?: true
 }
-// brief: the ticket's part of the prompt the builder gets (trackers/tickets.ts draftOf; tracker text, untrusted; read again at
+// brief: the ticket's part of the prompt the builder gets (trackers/shared.ts draftOf; tracker text, untrusted; read again at
 // the run's first start). blocks: the factory's own parts of it, in the prompt's order, the brief between instruction
 // (with why) and similar: instruction (the line's), kind (the kind's own
 // instruction, the owner's), why (the epic it serves and the project's goal), similar (past tasks like it); an empty

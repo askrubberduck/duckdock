@@ -9,11 +9,11 @@ import { join, sep } from 'node:path'
 import { archiveCmd, npmAgentCmd, uvAgentCmd } from '../../install-cmd.ts'
 import { ttlCache } from '../../lib/cache.ts'
 import { which } from '../../node/proc.ts'
+import { UA } from '../../node/versions.ts'
 import type { AcpId, CatalogAgent, HostSettings, Params, Result, ToolStatus } from '../../protocol.ts'
 import { registryAgent, type RegistryAgent, registryFile } from '../../schema/acp-registry.ts'
 import { npmManifest } from '../../schema/external/external.ts'
 import { parse } from '../../schema/settings.ts'
-import { UA } from './updates.ts'
 
 // Mutable for tests.
 export const registryAt = { url: 'https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json' }

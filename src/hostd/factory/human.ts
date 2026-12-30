@@ -1,3 +1,5 @@
+// The human's hands on an item: a parked one's acts (to PR, done already, review again, rework, requeue, drop), stop,
+// rank; the halt, a provider's resume; the To PR calls under way.
 import {
   because,
   isReviewFail,
@@ -30,8 +32,6 @@ import {
 const BY = { by: 'the human' },
   HUMAN = because('by', BY)
 
-// The human's hands on an item: a parked one's acts (to PR, done already, review again, rework, requeue, drop), stop,
-// rank; the halt, a provider's resume; the To PR calls under way.
 export function createHuman(cx: Deps, mods: () => Ctx) {
   const {
     bindings,

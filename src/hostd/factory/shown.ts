@@ -1,3 +1,4 @@
+// An item as shown: factory.list's and an act's answer.
 import {
   FACTORY_DEFAULTS as DEFAULTS,
   reviewerOf,
@@ -30,7 +31,6 @@ import {
 } from './store/store.ts'
 import { asksOf, waitsOf } from './waits.ts'
 
-// An item as shown: factory.list's and an act's answer.
 export function createShown(cx: Deps, mods: () => Ctx) {
   const { config, db, resultOf, sessions, settings, store, switches, verdictOf } = cx
   // The run's chats as the wire has them, from its bindings: a reviewer's agent is its binding's, the builder's the

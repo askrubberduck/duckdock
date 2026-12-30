@@ -1,3 +1,4 @@
+// The one mover of an item: each move checked against the line, logged, and written with the row's version.
 import type { SQLQueryBindings } from 'bun:sqlite'
 
 import {

@@ -17,10 +17,10 @@ import { mount } from '../factory/harness.tsx'
 import { Pair } from '../hosts/pair.tsx'
 import { mainBar } from '../panes/bar.tsx'
 import { windowBanners } from '../panes/chat.tsx'
-import { sidePane } from '../panes/side.tsx'
+import { sidePane } from '../panes/right-column.tsx'
 import { childHead } from '../panes/sub.tsx'
 import { Settings } from '../settings/settings.tsx'
-import { Sidebar } from '../side/side.tsx'
+import { Sidebar } from '../sidebar/sidebar.tsx'
 import { asRemote } from '../tauri.ts'
 import { Popover } from '../ui/menu.tsx'
 import { Dialog } from '../ui/ui.tsx'
@@ -259,6 +259,7 @@ async function render() {
       logout() {},
       install() {},
       addHost() {},
+      feedback() {},
       reconnect() {},
       openFile() {},
       fileItems: () => [],
@@ -283,6 +284,7 @@ async function render() {
         logout() {},
         install() {},
         addHost() {},
+        feedback() {},
         reconnect() {},
         openFile() {},
         fileItems: () => [],

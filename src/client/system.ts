@@ -1,7 +1,8 @@
+// A host's load as both frontends show it: levels, rows and history cells.
 import { t, tn } from '../i18n/index.ts'
 import type { HostLoad, HostSystem } from '../protocol.ts'
 import { heatAt } from './agents/models.ts'
-import { span } from './store.ts'
+import { span } from './format.ts'
 
 export type LoadLevel = 'ok' | 'warn' | 'err'
 type LoadCell = 'own' | 'all' | 'half' | 'off'

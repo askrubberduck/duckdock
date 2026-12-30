@@ -96,6 +96,15 @@ export const FACTORY_WHY = {
   M5: ['paths', 'sha'],
   M5unlisted: ['sha'],
   M6: ['sha'],
+  M6big: ['sha', 'lines', 'most'],
+  M6binary: ['sha'], // a file in it has no count of lines
+  M6near: ['sha'], // where it changes files, a change was undone not long ago
+  M6deep: ['sha'],
+  M6rest: ['sha', 'till'],
+  M6bot: ['sha', 'name'],
+  mergedSmall: ['sha'], // its merge by hostd, by its size (size.ts); whose word it was: the row's by
+  mergedUsual: ['sha'],
+  mergedBig: ['sha'],
   M7: ['text'],
   M7changed: [],
   M8: [],
@@ -247,6 +256,18 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
       `M5 (could not list the branch's changed paths to check the protected ones: the human's accept on ${a.sha})`,
     ),
   M6: (a) => waitsFor(`M6 (the human's accept on ${a.sha})`),
+  M6big: (a) => waitsFor(`M6 (${a.lines} lines, over ${a.most}: the human's accept on ${a.sha})`),
+  M6binary: (a) => waitsFor(`M6 (a binary file is in it, so its size is unknown: the human's accept on ${a.sha})`),
+  M6near: (a) => waitsFor(`M6 (a change next to it was undone lately: the human's accept on ${a.sha})`),
+  M6deep: (a) => waitsFor(`M6 (a deep task: the human's accept on ${a.sha})`),
+  M6rest: (a) => {
+    const till = typeof a.till === 'number' ? new Date(a.till).toISOString().slice(0, 10) : a.till
+    return waitsFor(`M6 (the last merges of this size were undone, till ${till}: the human's accept on ${a.sha})`)
+  },
+  M6bot: (a) => waitsFor(`M6 (${a.name} may not merge it: the human's accept on ${a.sha})`),
+  mergedSmall: (a) => `merged by rule at ${a.sha}: a small change`,
+  mergedUsual: (a) => `merged by rule at ${a.sha}: a usual change`,
+  mergedBig: (a) => `merged by rule at ${a.sha}: a big change`,
   M7: (a) => waitsFor(`M7 (ticket unreadable: ${a.text})`),
   M7changed: () => waitsFor("M7 (the ticket's kind or criteria changed since the run read them)"),
   M8: () => waitsFor('M8 (the ticket is canceled)'),

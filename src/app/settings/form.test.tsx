@@ -15,10 +15,10 @@ import { until } from '../../test-hostd.ts'
 import { trackersView } from '../../trackers/config.ts'
 import { patchTrackers } from '../../trackers/config.ts'
 import { type Trackers } from '../../trackers/tickets.ts'
-import { setLinks } from '../agents/models.tsx'
 import { KeyField } from '../agents/providers.tsx'
 import { settle } from '../factory/harness.tsx'
 import { host, noDock, text } from '../phone/harness.tsx'
+import { setLinks } from '../shared-prefs.ts'
 import { ListRow } from '../ui/list.tsx'
 import { Select } from '../ui/menu.tsx'
 import { ConfirmDialog } from '../ui/ui.tsx'
@@ -240,6 +240,7 @@ test('an offline host: Remove stays in reach, its Environment tab says it has no
         logout() {},
         install() {},
         addHost() {},
+        feedback() {},
         reconnect() {},
         openFile() {},
         fileItems: () => [],
@@ -293,6 +294,7 @@ test("a dirty draft: another tab of the same copy keeps it and asks nothing; ano
         logout() {},
         install() {},
         addHost() {},
+        feedback() {},
         reconnect() {},
         openFile() {},
         fileItems: () => [],
@@ -587,6 +589,7 @@ test("All hosts reads dock.json (dock.get, then its updates), not the host's cop
         logout() {},
         install() {},
         addHost() {},
+        feedback() {},
         reconnect() {},
         openFile() {},
         fileItems: () => [],
@@ -697,6 +700,7 @@ test("a repo's page while dock.json does not parse: its error said; the reposito
         logout() {},
         install() {},
         addHost() {},
+        feedback() {},
         reconnect() {},
         openFile() {},
         fileItems: () => [],

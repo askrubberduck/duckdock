@@ -42,6 +42,7 @@ import {
   boardOf,
   filterOf,
   projectFg,
+  goneOf,
   sessionsOf,
   shownKey,
   stepView,
@@ -145,7 +146,7 @@ export function useBoard(m: BoardModel) {
   // all projects': a post's project, its colour and its host's chats (items/board.ts boardItems)
   const where = scopes
     ? (p: Post) =>
-        ((s, c) => s && c && { name: s.name, fg: projectFg(s), sessions: sessionsOf(c.host) })(
+        ((s, c) => s && c && { name: s.name, fg: projectFg(s), sessions: sessionsOf(c.host), gone: goneOf(c.host) })(
           every.where.get(p.id),
           every.home.get(p.id),
         )

@@ -1,3 +1,4 @@
+// A `codex app-server` process and its JSON-RPC.
 import os from 'node:os'
 
 import { exitOf, killGroup } from '../node/proc.ts'

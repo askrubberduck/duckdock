@@ -1,3 +1,4 @@
+// A workspace's move to another host (export, import) and a chat's fork.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
 
@@ -43,14 +44,13 @@ import {
   type ProjectId,
   usesSecret,
 } from '../../protocol.ts'
+import { writerAt } from '../../protocol/handoff.ts'
 import { movedChats } from '../../schema/params/workspace.ts'
 import { parse } from '../../schema/settings.ts'
 import { newWorkspaceId, type ProjectRow } from '../db.ts'
 import { tipRef } from './checkpoints.ts'
-import { writerAt } from './handoff.ts'
 import type { Check, Ctx, Deps } from './sessions.ts'
 
-// A workspace's move to another host (export, import) and a chat's fork.
 export function createTransfer(cx: Deps, mods: () => Ctx) {
   const { db, home, settings, blobs, helpers, must, redact, broadcast } = cx
   const forkTitle = (title: string) => (title.endsWith(' · fork') ? title : `${title} · fork`)

@@ -259,7 +259,7 @@ export async function onPr42(key: string, prefs?: object, speed?: number) {
   await h.keys('Tab', key)
   return h
 }
-// The waiting chat, opened as its ask line says; its prompt then takes the keys (tui-harness.ts toApproval).
+// The waiting chat, opened as its ask line says; its prompt then takes the keys (toApproval).
 export async function toApproval() {
   const h = await fresh()
   await h.keys('C-k', 'Enter')

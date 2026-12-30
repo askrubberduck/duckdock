@@ -23,8 +23,9 @@ import {
   type UserOrigin,
   waitOf,
 } from '../../protocol.ts'
+import { summary } from '../format.ts'
 import type { Role } from '../look.ts'
-import { rows, summary } from '../store.ts'
+import { rows } from '../store.ts'
 import { trackerLabel } from '../tickets/links.ts'
 import type { Client } from '../types.ts'
 import { uploaded } from './attach.ts'
@@ -122,6 +123,7 @@ const DUCK = byBare<{ act: DuckAct; glyph: string }>({
   chat_find: { act: 'read', glyph: '≡' },
   bot_look: { act: 'read', glyph: '≡' },
   bot_say: { act: 'effect', glyph: '↗' },
+  bot_answer: { act: 'effect', glyph: '↗' },
   mcp_relay_list: { act: 'read', glyph: '≡' },
 })
 // What a call wrote to tickets (none yet: it waits at the factory gate): the act (act.<as>, fold.<as>Tickets) and their keys.
@@ -231,11 +233,16 @@ export function duckRow(
       return { verb: v('act.find', 'act.findLive'), what: s('query'), saw: t('act.saw.own') }
     case 'bot_look':
       return { verb: v('act.look', 'act.lookLive'), what: '', saw: t('act.saw.projects') }
-    case 'bot_say': {
-      const id = s('chat')
+    case 'bot_say':
+    case 'bot_answer': {
+      const id = s('chat'),
+        answers = tool === 'bot_answer'
       return {
-        verb: v('act.tell', 'act.tellLive'),
-        what: at(rows().find((r) => r.session.id === id)?.session.title || id, `· ${firstLine(s('text'))}`),
+        verb: answers ? v('act.answer', 'act.answerLive') : v('act.tell', 'act.tellLive'),
+        what: at(
+          rows().find((r) => r.session.id === id)?.session.title || id,
+          `· ${firstLine(answers ? (Array.isArray(o.answers) ? o.answers.flat().join(', ') : '') : s('text'))}`,
+        ),
       }
     }
     case 'feed_post': // its own row, while it waits for its approval
@@ -256,7 +263,6 @@ export interface FactorySay {
   criterion?: string
   verdict?: Disputed['verdict']
 }
-export const capped = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 export function factorySayOf(
   c: { name: string; input: unknown; seq: number },
   evs: readonly SessionEvent[],

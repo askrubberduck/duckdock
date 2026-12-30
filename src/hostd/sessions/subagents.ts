@@ -1,3 +1,4 @@
+// The agent's own subagent starts: the bounds check, the task route, and session.subagent.
 import { AGENT_TRAITS } from '../../agents.ts'
 import { ttlCache } from '../../lib/cache.ts'
 import { hostLayersFactory } from '../../node/settings-layers.ts'
@@ -27,7 +28,6 @@ type Port = {
   runsOf: (from: Session, gone: AgentKind[]) => { out: Set<AgentId>; author: { agent: AgentId; model?: string } }
 }
 
-// The agent's own subagent starts: the bounds check, the task route, and session.subagent.
 export function createSubagents(cx: Deps, mods: () => Ctx, p: Port) {
   const { db, redact, settings } = cx
   const { runningFor, inBudget, agentsOn, runsOf } = p

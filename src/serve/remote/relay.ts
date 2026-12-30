@@ -1,4 +1,4 @@
-// A machine's end of the meeting service (remote/relay-wire.ts), in `serve --rtc` while "remoteAnywhere" is on: it holds the
+// A machine's end of the meeting service (protocol/relay-wire.ts), in `serve --rtc` while "remoteAnywhere" is on: it holds the
 // machine's room, says yes to the phones that the panel knows, and opens this network's NAT to each by asking its
 // addresses first. All UDP goes by the socket of remote/rtc.ts, whose outer address is what a phone is told.
 import { createHash, randomBytes, sign } from 'node:crypto'
@@ -9,10 +9,10 @@ import { isIPv4 } from 'node:net'
 import { classes, Message, methods, parseMessage } from 'werift'
 
 import { isPublic } from '../../node/public-ip.ts'
+import { proof, relayUrl, roomOf } from '../../protocol/relay-wire.ts'
 import { type FromMachine, toMachine, type ToMachine } from '../../schema/relay.ts'
 import type { RelayTrouble } from '../../schema/serve.ts'
 import { APP_ORIGIN } from './front-rtc.ts'
-import { proof, relayUrl, roomOf } from './relay-wire.ts'
 
 const limits = {
   againMs: 2000, // doubled up to againMaxMs

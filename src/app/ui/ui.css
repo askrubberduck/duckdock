@@ -318,6 +318,19 @@ kbd {
   padding: 0 var(--sp-2);
   font-size: var(--t-xs);
 }
+/* a label that can be longer than its place (every answer of a decision): it wraps, both its ends stay */
+:is(.btn.wrap, .decision-actions > .btn:not(.icon-only)) {
+  height: auto;
+  min-height: var(--h-md);
+  max-width: 100%;
+  line-height: var(--lh-sm);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+:is(.btn.wrap, .decision-actions > .btn:not(.icon-only)).sm {
+  min-height: var(--h-xs);
+  line-height: var(--lh-xs);
+}
 
 /* Plan: approves a plan (decision bar) */
 .btn.plan {

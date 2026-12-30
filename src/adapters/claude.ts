@@ -1,3 +1,4 @@
+// Claude Code through its SDK: a chat's process, models, usage, sign-in and MCP. claude-events.ts maps its messages.
 import { isAbsolute, join, relative, resolve } from 'node:path'
 
 import {

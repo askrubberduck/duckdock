@@ -294,7 +294,7 @@ export const keys30 = rule<string[]>(
   (v) => Array.isArray(v) && v.length <= 30 && v.every((x) => isStr(x) && KEY.test(x)),
 )
 // tracker.call's args, as an agent's ticket tools give them (mcp/mcp.ts): shape only. Each op's own checks (trackers/acts.ts runOp,
-// drafts; factory.ts checkWrite) run where the op runs, on the client's side of a relay too.
+// drafts; hostd/factory/writes.ts checkWrite) run where the op runs, on the client's side of a relay too.
 const keys = (what: string, e = { error: what }) => z.array(z.string(e), e).max(30, e)
 // create's items, parents first: parent is an earlier item's ref or an existing ticket's key. epic: Jira's epic issue
 // type; in Linear any parent is the epic (sub-issues). blockedBy, relates: refs of this call (any position) or keys.

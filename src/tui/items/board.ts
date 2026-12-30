@@ -15,10 +15,11 @@ import {
   type FeedScope,
   type sideOf,
 } from '../../client/board/board.ts'
+import { chatNamed } from '../../client/hosts/rows.ts'
 import { clock, clockWidth, memberLook } from '../../client/look.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import { type Channel, type Post, type Session } from '../../protocol.ts'
+import { type Channel, type GoneChats, type Post, type Session } from '../../protocol.ts'
 import { cut } from '../keys.ts'
 import { C, SERIES } from '../views.tsx'
 import type { Cell, Item, Pop } from './pop.ts'
@@ -36,6 +37,7 @@ export type BoardPop = Extract<Pop, { k: 'menu' }> & { host: string; project: Po
 export function boardOf(p: Pop | null | undefined): BoardPop | undefined {
   for (let x = p; x; x = x.up) if (x.k === 'menu' && x.kind === 'board' && x.host && x.project) return x as BoardPop
 }
+export const goneOf = (host: string) => state.hosts.find((h) => h.name === host)?.gone
 export const sessionsOf = (host: string) => state.hosts.find((h) => h.name === host)?.sessions ?? []
 
 // A post's options: [n] label each, the human's pick bright and the rest dim once they answered.
@@ -225,15 +227,17 @@ export function boardItems(
     filter,
     muted = [],
     sessions: all,
+    gone,
     w,
     where,
   }: {
     posts: readonly Post[]
     filter: BoardFilter
     muted?: readonly string[]
-    sessions: readonly Session[]
+    sessions: Session[]
+    gone?: GoneChats // the host's removed chats
     w: number
-    where?: (p: Post) => { name: string; fg: string; sessions: readonly Session[] } | undefined // all projects': its project
+    where?: (p: Post) => { name: string; fg: string; sessions: Session[]; gone?: GoneChats } | undefined // all projects': its project
   },
   { view }: { view: (ps: Post[]) => unknown },
 ): Item[] {
@@ -243,7 +247,7 @@ export function boardItems(
   const item = (p: Post, pad: string, open: () => unknown): Item => {
     const at = where?.(p),
       sessions = at?.sessions ?? all,
-      title = (id: string) => tagName(p, id, sessions.find((s) => s.id === id)?.title)
+      title = (id: string) => tagName(p, id, chatNamed({ sessions, gone: at ? at.gone : gone }, id)?.title)
     const a = p.author,
       muted = a.kind === 'chat' && !!sessions.find((s) => s.id === a.id)?.muted,
       to = p.tags.flatMap((x) => (x.kind === 'chat' ? [`${title(x.ref)}${p.woke.includes(x.ref) ? ' ✓' : ''}`] : []))

@@ -19,6 +19,7 @@ import {
   type Session,
   waitOf,
 } from '../../protocol.ts'
+import { asHelperId } from '../../protocol/ids.ts'
 import { openDb } from '../db.ts'
 import {
   putAt,
@@ -40,12 +41,13 @@ import {
   until,
   worded,
 } from '../hostd-harness.ts'
+import { takenRow } from './policy/merge.ts'
 import { createFactoryStore } from './store/store.ts'
 
 afterEach(cleanup)
 const { apiIs, ghCalls, ghReset, ghViews, landedIs, prIs } = fakeGh()
 
-// Merge by rule ([factory.merge], factory/factory.ts mergeWait, mergeStep): each fact missing holds the pr item with its reason
+// Merge by rule ([factory.merge], factory/merge.ts mergeWait, mergeStep): each fact missing holds the pr item with its reason
 // on the ticket's status; all met, hostd readies and squash-merges the PR at the run's sha. Scripted agents, a fake gh.
 describe('the merge facts', () => {
   const URL = 'https://github.com/o/r/pull/7'
@@ -54,7 +56,7 @@ describe('the merge facts', () => {
   // An item at merge under the rule (none: no [factory.merge], at pr); pass: the reviewer's pass on its sha recorded (M1); view: GitHub's PR.
   async function atPr(merge: object | null, more: object = {}, pass = true) {
     ghReset()
-    const l = await line('commit', { ...(merge && { merge }), ...more })
+    const l = await line('commit', { ...(merge && { merge: { alone: 'usual', ...merge } }), ...more })
     await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' }) // the line comments on tickets of a trusted project
     await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-1' })
     await l.reach('ENG-1', more && 'protected' in more ? 'hold' : merge ? 'merge' : 'pr')
@@ -90,13 +92,13 @@ describe('the merge facts', () => {
     return { ...l, db, sha, view, status, waits, merges, fresh }
   }
 
-  // The rule's options and what a PR with every other fact met waits for: none, the human's accept (M6 by signoff, M5 by
+  // The rule's options and what a PR with every other fact met waits for: none, the human's accept (M6 by alone, M5 by
   // a protected path, which a resolve to pr records), then the merge calls it makes.
   test.each<[string, object | null, object, object, string | null, (sha: string) => string[]]>([
     ['no [factory.merge]: a PR with every fact met stays a draft, never merged', null, {}, {}, null, () => []],
     [
-      "signoff always: waits for the human's accept on its sha (M6); admin merges with --admin",
-      { signoff: 'always', admin: true },
+      "alone none: waits for the human's accept on its sha (M6); admin merges with --admin",
+      { alone: 'none', admin: true },
       {},
       { isDraft: false },
       'M6',
@@ -150,6 +152,40 @@ describe('the merge facts', () => {
     30_000,
   )
 
+  // Else a bot merges what the human did not give it, or never gets to ask for it.
+  test('a small change of a bot waits for the human; after eight that they took, it asks to merge such ones', async () => {
+    const { c, p, db, sha, view, waits, merges } = await atPr({ alone: 'small' }),
+      bot = { id: asHelperId(crypto.randomUUID()), name: 'Watch', prompt: 'watch', agent: 'claude', permission: 'auto' }
+    await c.call('helper.put', { helper: bot })
+    db.query('UPDATE factory_items SET bot = ?').run(bot.id)
+    view()
+    await waits(`M6 (Watch may not merge it: the human's accept on ${sha.slice(0, 12)})`)
+    const store = createFactoryStore(db)
+    for (let n = 1; n < 8; n++) {
+      db.query(
+        "INSERT INTO factory_items (project, key, prompt, phase, end, bot, created_at, updated_at) VALUES (?, ?, 'x', 'proposed', 'kept', ?, 1, 1)",
+      ).run(p.id, `FP-${n}`, bot.id)
+      const why = because('mergedSmall', { sha })
+      store.log({ project: p.id, key: `FP-${n}`, run: 1 }, 'merge', 'merge', why, { by: 'the human' })
+    }
+    expect(merges()).toEqual([])
+    await act(c, p.id, 'ENG-1', { do: 'sign' })
+    await until(() => merges().at(-1)?.startsWith('pr merge') || null, 10_000, 'the merge')
+    view({ state: 'MERGED', mergedAt: new Date().toISOString(), mergeCommit: { oid: 'f'.repeat(40) } })
+    const state = async () => (await c.call<Result<'helper.list'>>('helper.list')).state![bot.id]!
+    const ask = (await until(async () => (await state()).ask, 10_000, 'its card'))!
+    expect(ask).toMatchObject({ merged: 8, rules: { may: ['merge-small'] } })
+    // The human lowered its limit while the card waited: a yes to merges does not take that back.
+    await c.call('helper.put', { helper: { ...bot, maxUsd: 2 } })
+    await c.call('helper.decide', { id: bot.id, at: ask.at, helper: ask.helper, rules: true })
+    expect((await state()).may).toEqual(['merge-small'])
+    expect((await c.call<Result<'helper.list'>>('helper.list')).helpers[0]).toMatchObject({ maxUsd: 2 })
+    const row = () => takenRow(store.signedOf(bot.id)).length
+    expect(row()).toBe(8)
+    store.log({ project: p.id, key: 'FP-7', run: 1 }, 'hold', 'build', 'sent back', { by: 'the human' })
+    expect(row()).toBe(1)
+  }, 30_000)
+
   test('To PR signs only the commit that the card showed: one made after the park goes to its PR unsigned', async () => {
     const { c, p, db, reach, item, sha } = await atPr({}, { protected: ['f*.txt'] })
     const { dir } = db.query('SELECT w.dir FROM workspaces w JOIN factory_items i ON i.workspace = w.id').get() as {
@@ -183,7 +219,7 @@ describe('the merge facts', () => {
     const { c, p, reach, view } = await atPr(null)
     view()
     const rule = (merge: object | null) => c.call('settings.setLocal', { project: p.id, patch: { factory: { merge } } })
-    await rule({ signoff: 'always' })
+    await rule({ alone: 'none' })
     await reach('ENG-1', 'merge')
     await rule(null)
     expect(await reach('ENG-1', 'pr')).toMatchObject({ attempts: 0 })
@@ -403,7 +439,7 @@ describe('the merge facts', () => {
           dir: string
         }
       ).dir
-      writeFileSync(join(src, 'other.txt'), 'x\n')
+      writeFileSync(join(src, 'other.txt'), 'x\n'.repeat(901)) // the base's lines are not the PR's: it stays a small one
       await git(src, ['add', 'other.txt'])
       await commit(src, 'other')
       await git(src, ['push', '-q', 'origin', 'HEAD:refs/heads/main'])

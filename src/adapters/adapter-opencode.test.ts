@@ -426,7 +426,7 @@ test('opencode rules and replies', () => {
     'duckdock_session_options:allow',
     'duckdock_review_read:allow',
     'duckdock_artifact_publish:allow',
-    ...'automation_draft memory_save memory_forget chat_find bot_change bot_look bot_say bot_task'
+    ...'automation_draft memory_save memory_forget chat_find bot_answer bot_change bot_look bot_say bot_task'
       .split(' ')
       .map((x) => `duckdock_${x}:allow`),
     'duckdock_artifact_threads:allow',
@@ -1229,7 +1229,7 @@ describe('questions', () => {
       id: 'frm_19a7eb05a001SoDTjAs4R4qMaA',
       questions: [
         {
-          header: 'Color preference',
+          ...{ form: true as const, header: 'Color preference' },
           text: 'Which color do you prefer?',
           options: [
             { label: 'Red', description: 'Prefer the color red.' },

@@ -1,3 +1,4 @@
+// What the line shows before a ticket goes on it: its steps and a ticket's way on them, and the readiness card.
 import {
   FACTORY_DEFAULTS as DEFAULTS,
   FACTORY_PROTECTED,
@@ -17,7 +18,6 @@ import { foremanModel } from './policy/foreman.ts'
 import { wentSo } from './policy/verdict.ts'
 import type { ItemRow } from './store/store.ts'
 
-// What the line shows before a ticket goes on it: its steps and a ticket's way on them, and the readiness card.
 export function createLine(cx: Deps, mods: () => Ctx) {
   const { config, db, get, halted, kindsOf, settings, store } = cx
   return {

@@ -1,9 +1,9 @@
 import { useState, useRef, useEffect } from 'react'
 
+import { ANSI } from '../../client/format.ts'
 import { run } from '../../client/notices.ts'
 import { readScripts, useScriptList, useScriptLogs, useStarts } from '../../client/ports/scripts.ts'
 import { waitPort } from '../../client/scope.ts'
-import { ANSI } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { type ScriptState, type WorkspaceId } from '../../protocol.ts'
 import { LOAD_DELAY } from '../nav.ts'

@@ -3,12 +3,21 @@
 // (bots/about.tsx). Its rows are bots/talk.tsx's.
 import { type ReactNode, useEffect, useState } from 'react'
 
-import { askLines, botStatus, type HelperRow, helperAt, taskAsks } from '../../client/bots/helpers.ts'
+import {
+  answerNeed,
+  askLines,
+  askTitle,
+  botStatus,
+  firstCard,
+  type HelperRow,
+  helperAt,
+  taskAsks,
+} from '../../client/bots/helpers.ts'
 import { answerParams, approvalQuestion, planOf } from '../../client/chat/tools.ts'
 import { run } from '../../client/notices.ts'
 import { key, rows as chats } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import type { Helper, HelperAsk, HelperId, Session } from '../../protocol.ts'
+import { hasJob, type Helper, type HelperAsk, type HelperId, type Session } from '../../protocol.ts'
 import type { Row, WsClient } from '../app-types.ts'
 import { AskCard } from '../chat/cards.tsx'
 import { AskButtons, AskPreview, QuestionCard } from '../chat/chat-composer.tsx'
@@ -20,6 +29,7 @@ import { ChatPane } from '../panes/chat-pane.tsx'
 import { windowBanners } from '../panes/chat.tsx'
 import { ChildPane, BOT_SIDE, type ChatPaneDeps } from '../panes/sub.tsx'
 import { isRemote } from '../tauri.ts'
+import { Icon } from '../ui/icons.tsx'
 import { Loading } from '../ui/ui.tsx'
 import { BotAbout, BotForm, Fact } from './about.tsx'
 import { Talk } from './talk.tsx'
@@ -36,6 +46,7 @@ export function BotPage({
   nav,
   dialog,
   openChat,
+  toMcp,
   confirm,
   left,
 }: {
@@ -47,11 +58,13 @@ export function BotPage({
   nav?: ReactNode
   dialog: Dialog | null
   openChat: (host: string, s: Session) => void
+  toMcp: () => void // where the human connects a service on that host
   confirm: Confirm
   left: () => void
 }) {
   const row = helperAt(rows, host, id),
-    [about, setAbout] = useState(() => matchMedia('(min-width: 1200px)').matches), // who it is, beside its words
+    [picked, setAbout] = useState<boolean>(),
+    about = picked ?? (!!row && hasJob(row.x) && matchMedia('(min-width: 1200px)').matches), // who it is, beside its words
     [side, setSide] = useState<Child | null>(null),
     lacks = !!row && row.up && !!row.state && !row.state.talk
   // its first opening makes its conversation; the host then says so to every client
@@ -103,11 +116,12 @@ export function BotPage({
           ) : talk && wsRow ? (
             <Talk.Provider
               value={{
+                client,
                 row,
                 open: (s) => setSide({ sub: key(host, s.id) }),
                 cards: (
                   <TalkCards
-                    {...{ client, row, rows }}
+                    {...{ client, row, rows, toMcp }}
                     beside={side && 'sub' in side ? side.sub : ''}
                     open={(s) => setSide({ sub: key(host, s.id) })}
                   />
@@ -183,12 +197,14 @@ function TalkCards({
   rows,
   open,
   beside,
+  toMcp,
 }: {
   client: WsClient
   row: HelperRow
   beside: string
   rows: readonly HelperRow[]
   open: (s: Session) => void
+  toMcp: () => void
 }) {
   return (
     <>
@@ -204,7 +220,7 @@ function TalkCards({
       {row.state?.ask && (
         <ChangeAsk
           key={row.state.ask.at}
-          {...{ client, row, rows }}
+          {...{ client, row, rows, toMcp }}
           ask={row.state.ask}
         />
       )}
@@ -271,16 +287,18 @@ function ChangeAsk({
   row,
   rows,
   ask,
+  toMcp,
 }: {
   client: WsClient
   row: HelperRow
   rows: readonly HelperRow[]
   ask: HelperAsk
+  toMcp: () => void
 }) {
   const { host, x } = row,
     [edit, setEdit] = useState(false)
   const decide = (helper?: Helper) =>
-    client.call(host, 'helper.decide', { id: x.id, at: ask.at, ...(helper && { helper }) })
+    client.call(host, 'helper.decide', { id: x.id, at: ask.at, ...(helper && { helper, rules: true }) })
   const button = (label: string, act: () => void, look = 'ghost') => (
     <button
       type="button"
@@ -291,36 +309,92 @@ function ChangeAsk({
       {label}
     </button>
   )
+  const there = isRemote && <p className="xs muted">{t('helper.answerThere')}</p>
+  const form = edit && (
+    <BotForm
+      {...{ client, rows, host }}
+      x={ask.helper}
+      close={() => setEdit(false)}
+      save={decide}
+      go={ask.first && t('helper.begin')}
+    />
+  )
+  if (ask.needs) {
+    const answer = (yes: boolean) => run(answerNeed(client.call, row, ask, yes))
+    return (
+      <AskCard
+        head={askTitle(ask)}
+        foot={
+          !isRemote && (
+            <>
+              {button(t('helper.connect'), toMcp, 'solid')}
+              {button(t('helper.connected'), () => void answer(true))}
+              {button(t('helper.without'), () => void answer(false))}
+            </>
+          )
+        }
+      >
+        <p>{ask.needs.why}</p>
+        {there}
+      </AskCard>
+    )
+  }
+  if (ask.first) {
+    const card = firstCard(row, ask)
+    return (
+      <AskCard
+        head={ask.helper.name}
+        foot={
+          !isRemote && (
+            <>
+              {button(t('helper.begin'), () => void run(decide(ask.helper)), 'solid')}
+              {button(t('helper.change'), () => setEdit(true))}
+            </>
+          )
+        }
+      >
+        <p className="bot-what">{card.job}</p>
+        <div className="vstack gap-snug">
+          {[...card.does.map((x) => ['check', x] as const), ['messageSquare', card.asks] as const].map(([icon, x]) => (
+            <div
+              key={x}
+              className="hstack gap-2"
+            >
+              <Icon name={icon} />
+              <span>{x}</span>
+            </div>
+          ))}
+        </div>
+        <p className="xs muted">{card.foot}</p>
+        {there}
+        {form}
+      </AskCard>
+    )
+  }
   return (
     <AskCard
-      head={t('helper.changeAsk')}
+      head={askTitle(ask)}
       foot={
         !isRemote && (
           <>
-            {button(t('helper.allow'), () => void run(decide(ask.helper)), 'solid')}
-            {button(t('helper.editMay'), () => setEdit(true))}
-            {button(t('helper.refuse'), () => void run(decide()))}
+            {button(t(ask.merged ? 'helper.mergeYes' : 'helper.allow'), () => void run(decide(ask.helper)), 'solid')}
+            {!ask.merged && button(t('helper.editMay'), () => setEdit(true))}
+            {button(t(ask.merged ? 'helper.mergeNo' : 'helper.refuse'), () => void run(decide()))}
           </>
         )
       }
     >
+      {ask.merged && <p>{t('helper.mergeWhy', { n: ask.merged })}</p>}
       <div className="vstack gap-snug">
-        {askLines(row, ask).map(([name, value]) => (
+        {(ask.merged ? [] : askLines(row, ask)).map(([name, value]) => (
           <Fact
             key={name}
             {...{ name, value }}
           />
         ))}
       </div>
-      {isRemote && <p className="xs muted">{t('helper.answerThere')}</p>}
-      {edit && (
-        <BotForm
-          {...{ client, rows, host }}
-          x={ask.helper}
-          close={() => setEdit(false)}
-          save={decide}
-        />
-      )}
+      {there}
+      {form}
     </AskCard>
   )
 }

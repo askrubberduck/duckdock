@@ -1,3 +1,4 @@
+// Antigravity over ACP (acp.ts): its models, usage and tool names.
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'

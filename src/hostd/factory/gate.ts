@@ -1,5 +1,10 @@
+// What goes on the line: enqueue, intake, proposals and the gate's verdicts, a ticket's facts read again, and an
+// item's class.
 import {
   type AgentKind,
+  type ChangeSize,
+  type HelperId,
+  SIZE_CLASS,
   because,
   deadBlockerOf,
   HostError,
@@ -49,14 +54,21 @@ import {
 } from './policy/policy.ts'
 import { keysOf, said, whyOf, type By, type ItemPatch, type ItemRow } from './store/store.ts'
 
+export type BotTask = {
+  bot: HelperId
+  name: string
+  project: ProjectId
+  title: string
+  prompt: string
+  criteria: string[]
+  size: ChangeSize
+}
 // The human's verdict at the gate with its fields.
 type GateCall = { project: ProjectId; key: string; verdict: GateVerdict } & Omit<
   Extract<FactoryAct, { do: 'go' }>,
   'do'
 >
 
-// What goes on the line: enqueue, intake, proposals and the gate's verdicts, a ticket's facts read again, and an
-// item's class.
 export function createGate(cx: Deps, mods: () => Ctx) {
   const {
     current,
@@ -581,6 +593,24 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     store.journalHuman(must(project, key), 'gate', titleOf(prompt), 'go', null, null, '', Date.now())
     return key
   }
+  // A bot's task (helper.agent_build), which it may put on the line by the human's word: a small or a usual one is
+  // queued, a big one waits at the gate for the human. Its spec is whole: the line writes no criteria for it.
+  function putBot(p: BotTask) {
+    const prompt = [
+      ...[p.title.trim(), p.prompt.trim()],
+      `## Acceptance criteria\n${p.criteria.map((x) => `- ${x.trim().replace(/\s+/g, ' ')}`).join('\n')}`,
+    ].join('\n\n')
+    const same = sameAs(p.project, prompt)
+    if (same) throw new HostError('refused', `the same task is ${same.key} (${placeOf(same)})`)
+    return raw.transaction(() => {
+      const key = putFp({ project: p.project, key: '' }, prompt, 'code', 'commits', `from ${p.name}`),
+        r = must(p.project, key),
+        w = { by: p.name }
+      patch(r, { bot: p.bot, source: 'bot', spawned_from: null, class: SIZE_CLASS[p.size], class_by: 'default' })
+      if (p.size !== 'big') go(r, because('by', w), {}, w)
+      return { key, at: placeOf(must(p.project, key)) }
+    })()
+  }
   // At the gate: go (the human's never capped), clarify (a note, it stays), defer, kill, research (a research item
   // first, queued: the human's go; this one deferred after it). kind: set with the verdict.
   async function gate(p: GateCall): Promise<FactoryItem> {
@@ -705,6 +735,13 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   }
   return {
     api: {
+      putBot,
+      // what this bot has on a line that has not landed or ended; a project without its line works on nothing
+      ofBot: (bot: HelperId) =>
+        store
+          .ofBot(bot)
+          .filter((r) => config(r.project))
+          .map((r) => ({ key: r.key, at: placeOf(r) })),
       async enqueue(p: Params<'factory.enqueue'>): Promise<Result<'factory.enqueue'>> {
         const proj = db.project(p.project)
         if (!proj) throw new Error(`no project ${p.project}`)

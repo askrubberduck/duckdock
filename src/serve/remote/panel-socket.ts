@@ -3,8 +3,8 @@
 // the panel's own limits (handlers.ts BACKPRESSURE, TERM_MAX) count only what it can't write.
 import { connect } from 'node:net'
 
+import { BIN, FIN, PIECE, Z } from '../../protocol/rtc-wire.ts'
 import { PROTOCOL } from '../wire.ts'
-import { BIN, FIN, PIECE, Z } from './rtc-wire.ts'
 
 const TEXT = 1,
   BINARY = 2,

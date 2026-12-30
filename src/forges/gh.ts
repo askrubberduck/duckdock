@@ -346,7 +346,7 @@ export async function prReviews(cwd: string, n: number, env: Record<string, stri
   )
 }
 
-// What stands in a PR's merge by rule (factory.ts mergeWait M4): its unresolved review threads, and the commits its
+// What stands in a PR's merge by rule (hostd/factory/merge.ts mergeWait M4): its unresolved review threads, and the commits its
 // changes-requested reviews were on. ponytail: the first 100 of each; page when a PR has more.
 const OPEN_REVIEW =
   'query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){'

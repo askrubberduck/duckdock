@@ -1,5 +1,7 @@
 // Wire contract between client and hostd, and between hostd and agent adapters.
-// Change this file first; every user follows in the same change.
+// This file only gathers them: the types and the shared rules are in protocol/, one file a subject, the methods with their
+// params and results in protocol/rpc/, the factory line in protocol/factory/. A type with a schema is in schema/.
+// Change the contract first; every user follows in the same change.
 
 export * from './protocol/base.ts'
 export * from './protocol/turn.ts'
@@ -16,7 +18,9 @@ export * from './protocol/host.ts'
 export * from './protocol/tracker.ts'
 export * from './protocol/settings.ts'
 export * from './protocol/board.ts'
+export * from './protocol/spawn.ts'
 export * from './protocol/factory/when.ts'
+export * from './protocol/factory/size.ts'
 export * from './protocol/factory/steps.ts'
 export * from './protocol/factory/line.ts'
 export * from './protocol/factory/models.ts'
@@ -68,4 +72,32 @@ export type {
   TrackerArgs,
   WorkspaceId,
 } from './schema/params/params.ts'
-export type * from './schema/settings.ts'
+export type {
+  AgentConfig,
+  AgentSettings,
+  ArchiveSettings,
+  AutoUpdate,
+  BoxChoice,
+  BoxSettings,
+  DecisionSettings,
+  DockSettings,
+  FactoryKindSettings,
+  FactoryMerge,
+  FactoryRelease,
+  FactorySettings,
+  GateConfig,
+  GroupId,
+  HostFactorySettings,
+  HostSettings,
+  LimitMode,
+  MachineId,
+  PeerHost,
+  PermissionRule,
+  PoolHost,
+  ProjectSettings,
+  SpawnSettings,
+  SyncedTrackers,
+  TaskRow,
+  Trackers,
+  TrackersPatch,
+} from './schema/settings.ts'

@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
 // Desktop app UI (Tauri webview, or a browser in dev). Talks only to `duckdock serve` through ws.ts;
-// state lives in the TUI's store. Layout: the current host's projects > workspaces, its switcher on top |
+// state lives in client/store.ts and client/scope.ts, as the TUI's. Layout: the current host's projects > workspaces, its switcher on top |
 // a workspace's chats | the panel over the dock.
 // Keys: ⌘ on a Mac (Ctrl keeps its emacs/terminal meaning), Ctrl elsewhere outside a terminal; the command
-// list below is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
+// list (items/commands.tsx) is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
 import { useEffect, useRef, useState } from 'react'
 
 import { autoOfNote } from '../client/automations/automations.ts'
@@ -13,6 +13,7 @@ import type { BoxPick } from '../client/box/box.ts'
 import { parentOf } from '../client/chat/children.ts'
 import { inWorkspace } from '../client/chat/file-links.ts'
 import { foremenNeeds, useForemen } from '../client/factory/foremen.ts'
+import { FEEDBACK } from '../client/feedback.ts'
 import { followOps } from '../client/installs/installs.ts'
 import { due } from '../client/installs/update-offer.ts'
 import { followMoves } from '../client/kits/reads.ts'
@@ -22,8 +23,9 @@ import { FOLDER, type Placed } from '../client/new-ws.ts'
 import { run } from '../client/notices.ts'
 import { bindForwards } from '../client/ports/forwards.ts'
 import { portUrl } from '../client/ports/ports.ts'
+import { useScriptPorts } from '../client/ports/scripts.ts'
 import { defaultPick } from '../client/prs/prs.ts'
-import { keepHidden, peekStatus, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
+import { keepHidden, peekStatus, useHostReads, useListReads, usePorts } from '../client/scope.ts'
 import { hostProjects } from '../client/sidebar.ts'
 import { key, marksOf, rows, waitingAfter, select, state, type Key } from '../client/store.ts'
 import { inTree, taskTrees, type TaskRepo } from '../client/task-folder.ts'
@@ -36,7 +38,7 @@ import { prActs } from './acts/pr.ts'
 import { isHostTab, tabActs, type TermTab } from './acts/tabs.ts'
 import { toolActs } from './acts/tools.ts'
 import { workspaceActs } from './acts/workspace.ts'
-import { hostBrowsing, lab, loadout, offHosts, screens, type Slot } from './agents/models.tsx'
+import { type Slot } from './agents/models.tsx'
 import type { WsClient, Row } from './app-types.ts'
 import { startApp } from './boot.tsx'
 import { BOT_PANE } from './bots/page.tsx'
@@ -98,13 +100,14 @@ import {
 } from './panes/chat-pane.tsx'
 import type { ChangesAndTermsActions } from './panes/chat.tsx'
 import { HostCard } from './panes/host-card.tsx'
-import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/side.tsx'
+import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/right-column.tsx'
 import { BOT_SIDE, ChildPane, type ChatPaneDeps } from './panes/sub.tsx'
 import { Toasts, updateToast } from './panes/toasts.tsx'
 import { focusComposer } from './phone/phone.tsx'
 import { hiddenPref, lastPref, movesPref } from './prefs.ts'
+import { hostBrowsing, lab, loadout, offHosts, screens } from './shared-prefs.ts'
 import { shelf } from './shared.ts'
-import { type SideActions, Sidebar } from './side/side.tsx'
+import { type SideActions, Sidebar } from './sidebar/sidebar.tsx'
 import { invoke, isRemote, tauri } from './tauri.ts'
 import type { Anchor, MenuItems } from './ui/menu.tsx'
 import { IconButton } from './ui/ui.tsx'
@@ -157,7 +160,11 @@ function App({ client }: { client: WsClient }) {
   useEffect(() => invoke('badge', { n: attention }), [attention])
   // The desktop app menu's items (desktop/src-tauri main.rs on_menu_event).
   useEffect(() => {
-    ;(globalThis as { ddMenu?: (id: string) => void }).ddMenu = (id) => id === 'check-update' && checkUpdate()
+    ;(globalThis as { ddMenu?: (id: string) => void }).ddMenu = (id) => {
+      if (id === 'check-update') checkUpdate()
+      const kind = FEEDBACK.find((k) => id === `feedback-${k}`)
+      if (kind) feedback(kind)
+    }
   })
   // New chat composer: shown for a workspace without chats, or after ⌘N.
   const [compose, setCompose] = useState(false)
@@ -382,9 +389,8 @@ function App({ client }: { client: WsClient }) {
   // Its lab turned off elsewhere (the TUI, another window): the open Factory closes, the page under it returns.
   const facLab = lab('factory')
   const foremen = useForemen(client, facLab)
-  const { settings, projectSettings, facSetUp, openFactory, curH, curHost, addProject, addHost, hostCard } = useOpeners(
-    { wsRow, foremen: foremen.rows, setScreen, setDialog, setHostOpen },
-  )
+  const { settings, projectSettings, facSetUp, openFactory, curH, curHost, addProject, addHost, hostCard, feedback } =
+    useOpeners({ wsRow, foremen: foremen.rows, setScreen, setDialog, setHostOpen })
   const autos = useAutomations(client, true)
   const bots = useHelpers(client, botLab)
   const openBot: OpenBot = (host, id) => (drawers.picked(), setScreen({ k: 'bot', host, id }))
@@ -827,6 +833,7 @@ function App({ client }: { client: WsClient }) {
       addHost,
       hostItems,
       checkUpdate,
+      feedback,
       hostCard,
       putWs,
       setFeed,
@@ -1183,6 +1190,7 @@ function App({ client }: { client: WsClient }) {
     openProject,
     newWsIn,
     addHost,
+    feedback,
     unpeek,
   }
   // The window's keys; a chat's own (y, n, a, retry) are the focused chat pane's.

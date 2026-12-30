@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 
-import { helperAt, helperOwner, useHelpers as useList } from '../../client/bots/helpers.ts'
+import { helperAt, helperOwner, useHelpers as useList, useJournal } from '../../client/bots/helpers.ts'
 import { useForemen } from '../../client/factory/foremen.ts'
 import { useNotes } from '../../client/notes.ts'
 import { labOn, loadModels } from '../../client/scope.ts'
@@ -16,6 +16,7 @@ export function useHelpers(client: Client, pop: Pop | null) {
     row = at && helperAt(list.rows, at.host, at.helper),
     foremen = useForemen(client, labOn('factory')).rows,
     notes = useNotes(call, row?.host, row && helperOwner(row.x.id), row && String(row.talk?.lastSeq))
+  const deeds = useJournal(call, row || undefined)
   useEffect(() => void (row && loadModels(call, row.host, row.x.agent)), [row?.host, row?.x.agent])
-  return { list, foremen, row, notes }
+  return { list, foremen, row, notes, deeds }
 }

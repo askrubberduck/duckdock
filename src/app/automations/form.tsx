@@ -60,7 +60,7 @@ import {
   type RunItem,
   type SessionId,
 } from '../../protocol.ts'
-import { lab, ModelMenu } from '../agents/models.tsx'
+import { ModelMenu } from '../agents/models.tsx'
 import type { WsClient } from '../app-types.ts'
 import { BoxChip } from '../chat/box-chip.tsx'
 import { Link } from '../chat/markdown.tsx'
@@ -73,6 +73,7 @@ import {
   type PlanToggle,
   useHostSettingsValue,
 } from '../chat/perm-plan.tsx'
+import { lab } from '../shared-prefs.ts'
 import { Chev, Icon } from '../ui/icons.tsx'
 import { Seg, Select, Toggles } from '../ui/menu.tsx'
 import { Dialog, DialogX, Switch } from '../ui/ui.tsx'

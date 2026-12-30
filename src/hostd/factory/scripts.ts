@@ -1,3 +1,5 @@
+// The facts that the human's scripts give (factory.foreman.facts): each [scripts.run] name of the list runs in the
+// project's own checkout before an advice, all at once, and its output is one fact. One that fails gives none.
 import type { FactFail, ProjectId, Quote } from '../../protocol.ts'
 import { runNamed } from '../scripts.ts'
 import type { Deps } from './factory.ts'
@@ -6,8 +8,6 @@ import type { ItemRow } from './store/store.ts'
 const RUN_MS = 30_000,
   OUT_CHARS = 2000
 
-// The facts that the human's scripts give (factory.foreman.facts): each [scripts.run] name of the list runs in the
-// project's own checkout before an advice, all at once, and its output is one fact. One that fails gives none.
 export function createScriptFacts(cx: Deps) {
   const { config, db, logHere, settings } = cx
   // The last run's failures by project, for its settings; a restart forgets them.

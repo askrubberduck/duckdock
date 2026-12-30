@@ -35,6 +35,7 @@ import {
   whyText,
   type FactoryLog,
   type FactoryLogCode,
+  type HelperId,
 } from '../../../protocol.ts'
 import { sqlIn } from '../../schema.ts'
 
@@ -95,6 +96,7 @@ export type ItemRow = {
   merged_at: number | null
   source: FactoryItem['source']
   spawned_from: string | null
+  bot: HelperId | null
   file: number
   kind: FactoryKind
   doc: number | null
@@ -494,6 +496,7 @@ export const toItem = (
     signed: r.signed ?? null,
     release: r.release ?? null,
     source: r.source,
+    ...(r.bot && { bot: r.bot }),
     spawnedFrom: r.spawned_from ?? null,
     parent: r.parent ?? null,
     parentTitle: r.parent_title ?? null,

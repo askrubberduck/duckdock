@@ -102,6 +102,8 @@ export function spotsOf<H extends { machine: string }>(
   return { ms: free === null ? null : (free + each * beside) * crowd, others, fresh: changes === null }
 }
 
+// waited: ms from the command's start to this run's, null in a row from before the column. No screen shows it and no choice
+// reads it: the human compares waited + ms of the hosts to see what the pool gains.
 export function heavyTables(db: Database) {
   table(
     db,
@@ -119,7 +121,8 @@ export function heavyTables(db: Database) {
       changed INTEGER,
       cores REAL,
       memory INTEGER,
-      beside INTEGER NOT NULL DEFAULT 0
+      beside INTEGER NOT NULL DEFAULT 0,
+      waited INTEGER
     )`,
   )
   db.run('CREATE INDEX IF NOT EXISTS heavy_runs_cmd ON heavy_runs(project, cmd, id)')
@@ -132,6 +135,7 @@ export type HeavyRun = Pick<Row, 'ms' | 'code' | 'crowd' | 'beside' | 'cores' | 
   cls: HeavyClass
   host: MachineId | ''
   changed: boolean | null
+  waited: number
 }
 export function heavyLog(db: Database) {
   return {
@@ -155,10 +159,10 @@ export function heavyLog(db: Database) {
         changed = r.changed === null ? null : Number(r.changed)
       db.run('DELETE FROM heavy_runs WHERE at < ?', [now - KEEP])
       db.run(
-        'INSERT INTO heavy_runs (project, session, cmd, class, host, at, ms, code, crowd, changed, cores, memory, beside) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO heavy_runs (project, session, cmd, class, host, at, ms, code, crowd, changed, cores, memory, beside, waited) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
         [
           ...[r.project, r.session, r.cmd, r.cls, r.host, now, Math.round(r.ms), r.code, r.crowd, changed],
-          ...[r.cores, r.memory, r.beside],
+          ...[r.cores, r.memory, r.beside, Math.round(r.waited)],
         ],
       )
     },

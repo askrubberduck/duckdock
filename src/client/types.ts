@@ -1,5 +1,8 @@
+// What each frontend sees of the hosts: Client, HostState and the small helpers over their keys.
 import type {
+  GoneChats,
   HubEpoch,
+  MachineId,
   Method,
   Notifications,
   Params,
@@ -38,16 +41,19 @@ export interface HostState {
   outdated?: 'hostd' | 'client'
   version?: string // the connected hostd's VERSION (host.info), from its last connect
   home?: string // the hostd user's home dir (host.info), from its last connect; absent before the first
+  machine?: MachineId // its lasting id (host.info), from its last connect
+  platform?: string // "linux-x64" (host.info), from its last connect
   root?: true // hostd runs as root (host.info), from its last connect
   trees?: true // a restore's trees not all back: host.info's at connect, then its trees notification
   error?: string // why the last connect failed before hostd answered; cleared on connect
   hub?: string[] // the hosts it is the hub of (host.info hub, then its hub notifications); absent: no hub
   member?: HubEpoch // the hub it joined and its epoch, as host.info said at its connection, or 'member' since
   dockWait?: true // this hub has not taken this client's last dock.json or Labs (hosts/conn.ts)
-  downSince?: number // when this client saw it drop (the hosts domain's; store.ts adds it), while down; never if never up
+  downSince?: number // when this client saw it drop (the hosts domain's; ui-state.ts adds it), while down; never if never up
   projects: Project[]
   workspaces: Workspace[]
   sessions: Session[] // last known rows; kept (read-only) while disconnected
+  gone?: GoneChats // its removed chats; read through chatNamed (hosts/rows.ts)
 }
 
 // One row of a host, as hostd's notification of that name carries it (applyRow, hosts/rows.ts).

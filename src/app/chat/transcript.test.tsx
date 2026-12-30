@@ -17,11 +17,11 @@ import type { AgentEvent, BgTask, SessionEvent, Wait } from '../../protocol.ts'
 import { asWorkspaceId } from '../../protocol/ids.ts'
 import { until } from '../../test-hostd.ts'
 import { all, html, settle } from '../factory/harness.tsx'
-import { LineItem } from '../factory/item-body.tsx'
 import { LineQuestion } from './cards.tsx'
 import { QuestionCard } from './chat-composer.tsx'
 import { Chat, openTool } from './chat.tsx'
 import { ChatHistory } from './history.tsx'
+import { LineItem } from './item.tsx'
 import { Opens } from './rows.tsx'
 
 const evs = (es: AgentEvent[]) =>

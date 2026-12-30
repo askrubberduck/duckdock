@@ -21,7 +21,6 @@ import {
 } from '../../client/layout.ts'
 import { t } from '../../i18n/index.ts'
 import type { WorkspacePort } from '../../protocol.ts'
-import { terminals } from '../agents/models.tsx'
 import type { WsClient } from '../app-types.ts'
 import { areaOf, childOf, panelOf } from '../hooks/panes-area.ts'
 import type { Panes } from '../hooks/use-panes.ts'
@@ -30,6 +29,7 @@ import { mainBar, tabRow, type BarActions, type BarModel } from '../panes/bar.ts
 import { tabNote, type ChangesAndTermsActions, type ChangesAndTermsModel } from '../panes/chat.tsx'
 import { dockPanes } from '../panes/registry.tsx'
 import { childTab, type ChatPaneDeps } from '../panes/sub.tsx'
+import { terminals } from '../shared-prefs.ts'
 import { IconButton } from '../ui/ui.tsx'
 import type { Docked } from './dock.tsx'
 import { paneBodies } from './pane-bodies.tsx'
@@ -70,7 +70,7 @@ function composeIn(m: Pick<MainAreaModel, 'l' | 'tops' | 'bar'>, tree: Layout) {
   return m.bar.composing && m.tops.has(f.active) ? f : undefined
 }
 
-// main: the main area's bar and groups; side: the right column's groups under the PR's head (panes/side.tsx
+// main: the main area's bar and groups; side: the right column's groups under the PR's head (panes/right-column.tsx
 // sidePane), or its strip, none without a column pane in it.
 export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNode; side: ReactNode } {
   const { client, phone, bar, dock } = m

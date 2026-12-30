@@ -1,3 +1,4 @@
+// The load of this host (CPU, memory, GPU, disks, network), read and kept as a history.
 import { existsSync } from 'node:fs'
 import { readFile, statfs } from 'node:fs/promises'
 import { cpus, freemem, hostname, networkInterfaces, release, totalmem, uptime } from 'node:os'

@@ -79,6 +79,7 @@ export const MCP_READ_TOOLS = [
   'memory_save',
   'memory_forget',
   'chat_find',
+  'bot_answer',
   'bot_change',
   'bot_look',
   'bot_say',

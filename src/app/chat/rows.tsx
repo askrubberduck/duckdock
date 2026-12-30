@@ -1,59 +1,29 @@
 /** @jsxImportSource react */
-// A turn's rows in the chat feed: tool, agent, shell, thinking and handoff rows, folded groups, the omitted
-// marker, and the contexts the feed's provider sets (delivery, open event).
+// The rows and row parts of the chat feed that hold no other item: shell, thinking, plan, question and handoff rows, the
+// omitted marker, and the contexts the feed's provider sets (delivery, open event). An item and a tool call: item.tsx.
 import { createContext, type CSSProperties, type ReactNode, useContext, useMemo } from 'react'
 
 import type { HandoffAt } from '../../client/chat/handoff.ts'
-import {
-  agentNow,
-  callRuns,
-  agentUses,
-  saidBySub,
-  agentWho,
-  denied,
-  deniedBy,
-  exitCode,
-  failReason,
-  liveLines,
-  quietOut,
-  readNote,
-  runEnd,
-  type StepKind,
-  stepOf,
-  thinkStep,
-} from '../../client/chat/steps.ts'
+import { liveLines, runEnd, type StepKind, thinkStep } from '../../client/chat/steps.ts'
 import { planHead } from '../../client/chat/tools.ts'
-import {
-  type Item,
-  type Ev,
-  type Tool,
-  lineAsk,
-  callOf,
-  openKey,
-  rowKey,
-  type OpenKey,
-} from '../../client/chat/transcript.ts'
+import { type Item, type Ev, type Tool, lineAsk, openKey, rowKey, type OpenKey } from '../../client/chat/transcript.ts'
 import { type PendingSend, sendPct } from '../../client/domains/composer.ts'
 import { adviceLine, type Foreman } from '../../client/factory/foreman.ts'
 import { stepLook } from '../../client/look.ts'
-import { answeredBy } from '../../client/settings/rules-edit.ts'
-import { isAgentTool, liveBlocks, outputOf, report, summary, taskRuns, type Key, timer } from '../../client/store.ts'
-import { locale, t, tn } from '../../i18n/index.ts'
+import { liveBlocks, outputOf, type Key } from '../../client/store.ts'
+import { t, tn } from '../../i18n/index.ts'
 import { type AgentId, type Session, type SessionEvent, type SessionStatus, SILENT } from '../../protocol.ts'
 import { Talk } from '../bots/talk.tsx'
-import { ShutSites } from '../box-net.tsx'
-import { ItemView } from '../factory/item-body.tsx'
+import type { FileAt } from '../files/viewer.tsx'
 import { useSlice } from '../hooks/use-slice.ts'
 import { forkMenu, placeMenu } from '../items/turn.tsx'
-import { type FileAt, FilePreview, rendered } from '../screen/viewer.tsx'
 import { copy } from '../tauri.ts'
 import { Elapsed } from '../ui/elapsed.tsx'
 import { Chev, Icon, type IconName } from '../ui/icons.tsx'
 import { MenuButton } from '../ui/menu.tsx'
-import { IconButton, Stat } from '../ui/ui.tsx'
+import { IconButton } from '../ui/ui.tsx'
 import { AttChip } from './attach.tsx'
-import { LineQuestion, FileDiffs } from './cards.tsx'
-import { str } from './chat-composer.tsx'
+import { LineQuestion } from './cards.tsx'
 import type { ForkAt } from './chat.tsx'
 import { LiveMarkdown, Markdown, TicketText } from './markdown.tsx'
 
@@ -75,7 +45,7 @@ function LiveTail({ k, id }: { k: Key; id: string }) {
 }
 
 // A running command's row's right side and the lines under it: its age, then as its output comes, its last lines.
-function liveOf(k: Key | undefined, id: string, from: number | undefined, on: boolean) {
+export function liveOf(k: Key | undefined, id: string, from: number | undefined, on: boolean) {
   return {
     age:
       on && from !== undefined ? (
@@ -93,7 +63,7 @@ function liveOf(k: Key | undefined, id: string, from: number | undefined, on: bo
   }
 }
 
-const RunEnd = ({ ms, ok, code }: { ms?: number; ok: boolean; code?: number | null }) =>
+export const RunEnd = ({ ms, ok, code }: { ms?: number; ok: boolean; code?: number | null }) =>
   ms === undefined ? null : <span className={`meta flex-none${ok ? '' : ' err'}`}>{runEnd(ms, ok, code)}</span>
 
 // className: reveal, unless its row reveals it as a whole.
@@ -206,7 +176,9 @@ export function QuestionBlock({ e, end }: { e: Ev<'question'>; end?: Ev<'answere
         ) : (
           <>
             <span className={ans ? 'ok' : 'muted'}>{ans ? '✓' : '✕'}</span>
-            {t(ans ? 'q.answered' : end.by === 'agent' ? 'perm.withdrawn' : 'q.declined')}
+            {end.bot && ans
+              ? t('q.answeredBy', { name: end.bot })
+              : t(ans ? 'q.answered' : end.by === 'agent' ? 'perm.withdrawn' : 'q.declined')}
           </>
         )}
       </div>
@@ -306,231 +278,10 @@ export function Row({
   )
 }
 
-// An Agent call: one line with its step count and state; open, its steps and the report (hand-back frame dropped).
-// compact, running (a closed group's row): who and what, its step now and its age.
-function AgentRow({ x, running, compact }: { x: Tool; running: boolean; compact: boolean }) {
-  const k = useContext(ChatKey)
-  const r = x.result,
-    sub = x.sub ?? [],
-    last = sub.findLast((i): i is Tool => i.k === 'tool' && !!i.call)?.call
-  const now = agentNow(x.step, last),
-    uses = agentUses(sub.filter((i) => i.k === 'tool').length, x.step)
-  const out = r ? report(r.output).trim() : '',
-    dup = !r?.isError && saidBySub(sub.findLast((i) => i.k === 'text')?.e.text, out) // an error shows always
-  const runs = callRuns(r, running, { bg: !!k && taskRuns(k, x.id) }),
-    l = stepLook({ kind: 'agent', isError: !!r?.isError, done: !!r }, runs, false),
-    no = deniedBy(r), // duckdock's check denied its start
-    who = agentWho(x.call?.input),
-    brief = compact && runs
-  const head = (
-    <>
-      <span className="hstack">
-        <Mark l={l} />
-        <b className="flex-none">{(brief && who) || t('step.agent')}</b>
-        <span className="mono trunc">
-          {!brief && who && `${who} · `}
-          <TicketText s={summary(x.call?.input)} />
-        </span>
-      </span>
-      {no ? (
-        <span className="meta err trunc">{t('sub.denied')}</span>
-      ) : brief ? (
-        <>
-          <span className="meta trunc">{now}</span>
-          {x.call && (
-            <span className="meta">
-              <Elapsed
-                from={since(x.call.ts)}
-                whole
-              />
-            </span>
-          )}
-        </>
-      ) : (
-        <span className="meta trunc">
-          {tn('count.toolUses', uses)}
-          {(l.state === 'run' || l.state === 'cut') && ` · ${t(l.state === 'run' ? 'ev.running' : 'chat.interrupted')}`}
-          {runs && now && ` · ${now}`}
-          {!compact && out && (
-            <span className={quietOut(r) ? 'out' : 'err'}>{` · ${out.split('\n')[0]!.replace(/^#+\s*/, '')}`}</span>
-          )}
-        </span>
-      )}
-    </>
-  )
-  if (no)
-    return (
-      <div
-        className="vstack gap-1"
-        data-tool={x.id}
-      >
-        <div className="tool-line">{head}</div>
-        <div className="err deny-why">{no}</div>
-      </div>
-    )
-  return (
-    <Row
-      at={openKey(x)}
-      className="tool-step"
-      tool={x.id}
-      head={head}
-    >
-      <div className="group-body">
-        {sub.map((i) => (
-          <ItemView
-            key={i.seq}
-            i={i}
-            running={running}
-          />
-        ))}
-        {runs && k && x.call && (
-          <LiveRows
-            k={k}
-            parent={x.call.id}
-          />
-        )}
-        {out && !dup && (r!.isError ? <pre className="log">{out}</pre> : <Markdown text={out} />)}
-      </div>
-    </Row>
-  )
-}
-
 // An output's first line, and how many more it has.
-const headOf = (out: string) => {
+export const headOf = (out: string) => {
   const [first, ...rest] = out.split('\n')
   return { first, more: rest.length }
-}
-
-// One step, one line: [kind icon or state] title preview … hint, and a file edit's +/- at the right. Open: its input
-// in full, then its diff or output. Its step (an edit's diff) worked out once per event, the body only while open:
-// a hundred closed edits would otherwise hold tens of thousands of diff lines in the page.
-export function ToolRow({ x, running, compact = false }: { x: Tool; running: boolean; compact?: boolean }) {
-  const open = useContext(Opens).isOpen(openKey(x), false)
-  const k = useContext(ChatKey)
-  const at = useContext(ChatFiles)
-  const input = x.call?.input ?? x.ask?.input
-  const asking = !x.call && !!x.ask && !x.decision
-  const spin = callRuns(x.result, running, { asking, bg: !!k && taskRuns(k, x.id) })
-  const s = useMemo(
-    () => stepOf(callOf(x), x.result, x.call?.ts, compact ? undefined : spin),
-    [x.call, x.ask, x.result, compact, spin],
-  )
-  const bad = s.isError || denied(x.decision)
-  const out = x.result?.output ?? ''
-  // what the closed line says of the output, read once for each result (locale: read is text)
-  const { first, more, read, code } = useMemo(
-    () => ({ ...headOf(out), read: x.result ? readNote(s, out, bad) : '', code: exitCode(out) }),
-    [s, x.result, bad, locale()],
-  )
-  if (x.sub || isAgentTool(x.call?.name ?? ''))
-    return (
-      <AgentRow
-        x={x}
-        running={running}
-        compact={compact}
-      />
-    )
-  const ch = s.change
-  const cmd = str((input as { command?: unknown } | null)?.command)
-  const shell = s.kind === 'shell',
-    live = liveOf(compact ? undefined : k, x.id, x.call?.ts, spin)
-  const why = failReason(s.error, shell && x.result && s.ms !== undefined ? code : undefined)
-  const decision = x.decision && ((x.ans && answeredBy(x.ans)) ?? t(`decision.${x.decision}`))
-  const l = stepLook(s, spin, asking, bad)
-  // a read of one file with a rendered view (an image, a pdf, html, md): open, it shows as its tab does
-  const shown = s.kind === 'read' && s.done && !bad && s.files?.length === 1 && rendered(s.files[0]!) && s.files[0]
-  const head = (
-    <>
-      <span className="hstack mono">
-        <Mark l={l} />
-        {/* a shell step's description is its title and has no preview: it is the part that gives way */}
-        <span className={s.preview ? 'flex-none' : 'trunc'}>{s.title}</span>
-        <b className="trunc">
-          <TicketText s={s.preview} />
-        </b>
-        {denied(x.decision) && <span className="err flex-none">{decision}</span>}
-        {!compact && x.ans?.by && x.ans.message && <span className="muted trunc">· {x.ans.message}</span>}
-      </span>
-      {live.age
-        ?? (l.state === 'cut' ? (
-          <span className="meta trunc">{t('chat.interrupted')}</span>
-        ) : (
-          !compact
-          && !ch
-          && !(s.act && !s.error)
-          && !(s.error && !why)
-          && (why || read || out) && (
-            <span className={`meta trunc${why || read ? '' : ' out'}`}>
-              {why ? (
-                <>
-                  <span className="err">{why}</span>
-                  {shell && x.result && ' ·'}
-                </>
-              ) : read ? (
-                read
-              ) : (
-                <>
-                  {first}
-                  {more ? ` ${tn('count.lines', more)}` : ''}
-                </>
-              )}
-            </span>
-          )
-        ))}
-      {shell && x.result && (
-        <RunEnd
-          ms={s.ms}
-          ok={!s.isError}
-          code={code}
-        />
-      )}
-      {s.on && <span className="meta trunc">{`· ${s.on}`}</span>}
-      {ch && (
-        <Stat
-          className="meta flex-none"
-          title={ch.path}
-          add={ch.add}
-          del={ch.del}
-        />
-      )}
-    </>
-  )
-  return (
-    <>
-      <Row
-        at={openKey(x)}
-        className="tool-step"
-        title={
-          [!denied(x.decision) && decision, s.ms !== undefined && timer(s.ms)].filter(Boolean).join(' · ') || undefined
-        }
-        head={head}
-      >
-        {open && decision && !denied(x.decision) && <div className="decided">{decision}</div>}
-        {/* a read shown as its view: the head names the file, its input says no more */}
-        {open && !ch && !(at && shown) && input !== undefined && (
-          <pre className="log args">{cmd ?? (typeof input === 'string' ? input : JSON.stringify(input, null, 2))}</pre>
-        )}
-        {open
-          && (ch ? (
-            <FileDiffs ch={ch} />
-          ) : at && shown ? (
-            <FilePreview
-              at={at}
-              path={shown}
-            />
-          ) : (
-            out && <pre className="log">{out}</pre>
-          ))}
-        {open && at && s.shut && (
-          <ShutSites
-            at={at}
-            sites={s.shut}
-          />
-        )}
-      </Row>
-      {live.lines}
-    </>
-  )
 }
 
 // The model's reasoning: its first line, all of it open.
@@ -636,7 +387,7 @@ export function ShellRow({ i }: { i: Extract<Item, { k: 'shell' }> }) {
   )
 }
 
-// The other chat of a handoff: its title (the id once it is gone), agent and how to open it.
+// The other chat of a handoff: its title, agent and how to open it (not once it is gone).
 export type Link = (id: string) => { title: string; agent?: AgentId; status?: SessionStatus; open?: () => void }
 
 export const LinkRow = ({ text, open }: { text: string; open?: () => void }) => (

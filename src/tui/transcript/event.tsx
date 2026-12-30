@@ -20,15 +20,16 @@ import {
   withWho,
 } from '../../client/chat/steps.ts'
 import { ctxKey, planKey, rowKey, type OpenKey } from '../../client/chat/transcript.ts'
+import { imgExt, kb, summary } from '../../client/format.ts'
 import { msgHead, msgState, stepLook, agentName } from '../../client/look.ts'
-import { imgExt, kb, noticeLine, report, summary, switchLine } from '../../client/store.ts'
+import { noticeLine, report, switchLine } from '../../client/store.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { type SessionId } from '../../protocol.ts'
 import { QChip, ReviewCard } from '../cards.tsx'
 import { cut } from '../keys.ts'
 import { C, Click } from '../views.tsx'
 import {
-  chatNear,
+  namedNear,
   CtxRow,
   Gutter,
   FirstLine,
@@ -169,7 +170,7 @@ export function eventEntry({
       // a plan mirror's split (transcript.ts): the plan in its block, the human's words after it a bubble
       const plan = e.planFrom && i.k === 'user' ? (i.plan ?? { text: e.text }) : undefined
       const said = plan ? (plan.comment ?? '') : e.text
-      const ctx = i.k === 'user' ? contextLine(i, (id) => chatNear(e.session, id)?.title) : undefined
+      const ctx = i.k === 'user' ? contextLine(i, (id) => namedNear(e.session, id)?.title) : undefined
       if (e.origin && !plan)
         return (
           <NoteBlock
@@ -190,6 +191,7 @@ export function eventEntry({
         >
           {ctx && (
             <CtxRow
+              near={e.session}
               c={ctx}
               open={!!ctxOpen}
               toggle={() => toggle?.(ctxKey(i))}
@@ -201,7 +203,7 @@ export function eventEntry({
             // the mirror of the source's handed-off plan: folded to its head until opened; a copy's source on
             // another host by the title it had then
             <PlanBlock
-              from={fromChat(plan.title || chatNear(e.session, e.planFrom)?.title || e.planFrom)}
+              from={fromChat(plan.title || namedNear(e.session, e.planFrom)?.title || e.planFrom)}
               plan={plan.text}
               open={!!planOpen}
               toggle={() => toggle?.(planKey(i))}
@@ -406,7 +408,7 @@ export function eventEntry({
             ) : a && !ans ? (
               `✕ ${t(a.by === 'agent' ? 'perm.withdrawn' : 'q.declined')}`
             ) : a ? (
-              `✓ ${t('q.answered')}`
+              `✓ ${a.bot ? t('q.answeredBy', { name: a.bot }) : t('q.answered')}`
             ) : (
               `? ${tn('q.asked', e.questions.length)}`
             )}
@@ -475,7 +477,7 @@ export function eventEntry({
           fg={C.dim}
           marginTop={1}
         >
-          ↪ {t('handoff.to', { title: chatNear(e.session, e.to)?.title || e.to, agent: agentName(e.agent) })}
+          ↪ {t('handoff.to', { title: namedNear(e.session, e.to)?.title || e.to, agent: agentName(e.agent) })}
         </text>
       )
     case 'branch_switch':
@@ -603,7 +605,8 @@ export function eventEntry({
           flexShrink={0}
         >
           <CtxRow
-            c={forkLine(e, (id) => chatNear(e.session, id)?.title)}
+            near={e.session}
+            c={forkLine(e, (id) => namedNear(e.session, id)?.title)}
             open={false}
             go={go}
             width={width}

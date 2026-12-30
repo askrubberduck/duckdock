@@ -103,7 +103,9 @@ const fieldsOf = (f: { fields: OcFormField[] }) =>
             : (x.options?.find((o) => o.label === s)?.value ?? s),
     }
   })
-const formQuestions = (f: { fields: OcFormField[] }): Question[] => fieldsOf(f).map(fieldQuestion)
+// form: opencode does not tell its question tool's from a server's.
+const formQuestions = (f: { fields: OcFormField[] }): Question[] =>
+  fieldsOf(f).map((x) => ({ ...fieldQuestion(x), form: true }))
 const formAnswer = (f: { fields: OcFormField[] }, answers: string[][]) => fieldContent(fieldsOf(f), answers)
 // duckdock's MCP server as a config layer (OPENCODE_CONFIG_CONTENT, merged over the user's config files), added to
 // one the env already has; one that is not a JSON object is left alone, without it.

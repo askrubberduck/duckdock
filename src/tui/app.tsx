@@ -7,8 +7,9 @@ import { sentRefs } from '../client/chat/complete.ts'
 import { removeHost, unlistHost } from '../client/hub.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
 import { notify, run } from '../client/notices.ts'
+import { useScriptPorts } from '../client/ports/scripts.ts'
 import { readDock } from '../client/prefs.ts'
-import { useDomainValue, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
+import { useDomainValue, useHostReads, useListReads, usePorts } from '../client/scope.ts'
 import { openHit, type MsgRow } from '../client/search.ts'
 import { subscribeTo, versionOf, state, dockHub, key, type Slice } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
@@ -440,6 +441,7 @@ export function App({ deps }: { deps: AppDeps }) {
     list: scripts.list,
     setScriptIdx: scripts.setScriptIdx,
     drafts: comp.drafts,
+    openLink: links.openLink,
   })
   const actsChat = chatActs({
     archiveChat: wsOps.archiveChat,
@@ -797,6 +799,7 @@ export function App({ deps }: { deps: AppDeps }) {
             opened: chat.opened,
             asker: chat.asker,
             bot: chat.bot,
+            offers: chat.offers,
             pending: chat.pending,
             quest: chat.quest,
             started: chat.started,

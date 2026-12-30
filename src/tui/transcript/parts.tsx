@@ -9,6 +9,7 @@ import { type Note, noteArrow } from '../../client/chat/note.ts'
 import { liveLines, runEnd, type StepKind } from '../../client/chat/steps.ts'
 import { planHead } from '../../client/chat/tools.ts'
 import { spinFrame, useElapsed } from '../../client/clock.ts'
+import { chatNamed } from '../../client/hosts/rows.ts'
 import { fmtTime, stepLook } from '../../client/look.ts'
 import { type liveBlocks, state } from '../../client/store.ts'
 import { t, tn } from '../../i18n/index.ts'
@@ -314,17 +315,24 @@ export const KIND: Record<StepKind, string> = {
 export const StepMark = ({ l, own }: { l: ReturnType<typeof stepLook>; own: string }) => (
   <span fg={l.state === 'err' ? C.err : C.dim}>{l.state === 'err' ? '✕' : own}</span>
 )
+const hostNear = (near: string) => state.hosts.find((h) => h.sessions.some((s) => s.id === near))
 // A handoff's other end: that chat on the host of chat `near`, or undefined once it is gone.
-export const chatNear = (near: string, id: string) =>
-  state.hosts.find((h) => h.sessions.some((s) => s.id === near))?.sessions.find((s) => s.id === id)
+export const chatNear = (near: string, id: string) => hostNear(near)?.sessions.find((s) => s.id === id)
+// Its name and agent, once it is gone too.
+export const namedNear = (near: string, id: string) => {
+  const h = hostNear(near)
+  return h && chatNamed(h, id)
+}
 // Where a chat or a message came from (client/chat/context.ts): one line, its text on a click.
 export function CtxRow({
+  near,
   c,
   open,
   toggle,
   go,
   width,
 }: {
+  near: string // the chat it is in
   c: ContextLine
   open: boolean
   toggle?: () => void
@@ -333,7 +341,7 @@ export function CtxRow({
 }) {
   const lead = `${c.parts.length ? (open ? '▾' : '▸') : ' '} ⑂ ${c.label}`,
     facts = c.facts.map((x) => ` · ${x}`).join(''),
-    id = c.chat?.id
+    id = c.chat?.id && chatNear(near, c.chat.id)?.id // gone: its name alone
   return (
     <box
       flexDirection="column"

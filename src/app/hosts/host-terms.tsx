@@ -4,14 +4,14 @@
 import type { ReactNode } from 'react'
 
 import { useTick } from '../../client/clock.ts'
+import { ago } from '../../client/format.ts'
 import { PROGRAM_ROLE, programWord } from '../../client/look.ts'
-import { ago } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { HostTerm } from '../../protocol.ts'
-import { terminals } from '../agents/models.tsx'
 import type { HostTerms } from '../hooks/use-host-terms.ts'
 import { tabNote } from '../panes/chat.tsx'
 import { commandPane, termPane } from '../panes/registry.tsx'
+import { terminals } from '../shared-prefs.ts'
 import { Icon } from '../ui/icons.tsx'
 import { Boundary, IconButton } from '../ui/ui.tsx'
 

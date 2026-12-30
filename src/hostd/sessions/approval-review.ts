@@ -5,8 +5,8 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from '
 import { join } from 'node:path'
 
 import { REVIEW_MS, RISKS, type AgentEvent, type AskReview, type Risk, type SessionEvent } from '../../protocol.ts'
+import { unfenced } from '../../protocol/handoff.ts'
 import { ask, UNCLEAR, type Question } from '../decide.ts'
-import { unfenced } from './handoff.ts'
 
 type Asker = Parameters<typeof ask>[2]
 
@@ -38,7 +38,7 @@ const bare = (s: string) => s.replaceAll('<', '‹')
 const data = (label: string, s: string) => `<data label="${label}">\n${bare(s)}\n</data>`
 
 // The human's own words: a user event the human sent, not one relayed from a board, another chat or the factory.
-// A plan the human handed off counts as theirs (the human, 2026-11-24). sessions-turns' send resets the reviewer on
+// A plan the human handed off counts as theirs (the human, 2026-11-24). sessions/turns.ts' send resets the reviewer on
 // the same sends.
 export const human = (e: AgentEvent) => e.type === 'user' && !e.relay && !e.origin && !e.own
 // The human's words of this moment, not an automation's text.

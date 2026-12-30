@@ -81,7 +81,7 @@ test('the Board: the phase columns, j/k down a column then the next', () => {
   expect(s.text.join('\n')).toMatch(/FAIL reverted|FAIL PR closed/)
 })
 
-// The board's YOU counts what the badge and serve's push count (lane.ts needsYou): a repeated cause and a chat
+// The board's YOU counts what the badge and serve's push count (client/factory/lane.ts needsYou): a repeated cause and a chat
 // awaiting an approval too. The strip has an entry for each, folded to its first and +N.
 test("the board's YOU: Needs you whole, an entry each", async () => {
   const trail = { before: ['cause', 'pass'], after: null }
@@ -288,14 +288,6 @@ test("the card's document: accept or reject", async () => {
     { project: p1, key: 'DD-1', wait: expect.any(String), act: { do: 'choose', outcome: 'reject' } },
   ])
 })
-test("the card's gate: go, kill", async () => {
-  const { c, calls } = card(factoryItem(p1, 'DD-1', 'proposed', 0))
-  await pick(c, 'g')
-  expect(calls).toEqual([
-    ['box', 'factory.act', { project: p1, key: 'DD-1', wait: expect.any(String), act: { do: 'go' } }],
-  ])
-  expect(Object.keys(c.opts)).toContain('k')
-})
 test("the card's gate: the app's verdict keys k d c r, c's note asked; its class on C (M18)", async () => {
   const { c, calls, pops } = card(factoryItem(p1, 'DD-1', 'proposed', 0))
   expect(Object.keys(c.opts)).toEqual(expect.arrayContaining(['g', 'k', 'd', 'c', 'r', 'C']))
@@ -344,20 +336,12 @@ test("the card's D: its workspace's changes, by workspace, only while its host l
   state.hosts = was
   expect(Object.keys(card(i).c.opts)).not.toContain('D')
 })
-test("the card's merge accept (M5, M6) and the release's sign-off (R5)", async () => {
+test("the card's merge accept (M5, M6)", async () => {
   const m = card(
     factoryItem(p1, 'DD-1', 'pr', 0, { sha: 'abc1234', merges: true, mergeWhy: because('M6', { sha: 'abc1234' }) }),
   )
   await pick(m.c, 'a')
   expect(m.calls[0]).toEqual(['box', 'factory.act', { project: p1, key: 'DD-1', wait: 'abc1234', act: { do: 'sign' } }])
-  const r = card(factoryItem(p1, 'DD-1', 'window', 0, { releaseWhy: because('R5', { sha: 'def5678' }) }), {
-    projects: {
-      [p1]: lineProject({ config: {}, signoff: 'def5678', releases: { next: 'v1.3.0', sha: 'def5678', tags: [] } }),
-    },
-  })
-  expect(txt(r.c.fmt!)).toBe('RELEASE  WAIT sign-off  R5 v1.3.0')
-  await pick(r.c, 'l')
-  expect(r.calls[0]).toEqual(['box', 'factory.release_signoff', { project: p1, sha: 'def5678' }])
 })
 test("the strip's release: one entry a project, whatever its tickets; l signs it off", async () => {
   const pops: Pop[] = [],

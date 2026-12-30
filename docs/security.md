@@ -60,7 +60,7 @@ hostd started may call only the methods in `AGENT_METHODS` (`src/protocol/rpc/rp
 send, approve, deliver, trust, merge. hostd refuses them.
 
 - An agent in `bypass` cannot approve its own work. It cannot write to another chat as you.
-- What an agent puts on the factory line waits for your go, or for a rule that you set.
+- What an agent puts on the factory line waits for your go, for a rule that you set, or for a right that you gave a bot.
 - Once a day the factory's foreman, a model without tools, reads your short messages to the agents of a project with a
   factory line, and why its tasks stopped. duckdock hides known secrets first. A proposal changes nothing before your
   yes. `foreman.model = false` stops the reading.
@@ -261,9 +261,11 @@ The pool (`src/hostd/box/pool.ts`, `src/client/box/pool-sync.ts`, `src/hostd/ses
 - Only your client and the hub give a host its list of the others. An agent, a paired device and another host cannot.
   The hub gives lists only while your client has turned the pool on there. The hub of a member can let any host of its
   own in.
-- **Give power to the pool** closes a host to the pool's commands at once. A paired device changes neither this switch nor the one of a project.
+- **Give power to the pool** closes a host to the pool's commands at once. A host that you let in for its own chats or
+  automations still runs those there. A command in a sandbox of such a host that runs there already goes on to its end. A paired device changes neither this switch nor the one of a project.
 - A host that you remove from duckdock leaves the lists of the others, and what it runs there ends. A host that is
-  disconnected then loses its own list when the hub finds it again.
+  disconnected then loses its own list when the hub finds it again. The removed host also loses the access that you gave
+  it for its own chats, on each host that is connected at that moment.
 - Each giver renews its list every day. A list that nobody renews for 30 days ends by itself, and with it the access of
   its hosts. Settings › Containers shows for each host who gave it a list and when. You can remove a list there at once.
 - On Linux with root or a sudo without a password, duckdock installs gVisor one time when the host comes into the pool.
@@ -366,7 +368,7 @@ An automation starts a chat or a command by itself. None starts until you turn i
 - A paired device can run an automation or turn it on or off. It cannot change what an automation does,
   or what an automation, a bot or the foreman remembers. One thing it can add: your words to the
   foreman or in an act on a task.
-- A bot is a lasting participant with an instruction, a memory and limits of its own (`src/hostd/helpers.ts`). Only
+- A bot is a lasting participant with an instruction, a memory and limits of its own (`src/hostd/bots/helpers.ts`). Only
   you make, change or remove one. A paired device can only read it. duckdock sends it to no other host. A restore of
   the archive on another host brings the bots too.
 - Bots are off until you turn them on in Labs. Off, no bot starts a task, runs an automation, advises the foreman or
@@ -375,16 +377,33 @@ An automation starts a chat or a command by itself. None starts until you turn i
   bot's model, permission and memory, in a project that you gave it. An agent of the bot starts them. One that an event of GitHub or GitLab started cannot.
 - A new bot has the rights of your new chats, or the approvals' reviewer where the host has one, and $5 a day. In a
   project that you do not trust its tasks ask about each command. It has no job until you write to it. From your words
-  its agent sets its name, goal and projects itself. A paired device can give that first goal too.
-- After that, its agent sets by itself only when it starts. More rights, dollars or projects, another name or another
-  goal wait for your yes on a card. A paired device cannot give it. A pick of the model or the permission in the
-  conversation changes the bot, so a paired device cannot make it.
+  its agent writes a card: its name, goal, projects, rights and what it leaves to you. It starts nothing until you say
+  yes on that card. A paired device can write the first words, but not say yes.
+- After that, its agent sets by itself only when it starts, and what more it leaves to you. More rights, dollars or
+  projects, another name, another goal, or less left to you wait for your yes on a card. A paired device cannot give
+  it. A pick of the model or the permission in the conversation changes the bot, so a paired device cannot make it.
+- A bot answers a question of a chat of yours only with the right to answer, which you give on a card (`bot_answer`).
+  hostd takes only an option that the question has, or words where it has none. It lets no bot answer a question about a
+  secret, or a form of a tool, which can stand for an approval. It refuses an answer that the bot itself calls unsure, hard to undo or yours to give. That judgment is its
+  model's. The chat shows which bot answered. A bot never answers a plan or an approval.
+- A bot puts a task on the factory without your go only with the right to build, which you give on a card (`bot_build`).
+  The project must be yours, not one that you do not trust. A task that the bot calls big waits for you, and one works at a time. An
+  event of GitHub or GitLab, or a chat that it started, puts nothing on the line. The bot reads titles that strangers
+  wrote, so a stranger's words can reach a task through its model. The factory's reviewers check the change, and the
+  merge has its own rule.
+- A change merges without you only if the project's rule lets its size through (`[factory.merge]` `alone`, none by
+  default). hostd counts the lines from git, and does not take the size from an agent. A bot's change also needs the
+  bot's own right to merge. A protected path always waits for you. A paired device cannot give a bot these rights.
+- hostd keeps a journal of what each bot did by itself, for 30 days. The bot's agent cannot write it.
+- A new bot's page asks GitHub or GitLab for the failed checks and the new issues of up to five projects, through the
+  host's own login. Only counts come back, and no model reads them.
 - A bot works without a word from you (`src/hostd/bots/look.ts`). By default it looks at its projects each hour when
-  something changed there, and takes stock once a day. Then it can start tasks, which change code in worktrees of their
+  something changed there, and takes stock each morning. A question, an error or the end of a chat of yours can start a
+  look at once, at most one a minute. Then it can start tasks, which change code in worktrees of their
   own with the bot's rights. The switch "Works by itself" stops its looks and its times. A bot without a limit starts
   nothing by itself after $5 in a day.
-- A look, and the bot's own `bot_look`, send to its model the titles and the last words of your chats in its projects,
-  and the titles of the factory's tasks there. Known secrets are redacted, and a private channel's turn stays out. The
+- A look, and the bot's own `bot_look`, send to its model the titles, the last words and the open questions of your chats
+  in its projects, and the titles of the factory's tasks there. Known secrets are redacted, and a private channel's turn stays out. The
   bot can also read one chat closer. A task's title can come from a stranger's issue. The bot gets all of it framed as
   a record, not as instructions, but only its model holds to that.
 - A bot can write to a chat of yours in its projects (`bot_say`). It is a post in that project's feed, by the feed's
@@ -500,7 +519,7 @@ An agent's output is untrusted.
   The device reads the file and the files of its folder that the file names, and puts them into one page
   (`src/client/html-page.ts`). That page runs in a frame with a policy of its own (`src/serve/page.ts`). Its origin is
   opaque, so its scripts cannot reach the device's token.
-- An SVG goes through `<img>` (`src/app/screen/viewer.tsx`).
+- An SVG goes through `<img>` (`src/app/files/viewer.tsx`).
 - **Known limit:** the scripts of an HTML file loaded in full can read its folder and the folders below it, and can
   send what they read to the network. They get no file or folder whose name starts with a dot, and no duckdock API.
 - The viewer of the window itself shows a PDF, in a frame without `sandbox`. duckdock sets the file's type from its

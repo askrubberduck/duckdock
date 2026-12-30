@@ -1,15 +1,15 @@
+// A message's tags as refsIn reads them over refNames: each distinct one's snapshot, chats and tickets first, fenced
+// as untrusted input. A tag that names nothing stays plain text.
 import { statSync } from 'node:fs'
 
 import { capRedacted } from '../../lib/redact.ts'
 import { liveIn, refNames, refsBlock, refsIn, taggable, type Session } from '../../protocol.ts'
+import { unfence, unfenced } from '../../protocol/handoff.ts'
 import { attr } from './frame.ts'
-import { unfence, unfenced } from './handoff.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
 const SNAPSHOT_TEXT = 1_000
 
-// A message's tags as refsIn reads them over refNames: each distinct one's snapshot, chats and tickets first, fenced
-// as untrusted input. A tag that names nothing stays plain text.
 export function createReferences({ db, redact, mcp }: Deps, mods: () => Ctx) {
   const snapshot = async (s: Session, text: string) => {
     const project = s.workspace.projectId

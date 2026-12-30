@@ -29,10 +29,10 @@ duckdock.
    check = ["test"]
 
    [factory.merge]      # leave this out if you merge each PR yourself
-   signoff = "always"   # each merge waits for you
+   alone = "small"      # small changes merge without you
    ```
 
-   With `signoff = "protected"`, the default, only a merge that changes a [protected path](#a-command-run) waits.
+   [Who merges](#who-merges) tells what `alone` lets through. Without it, each merge waits for you.
 
 3. Check the line with `duckdock factory line <project>`.
 4. Trust the file: the project's settings, **Trust**, **Approve file**. In the TUI, press `p` on a row of the project.
@@ -72,7 +72,7 @@ the level you see how often you agreed with its advice in 30 days. These kinds c
 | a dispute about a criterion | keeps the criterion, once a run | off |
 
 - A merge, a release, work accepted over a review, a changed criterion, a removed task and the foreman's rights stay
-  yours. You can let the line merge and release by a rule of its own.
+  yours. You can let the line [merge](#who-merges) and release by a rule of its own.
 - The week's limit holds for all kinds. A kind that did not help two times in a row rests for a week.
 - The foreman's page shows each act for a week: what the foreman did, by which rule, and how to take it back. An answer has no way back: you send the builder another one.
 
@@ -130,6 +130,40 @@ in a script. An ignored key of another table, such as `[scripts]`, shows as a wa
 errors of a file that you do not trust yet.
 
 If the line has an error, no new task starts. A task that runs keeps the steps that it started with.
+
+## Who merges
+
+One rule of the project holds for the factory, the bots and the foreman. Set it in the project's settings, on the
+**Factory** tab, or in `[factory.merge]`:
+
+| Key | What it does | Unset |
+|---|---|---|
+| `alone` | what merges without you: `none`, `small`, or `usual` for small and usual changes | `none` |
+| `small` | the most lines of a small change | 150 |
+| `usual` | the most lines of a usual change | 500 |
+
+duckdock counts the added and removed lines itself. A change over its size gets one more reviewer. A big change always
+waits for you. So does a change that:
+
+- touches a [protected path](#a-command-run);
+- touches a folder where a merged change was undone in the last 30 days;
+- comes from a task of the `deep` class;
+- has a binary file, because git counts no lines in it.
+
+If two merges of one size in a row were undone, you merge that size for a week. The settings show how many merges went
+without you in 30 days, and how many were undone.
+
+A [bot](#a-task-from-a-bot) merges nothing that this rule does not let through.
+
+## A task from a bot
+
+A bot with the right to build puts its own tasks on the line, with what must hold when they are done. You give the right
+on the bot's card.
+
+- A small or a usual task starts without your go. A big one waits for you.
+- One task of a bot works at a time. Its dollars count to the bot's day, and a bot with none left starts no task.
+- Its merge waits for you until you give the bot that right too. After eight small changes in a row that you merged as
+  they were, the bot asks for the right to merge small ones.
 
 ## A command: `run`
 
@@ -236,7 +270,7 @@ All the keys must match. In a list, one match is enough. `not = { … }` holds w
 |---|---|---|
 | `kind` | the ticket's kind | `kind = "code"` |
 | `class` | the class of the task | `class = ["standard", "deep"]` |
-| `source` | who proposed it: `human`, `agent`, `chat`, `tracker` | `source = "agent"` |
+| `source` | who proposed it: `human`, `agent`, `chat`, `bot`, `tracker` | `source = "agent"` |
 | `labels` | the ticket's labels | `labels = ["hotfix", "api"]` |
 | `parent` | the key of the ticket's parent | `parent = "ENG-9"` |
 | `priority` | the tracker's word | `priority = "Urgent"` |

@@ -421,6 +421,30 @@ html.phone .au-under {
 .bot-about h3 {
   font-size: var(--t-sm);
 }
+/* what a new bot could take on (bots/talk.tsx) */
+.bot-ideas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.bot-idea {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-3);
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.bot-idea:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.bot-more {
+  align-self: flex-start;
+}
 .bot-what {
   white-space: pre-wrap;
   max-height: 12lh;
@@ -507,6 +531,10 @@ html.phone .bot-page {
 }
 .mem-note > button {
   flex: none;
+}
+.mem-note .link {
+  align-self: flex-start;
+  text-align: left;
 }
 .mem-cap {
   margin: var(--sp-2) 0 0;

@@ -539,13 +539,14 @@ test("diff.ts: unified files and headers, codex patches, an edit's hunk, the fir
 test("an MCP form's schema as questions, and their answers as its typed content", () => {
   expect(schemaQuestions(form.requestedSchema, form.message)).toEqual([
     {
+      form: true,
       header: 'Environment',
       text: 'Deploy where?\n\nEnvironment',
       options: [{ label: 'Staging' }, { label: 'Production' }],
     },
-    { header: 'Regions', text: 'Regions', options: [{ label: 'Europe' }, { label: 'US' }], multi: true },
-    { text: 'How many replicas?', options: [], custom: true },
-    { header: 'Dry run', text: 'Dry run', options: [{ label: 'Yes' }, { label: 'No' }] },
+    { form: true, header: 'Regions', text: 'Regions', options: [{ label: 'Europe' }, { label: 'US' }], multi: true },
+    { form: true, text: 'How many replicas?', options: [], custom: true },
+    { form: true, header: 'Dry run', text: 'Dry run', options: [{ label: 'Yes' }, { label: 'No' }] },
   ])
   expect(schemaContent(form.requestedSchema, [['Production'], ['Europe', 'US'], ['3'], []])).toEqual({
     env: 'prod',
@@ -555,7 +556,7 @@ test("an MCP form's schema as questions, and their answers as its typed content"
   expect(schemaContent(form.requestedSchema, [['Staging'], [], [], ['No']])).toEqual({ env: 'staging', dry: false })
   // No properties: one question to accept with; nothing to send.
   expect(schemaQuestions({ type: 'object', properties: {} }, 'Run wipe?')).toEqual([
-    { text: 'Run wipe?', options: [{ label: 'Accept' }] },
+    { form: true, text: 'Run wipe?', options: [{ label: 'Accept' }] },
   ])
   expect(schemaContent({ type: 'object', properties: {} }, [['Accept']])).toEqual({})
 })

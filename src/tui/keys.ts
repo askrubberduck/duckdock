@@ -4,9 +4,10 @@ import { placeOf } from '../client/chat/handoff.ts'
 import { TODO_GLYPH, todoCount } from '../client/chat/steps.ts'
 import { changeOf, toolLabel, type Answer } from '../client/chat/tools.ts'
 import { SPIN } from '../client/clock.ts'
+import { span, summary, tokens } from '../client/format.ts'
 import { MARK_LOOK, usd, agentName } from '../client/look.ts'
 import { type StatusField } from '../client/prefs.ts'
-import { ctxLevel, ctxPct, MARKS, span, summary, tokens, type Mark } from '../client/store.ts'
+import { ctxLevel, ctxPct, MARKS, type Mark } from '../client/store.ts'
 import { t, tn, type MsgKey } from '../i18n/index.ts'
 import {
   VERSION,
@@ -205,6 +206,9 @@ export const KEYS: Binding[] = [
   { id: 'back', ctx: G, keys: ['escape'], label: 'tui.k.back' },
   { id: 'log', ctx: G, keys: [], label: 'tui.k.log', desc: 'tui.d.log' }, // the palette's activity row, /log
   { id: 'help', ctx: G, keys: ['?'], label: 'tui.k.help', desc: 'tui.d.help' },
+  { id: 'reportBug', ctx: G, keys: [], label: 'feedback.bug', desc: 'feedback.bug.d' },
+  { id: 'suggestIdea', ctx: G, keys: [], label: 'feedback.idea', desc: 'feedback.idea.d' },
+  { id: 'askQuestion', ctx: G, keys: [], label: 'feedback.question', desc: 'feedback.question.d' },
   { id: 'quit', ctx: G, keys: [], label: 'tui.k.quit', desc: 'tui.d.quit' }, // /quit, ^c ^c
 ]
 
@@ -234,6 +238,9 @@ export const SLASH: Record<string, string> = {
   export: 'exportMd',
   log: 'log',
   keys: 'help',
+  'report-bug': 'reportBug', // not /bug: Claude Code has its own
+  'suggest-idea': 'suggestIdea',
+  'ask-question': 'askQuestion',
   quit: 'quit',
   checks: 'checks',
   'stack-below': 'stackDown',

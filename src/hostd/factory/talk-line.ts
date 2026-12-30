@@ -1,3 +1,6 @@
+// The human's one talk with the foreman about every line of the host: one call without tools an answer. It moves nothing
+// by itself: hostd puts a queued task first on the human's order or button, and keeps an order for the foreman on their
+// yes. A project whose foreman is off is not in it.
 import {
   FOREMAN_USD,
   type FactoryLineTalk,
@@ -28,9 +31,6 @@ type Body = Pick<FactoryLineTalk, 'acts' | 'order' | 'did'> & { saw: readonly Pr
 const NONE: Body = { acts: [], order: null, did: null, saw: [] }
 const bodyOf = (x: LineTalkRow): Body => (x.body ? (JSON.parse(x.body) as Body) : NONE) // this file's own
 
-// The human's one talk with the foreman about every line of the host: one call without tools an answer. It moves nothing
-// by itself: hostd puts a queued task first on the human's order or button, and keeps an order for the foreman on their
-// yes. A project whose foreman is off is not in it.
 export function createLineTalk(cx: Deps, mods: () => Ctx) {
   const { config, db, halted, memory, sessions, settings, store } = cx
   let flying: number | undefined // the question under way

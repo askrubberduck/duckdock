@@ -1,3 +1,4 @@
+// The search of past tasks, for a builder's first message.
 import { type FactoryCriterion, titleOf } from '../../protocol.ts'
 import type { Deps } from './factory.ts'
 import { gist } from './policy/policy.ts'
@@ -51,7 +52,6 @@ export function nearest(text: string, tasks: readonly { key: string; prompt: str
     .map((x) => x.key)
 }
 
-// The search of past tasks, for a builder's first message.
 export function createSimilar(cx: Deps) {
   const { settings, store } = cx
   // A run's end in the search of past tasks, once a run: its task, its outcome, why (the end's reason, the criteria its

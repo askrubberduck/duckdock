@@ -2,6 +2,7 @@
 // tests, in Bun. A socket's state is in the socket (tag): the object sleeps between messages.
 import { createHash, randomBytes, X509Certificate } from 'node:crypto'
 
+import { proof, roomOf } from '../src/protocol/relay-wire.ts'
 import {
   type FromMachine,
   fromMachine,
@@ -12,12 +13,12 @@ import {
   type ToMachine,
   type ToPhone,
 } from '../src/schema/relay.ts'
-import { proof, roomOf } from '../src/serve/remote/relay-wire.ts'
 
 type Tag = {
   as: 'machine' | 'phone'
   host: string // the service's name, as this side called it
   room: string
+  net: string // the network that it came from (meter.ts netOf)
   id: string
   challenge: string
   ok: boolean // the machine proved itself; the phone got its keys
@@ -27,8 +28,8 @@ export type Sock = { tag(): Tag; keep(t: Tag): void; send(s: string): void; clos
 export type Keys = Pick<Extract<ToPhone, { op: 'turn' }>, 'iceServers'> | { limit: RelayLimit }
 export type Port = {
   sockets(): Sock[]
-  keys(room: string): Promise<Keys>
-  limit(room: string): Promise<RelayLimit | undefined>
+  keys(room: string, net: string): Promise<Keys> // net: the machine's
+  limit(room: string, net: string): Promise<RelayLimit | undefined>
 }
 
 const MAX_MESSAGE = 8192
@@ -65,7 +66,7 @@ export function room(port: Port) {
   async function heardMachine(s: Sock, t: Tag, m: FromMachine) {
     if (m.op === 'prove') {
       if (t.ok || !(await proven(t, m.cert, m.sig))) return s.close(4003, 'not this machine')
-      const limit = await port.limit(t.room).catch(() => undefined)
+      const limit = await port.limit(t.room, t.net).catch(() => undefined)
       for (const old of all('machine', true))
         (old.keep({ ...old.tag(), ok: false }), old.close(4001, 'another connection'))
       s.keep({ ...t, ok: true })
@@ -76,7 +77,7 @@ export function room(port: Port) {
     let phone = waiting()
     if (!phone) return
     if (!m.addr) return no(phone, { why: m.absent ? 'absent' : 'refused' })
-    const k = await port.keys(t.room).catch(() => undefined)
+    const k = await port.keys(t.room, t.net).catch(() => undefined)
     if (k && 'limit' in k) tell(s, { op: 'in', limit: k.limit })
     phone = waiting() // it may have gone meanwhile
     if (!phone) return
@@ -95,12 +96,12 @@ export function room(port: Port) {
 
   return {
     // A socket that just came: what it is asked. Its place is made first.
-    greet(s: Sock, as: Tag['as'], host: string, name: string) {
+    greet(s: Sock, as: Tag['as'], host: string, name: string, net: string) {
       const crowd = as === 'phone' ? all('phone') : all('machine', false)
       for (const old of crowd.slice(0, Math.max(0, crowd.length + 1 - (as === 'phone' ? PHONES : UNPROVEN))))
         old.close(1013, 'too many here')
       const random = (n: number) => randomBytes(n).toString('hex')
-      const t: Tag = { as, host, room: name, id: random(8), challenge: random(32), ok: false, left: MESSAGES }
+      const t: Tag = { as, host, room: name, net, id: random(8), challenge: random(32), ok: false, left: MESSAGES }
       s.keep(t)
       tell(s, { op: 'challenge', challenge: t.challenge })
     },

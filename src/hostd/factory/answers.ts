@@ -1,3 +1,4 @@
+// What the human answers: the builder's questions and disputes, and whether a delivered document is accepted.
 import {
   answerParts,
   because,
@@ -37,7 +38,6 @@ const askText = (q: { question: string; options?: AskOption[] }) =>
     ? `\n\nOptions:\n${q.options.map((o) => `- ${o.label}${o.description ? ` — ${o.description}` : ''}`).join('\n')}`
     : '')
 
-// What the human answers: the builder's questions and disputes, and whether a delivered document is accepted.
 export function createAnswers(cx: Deps, mods: () => Ctx) {
   const {
     bindings,

@@ -11,7 +11,6 @@ import {
   planPicks,
   traitsOf,
 } from '../../agents.ts'
-import { writerAt } from '../../hostd/sessions/handoff.ts'
 import { renamed } from '../../lib/ducks.ts'
 import { nativeCmd } from '../../native-cmd.ts'
 import {
@@ -31,6 +30,7 @@ import {
   waiting,
 } from '../../protocol.ts'
 import type { AgentId, ProjectId, Session } from '../../protocol.ts'
+import { writerAt } from '../../protocol/handoff.ts'
 import { asSessionId } from '../../protocol/ids.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { rid, session } from './seed.ts'
@@ -443,6 +443,7 @@ export function createLifecycle(
       gone.push(s) // workspace.history lists it again
       if (!s.archivedAt) boardChat(host, s, 'gone')
       h.sessions = h.sessions.filter((s) => s.id !== p.session)
+      h.gone = { ...h.gone, [s.id]: { title: s.title, agent: s.agent } }
       log.delete(p.session)
       clearQueue(host, s)
       reviews.delete(p.session)

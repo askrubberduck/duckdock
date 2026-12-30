@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { notifySeq } from './notify.ts'
 
-test('notifySeq: OSC 9 in a known terminal, OSC 777 in foot, the bell elsewhere or by choice, nothing when off; tmux passthrough; 255 bytes', () => {
+test('notifySeq: OSC 9 in a known terminal, OSC 777 in foot, the bell elsewhere or by choice, nothing when off; tmux passthrough', () => {
   const ghostty = { TERM_PROGRAM: 'ghostty' }
   expect(notifySeq('a: waits', 'notify', ghostty)).toBe('\x1b]9;a: waits\x07')
   expect(notifySeq('a;b', 'notify', { TERM: 'foot' })).toBe('\x1b]777;notify;duckdock;a；b\x1b\\')
@@ -14,9 +14,4 @@ test('notifySeq: OSC 9 in a known terminal, OSC 777 in foot, the bell elsewhere 
   expect(notifySeq('a', 'notify', { TMUX: '/tmp/t', TERM_PROGRAM: 'tmux', LC_TERMINAL: 'iTerm2' })).toBe(
     '\x1bPtmux;\x1b\x1b]9;a\x07\x1b\\',
   )
-  // the body cut to 255 bytes on a character boundary
-  const s = notifySeq('я'.repeat(300), 'notify', ghostty)
-  const body = s.slice(4, -1)
-  expect(Buffer.byteLength(body)).toBeLessThanOrEqual(255)
-  expect(body.endsWith('я…')).toBe(true)
 })

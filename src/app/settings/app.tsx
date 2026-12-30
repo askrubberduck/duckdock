@@ -2,17 +2,18 @@
 // Settings › the app's own pages: General, Appearance, Notifications (with this device's push), Editor.
 import { useEffect, useState } from 'react'
 
+import { type Feedback, FEEDBACK, REPO } from '../../client/feedback.ts'
 import { langLabel, linksLabel, profileLabel } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import { msg } from '../../client/store.ts'
 import { locale, t } from '../../i18n/index.ts'
 import { BROWSER_PROFILES, OPEN_LINKS, PREF_LANGS } from '../../lib/client-choices.ts'
 import { isBeta, SHARED_LABS, toggled } from '../../lib/labs.ts'
-import { hostBrowsing, setLinks } from '../agents/models.tsx'
 import type { WsClient } from '../app-types.ts'
 import { links } from '../chat/markdown.tsx'
 import { MOD } from '../keys.ts'
 import { prefs, setPrefs, ZOOMS } from '../prefs.ts'
+import { hostBrowsing, setLinks } from '../shared-prefs.ts'
 import { isRemote, tauri } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { Seg, Select } from '../ui/menu.tsx'
@@ -20,8 +21,7 @@ import { Switch } from '../ui/ui.tsx'
 import { Row, Sec, Err } from './kit.tsx'
 
 // APP pages, for every host: this browser's prefs; General's language and links: serve's prefs file, shared with
-// the TUI (agents/models.tsx links).
-const REPO = 'https://github.com/askrubberduck/duckdock'
+// the TUI (shared-prefs.ts).
 
 // openFile: a file on serve's machine, in the user's editor.
 // push: serve --remote's, its phrase then follows a language picked here (pushAgain).
@@ -30,10 +30,12 @@ export function GeneralPage({
   openFile,
   push,
   checkUpdate,
+  feedback,
 }: {
   openFile: (path: string) => void
   push?: WsClient['push']
   checkUpdate: WsClient['checkUpdate']
+  feedback: (kind: Feedback) => void
 }) {
   const p = prefs(),
     l = hostBrowsing()
@@ -219,6 +221,19 @@ export function GeneralPage({
                 size={12}
               />
             </button>
+            {FEEDBACK.map((kind) => (
+              <button
+                key={kind}
+                className="link"
+                onClick={() => feedback(kind)}
+              >
+                {t(`feedback.${kind}`)}{' '}
+                <Icon
+                  name="arrowUpRight"
+                  size={12}
+                />
+              </button>
+            ))}
           </div>
         </div>
         {l.prefsFile

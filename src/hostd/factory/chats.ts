@@ -1,3 +1,6 @@
+// The line's chats as they run, the turn router: each event of a chat the line started goes by its binding
+// (factory/bindings.ts bindingOf: its acts, questions, a turn's charge and where its end goes), a provider's outage, a
+// chat's status and its removal, the watchdog's notes, and a limit's resume.
 import { outage as failedAtProvider } from '../../adapters/usage-limit.ts'
 import { limits } from '../../node/limits.ts'
 import {
@@ -17,11 +20,8 @@ import { inRound, actAfter, backoff, chargeOf, paid, watchLog, watchNote, type A
 import { isDoc } from './store/rows.ts'
 import { askOf, said, whyOf, type ChatRow, type ItemRow } from './store/store.ts'
 
-// The line's chats as they run, the turn router: each event of a chat the line started goes by its binding
-// (factory/bindings.ts bindingOf: its acts, questions, a turn's charge and where its end goes), a provider's outage, a
-// chat's status and its removal, the watchdog's notes, and a limit's resume.
 export function createChats(cx: Deps, mods: () => Ctx) {
-  const { bindings, chat, config, db, gone, halted, logHere, hold, sessions, patch, store, verdictOf } = cx
+  const { bindings, chat, config, db, gone, halted, helpers, logHere, hold, sessions, patch, store, verdictOf } = cx
   type At = NonNullable<ReturnType<typeof bindings.bindingOf>>
   const quiet = new Map<SessionId, number>() // since when a chat's background tasks are over; Infinity: they run
   // Past its PR the item's limit stops no work: the spend counts for the week alone.
@@ -137,6 +137,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     // The model its builder runs, as it reports it, on the run whose chat it is, whatever it does now (as charge).
     const at = bindings.bindingOf(e.session),
       mine = builtBy(at)
+    if (at?.r?.bot) helpers.paid(at.r.bot, chargeOf(e)) // of its own day too
     if (e.model && at?.b.role === 'builder') {
       if (mine) store.setBuilderModel(mine.project, mine.key, e.model) // no updated_at: the item did not move
       else store.setRunModel(at.b, e.model)

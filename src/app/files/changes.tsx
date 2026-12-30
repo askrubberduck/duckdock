@@ -13,7 +13,7 @@ import {
   watchEdits,
   type ChangedFile,
 } from '../../client/changes.ts'
-import type { LineRange } from '../../client/factory/line-threads.ts'
+import type { LineRange } from '../../client/line-threads.ts'
 import { FILE_ROLE } from '../../client/look.ts'
 import { defaultPick, type DiffBase } from '../../client/prs/prs.ts'
 import { sessionOf, state, type Key } from '../../client/store.ts'
@@ -407,7 +407,7 @@ export const FileName = ({
 )
 
 // A file's menu (the changes list's, the main view's headers, the Files tab's). discard: a changed file's revert, on
-// where revertable. editors: items/files.tsx editorMenuItems' choices.
+// where revertable. editors: items/files.tsx editorItems' choices.
 export const fileItems = ({
   path,
   abs,

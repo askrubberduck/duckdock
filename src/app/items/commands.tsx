@@ -7,6 +7,7 @@ import { wsFeedOff } from '../../client/board/board.ts'
 import { reviewedOf } from '../../client/chat/children.ts'
 import { placeOf as forkPlace, type Handoff } from '../../client/chat/handoff.ts'
 import type { Ev } from '../../client/chat/transcript.ts'
+import { type Feedback, FEEDBACK } from '../../client/feedback.ts'
 import { placeOf } from '../../client/sidebar.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -15,13 +16,13 @@ import type { ChatActs } from '../acts/chat.ts'
 import type { LinkActs } from '../acts/links.ts'
 import type { ToolActs } from '../acts/tools.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
-import { lab, terminals } from '../agents/models.tsx'
 import type { Row } from '../app-types.ts'
 import type { PlanPick } from '../chat/perm-plan.tsx'
 import type { HostTerms } from '../hooks/use-host-terms.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { SHIFT } from '../keys.ts'
-import { scriptTitle, type useDock } from '../layout/dock.tsx'
+import { scriptTitle } from '../layout/dock-tabs.tsx'
+import { type useDock } from '../layout/dock.tsx'
 import {
   isPage,
   type AddProject,
@@ -33,6 +34,7 @@ import {
   type ShowChanges,
 } from '../overlay.ts'
 import { prefs, setPrefs, stepZoom } from '../prefs.ts'
+import { lab, terminals } from '../shared-prefs.ts'
 import { shelf } from '../shared.ts'
 import { isRemote, tauri } from '../tauri.ts'
 import type { Anchor, MenuItems } from '../ui/menu.tsx'
@@ -100,6 +102,7 @@ type CommandItemsActions = {
   addHost: () => void
   hostItems: () => MenuItems
   checkUpdate: ToolActs['checkUpdate']
+  feedback: (kind: Feedback) => void
   hostCard: () => void
   putWs: WorkspaceActs['putWs']
   setFeed: SidebarMenuDeps['setFeed']
@@ -168,6 +171,7 @@ export const commandItems = (
     addHost,
     hostItems,
     checkUpdate,
+    feedback,
     hostCard,
     putWs,
     setFeed,
@@ -336,6 +340,12 @@ export const commandItems = (
     { id: 'addHost', label: t('cmd.addHost'), run: addHost, keywords: 'ssh' },
     { id: 'settings', key: ',', label: t('cmd.settings'), run: () => settings() },
     { id: 'checkUpdate', label: t('cmd.checkUpdate'), run: checkUpdate, keywords: 'update upgrade version brew' },
+    ...FEEDBACK.map((kind) => ({
+      id: `feedback.${kind}`,
+      label: t(`feedback.${kind}`),
+      run: () => feedback(kind),
+      keywords: 'feedback issue github help',
+    })),
     {
       id: 'notices',
       label: t('cmd.notices'),

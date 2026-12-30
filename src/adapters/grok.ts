@@ -1,3 +1,4 @@
+// Grok over ACP (acp.ts): its models, usage and own notifications.
 import { lstatSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 

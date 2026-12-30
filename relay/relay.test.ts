@@ -7,8 +7,8 @@ import { join } from 'node:path'
 
 import { CipherContext } from 'werift'
 
+import { callMac, proof, relayUrl, roomOf } from '../src/protocol/relay-wire.ts'
 import type { FromMachine, FromPhone, ToMachine, ToPhone } from '../src/schema/relay.ts'
-import { callMac, proof, relayUrl, roomOf } from '../src/serve/remote/relay-wire.ts'
 
 const GB = 1e9
 const traffic = { month: 0, day: {} as Record<string, number> },
@@ -97,8 +97,8 @@ async function until(f: () => unknown) {
 }
 
 type Line<In, Out> = { next(): Promise<In>; say(m: Out): void; closed: Promise<number>; close(): void }
-function line<In, Out>(room: string, as: 'machine' | 'phone'): Line<In, Out> {
-  const ws = new WebSocket(relayUrl(HOST, room, as)),
+function line<In, Out>(room: string, as: 'machine' | 'phone', ip = '192.0.2.1'): Line<In, Out> {
+  const ws = new WebSocket(relayUrl(HOST, room, as), { headers: { 'CF-Connecting-IP': ip } }),
     got: In[] = []
   ws.onmessage = (e) => got.push(JSON.parse(e.data as string))
   return {
@@ -128,8 +128,8 @@ async function machine(): Promise<Machine> {
   }
 }
 const challenge = (m: ToMachine | ToPhone) => (m.op === 'challenge' ? m.challenge : expect.unreachable(m.op))
-async function enter(m: Machine) {
-  const l = line<ToMachine, FromMachine>(m.room, 'machine')
+async function enter(m: Machine, ip?: string) {
+  const l = line<ToMachine, FromMachine>(m.room, 'machine', ip)
   l.say(m.prove(HOST, m.room, challenge(await l.next())))
   return { ...l, in: await l.next() }
 }
@@ -140,6 +140,13 @@ async function call(m: Machine, token = 'token') {
   return { ...l, asked }
 }
 const addr = { ip: '203.0.113.7', port: 7787 }
+// What a phone gets on the machine's yes.
+async function keysOf(m: Machine, at: Line<ToMachine, FromMachine>) {
+  const phone = await call(m),
+    asked = await at.next()
+  at.say({ op: 'answer', id: asked.op === 'call' ? asked.id : '', addr })
+  return phone.next()
+}
 
 beforeAll(() => serve())
 afterAll(async () => {
@@ -199,12 +206,7 @@ test('a room is its machine’s alone, and a phone gets keys on that machine’s
 test('a limit takes the keys back and gives no more, till the traffic is under it', async () => {
   const m = await machine(),
     at = await enter(m)
-  const answered = async () => {
-    const phone = await call(m),
-      asked = await at.next()
-    at.say({ op: 'answer', id: asked.op === 'call' ? asked.id : '', addr })
-    return phone.next()
-  }
+  const answered = () => keysOf(m, at)
   const t = await answered()
   const user = t.op === 'turn' ? t.iceServers[1]!.username! : ''
   traffic.day[m.room] = 5 * GB
@@ -220,6 +222,20 @@ test('a limit takes the keys back and gives no more, till the traffic is under i
   expect(await at.next()).toEqual({ op: 'in' })
   expect((await answered()).op).toBe('turn')
   at.close()
+})
+
+// The break: one network takes more than its share, or a machine loses its place in it.
+test('a network gets keys for so many machines a day', async () => {
+  const all = await Promise.all(Array.from({ length: 6 }, machine))
+  const got: string[] = []
+  for (const [i, m] of all.entries()) got.push((await keysOf(m, await enter(m, `2001:db8:7:${i}::1`))).op)
+  expect(got).toEqual([...Array<string>(5).fill('turn'), 'no'])
+  const [first, last] = [all[0]!, all[5]!]
+  expect((await enter(last, '2001:db8:7::9')).in).toEqual({ op: 'in', limit: { of: 'off' } })
+  expect((await keysOf(first, await enter(first, '2001:db8:7:ffff::1'))).op).toBe('turn') // it has its place
+  const moved = await enter(last, '2001:db8:8::1')
+  expect(moved.in).toEqual({ op: 'in' })
+  expect((await keysOf(last, moved)).op).toBe('turn')
 })
 
 test('with the traffic not known, it gives no keys', async () => {

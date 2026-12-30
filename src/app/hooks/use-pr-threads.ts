@@ -2,7 +2,7 @@
 // shows the PR's own diff (defaultPick), whose lines are GitHub's. A thread keeps its object while it stays the same: the diff draws a file again only when its threads change.
 import { useRef } from 'react'
 
-import type { LineThread } from '../../client/factory/line-threads.ts'
+import type { LineThread } from '../../client/line-threads.ts'
 import { notify } from '../../client/notices.ts'
 import { prLineThreads } from '../../client/prs/threads.ts'
 import type { Client } from '../../client/types.ts'

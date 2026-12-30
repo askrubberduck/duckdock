@@ -6,9 +6,9 @@ import { useTerms } from '../../client/scope.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { isHostTab, type TabActs, type TermTab } from '../acts/tabs.ts'
-import { terminals } from '../agents/models.tsx'
 import type { WsClient } from '../app-types.ts'
 import type { LeaveScreen, Screen, SetDialog, SetScreen } from '../overlay.ts'
+import { terminals } from '../shared-prefs.ts'
 import { useTermList } from './use-term-list.ts'
 
 export function useHostTerms({

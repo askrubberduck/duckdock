@@ -1,3 +1,4 @@
+// opencode's SSE events as adapter events.
 import { applyPatch, capDiff, content, hunk, unified } from '../lib/diff.ts'
 import { shownCommand } from '../lib/shell-words.ts'
 import { type AdapterEvent, type BgTask, type FileDiff, kindOf, type TokenCounts, type Step } from '../protocol.ts'

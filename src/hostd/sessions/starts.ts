@@ -1,3 +1,4 @@
+// A chat's start: session.create (a plan's hand-off, a fork's chat), session.import and its ids and handles.
 import { AGENT_TRAITS, boxDefault, boxSet, traitsOf } from '../../agents.ts'
 import { defaultNamed } from '../../lib/ducks.ts'
 import type { checkImages } from '../../node/images.ts'
@@ -19,8 +20,8 @@ import {
 } from '../../protocol.ts'
 import { MAX_SEND } from '../../schema/params/params.ts'
 import { type ChatMemory, newSessionId } from '../db.ts'
-import type { checkFiles } from '../files.ts'
 import type { createAsks } from './asks.ts'
+import type { checkFiles } from './attachments.ts'
 import type { createHandles } from './handles.ts'
 import type { Live } from './live.ts'
 import type { Check, Ctx, Deps, Via } from './sessions.ts'
@@ -46,7 +47,6 @@ type Port = Pick<ReturnType<typeof createHandles>, 'handleIn' | 'fromHub' | 'hel
     }
   }
 
-// A chat's start: session.create (a plan's hand-off, a fork's chat), session.import and its ids and handles.
 export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
   const { db, settings, helpers, must, redact, broadcast } = cx
   const { lives, live, append, liveSession, syncTodos, adapterFor, attachmentsOf, firstTitle, turns } = t
@@ -69,7 +69,13 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
   function newId() {
     let id: SessionId
     do id = newSessionId()
-    while (db.has(id) || lives.has(id) || db.list().some((s) => s.handle === id || s.aliases?.includes(id)))
+    // a removed chat's id stays its own: the links to it name it
+    while (
+      db.has(id)
+      || db.isGone(id)
+      || lives.has(id)
+      || db.list().some((s) => s.handle === id || s.aliases?.includes(id))
+    )
     live(id) // reserve while create awaits git
     return id
   }

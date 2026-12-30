@@ -7,7 +7,7 @@ import type { TicketView } from '../../trackers/tickets.ts'
 import type { createAgentCatalog } from '../agents/catalog.ts'
 import type { Db } from '../db.ts'
 import type { createFactory } from '../factory/factory.ts'
-import type { Remote } from '../remote.ts'
+import type { Remote } from '../remote-control.ts'
 import type { createReview } from '../review.ts'
 import type { Sessions } from '../sessions/sessions.ts'
 import type { createTrackers } from '../trackers/trackers.ts'
@@ -62,7 +62,7 @@ export function sessionHandlers({
     'session.resumeLimit': sessions.resumeLimit,
     'session.scheduleLimit': sessions.scheduleLimit,
     'session.approve': sessions.approve,
-    'session.answer': sessions.answer,
+    'session.answer': (p) => sessions.answer(p),
     'session.deliver': sessions.deliver,
     'session.compact': sessions.compact,
     'session.commands': async (p) => {

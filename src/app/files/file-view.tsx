@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { callable, readFile, threadActs, threadsOn, useThreads, watchFile } from '../../client/artifacts.ts'
 import { artQuote } from '../../client/chat/quotes.ts'
-import type { LineRange, LineThread } from '../../client/factory/line-threads.ts'
+import type { LineRange, LineThread } from '../../client/line-threads.ts'
 import { notify, clear } from '../../client/notices.ts'
 import type { Client } from '../../client/types.ts'
 import { locale, t } from '../../i18n/index.ts'
@@ -13,12 +13,12 @@ import { ReplyBox, type QuoteActs, SelPop } from '../chat/sel-pop.tsx'
 import { type HtmlClient, useHtmlPage } from '../hooks/use-html-page.ts'
 import { EDITORS } from '../items/files.tsx'
 import { prefs } from '../prefs.ts'
-import { hasSource, type LineComment, Viewer } from '../screen/viewer.tsx'
 import { isRemote } from '../tauri.ts'
 import { Seg } from '../ui/menu.tsx'
 import { Empty, IconButton, Loading } from '../ui/ui.tsx'
 import type { Focus } from './diff.tsx'
 import { Threads } from './threads.tsx'
+import { hasSource, type LineComment, Viewer } from './viewer.tsx'
 
 // A file a main-area tab shows (acts/tabs.ts openFile). art: an artifact (the Artifacts list, a transcript card):
 // comments and threads on it.
@@ -27,7 +27,7 @@ export type TabFile = Pick<Artifact, 'path' | 'title'> & { art?: Pick<Artifact, 
 const bytes = (n: number) =>
   new Intl.NumberFormat(locale(), { style: 'unit', unit: 'byte', unitDisplay: 'long' }).format(n)
 
-// One file of the workspace by its type (screen/viewer.tsx): md rendered or its source, html in a sandbox or whole
+// One file of the workspace by its type (files/viewer.tsx): md rendered or its source, html in a sandbox or whole
 // (use-html-page.ts), pdf and images from their bytes, in a main-area tab (acts/tabs.ts openFile). close: its tab's,
 // when the first read fails; note: the agent's words on it, above it. active: its tab shown; a hidden one stays mounted
 // with its scroll and drafts, reads nothing and takes no keys, and reads once on showing if the file changed meanwhile.

@@ -4,11 +4,12 @@ import type { AskOption, ParamsOf, ProjectId, SessionId, WorkspaceId } from '../
 import type { BoxChoice, DockSettings, GateConfig, HostSettings } from '../schema/settings.ts'
 import type { ChannelPick, McpTrouble, NativeAt } from './adapter.ts'
 import type { AgentId } from './base.ts'
-import type { Child, FactoryNote, PostAuthor, PostId } from './board.ts'
+import type { FactoryNote, PostAuthor, PostId } from './board.ts'
 import type { FactoryCriterion } from './factory/item.ts'
 import type { WaitOf } from './factory/waits.ts'
 import { agentSettingsOf } from './host.ts'
 import type { PoolWait } from './pool.ts'
+import type { Child } from './spawn.ts'
 import type { Disputed, TicketBefore } from './tracker.ts'
 import { type SessionStatus, shelved } from './turn.ts'
 import type { ContextUsage, TurnUsage } from './usage.ts'
@@ -354,7 +355,7 @@ export interface FileRef {
 
 // Events in a session log. hostd adds session/seq/ts when it appends.
 // multi: several options may be chosen; custom: a typed answer is accepted ("Other…"); secret: the typed answer is
-// masked as it is typed and in the transcript.
+// masked as it is typed and in the transcript. form: of a tool's own form, which can stand for an approval: no bot answers it.
 export interface Question {
   header?: string
   text: string
@@ -362,6 +363,7 @@ export interface Question {
   multi?: boolean
   custom?: boolean
   secret?: boolean
+  form?: true
 }
 
 // Who a user event is from when hostd sent it, not the human: a chat's message or task (task: the chat that started
@@ -440,7 +442,7 @@ export type AgentEvent =
   // relay: a delivered message event's id (its framed text), not the user's words. planFrom: a plan's hand-off, this
   // chat's first message: the plan of chat planFrom (session.create handed), shown as its mirror block; planTitle: that chat's title, when
   // it is on another host; planComment: the human's words, text's end after the plan. context: the
-  // first send after a move, rewind, fork or change of agent: the condensed transcript (handoff.ts handoffText) the agent got before text.
+  // first send after a move, rewind, fork or change of agent: the condensed transcript (protocol/handoff.ts handoffText) the agent got before text.
   // native: a fork's first send whose agent took the source's own session, forked at the cut (AdapterFactory.fork), and
   // got no context.
   | {
@@ -526,8 +528,9 @@ export type AgentEvent =
   // question); the chat is needs-approval until answered. answers: per question, the chosen labels or the typed text
   // (custom); a secret question's answer is stored as "•••". null: declined.
   | { type: 'question'; id: string; questions: Question[] }
-  // by 'agent': the agent withdrew the questions (ask_closed), answers null.
-  | { type: 'answered'; id: string; answers: string[][] | null; by?: 'agent' }
+  // by 'agent': the agent withdrew the questions (ask_closed), answers null. bot: the name of the bot that answered in
+  // the human's place (helper.agent_answer).
+  | { type: 'answered'; id: string; answers: string[][] | null; by?: 'agent'; bot?: string }
   | { type: 'turn_start'; turn: number }
   | {
       type: 'turn_end'
@@ -734,6 +737,8 @@ export const saidOf = (text: string) => text.trim().split('\n').at(-1)!.slice(0,
 // Who a chat worked for: the human's own, or the factory's builder or reviewer (a review's too).
 export type ChatKind = 'chat' | 'builder' | 'reviewer'
 // A chat's kind, from what started it (hostd's sessions.opts; the mock's own flags).
+// The removed chats of a host by id, as they were last: a link to one still says its name.
+export type GoneChats = Record<SessionId, Pick<Session, 'title' | 'agent'>>
 export const chatKind = (o: { reviewer?: boolean; reviewOf?: SessionId; factory?: boolean }): ChatKind =>
   o.reviewer || o.reviewOf ? 'reviewer' : o.factory ? 'builder' : 'chat'
 
@@ -782,7 +787,7 @@ export interface Session {
   // hostd renews its prompt cache while it waits (AGENT_TRAITS keepWarm only): session.create from the agent's setting,
   // session.configure keepWarm.
   keepWarm?: true
-  // It works in this helper's name (hostd/helpers.ts); a helper that is not on the host any more has no part in it.
+  // It works in this helper's name (hostd/bots/helpers.ts); a helper that is not on the host any more has no part in it.
   helper?: HelperId
   // The helper's one conversation with the human (HelperState.talk); its subchats are the helper's tasks.
   talk?: true

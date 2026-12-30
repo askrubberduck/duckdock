@@ -1,3 +1,5 @@
+// The review seats: the protected paths a diff touches, the risk seats a round adds (riskOf), and the review entry each
+// seat takes, the builder's family last.
 import { AGENT_TRAITS } from '../../agents.ts'
 import { GIT_SHA, git, gitLimits, gitNames, tryGit } from '../../node/git.ts'
 import {
@@ -11,15 +13,13 @@ import {
   readsDiff,
 } from '../../protocol.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { fallbackOf, RISK, risksOf, seatOf, seatsOf } from './policy/line.ts'
+import { fallbackOf, isNear, RISK, risksOf, seatOf, seatsOf } from './policy/line.ts'
 import { type FactoryConfig } from './policy/policy.ts'
 import { isDoc } from './store/rows.ts'
 import { type diffOf, type ItemRow } from './store/store.ts'
 
-// The review seats: the protected paths a diff touches, the risk seats a round adds (riskOf), and the review entry each
-// seat takes, the builder's family last.
 export function createSeats(cx: Deps, mods: () => Ctx) {
-  const { db, judgesOf, logHere, must, settings, store } = cx
+  const { config, db, judgesOf, logHere, must, settings, store } = cx
   // Both diffs below are read in the project's checkout: its worktree may be archived, and the objects are one store.
   // The branch's paths matching a protected glob, as a park reason; fails closed when git cannot list them.
   const touched = async (
@@ -49,10 +49,10 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
     dir && base && (await tryGit(dir, ['rev-parse', '-q', '--verify', `${base}^{commit}`])) === null
       ? `${settings.remote(r.project)}/${base}`
       : base
-  // The files that the branch changed from st's base to sha, and the lines of them all; null: git cannot tell.
-  const changed = async (r: ItemRow, st: Result<'workspace.status'>, sha: string | null | undefined) => {
+  // The files that the branch changed from base to sha, and the lines of them all; null: git cannot tell.
+  const changed = async (r: ItemRow, base: string | null | undefined, sha: string | null | undefined) => {
     const dir = db.project(r.project)?.path,
-      from = await baseRef(r, dir, st.baseSha ?? st.baseBranch)
+      from = await baseRef(r, dir, base)
     const out =
       dir && from && sha
         ? await git(dir, ['diff', '--numstat', '--no-renames', '-z', `${from}...${sha}`], {}, gitLimits.shortMs).catch(
@@ -63,19 +63,42 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
     const rows = out.split('\0').flatMap((l) => (l ? [l.split('\t')] : []))
     return {
       paths: rows.map((x) => x.slice(2).join('\t')),
-      lines: rows.reduce((n, [a, d]) => n + (Number(a) || 0) + (Number(d) || 0), 0), // a binary's: -
-    } satisfies ReturnType<typeof diffOf>
+      lines: rows.reduce((n, [a, d]) => n + (Number(a) || 0) + (Number(d) || 0), 0),
+      // git counts no lines of a binary, nor of a file that .gitattributes calls one
+      binary: rows.some(([a]) => a === '-'),
+    } satisfies ReturnType<typeof diffOf> & { binary: boolean }
   }
   const diffAt = async (r: ItemRow, st: Result<'workspace.status'>, sha: string | null | undefined) => {
     const asks = cx.stepsIn(r).some((s) => readsDiff(s.only))
     if (isDoc(r) || !asks) return {}
-    const diff = await changed(r, st, sha)
+    const diff = await changed(r, st.baseSha ?? st.baseBranch, sha)
     return diff && { diff: JSON.stringify(diff) }
+  }
+  // The paths that the escapes of the last RISK.escapeMs changed: each landed commit's against its first parent.
+  // ponytail: a git diff per recent escape a round and a merge poll; cache by SHA if escapes pile up.
+  const escapedIn = async (project: ProjectId) => {
+    const repo = db.project(project)?.path,
+      landed = new Map(store.merges(project).map((l) => [`${l.key}\0${l.run}`, l.reason ?? ''])),
+      shas = store
+        .escapesSince(project, Date.now() - RISK.escapeMs)
+        .flatMap((l) => landed.get(`${l.key}\0${l.run}`) ?? [])
+        .filter((x) => GIT_SHA.test(x))
+    if (!repo) return []
+    const names = await Promise.all(shas.map((x) => gitNames(repo, ['diff', '--name-only', `${x}^1`, x])))
+    return names.flatMap((x) => x ?? [])
+  }
+  // What tells how big the change from base to sha is (policy/merge.ts acceptWait).
+  const sizeFacts = async (r: ItemRow, base: string | null | undefined, sha: string) => {
+    const [hit, diff, escaped] = await Promise.all([
+      touched(r, base, sha, config(r.project)?.protected ?? FACTORY_PROTECTED),
+      changed(r, base, sha),
+      escapedIn(r.project),
+    ])
+    return { hit, lines: diff?.lines ?? null, binary: !!diff?.binary, near: !!diff && isNear(diff.paths, escaped) }
   }
   // A new review round's risk (risksOf) on its diff from st's base to sha, for its opening: a seat a signal, no
   // more than the free review entries outside the builder's family, never fewer than a round before. hit: touched's,
-  // when the caller has it. The paths of an escape of the last RISK.escapeMs: its landed commit's against its first
-  // parent. ponytail: a git diff per recent escape a round; cache by SHA if escapes pile up.
+  // when the caller has it.
   const riskOf = async (
     r: ItemRow,
     c: FactoryConfig,
@@ -84,26 +107,17 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
     hit?: FactoryWhy | null,
   ): Promise<{ risk?: number }> => {
     if (isDoc(r)) return {}
-    const repo = db.project(r.project)?.path
     hit ??= await touched(r, st.baseSha ?? st.baseBranch, sha, c.protected ?? FACTORY_PROTECTED)
-    const { paths, lines } = (await changed(r, st, sha)) ?? { paths: [], lines: 0 },
-      landed = new Map(store.merges(r.project).map((l) => [`${l.key}\0${l.run}`, l.reason ?? ''])),
-      since = Date.now() - RISK.escapeMs,
-      shas = store
-        .escapesSince(r.project, since)
-        .flatMap((l) => landed.get(`${l.key}\0${l.run}`) ?? [])
-        .filter((x) => GIT_SHA.test(x))
-    const escaped = repo
-      ? (await Promise.all(shas.map((x) => gitNames(repo, ['diff', '--name-only', `${x}^1`, x])))).flatMap(
-          (x) => x ?? [],
-        )
-      : []
+    const { paths, lines } = (await changed(r, st.baseSha ?? st.baseBranch, sha)) ?? { paths: [], lines: 0 },
+      escaped = await escapedIn(r.project)
     const now = must(r.project, r.key),
       risks = risksOf({
         hit: hit && now.class_by !== 'protected' ? (hit.code === 'unlisted' ? 'unlisted' : 'protected') : null,
         lines,
         paths,
         escaped,
+        light: now.class === 'light',
+        rule: c.merge,
       })
     const builder = AGENT_TRAITS[builtBy(r, c)].anthropic,
       pool = judgesOf(r, 'claude').filter((e) => AGENT_TRAITS[e.agent].anthropic !== builder),
@@ -131,5 +145,5 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
       e = seatOf(order, r.seat, out)
     return e && { ...e, fallback: fallbackOf(order, r.seat, out, e) }
   }
-  return { touched, riskOf, diffAt, seat }
+  return { touched, riskOf, sizeFacts, diffAt, seat }
 }

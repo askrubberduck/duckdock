@@ -3,8 +3,8 @@
 // it, the change against it and the human's answer. And the Causes tab: each cause that came back, with what was done.
 import { useEffect, useState } from 'react'
 
-import { causeCount, causeNow, causeSince } from '../../client/board/feed.ts'
 import { answerCause } from '../../client/factory/act.ts'
+import { causeCount, causeNow, causeSince } from '../../client/factory/foreman-feed.ts'
 import { msg } from '../../client/store.ts'
 import { locale, t } from '../../i18n/index.ts'
 import type { CauseMark, FactoryCause, FactoryCauseSeen, ProjectId } from '../../protocol.ts'

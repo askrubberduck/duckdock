@@ -17,7 +17,7 @@ import { watchLoginLoss } from '../agents/login-loss.ts'
 import type { createArchive } from '../archive/archive.ts'
 import type { createRestore, takeRestore } from '../archive/restore.ts'
 import type { Blobs } from '../blob.ts'
-import type { createBoxes } from '../box/boxes.ts'
+import type { createBoxes } from '../box/box.ts'
 import type { Db } from '../db.ts'
 import { typesafeModels } from '../decide.ts'
 import type { createFactory } from '../factory/factory.ts'
@@ -128,11 +128,18 @@ export function hostHandlers(d: HostDeps) {
   const busy = () => ({ sessions: sessions.busy(), scripts: scripts.running() })
   const observeLogin = watchLoginLoss()
   let loginCheck = 0
+  // Its library's file edited into something broken: the host still answers, unnamed.
+  const machine = () => {
+    try {
+      return { machine: library.id() }
+    } catch {}
+  }
   const info = async () => {
     const members = hub.members()
     const joined = db.settings('host').hub
     return {
       ...(await hostInfo(busy())),
+      ...machine(),
       ...(members.length && { hub: members, hubSince: hub.since() }),
       ...(joined && { member: joined }),
       ...(restored && { restored }),
@@ -150,6 +157,7 @@ export function hostHandlers(d: HostDeps) {
         workspaces,
         projects: p.chatsOnly ? [] : sessions.projectList(),
         sessions: sessions.list(),
+        ...(!p.chatsOnly && { gone: db.goneChats() }),
       }
     },
     'host.shutdown': (p) => {

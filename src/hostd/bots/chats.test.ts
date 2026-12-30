@@ -8,12 +8,12 @@ import type { ErrorKind, Project, Result, Session, SessionEvent, Workspace } fro
 import { asHelperId } from '../../protocol/ids.ts'
 import { cleanup, client, repo, start, temp, until, waitStatus } from '../hostd-harness.ts'
 
-const { botLookTickMs } = limits
-afterEach(async () => ((limits.botLookTickMs = botLookTickMs), await cleanup()))
+const { botLookTickMs, botNudgeMs } = limits
+afterEach(async () => (Object.assign(limits, { botLookTickMs, botNudgeMs }), await cleanup()))
 
 // Else a bot changes its own rights, works where it may not, sleeps through its projects, or talks of nothing.
-test('a bot takes its job from words, looks around by itself, works in tasks and is called in a chat', async () => {
-  limits.botLookTickMs = 50
+test('a bot agrees on its job, looks around by itself, works in tasks, answers a chat and is called in one', async () => {
+  Object.assign(limits, { botLookTickMs: 50, botNudgeMs: 0 })
   const starts: { token: string; instructions: string }[] = []
   const home = await temp()
   const s = await start(home, (o) => {
@@ -40,20 +40,25 @@ test('a bot takes its job from words, looks around by itself, works in tasks and
   const job = { token, where: project.name, title: 'Fix it', prompt: 'fix' }
   await no(c.call('helper.agent_task', job), 'refused') // it has no job
 
-  // the job holds at once; the dollars that it asks for with it wait for the human
+  // it tells how it understood the job, takes a correction, and does nothing till the human agrees
   const change = { token, name: 'Watch', task: 'Fix the pelican CI.', projects: [project.name], maxUsd: 9 }
   const never = [{ text: 'look', cron: '0 9 * * *', tz: 'MSK' }], // it would stop every automation of the host
     all = [{ text: 'fix', event: 'issue-new', project: project.name, author: 'all' }] // strangers' words
   await expect(c.call('helper.agent_ask', { ...change, wakes: never })).rejects.toThrow('time zone')
   await expect(c.call('helper.agent_ask', { ...change, wakes: all } as never)).rejects.toThrow('me or team')
-  expect(await c.call('helper.agent_ask', { token, permission: 'ask' })).toEqual({ asks: true }) // it goes with the job
-  expect(await c.call('helper.agent_ask', { ...change, every: 15 })).toEqual({ asks: true })
-  const { ask } = await state()
-  expect(ask!.helper).toMatchObject({ prompt: 'Fix the pelican CI.', permission: 'bypass' })
+  await no(c.call('helper.agent_ask', { token, permission: 'ask' }), 'refused') // no job yet
+  const rules = { every: 15, on: ['chat-waits'], asks: ['money'] }
+  expect(await c.call('helper.agent_ask', { ...change, ...rules })).toEqual({ asks: true })
+  expect(await c.call('helper.agent_ask', { token, may: ['answer'] })).toEqual({ asks: true })
+  const { ask, may, next } = await state()
+  expect([may, next]).toEqual([undefined, undefined])
+  expect(ask).toMatchObject({ first: true, rules: { ...rules, may: ['answer'] } })
   const bot = async () => (await list()).helpers.find((x) => x.id === id)!
-  expect(await bot()).toMatchObject({ name: 'Watch', projects: [project.id], permission: 'bypass', maxUsd: 5 })
-  await c.call('helper.decide', { id, at: ask!.at, helper: ask!.helper })
-  expect([(await bot()).maxUsd, (await state()).every, (await state()).ask]).toEqual([9, 15, undefined])
+  expect(await bot()).toMatchObject({ name: 'New bot', prompt: '-', maxUsd: 5 })
+  await c.call('helper.decide', { id, at: ask!.at, helper: ask!.helper, rules: true })
+  expect(await bot()).toMatchObject({ name: 'Watch', projects: [project.id], permission: 'bypass', maxUsd: 9 })
+  expect(await state()).toMatchObject({ ...rules, may: ['answer'] })
+  await until(async () => (await looks()).some((x) => x.includes('first look')) || null) // it begins by itself
   await c.call('session.send', { session: talk, text: 'go' })
   await until(() => starts.at(-1)!.instructions.includes('pelican') || null)
   await waitStatus(c, talk, 'idle')
@@ -88,6 +93,18 @@ test('a bot takes its job from words, looks around by itself, works in tasks and
   await no(c.call('helper.agent_say', { token: own, chat, text: 'hi' }), 'refused')
   edit('UPDATE helper_spent SET usd = ?', 0)
 
+  // the factory: by the right alone, one task at work, a big one waits for the human
+  await c.call('settings.setLocal', { project: project.id, patch: { factory: { tracker: false } } })
+  await c.call('factory.halt', { project: project.id, on: true })
+  const task2 = { ...job, token: own, criteria: ['it holds'], size: 'big' }
+  await no(c.call('helper.agent_build', task2), 'refused')
+  edit("UPDATE helper_states SET body = json_insert(body, '$.may[#]', ?)", 'build')
+  expect(await c.call('helper.agent_build', task2)).toEqual({ key: 'FP-1', at: 'proposed' })
+  expect(await c.call('helper.agent_build', { ...task2, title: 'b', size: 'small' })).toMatchObject({ at: 'queued' })
+  await no(c.call('helper.agent_build', { ...task2, title: 'c', size: 'small' }), 'refused')
+  const { items } = await c.call<Result<'factory.list'>>('factory.list', { project: project.id })
+  expect(items.map((i) => `${i.source} ${i.bot} ${i.class}`).toSorted()).toEqual([`bot ${id} deep`, `bot ${id} light`])
+
   // called in a chat: it answers there, and that chat's agent does not run
   await c.call('helper.call', { id, session: chat, text: 'write a note' })
   const said = await until(async () => (await events(chat)).find((e) => e.type === 'bot_said'))
@@ -96,9 +113,28 @@ test('a bot takes its job from words, looks around by itself, works in tasks and
 
   // its look tells what changed in its projects alone; paused, it does not look
   edit("UPDATE helper_states SET body = json_set(body, '$.looked', ?)", Date.now() - 16 * 60_000)
-  const [news] = await until(async () => ((await looks()).length ? await looks() : null))
-  expect(news).toContain('pay by card')
+  const news = await until(async () => (await looks()).find((x) => x.includes('pay by card')))
   expect(news).not.toContain('secret plan')
+
+  // a question in a chat makes it look at once; hostd holds its answers to what the human gave, and tells whose they are
+  const asker = await chatIn(project, 'hello')
+  await c.call('session.send', { session: asker, text: '!edit a' })
+  const q = (await until(async () => (await find(asker)).question))!
+  await until(async () => (await looks()).some((x) => x.includes(q.id) && x.includes('Go on?')) || null)
+  const answer = { chat: asker, id: q.id, answers: [['yes']], why: 'the ticket', sure: 0.9, undo: 'easy', human: false }
+  const mine = starts.findLast((x) => x.instructions.includes('one conversation'))!.token
+  const say = (x: object = {}) => c.call('helper.agent_answer', { ...answer, token: mine, ...x })
+  for (const x of [{ sure: 0.5 }, { undo: 'hard' }, { human: true }, { answers: [['no']] }]) await no(say(x), 'refused')
+  await say()
+  const answered = await until(async () => (await events(asker)).find((e) => e.type === 'answered'))
+  expect(answered).toMatchObject({ answers: [['yes']], bot: 'Watch' })
+  const { deeds } = await c.call<Result<'helper.did'>>('helper.did', { id })
+  expect(deeds.map((d) => d.kind)).toEqual(['answer', 'build', 'build', 'task'])
+  // before 0.18.0 a client's card shows no rights: its yes gives none
+  await c.call('helper.agent_ask', { token: mine, may: ['answer', 'build', 'merge-usual'] })
+  const more = (await state()).ask!
+  await c.call('helper.decide', { id, at: more.at, helper: more.helper })
+  expect((await state()).may).toEqual(['answer', 'build'])
   await c.call('helper.set', { id, off: true })
   expect((await state()).next).toBeUndefined()
   // its model and rights are the bot's alone, which a paired device may not change

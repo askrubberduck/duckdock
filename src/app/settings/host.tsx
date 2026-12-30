@@ -445,7 +445,7 @@ export function OverviewTab({
                     >
                       {tool}
                     </span>,
-                    // a down host's tools as last read: its version alone, no ring that would install (agents/agents.tsx HostVersion)
+                    // a down host's tools as last read: its version alone, no ring that would install (agents/hosts.tsx HostVersion)
                     h.connected ? (
                       <Version
                         key="v"

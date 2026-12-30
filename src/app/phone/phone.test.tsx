@@ -9,7 +9,6 @@ import { createMockClient, mockTickets } from '../../client/mock.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { asSessionId } from '../../protocol/ids.ts'
-import { syncLoadout } from '../agents/models.tsx'
 import { ApprovalStrip, QuestionCard } from '../chat/chat-composer.tsx'
 import { linkVia } from '../dialogs/open-ask.tsx'
 import { all, mount } from '../factory/harness.tsx'
@@ -17,6 +16,7 @@ import { useDrawers } from '../hooks/use-drawers.ts'
 import { prefs, setPrefs } from '../prefs.ts'
 import { HostKeep, OverviewTab } from '../settings/host.tsx'
 import { Settings } from '../settings/settings.tsx'
+import { syncLoadout } from '../shared-prefs.ts'
 import { asRemote } from '../tauri.ts'
 import { ctrled } from '../term/term.tsx'
 import { Select } from '../ui/menu.tsx'
@@ -123,6 +123,7 @@ test("settings on a paired phone: every page but the Mac's and the hub's, no Add
       logout() {},
       install() {},
       addHost() {},
+      feedback() {},
       reconnect() {},
       openFile() {},
       fileItems: () => [],
@@ -153,6 +154,7 @@ test("settings on a paired phone: every page but the Mac's and the hub's, no Add
       logout() {},
       install() {},
       addHost() {},
+      feedback() {},
       reconnect() {},
       openFile() {},
       fileItems: () => [],
@@ -421,6 +423,7 @@ test('a paired device opens nothing on the Mac or a host: no About › Open file
       logout() {},
       install() {},
       addHost() {},
+      feedback() {},
       reconnect() {},
       openFile() {},
       fileItems: () => [],

@@ -3,11 +3,14 @@
 import type { Dispatch, SetStateAction } from 'react'
 
 import type { ForemanRow } from '../../client/factory/foremen.ts'
+import { type Feedback, feedbackUrl } from '../../client/feedback.ts'
 import { currentHost } from '../../client/sidebar.ts'
 import { key, state } from '../../client/store.ts'
 import type { ProjectId } from '../../protocol.ts'
+import { links } from '../chat/markdown.tsx'
 import type { AddProject, OpenFactory, OpenSettings, SetDialog, SetScreen } from '../overlay.ts'
 import { prefs } from '../prefs.ts'
+import { isRemote, tauri } from '../tauri.ts'
 import type { Anchor } from '../ui/menu.tsx'
 import type { WsRow } from './use-workspace.ts'
 
@@ -52,6 +55,15 @@ export function useOpeners({
     const b = document.querySelector('.host-sw')?.getBoundingClientRect()
     if (b) setHostOpen({ host: curHost, at: b })
   }
+  // a bug, an idea or a question: its page on GitHub (client/feedback.ts)
+  const feedback = (kind: Feedback) =>
+    links.app(
+      feedbackUrl(kind, {
+        client: tauri ? 'Desktop app' : isRemote ? 'Phone' : 'Web UI',
+        hosts: state.hosts,
+        host: wsRow?.host.name,
+      }),
+    )
   return {
     settings,
     projectSettings,
@@ -62,5 +74,6 @@ export function useOpeners({
     addProject,
     addHost,
     hostCard,
+    feedback,
   }
 }

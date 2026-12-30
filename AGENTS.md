@@ -60,7 +60,8 @@ Open one level at a time, and stop when you have the answer:
 
 1. The map below names the zone and what to read first.
 2. A zone's folders are its domains. The file with the folder's name is the domain's main file. A comment at its top
-   says what the domain owns and where to go next. A folder without such a file holds equal parts.
+   says what the domain owns and where to go next. In a folder without such a file, start from the
+   file names: most files open with what they do.
 3. The rules of `.agents/rules` that match the path say what you must not break there.
 4. A folder inside a domain is its inside (`src/hostd/factory/{stage,store}`). Other domains do not import it, and the
    linter refuses that.
@@ -83,6 +84,12 @@ Open one level at a time, and stop when you have the answer:
 | `src/trackers`, `src/forges`, `src/messengers` | external systems, each behind its port       | `port.ts`; for forges `forges.ts` |
 | `src/kits`          | the kit format                                                          | `kit.ts` |
 | `src/schema`, `src/node`, `src/lib` | what the zones share                                    | "Folders" below |
+| `relay`             | the meeting service on Cloudflare, published by hand                    | `index.ts`, [docs/remote.md](docs/remote.md) |
+| `desktop`           | the app's native shell (Tauri) and its packages                         | [desktop/README.md](desktop/README.md) |
+
+Some names in the code differ from the screens. A bot is a `helper`. The project's feed is the `board`.
+
+To add a project setting, follow the list in `.agents/rules/settings.md`.
 
 ## Folders
 
@@ -96,6 +103,8 @@ Open one level at a time, and stop when you have the answer:
   files, sockets), `src/schema` (zod), `src/protocol` (the wire).
 - A lower layer never imports a higher one. `no-restricted-imports` in `.oxlintrc.json` holds the rule and names each
   exception. That list only shrinks. Move the shared code down instead of a new exception.
+- Two modules never import each other, directly or through others. `import/no-cycle` refuses it. Types and `import()`
+  are excepted. Move what both need to a module below them.
 
 ## Code rules
 
@@ -155,7 +164,7 @@ Open one level at a time, and stop when you have the answer:
   checks `reaches`. The mock uses the same functions. Never write a list of places inline, in TypeScript or SQL. Use a
   predicate over the place (`inPlaces` builds the SQL `IN` from one).
 - A rule that the app and the TUI share goes to `src/client`. Status words and colours go to `look.ts`. Chat state
-  (`chatMark`, `waits`) goes to `store.ts`. The factory lane goes to `lane.ts`. What an item needs from the human
+  (`chatMark`, `waits`) goes to `store.ts`. The factory lane goes to `factory/lane.ts` there. What an item needs from the human
   (`needOf`) is hostd's rule too, so it is in `src/protocol/factory/waits.ts`. The two frontends only render.
 - Status that hostd derives goes on the wire as a field (`Session.bg`, `FactoryItem.doc`). A client reads the field.
   It does not calculate the status again from raw rows.

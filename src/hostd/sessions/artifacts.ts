@@ -1,3 +1,4 @@
+// A chat's results for the human: artifact.publish, url.ask, workspace.artifacts and the files' comment threads.
 import { realpathSync, statSync } from 'node:fs'
 import { appendFile, readFile } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
@@ -24,14 +25,13 @@ import {
   threadMessage,
   type Workspace,
 } from '../../protocol.ts'
-import { unfence } from './handoff.ts'
+import { unfence } from '../../protocol/handoff.ts'
 import type { Ctx, Deps } from './sessions.ts'
 import { createThreadStore } from './thread-store.ts'
 
 const MAX_NOTES = 200, // a thread's notes: an agent in a loop stops here
   BEFORE_MAX = 8000 // characters of the notes that a chat called in gets
 
-// A chat's results for the human: artifact.publish, url.ask, workspace.artifacts and the files' comment threads.
 export function createArtifacts(cx: Deps, mods: () => Ctx) {
   const { db, must, redact, settings } = cx
   const threads = createThreadStore(db.raw)

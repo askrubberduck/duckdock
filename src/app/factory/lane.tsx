@@ -91,7 +91,7 @@ export function useLane(
   return { ...d, act, subtasks: view?.children ?? [], items: fl?.items ?? [] }
 }
 
-// The pips of the item's steps (lane.ts; i: none, a ticket off the line), the chat's pin, the Ticket tab and the Factory's queue alike.
+// The pips of the item's steps (client/factory/lane.ts; i: none, a ticket off the line), the chat's pin, the Ticket tab and the Factory's queue alike.
 export const Pips = ({ ps, i }: { ps: Pip[]; i?: FactoryItem }) => (
   <span
     className="pips"
@@ -402,7 +402,7 @@ export function EventCard({ c }: { c: Card }) {
       data-card={c.k}
     >
       <button
-        className="btn eh ghost"
+        className="row list-row"
         aria-expanded={body ? open : undefined}
         onClick={() => body && setOpen(!open)}
       >

@@ -1,3 +1,4 @@
+// A chat's agent process: its adapter's start, resume and stop, its options (configure), its names and settings drift.
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -41,10 +42,10 @@ import {
   type StopReason,
   handoffTitle,
 } from '../../protocol.ts'
+import { nativeCut } from '../../protocol/handoff.ts'
 import { resolveAccount } from '../agents/accounts.ts'
 import { readsOnly } from '../db.ts'
 import { makeShim } from '../heavy/shim.ts'
-import { nativeCut } from './handoff.ts'
 import { bgCount, knownAccounts, ref, type Live } from './live.ts'
 import type { Check, Ctx, Deps } from './sessions.ts'
 
@@ -70,7 +71,6 @@ type Port = {
 const BOX_RULES =
   "The human chose to run this chat's commands in a container, on this host or on another one, and may change where at any time. Run builds, tests and all other commands with duckdock's box_run tool, not with your own shell. Keep your own shell for git, and your own tools to read and edit files. The first line of box_run's answer says where the command ran. If box_run fails, never run a command that was meant for a sandbox with your own shell: tell the human."
 
-// A chat's agent process: its adapter's start, resume and stop, its options (configure), its names and settings drift.
 export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
   const { db, factory, settings, scripts, mcp, memory, helpers, must, redact, broadcast } = cx
   const {
@@ -506,7 +506,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     await (await p.catch(() => null))?.stop()
   }
 
-  // The fork's agent session at its cut (sessions/handoff.ts nativeCut, AdapterFactory.fork), the chat's to resume; the agent
+  // The fork's agent session at its cut (protocol/handoff.ts nativeCut, AdapterFactory.fork), the chat's to resume; the agent
   // its create started stops; returns its id. Undefined: no such cut, no fork, or it failed: the chat takes the
   // transcript instead.
   async function nativeFork(s: Session) {

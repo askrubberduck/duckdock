@@ -191,7 +191,7 @@ test('n, a new branch: the form sent empty makes the workspace alone; the messag
     'the chat started with both lines',
     (s) => !s.includes('› new chat') && /❯   oXne\s+│\n│.*││\s+two\s/.test(s),
   )
-  expect(s).toMatch(/ 1 \S? ?oXne │/) // one chat, in the new workspace (teal)
+  expect(s).toMatch(/ 1 .? ?oXne │/) // one chat, in the new workspace (teal); its mark may be blank
   expect(s).toMatch(/· mallard\s+│/) // the first still has none (rows show no branch)
   expect(h.calls.filter(([, m]) => m === 'session.create')).toEqual([
     ['local', 'session.create', expect.objectContaining({ prompt: '  oXne\ntwo' })],

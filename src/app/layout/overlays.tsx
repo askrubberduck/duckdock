@@ -5,6 +5,7 @@ import type { JSX, Dispatch, ReactNode, SetStateAction } from 'react'
 
 import type { Automations } from '../../client/automations/reads.ts'
 import type { Helpers } from '../../client/bots/helpers.ts'
+import type { Feedback } from '../../client/feedback.ts'
 import { movingName } from '../../client/hosts/move-project.ts'
 import { run, notify } from '../../client/notices.ts'
 import { localUrl } from '../../client/ports/loopback.ts'
@@ -17,7 +18,6 @@ import type { LinkActs } from '../acts/links.ts'
 import type { ToolActs } from '../acts/tools.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import { Accounts } from '../agents/accounts.tsx'
-import { lab } from '../agents/models.tsx'
 import type { WsClient } from '../app-types.ts'
 import { AutomationsPage } from '../automations/automations.tsx'
 import { BoardAll } from '../board/all.tsx'
@@ -53,8 +53,9 @@ import type { ChatPaneDeps } from '../panes/sub.tsx'
 import { Report } from '../report.tsx'
 import { Labs } from '../settings/labs.tsx'
 import { Settings } from '../settings/settings.tsx'
+import { lab } from '../shared-prefs.ts'
 import { shelfOp } from '../shared.ts'
-import { WsPeek } from '../side/row.tsx'
+import { WsPeek } from '../sidebar/row.tsx'
 import { copy, tauri } from '../tauri.ts'
 import { Menu, type Anchor, type MenuItems } from '../ui/menu.tsx'
 import { Boundary, ConfirmDialog, Dialog } from '../ui/ui.tsx'
@@ -125,6 +126,7 @@ export type DialogsActions = {
   openProject: WorkspaceActs['openProject']
   newWsIn: WorkspaceActs['newWsIn']
   addHost: () => void
+  feedback: (kind: Feedback) => void
   unpeek: () => void
 }
 
@@ -279,6 +281,7 @@ export const boards = (
           nav={nav}
           dialog={dialog}
           openChat={(h, s) => (setScreen(null), pickChat(h, s))}
+          toMcp={() => settings('mcp', { host: screen.host })}
           confirm={confirm}
           left={() => setScreen(null)}
         />
@@ -328,6 +331,7 @@ export const dialogs = (
     openProject,
     newWsIn,
     addHost,
+    feedback,
     unpeek,
   }: DialogsActions,
 ) => (
@@ -443,6 +447,7 @@ export const dialogs = (
           }}
           toAccounts={() => setScreen({ k: 'accounts' })}
           addHost={addHost}
+          feedback={feedback}
           reconnect={(h) => run(client.reconnectHost(h))}
           openFile={(host, path) => openEditor(host, ...split(path))}
           fileItems={(host, path) => editorItems(host, ...split(path))}

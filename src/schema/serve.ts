@@ -165,12 +165,12 @@ export const remoteStatus = z.object({
 export type RemoteStatus = z.infer<typeof remoteStatus>
 
 // A page's first messages to `serve --rtc` (serve/remote/rtc.ts), before the panel's socket. who: whether its token still pairs.
-// open's z: the page reads compressed messages (serve/remote/rtc-wire.ts Z); absent: a browser that cannot.
+// open's z: the page reads compressed messages (protocol/rtc-wire.ts Z); absent: a browser that cannot.
 const token = rule<string>('a device token', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))
 // POST /pair, by any way. name: what the device calls itself (app/hosts/pair.tsx deviceName).
 export const deviceName = rule<string>('1 to 64 characters', (v) => isStr(v) && !!v.trim() && v.length <= 64)
 export const pairAsk = z.object({ code: str, name: deviceName.optional() })
-// POST /call, from `serve --rtc`: whether the panel knows the phone that made this HMAC (serve/remote/relay-wire.ts callMac).
+// POST /call, from `serve --rtc`: whether the panel knows the phone that made this HMAC (protocol/relay-wire.ts callMac).
 export const callAsk = z.object({ mac: str, fresh: bool, host: str, room: str, challenge: str })
 export const rtcAsk = z.discriminatedUnion('op', [
   z.object({ op: z.literal('who'), token: token.optional() }),
