@@ -31,11 +31,11 @@ import {
   works,
 } from '../../client/bots/helpers.ts'
 import { flip } from '../../client/kits/look.ts'
-import { fmtTime } from '../../client/look.ts'
 import { notesView, useNotes } from '../../client/notes.ts'
 import { run } from '../../client/notices.ts'
 import { loadModels } from '../../client/scope.ts'
 import { key, sessionOf } from '../../client/store.ts'
+import { fmtTime } from '../../client/time.ts'
 import { t } from '../../i18n/index.ts'
 import {
   AGENTS,

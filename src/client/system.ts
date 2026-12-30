@@ -2,7 +2,7 @@
 import { t, tn } from '../i18n/index.ts'
 import type { HostLoad, HostSystem } from '../protocol.ts'
 import { heatAt } from './agents/models.ts'
-import { span } from './format.ts'
+import { span } from './time.ts'
 
 export type LoadLevel = 'ok' | 'warn' | 'err'
 type LoadCell = 'own' | 'all' | 'half' | 'off'

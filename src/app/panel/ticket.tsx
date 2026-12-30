@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 // The panel's Ticket tab: the workspace ticket with its details, and a ticket's badge.
 import { TICKET_DOT } from '../../client/look.ts'
-import { locale, t } from '../../i18n/index.ts'
+import { dateText, dateTimeText } from '../../client/time.ts'
+import { t } from '../../i18n/index.ts'
 import type { Ticket, TicketView as TicketData } from '../../trackers/tickets.ts'
 import { links, Markdown } from '../chat/markdown.tsx'
 import { Err, useLoad } from '../settings/kit.tsx'
@@ -76,7 +77,7 @@ export function TicketView({
 
 // A ticket's priority, labels, reporter and dates, its epic, children and relations, description and comments
 // (markdown): the Ticket tab's, in its pane.
-const day = (iso: string) => new Date(iso).toLocaleDateString(locale())
+const day = (iso: string) => dateText(Date.parse(iso))
 function TicketDetails({ v, host }: { v: TicketData; host: string }) {
   const meta = [
     v.priority && `${t('ticket.priority')} ${v.priority}`,
@@ -146,7 +147,7 @@ function TicketDetails({ v, host }: { v: TicketData; host: string }) {
             className="vstack gap-1"
           >
             <span className="xs muted">
-              {c.author} · {new Date(c.createdAt).toLocaleString(locale())}
+              {c.author} · {dateTimeText(Date.parse(c.createdAt))}
             </span>
             <Markdown text={c.body} />
           </div>

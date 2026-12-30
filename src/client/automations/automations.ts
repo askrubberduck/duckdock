@@ -21,12 +21,12 @@ import {
 } from '../../protocol.ts'
 import { asAutomationId } from '../../protocol/ids.ts'
 import { boxPickName } from '../box/box.ts'
-import { ago } from '../format.ts'
 import { groupsWord } from '../kits/look.ts'
-import { AGENT_NAME, fmtTime } from '../look.ts'
+import { AGENT_NAME } from '../look.ts'
 import { waits } from '../store.ts'
+import { ago, atText, fmtTime, inText } from '../time.ts'
 import { type HostState, key } from '../types.ts'
-import { atText, inText, scheduleText } from './when.ts'
+import { scheduleText } from './when.ts'
 
 // A run as it shows. wait: its chat waits for the human; limit: for its agent's limit.
 type RunLook = RunState | 'wait' | 'limit'

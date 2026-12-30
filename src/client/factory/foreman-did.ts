@@ -1,7 +1,7 @@
 // What the foreman did by its rules (ForemanDid) in the words that the app and the TUI show, and the human's way back.
 import { t } from '../../i18n/index.ts'
 import { answerParts, type ForemanDid, type Params, type ProjectId } from '../../protocol.ts'
-import { when } from '../look.ts'
+import { when } from '../time.ts'
 import type { Client } from '../types.ts'
 import { whyLine } from './lane.ts'
 

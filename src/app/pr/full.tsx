@@ -4,10 +4,10 @@
 // labels and the stack beside), Files, Checks (each one's log).
 import { useState } from 'react'
 
-import { ago } from '../../client/format.ts'
 import { prState } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import { prOf, forgeName, prPage } from '../../client/prs/prs.ts'
+import { ago } from '../../client/time.ts'
 import type { Client } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { forgeCan, type Params, type PrDetail, type PullRequest, type Workspace } from '../../protocol.ts'

@@ -1,4 +1,3 @@
-import { ago } from '../../client/format.ts'
 import {
   anywhere,
   devicePlaces,
@@ -16,6 +15,7 @@ import {
 import { typedDomain, typedPort, typedRelay } from '../../client/remote-access.ts'
 import { labOn } from '../../client/scope.ts'
 import { msg } from '../../client/store.ts'
+import { ago } from '../../client/time.ts'
 import { t } from '../../i18n/index.ts'
 import type { WayId } from '../../lib/client-choices.ts'
 import { bareHost } from '../../lib/https-origin.ts'

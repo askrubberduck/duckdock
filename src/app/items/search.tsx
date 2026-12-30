@@ -1,5 +1,4 @@
 /** @jsxImportSource react */
-import { ago } from '../../client/format.ts'
 import { agentName } from '../../client/look.ts'
 import {
   listNotes,
@@ -11,6 +10,7 @@ import {
   type MsgRow,
 } from '../../client/search.ts'
 import { hitPath } from '../../client/store.ts'
+import { ago } from '../../client/time.ts'
 import { t } from '../../i18n/index.ts'
 import { MarkGlyph } from '../marks.tsx'
 import type { PickItem } from '../ui/menu.tsx'

@@ -1,5 +1,4 @@
 import { rowless } from '../../client/chat/children.ts'
-import { ago } from '../../client/format.ts'
 import { hostLook, RELEASED_GLYPH, TRUST_LOOK } from '../../client/look.ts'
 import { prOf } from '../../client/prs/prs.ts'
 import { peekPrs } from '../../client/scope.ts'
@@ -19,6 +18,7 @@ import {
   wsLabel,
 } from '../../client/store.ts'
 import { mergedSum, taskTrees, type TaskRepo } from '../../client/task-folder.ts'
+import { ago } from '../../client/time.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { VERSION, type Project, type Session, type Workspace } from '../../protocol.ts'

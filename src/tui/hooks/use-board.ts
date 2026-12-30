@@ -28,10 +28,10 @@ import {
   useBoardPage,
 } from '../../client/board/board.ts'
 import { useFeedAll } from '../../client/board/use-feed-all.ts'
-import { fmtTime } from '../../client/look.ts'
 import { run } from '../../client/notices.ts'
 import { fileMarks } from '../../client/prefs.ts'
 import { state } from '../../client/store.ts'
+import { fmtTime } from '../../client/time.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { liveIn, type Post, type PostId, type ProjectId } from '../../protocol.ts'

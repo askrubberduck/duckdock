@@ -3,10 +3,8 @@
 import type { ReactNode } from 'react'
 
 import { autoNeeds, type AutoRow } from '../../client/automations/automations.ts'
-import { inText } from '../../client/automations/when.ts'
 import { botDot, botEnd, botNeeds, type HelperRow } from '../../client/bots/helpers.ts'
 import { useSlowTick } from '../../client/clock.ts'
-import { ago } from '../../client/format.ts'
 import { agentName } from '../../client/look.ts'
 import { run } from '../../client/notices.ts'
 import { urgentChat } from '../../client/sidebar.ts'
@@ -21,6 +19,7 @@ import {
   type Ask,
   type Mark,
 } from '../../client/store.ts'
+import { ago, inText } from '../../client/time.ts'
 import type { HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { type PullRequest, type Session, type Workspace } from '../../protocol.ts'

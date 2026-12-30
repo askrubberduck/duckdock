@@ -4,7 +4,7 @@
 // reads; a provider's own sign-in (a browser, a device code) runs in a terminal and the agent keeps it.
 import { Fragment, useContext, useState } from 'react'
 
-import { dateText } from '../../client/look.ts'
+import { dateText } from '../../client/time.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { secretRef, type AgentKind, type AgentProvider, type Result } from '../../protocol.ts'

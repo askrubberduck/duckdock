@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useElapsed, useSlowTick, type ElapsedTime } from '../../client/clock.ts'
-import { ago } from '../../client/format.ts'
+import { ago } from '../../client/time.ts'
 import { reduced } from '../prefs.ts'
 
 // short: in one unit ("6m", "2h"), on the slow tick; for a token's corner. whole: whole seconds (the turn line's).

@@ -16,8 +16,9 @@ import {
   type sideOf,
 } from '../../client/board/board.ts'
 import { chatNamed } from '../../client/hosts/rows.ts'
-import { clock, clockWidth, memberLook } from '../../client/look.ts'
+import { memberLook } from '../../client/look.ts'
 import { state } from '../../client/store.ts'
+import { clock, clockWidth } from '../../client/time.ts'
 import { t } from '../../i18n/index.ts'
 import { type Channel, type GoneChats, type Post, type Session } from '../../protocol.ts'
 import { cut } from '../keys.ts'

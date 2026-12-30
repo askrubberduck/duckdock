@@ -6,7 +6,6 @@
 // tailnet name once this machine reaches the host by it.
 import { Fragment, useEffect, useRef, useState } from 'react'
 
-import { timer } from '../../client/format.ts'
 import {
   cutMarks,
   cutRows,
@@ -29,6 +28,7 @@ import type { Role } from '../../client/look.ts'
 import { readKitLib } from '../../client/scope.ts'
 import { fixRoot, type RootFix } from '../../client/settings/rules-edit.ts'
 import { msg, state } from '../../client/store.ts'
+import { timer } from '../../client/time.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { type HostKit, onGroup } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'

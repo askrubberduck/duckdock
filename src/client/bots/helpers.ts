@@ -43,9 +43,10 @@ import { modelLabel, type Slot, slotOf, unavailable } from '../agents/models.ts'
 import { scheduleText } from '../automations/when.ts'
 import { foremanIn } from '../factory/foremen.ts'
 import { othersFacts } from '../factory/line-talk.ts'
-import { agentName, clock, fmtTime } from '../look.ts'
+import { agentName } from '../look.ts'
 import { labOn, peekModels, peekStatus, readHost, scope, useDomainValue } from '../scope.ts'
 import { lastActive, state } from '../store.ts'
+import { clock, fmtTime } from '../time.ts'
 import type { Client } from '../types.ts'
 
 // today: dollars that its chats cost since midnight. kit: the kit's file that it is from, as it is now. mail: the

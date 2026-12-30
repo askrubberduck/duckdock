@@ -41,9 +41,10 @@ import {
   verdictCall,
 } from '../../client/chat/transcript.ts'
 import { summary } from '../../client/format.ts'
-import { FROM_LOOK, fmtTime, MARK_LOOK, prevModels, stepLook, turnFoot } from '../../client/look.ts'
+import { FROM_LOOK, MARK_LOOK, prevModels, stepLook, turnFoot } from '../../client/look.ts'
 import { answeredBy } from '../../client/settings/rules-edit.ts'
 import { isAgentTool, key, report, sessionOf } from '../../client/store.ts'
+import { fmtTime } from '../../client/time.ts'
 import { locale, t, tn } from '../../i18n/index.ts'
 import { type FactoryItem, type Session, type SessionEvent, type SessionId } from '../../protocol.ts'
 import { LineQuestion, Verdict, Diff, Approval } from '../cards.tsx'

@@ -1,7 +1,7 @@
-import { timer } from '../../client/format.ts'
 import type { LinkKind } from '../../client/links.ts'
 import { CHECK_GLYPH, CHECK_ROLE } from '../../client/look.ts'
 import { checkTiming } from '../../client/prs/prs.ts'
+import { timer } from '../../client/time.ts'
 import { t } from '../../i18n/index.ts'
 import { type WsOps } from '../hooks/use-ws-ops.ts'
 import { C } from '../views.tsx'

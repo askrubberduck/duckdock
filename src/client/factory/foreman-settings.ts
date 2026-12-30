@@ -24,8 +24,9 @@ import {
 } from '../../protocol.ts'
 import type { FactorySettings } from '../../schema/settings.ts'
 import { configName } from '../agents/models.ts'
-import { trimDollars, dayText } from '../look.ts'
+import { trimDollars } from '../look.ts'
 import { tasksUnder } from '../tasks.ts'
+import { dayText } from '../time.ts'
 import type { From } from './keys.ts'
 
 // A key as the edited layer sees it. own: the layer's; under: what it gets without one; from: the layer whose value the

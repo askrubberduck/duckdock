@@ -17,16 +17,8 @@ import {
   isAfterMerge,
 } from '../../protocol.ts'
 import { stopsReady } from '../../trackers/shared.ts'
-import {
-  AGENT_NAME,
-  CRITERION_LOOK,
-  fmtTime,
-  REVIEW_ROLE,
-  REWORK_GLYPH,
-  type Role,
-  WAIT_GLYPH,
-  itemWord,
-} from '../look.ts'
+import { AGENT_NAME, CRITERION_LOOK, REVIEW_ROLE, REWORK_GLYPH, type Role, WAIT_GLYPH, itemWord } from '../look.ts'
+import { fmtTime } from '../time.ts'
 import {
   blockersOf,
   classTip,

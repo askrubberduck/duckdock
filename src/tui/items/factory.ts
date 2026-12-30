@@ -55,8 +55,9 @@ import {
   signoffText,
   projectName,
 } from '../../client/factory/screen.ts'
-import { fmtTime, REWORK_GLYPH, trimDollars } from '../../client/look.ts'
+import { REWORK_GLYPH, trimDollars } from '../../client/look.ts'
 import { key, state, type Key } from '../../client/store.ts'
+import { fmtTime } from '../../client/time.ts'
 import type { Client } from '../../client/types.ts'
 import { kindName, t } from '../../i18n/index.ts'
 import {

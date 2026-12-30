@@ -1,7 +1,7 @@
 import { type Dialogue, dialogueOf, recipientsOf } from '../../client/factory/talk.ts'
-import { clock, clockWidth } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import { state } from '../../client/store.ts'
+import { clock, clockWidth } from '../../client/time.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { FactoryItem, Talk } from '../../protocol.ts'

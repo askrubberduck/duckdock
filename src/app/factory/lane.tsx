@@ -27,7 +27,7 @@ import {
   outcomeText,
 } from '../../client/factory/lane.ts'
 import { readFactory } from '../../client/factory/reads.ts'
-import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime, fullTime, placeWord } from '../../client/look.ts'
+import { BLOCKED_GLYPH, CRITERION_LOOK, placeWord } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import {
   briefOf,
@@ -39,6 +39,7 @@ import {
   taskScore,
   taskText,
 } from '../../client/tickets/lane.ts'
+import { fmtTime, fullTime } from '../../client/time.ts'
 import { useChatLane } from '../../client/use-chat-lane.ts'
 import { t } from '../../i18n/index.ts'
 import {

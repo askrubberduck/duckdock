@@ -3,9 +3,9 @@
 // them (host.info hub), and what goes through it: links to the trackers and to the hub's MCP page.
 import { useEffect, useState } from 'react'
 
-import { fmtTime } from '../../client/look.ts'
 import { hubMove, moveAsk, type MoveOk, useHostLoad, useViewReads } from '../../client/scope.ts'
 import { dockHub, state } from '../../client/store.ts'
+import { fmtTime } from '../../client/time.ts'
 import { downText } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { WsClient } from '../app-types.ts'

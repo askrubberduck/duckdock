@@ -25,22 +25,14 @@ import {
   tellsEvent,
 } from '../../client/automations/form.ts'
 import { autoActs, type Automations, useForgeItems } from '../../client/automations/reads.ts'
-import {
-  atText,
-  cronOf,
-  EVERY,
-  myZone,
-  type Period,
-  PERIODS,
-  weekday,
-  type When,
-} from '../../client/automations/when.ts'
+import { cronOf, EVERY, myZone, type Period, PERIODS, weekday, type When } from '../../client/automations/when.ts'
 import { useHelpers } from '../../client/bots/helpers.ts'
 import { type BoxPick, boxPickName } from '../../client/box/box.ts'
 import { flip, groupList } from '../../client/kits/look.ts'
 import { agentName } from '../../client/look.ts'
 import { readHost } from '../../client/scope.ts'
 import { msg, state } from '../../client/store.ts'
+import { atText } from '../../client/time.ts'
 import { type MsgKey, t, tn } from '../../i18n/index.ts'
 import {
   type Automation,

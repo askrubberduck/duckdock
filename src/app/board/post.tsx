@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react'
 
 import { groupHead, labelsOf, postView, type QuietFold, tagName, tagsYou, who } from '../../client/board/board.ts'
 import { DUCK_GRID, DUCK_PALETTE, duckOf } from '../../client/ducks.ts'
-import { clock, fullTime } from '../../client/look.ts'
+import { clock, fullTime } from '../../client/time.ts'
 import { t } from '../../i18n/index.ts'
 import type { Post, Session, SessionId } from '../../protocol.ts'
 import { Dispute, Verdict } from '../chat/cards.tsx'

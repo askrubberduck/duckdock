@@ -234,23 +234,6 @@ export function paceText(w: UsageWindow, now = Date.now()) {
 // (adapters/claude.ts says "plan limits unavailable" until a turn brings them).
 export const usageNote = (u: AgentUsage) =>
   !u.error || u.error === 'plan limits unavailable' ? t('usage.afterReply') : u.error
-// Local time; relative under a day.
-export function resetText(at: number, now = Date.now()) {
-  const d = at - now
-  if (d < 0) return t('usage.resetsPast')
-  if (d < Duration.Day) {
-    const rtf = new Intl.RelativeTimeFormat(locale(), { style: 'short' })
-    return t('usage.resets', {
-      when:
-        d < Duration.Hour
-          ? rtf.format(Math.max(1, Math.round(d / Duration.Minute)), 'minute')
-          : rtf.format(Math.round(d / Duration.Hour), 'hour'),
-    })
-  }
-  return t('usage.resets', {
-    when: new Date(at).toLocaleString(locale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' }),
-  })
-}
 const money = (x: number, currency = 'USD') =>
   new Intl.NumberFormat(locale(), { style: 'currency', currency }).format(x)
 export function creditsText(c: NonNullable<AgentUsage['credits']>) {
