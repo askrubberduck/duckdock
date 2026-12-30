@@ -111,7 +111,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       ...(restartCuts(l) && { restartCuts: true as const }),
       ...(l?.stale && l.adapter && (midTurn(s.status) || bg) && { newSettings: true as const }),
       ...(mods().poolWait(s.id) && { poolWait: mods().poolWait(s.id) }),
-      ...(l?.suggestion && { suggestion: l.suggestion }),
       ...(l?.mcp?.length && { mcp: l.mcp }),
       ...(l?.adapter
         && midTurn(s.status)
@@ -399,7 +398,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     if (l.instance) syncAgentId(id, l, l.instance)
     if (e.type === 'turn_started') {
       const { status } = must(id)
-      if (!midTurn(status)) startTurn(id)
+      if (!midTurn(status)) startTurn(id, true)
       return
     }
     if (e.type === 'turn_complete') {
@@ -460,7 +459,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return broadcast('session', must(id))
     }
     if (e.type === 'suggestion') {
-      l.suggestion = redact(e, l.secrets).text
+      db.setSuggestion(id, redact(e, l.secrets).text)
       return broadcast('session', must(id))
     }
     if (e.type === 'plan') return setPlan(id, e.on)
@@ -779,11 +778,12 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     broadcast('session', must(id))
   }
 
-  function startTurn(id: SessionId) {
+  // own: the agent began it with no message (a background task's end): the last suggestion still stands.
+  function startTurn(id: SessionId, own = false) {
     const l = live(id)
     l.turn = db.turns(id) + 1
     l.limitHit = false
-    l.suggestion = undefined // the broadcast of the turn's status carries its clear
+    if (!own) db.setSuggestion(id, null) // the broadcast of the turn's status carries its clear
     l.startTaken = false
     l.started = Date.now()
     l.calls = l.subs = undefined // a cut turn's calls ended with it

@@ -220,8 +220,6 @@ export const fake: AdapterFactory = async ({
     emit({ type: 'tool_result', id, output: 'ok', isError: false })
     emit({ type: 'context', used: 1000 * n, window: 200_000, compactAt: 180_000 })
     emit({ type: 'turn_complete', costUsd: 0.01, model: model ?? 'fake-default', native: { resume: sid, at: id } })
-    // "!suggest <text>": as claude's prompt suggestion, after the turn's end
-    if (text.startsWith('!suggest ')) emit({ type: 'suggestion', text: text.slice(9) })
     // "!mcp <name>:<state> …": its MCP servers' states, as an agent reports them whole
     if (text.startsWith('!mcp '))
       emit({

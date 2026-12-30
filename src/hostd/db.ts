@@ -96,6 +96,7 @@ type SessionRow = {
   opts: string | null
   context: string | null
   todos: string | null
+  suggestion: string | null
   moved_from: string | null
   remote: string | null
   renamed: number | null
@@ -209,6 +210,7 @@ export function openDb(home: string) {
       opts TEXT,
       context TEXT,
       todos TEXT,
+      suggestion TEXT,
       moved_from TEXT,
       remote TEXT,
       renamed INTEGER,
@@ -393,6 +395,7 @@ export function openDb(home: string) {
       ...(o.parent && o.startedBy === o.parent && !r.chat_archived_at && { child: childOf(r.id, o) }),
       ...(r.context && { context: JSON.parse(r.context) }),
       ...(r.todos && { todos: JSON.parse(r.todos) }),
+      ...(r.suggestion && { suggestion: r.suggestion }),
       ...(r.moved_from && { movedFrom: JSON.parse(r.moved_from) }),
       ...(r.remote && { remote: (JSON.parse(r.remote) as RemoteRow).url }),
     }
@@ -572,6 +575,8 @@ export function openDb(home: string) {
       db.query('UPDATE sessions SET context = ? WHERE id = ?').run(JSON.stringify(c), id),
     setTodos: (id: SessionId, items: TodoItem[] | null) =>
       db.query('UPDATE sessions SET todos = ? WHERE id = ?').run(items && JSON.stringify(items), id),
+    setSuggestion: (id: SessionId, text: string | null) =>
+      db.query('UPDATE sessions SET suggestion = ? WHERE id = ?').run(text, id),
     setAgentSessionId: db.transaction((id: SessionId, a: string) => {
       db.query(`
         INSERT OR IGNORE INTO agent_sessions (agent, agent_session, session_id)
@@ -606,7 +611,11 @@ export function openDb(home: string) {
       db.query('UPDATE sessions SET chat_moved_to = ? WHERE id = ?').run(host, id),
     // A chat moved back here: its agent session and context stayed on the other host.
     resetAgent: (id: SessionId) =>
-      db.query("UPDATE sessions SET agent_session_id = NULL, context = NULL, status = 'idle' WHERE id = ?").run(id),
+      db
+        .query(
+          "UPDATE sessions SET agent_session_id = NULL, context = NULL, suggestion = NULL, status = 'idle' WHERE id = ?",
+        )
+        .run(id),
     remove(id: SessionId) {
       db.transaction(() => {
         const s = db
