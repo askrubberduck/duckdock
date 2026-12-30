@@ -11,7 +11,6 @@ import { CodeView, type CodeViewDiffItem, type CodeViewHandle, WorkerPoolContext
 import { getOrCreateWorkerPoolSingleton } from '@pierre/diffs/worker'
 // shiki in workers: a file coming on screen is highlighted off the main thread, so a scroll does not stall on it (the
 // pool falls back to the main thread if its workers fail to start)
-// @ts-expect-error: a file import is its URL (bun), not the module the package types
 import worker from '@pierre/diffs/worker/worker-portable.js' with { type: 'file' }
 import { type ReactNode, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
@@ -120,7 +119,7 @@ export const Pool = ({ children }: { children: ReactNode }) => (
       typeof window === 'undefined'
         ? undefined
         : getOrCreateWorkerPoolSingleton({
-            poolOptions: { workerFactory: () => new Worker(worker as string), poolSize: 2 },
+            poolOptions: { workerFactory: () => new Worker(worker), poolSize: 2 },
             highlighterOptions: { theme: THEME, tokenizeMaxLineLength },
           })
     }
