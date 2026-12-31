@@ -11,7 +11,7 @@ export function retryOf(events: SessionEvent[]): Ev<'user'> | undefined {
     const e = events[i]!
     if (e.type === 'turn_end') return
     if (e.type === 'error') failed = true
-    else if (e.type === 'user') return failed && !e.relay && !e.origin ? e : undefined
+    else if (e.type === 'user') return failed && !e.relay && !e.origin && !e.alarm ? e : undefined
   }
 }
 // Retry: the failed message sent again, its images and files too (a file's blob from session.file as it is). Its rid is the failed message's own, so a second

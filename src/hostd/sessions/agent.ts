@@ -76,6 +76,9 @@ const BOX_RULES =
 const SANDBOX_RULES =
   "The human chose to run this chat's commands in a sandbox, as the code may not be trusted. You have no shell of your own here. Run builds, tests and all other commands with duckdock's box_run tool, and git, gh and glab with its git_run tool. Read and edit files with your own tools: they write only in the workspace. If none of them reads a file, read it with box_run. The first line of box_run's answer says where the command ran. If box_run fails, tell the human: look for no other way to run the command on the host. The project's own settings for you are not loaded: if you have not got the instructions of its AGENTS.md or CLAUDE.md, read them first."
 
+export const WAKE_RULES =
+  "To wait for CI, a deploy or a time, call duckdock's wake_me tool and end your turn. Do not hold the turn with sleep, a watch command or polling."
+
 export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
   const { db, factory, settings, scripts, mcp, memory, helpers, must, redact, broadcast } = cx
   const {
@@ -257,6 +260,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
           start.instructions,
           server && mods().boardRules(s.id),
           sandbox ? SANDBOX_RULES : server?.env?.DUCKDOCK_MCP_BOX && BOX_RULES,
+          server && !o.factory && !readsOnly(o) && !s.talk && WAKE_RULES,
           s.helper && helpers.brief(s.helper, s.talk),
           server && memory(s.id)?.brief(),
         ]

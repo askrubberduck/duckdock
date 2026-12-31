@@ -59,6 +59,7 @@ import { authProbe } from '../agents/auth-probe.ts'
 import { createAgentCatalog } from '../agents/catalog.ts'
 import { findAcp, findAllAcp, findTools, homeEnv, toolVersion } from '../agents/host-status.ts'
 import { createUpdates, readChannel } from '../agents/updates.ts'
+import { createAlarms } from '../alarms.ts'
 import { createArchive } from '../archive/archive.ts'
 import { createPrune } from '../archive/prune.ts'
 import { createRestore, restoreTrees, takeRestore } from '../archive/restore.ts'
@@ -620,6 +621,15 @@ export async function startServer(
 
   const prs = createPrs({ db, settings, sessions, failure })
   const life = lifetime(globalThis, mark)
+  const alarms = createAlarms({
+    db,
+    sessions,
+    checks: prs.checks,
+    changed: (id) => void sessions.changed(id),
+    redact,
+    held,
+  })
+  life.every(limits.alarmTickMs, alarms.tick, { unref: true, name: 'timer alarms' })
   const journal = createJournal({ db: db.raw, redact: (s) => settings.redact(s), redactStored: settings.redactStored }),
     offers = createOffers({ db, settings })
   const bots = (botChats = createBotChats({
@@ -1166,6 +1176,7 @@ export async function startServer(
       review,
       remote,
       trackers,
+      alarms,
       signedOut,
       checkModel,
       noteCommands,

@@ -68,7 +68,8 @@ export function createRunChats(o: {
       s = db.get(id)
     if (!chats.has(r.id) || o.stopped() || ending.has(r.id)) return
     const away = !s || shelved(s)
-    if (!away && (!settled(s.status) || (r.workspace && sessions.bgOf(id)) || db.sessionOpts(id).limit)) return
+    if (!away && (!settled(s.status) || (r.workspace && sessions.bgOf(id)) || db.alarm(id) || db.sessionOpts(id).limit))
+      return
     const end = db.lastEvent(id, 'turn_end')?.seq ?? 0,
       error = db.lastEvent(id, 'error'),
       said = db.lastEvent(id, 'user')?.seq ?? 0

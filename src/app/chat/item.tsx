@@ -7,7 +7,7 @@ import { type CSSProperties, type ReactNode, createContext, useContext, useState
 import { artName } from '../../client/artifacts.ts'
 import { sentRefs } from '../../client/chat/complete.ts'
 import { type ContextLine, contextLine, forkLine } from '../../client/chat/context.ts'
-import { factoryNote, heldNote, originNote, postNote, sentNote } from '../../client/chat/note.ts'
+import { factoryNote, heldNote, noteOfUser, postNote, sentNote } from '../../client/chat/note.ts'
 import {
   agentWho,
   doneStep,
@@ -420,14 +420,15 @@ function ItemBody({
     talk = useContext(Talk)
   switch (i.k) {
     case 'user': {
-      if (i.e.origin && !i.e.planFrom)
+      const note = i.e.planFrom ? undefined : noteOfUser(i.e)
+      if (note)
         return (
           <NoteBlock
-            n={originNote(i.e.origin)}
+            n={note}
             ts={i.e.ts}
             at={openKey(i)}
             link={link}
-            raw={{ at: ctxKey(i), text: i.e.text }}
+            raw={i.e.origin && { at: ctxKey(i), text: i.e.text }}
           />
         )
       const mirror = i.e.planFrom && (

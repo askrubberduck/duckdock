@@ -310,7 +310,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       call = db.sessionOpts(id).call
     // a bot's task: its talk shows the human the question itself, so the bot's agent has nothing to say of it
     if (asks && db.get(c.parent)?.talk) return null
-    if (!asks && (!settled(c.status) || mods().bgOf(id))) return false
+    if (!asks && (!settled(c.status) || mods().onGoing(id))) return false
     const start = db.lastEvent(id, 'turn_start')
     if (!start) return false
     const told = db.messages(c.parent).find((m) => {
@@ -351,6 +351,11 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
   }
   const holdNews = (id: SessionId, on: boolean) => {
     if (on) (endWaits((w) => w.parent === id, 'stopped'), mods().boxStop(id)) // the human stopped the turn that waits
+    if (on && db.alarm(id)) {
+      db.setAlarm(id, null)
+      broadcast('session', must(id))
+      bgEnded(id) // a subchat's: its news waited for it
+    }
     if (on) return void (db.get(id)?.child || held.add(id))
     held.delete(id)
     for (const m of db.waiting(id)) failed.delete(m.id)

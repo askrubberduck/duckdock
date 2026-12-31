@@ -427,12 +427,9 @@ test('opencode rules and replies', () => {
     'duckdock_channel_create:allow',
     'duckdock_channel_invite:allow',
     'duckdock_channel_leave:allow',
-    'duckdock_session_read:allow',
-    'duckdock_session_wait:allow',
-    'duckdock_session_start:allow',
-    'duckdock_session_send:allow',
-    'duckdock_session_stop:allow',
-    'duckdock_session_options:allow',
+    ...'session_read session_wait wake_me session_start session_send session_stop session_options'
+      .split(' ')
+      .map((x) => `duckdock_${x}:allow`),
     'duckdock_review_read:allow',
     'duckdock_artifact_publish:allow',
     ...'automation_draft memory_save memory_forget chat_find bot_answer bot_build bot_change bot_look bot_retry bot_say bot_task bot_watch'

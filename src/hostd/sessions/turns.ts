@@ -21,6 +21,7 @@ import {
   sendStatusOf,
   CODEX_PLAN,
   settled,
+  goesOn,
   midTurn,
   atWork,
   fitAsk,
@@ -101,6 +102,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const l = lives.get(s.id),
       ts = l?.tasks,
       bg = bgCount(l),
+      alarm = db.alarm(s.id),
       open = [...(l?.asks.values() ?? [])].map((a) => a.ev).reverse()
     // Again with today's secrets, as session.events gives them.
     const approval = open.find((e) => e.type === 'approval_request'),
@@ -117,6 +119,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       ...(feedOff && { feedOff }),
       ...(ts?.size && { tasks: [...ts.values()].map((x) => x.task) }),
       ...(bg && { bg }),
+      ...(alarm && { alarm: { at: alarm.at, ...(alarm.prs && { prs: alarm.prs }) } }),
       ...(restartCuts(l) && { restartCuts: true as const }),
       ...(l?.stale && l.adapter && (midTurn(s.status) || bg) && { newSettings: true as const }),
       ...(mods().poolWait(s.id) && { poolWait: mods().poolWait(s.id) }),
@@ -964,6 +967,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
 
   const liveSecrets = (id: SessionId) => lives.get(id)?.secrets
   const bgOf = (id: SessionId) => bgCount(lives.get(id))
+  const onGoing = (id: SessionId) => goesOn({ bg: bgOf(id), alarm: db.alarm(id) })
   // A chat's stored files: its images and its attachments (a gone worktree dir: nothing to drop). One owner for remove
   // and the prune.
   const dropFiles = (s: Session) => {
@@ -1066,6 +1070,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         unasked,
         fromQueue,
         receipt,
+        alarm,
       }: Via = {},
     ) {
       await configuring.get(p.session)?.catch(() => {}) // an agent switch under way: this goes to the agent it leaves
@@ -1183,7 +1188,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       // replay) sends the stored context, none if it had none. A command, a relay and a wake get none. A plan's hand-off:
       // the tags of the human's comment after the plan only.
       const own = handed ? (handed.planComment ?? '') : p.text
-      const plain = !limit?.replay && !cmd && !origin && !relay
+      const plain = !limit?.replay && !cmd && !origin && !relay && !alarm
       const tagged = [own && plain && (await mods().refsText(s, own)), plain && mods().botsText(s)]
         .filter(Boolean)
         .join('\n\n')
@@ -1222,6 +1227,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         ...(relay && { relay: relay.id }),
         ...(origin && { origin }),
         ...(isRunRid(row ? row.rid : p.rid) && { automation: true as const, ...(isOwn && { own: true as const }) }),
+        ...(alarm && { automation: true as const, own: true as const, alarm }),
         ...((row ? row.rid : p.rid)?.startsWith(BOT_RID) && { bot: true as const }),
         ...handed,
       }
@@ -1432,6 +1438,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     eventAt,
     liveSecrets,
     bgOf,
+    onGoing,
     dropFiles,
     imageOf: (id: SessionId, image: string) => images.read(id, image),
     nativeRunning,

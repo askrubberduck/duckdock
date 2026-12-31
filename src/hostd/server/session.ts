@@ -5,6 +5,7 @@ import { eventBytes, fit, HEAVY } from '../../node/limits.ts'
 import { type AgentKind, HostError, type SessionEvent } from '../../protocol.ts'
 import type { TicketView } from '../../trackers/tickets.ts'
 import type { createAgentCatalog } from '../agents/catalog.ts'
+import type { createAlarms } from '../alarms.ts'
 import type { Db } from '../db.ts'
 import type { createFactory } from '../factory/factory.ts'
 import type { Remote } from '../remote-control.ts'
@@ -22,6 +23,7 @@ type SessionDeps = Pick<ReturnType<typeof createAgentCatalog>, 'checkModel' | 'n
   review: ReturnType<typeof createReview>
   remote: Remote
   trackers: ReturnType<typeof createTrackers<Sock>>
+  alarms: ReturnType<typeof createAlarms>
   signedOut: () => Promise<AgentKind[]>
 }
 
@@ -34,6 +36,7 @@ export function sessionHandlers({
   review,
   remote,
   trackers,
+  alarms,
   signedOut,
   checkModel,
   noteCommands,
@@ -146,6 +149,7 @@ export function sessionHandlers({
       ),
     'session.read': sessions.read,
     'session.wait': sessions.wait,
+    'session.wake': alarms.set,
     'session.subagent': sessions.subagent,
     'session.denied': sessions.denied,
     'session.review': async (p) => {

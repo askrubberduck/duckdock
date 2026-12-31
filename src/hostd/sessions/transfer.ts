@@ -56,6 +56,8 @@ import type { Check, Ctx, Deps } from './sessions.ts'
 // A moved chat's own, on the host that it came to.
 const boxOf = (c: MovedChat): { box?: BoxChoice } => (c.opts.sandbox ? { box: { sandbox: true } } : {})
 
+const WAITS = 'waits for a time or for checks' // it would wake here while its copy goes
+
 export function createTransfer(cx: Deps, mods: () => Ctx) {
   const { db, home, settings, blobs, helpers, must, redact, broadcast } = cx
   const forkTitle = (title: string) => (title.endsWith(' · fork') ? title : `${title} · fork`)
@@ -175,6 +177,10 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
   async function idle(w: Workspace) {
     const why = mods().busyWhy(w.id, (await mods().termsIn(w.id)).why)
     if (why) throw new HostError('busy', why)
+    const waits = mods()
+      .chatsIn(w.id)
+      .find((c) => db.alarm(c.id))
+    if (waits) throw new HostError('busy', `chat ${waits.title} ${WAITS}`)
   }
   // workspace.export, see protocol.ts.
   function exportWorkspace(p: Params<'workspace.export'>) {
@@ -630,7 +636,9 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
             ? 'has a shell run going'
             : db.queued(c.id).length
               ? 'has queued messages'
-              : null
+              : db.alarm(c.id)
+                ? WAITS
+                : null
       if (why) throw new HostError('busy', `chat ${c.title} ${why}`)
     }
   }

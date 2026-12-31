@@ -72,6 +72,7 @@ export const MCP_READ_TOOLS = [
   'channel_leave',
   'session_read',
   'session_wait',
+  'wake_me',
   'session_start',
   'session_send',
   'session_stop',

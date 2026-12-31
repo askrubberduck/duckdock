@@ -87,6 +87,7 @@ export function createLifecycle(cx: Deps, mods: () => Ctx, t: Port) {
     async fresh(id: SessionId) {
       const s = liveSession(id)
       notMidTurn(s)
+      db.setAlarm(s.id, null)
       const stopped = stopAdapter(s.id, 'idle')
       resetAgent(s.id)
       append(s.id, { type: 'cleared' })
@@ -103,6 +104,7 @@ export function createLifecycle(cx: Deps, mods: () => Ctx, t: Port) {
       mods().notDelivering(s)
       eventAt(s, p.seq, s.lastSeq - 1)
       msgQueue.clear(s.id, false) // written after the point it rewinds to
+      db.setAlarm(s.id, null)
       const stopped = stopAdapter(s.id, 'rewound') // drops the adapter before its first await: a send from here on starts afresh
       resetAgent(s.id)
       limits.clear(s.id, false)

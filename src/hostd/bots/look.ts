@@ -317,7 +317,13 @@ export function createBotLook(o: {
   function onSession(s: Session) {
     if (s.kind !== 'chat' || s.helper || s.parent) return
     const was = marks.get(s.id),
-      at = s.question ? 'chat-waits' : s.status === 'error' ? 'chat-failed' : settled(s.status) ? 'chat-done' : 'works'
+      at = s.question
+        ? 'chat-waits'
+        : s.status === 'error'
+          ? 'chat-failed'
+          : settled(s.status) && !s.alarm
+            ? 'chat-done'
+            : 'works'
     if (shelved(s) || at === 'chat-done') marks.delete(s.id)
     else marks.set(s.id, at)
     // the human was faster: nothing is left to see

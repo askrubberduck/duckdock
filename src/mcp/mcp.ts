@@ -79,6 +79,7 @@ const TERM_WHY = {
 const termLine = (x: AgentTerm) =>
   `${x.id} ${JSON.stringify(x.name)}: ${x.busy ? 'a program runs' : 'at its prompt'}${x.status ? `, it says ${x.status.state}` : ''}; ${x.mine ? 'you may type' : "the human's, you only read"}${x.dir ? `; in ${JSON.stringify(x.dir)}` : ''}`
 const termText = (r: Result<'term.agent_read'>) => `${TERM_DATA}\n${termLine(r.term)}\n\n${r.text || '(empty)'}`
+const isoAt = (at: number) => new Date(at).toISOString().replace(/\.\d+Z$/, 'Z')
 const withToken = <A extends object>(a: A, token: string) => ({ token, ...a })
 // session_read's answer, and session_wait's after its outcome.
 const peerText = (r: Result<'session.read'>) => {
@@ -356,6 +357,28 @@ const TOOLS = [
     args: PARAMS['session.wait'].omit(noToken),
     send: withToken,
     text: (r) => `${WAITED[r.waited]}\n${peerText(r)}`,
+  }),
+  tool({
+    name: 'wake_me',
+    for: 'chat',
+    apart: true,
+    method: 'session.wake',
+    description:
+      "Wait without holding your turn: for the checks (CI) of pull requests, for a time, or for both, whichever is first. Call it, then end your turn: duckdock sends you a message once the checks ended or one failed, or the minutes passed. Use it instead of sleep, a watch command or polling, also for a deploy, a remote job or a limit that resets: set the minutes that it likely takes, then look once and set it again if it is not ready. Each call replaces this chat's last one; with neither prs nor minutes it ends that. It outlives a restart of duckdock. The human's Stop ends it.",
+    args: PARAMS['session.wake'].omit(noToken),
+    send: withToken,
+    text: (r) =>
+      !r.alarm
+        ? 'Nothing wakes this chat now.'
+        : [
+            r.alarm.prs
+              ? `duckdock wakes you once the checks ended or one failed, at the latest at ${isoAt(r.alarm.at)}.`
+              : `duckdock wakes you at ${isoAt(r.alarm.at)}.`,
+            ...(r.checks.length
+              ? [`Now: ${r.checks.map((x) => `#${x.pr} ${x.state ?? 'no checks yet'}`).join(', ')}.`]
+              : []),
+            'End your turn now if nothing else is left.',
+          ].join(' '),
   }),
   tool({
     name: 'session_start',

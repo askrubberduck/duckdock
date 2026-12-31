@@ -46,6 +46,7 @@ import type {
 } from '../protocol.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../protocol/ids.ts'
 import type { BoxChoice, PeerHost } from '../schema/settings.ts'
+import type { AlarmRow } from './alarms.ts'
 import type { PoolList } from './box/pool.ts'
 import { chatSearchTables, OWN, searchChats } from './chat-search.ts'
 import type { Kept } from './folders/folders.ts'
@@ -139,8 +140,8 @@ const COST =
 const TURNS = "SELECT count(*) FROM events e WHERE e.session_id = s.id AND e.type = 'turn_start'"
 // Chat s was forked: few chats are, so the rest skip the sort of all their user events (sessionSql agent_open).
 const FORKED = "SELECT 1 FROM events e INDEXED BY events_type WHERE e.session_id = s.id AND e.type = 'forked'"
-// A user event that the human wrote: no relay and of no origin (sessions/approval-review.ts human).
-const HUMAN = "type = 'user' AND json_extract(payload, '$.origin') IS NULL AND json_extract(payload, '$.relay') IS NULL"
+// A user event that the human wrote (sessions/approval-review.ts human).
+const HUMAN = `type = 'user' AND ${['origin', 'relay', 'own'].map((k) => `json_extract(payload, '$.${k}') IS NULL`).join(' AND ')}`
 
 export function openDb(home: string) {
   ensureHome(home)
@@ -297,6 +298,8 @@ export function openDb(home: string) {
     )
   `,
   )
+  // What wakes a chat after its turn (alarms.ts); json: AlarmRow.
+  table(db, 'CREATE TABLE IF NOT EXISTS alarms (session_id TEXT PRIMARY KEY, json TEXT NOT NULL)')
   // scope: "host", "dock", "trackers", "local:<project id>", "trust:<project id>" or "mode:<project id>"; json:
   // HostSettings / DockSettings / SyncedTrackers / ProjectSettings / {hash} / {mode: TrustMode} (absent: "ask");
   // "hold": host.shutdown's hold ({on}), which the next start takes (server/server.ts).
@@ -612,8 +615,11 @@ export function openDb(home: string) {
     setAnswers: (id: SessionId, answers: Record<string, string>) =>
       db.query('UPDATE sessions SET answers = ? WHERE id = ?').run(JSON.stringify(answers), id),
     // session.archive (at) and session.restore (null). Neither leaves it moved: session.export marks that after.
-    setChatArchived: (id: SessionId, at: number | null) =>
-      db.query('UPDATE sessions SET chat_archived_at = ?, chat_moved_to = NULL WHERE id = ?').run(at, id),
+    // Archived, a chat waits for nothing more (alarms).
+    setChatArchived(id: SessionId, at: number | null) {
+      db.query('UPDATE sessions SET chat_archived_at = ?, chat_moved_to = NULL WHERE id = ?').run(at, id)
+      if (at) db.query('DELETE FROM alarms WHERE session_id = ?').run(id)
+    },
     setChatMovedTo: (id: SessionId, host: string) =>
       db.query('UPDATE sessions SET chat_moved_to = ? WHERE id = ?').run(host, id),
     // A chat moved back here: its agent session and context stayed on the other host.
@@ -639,6 +645,7 @@ export function openDb(home: string) {
           `).run(id, kind)
         db.query('DELETE FROM events WHERE session_id = ?').run(id)
         db.query('DELETE FROM queued_messages WHERE session_id = ?').run(id)
+        db.query('DELETE FROM alarms WHERE session_id = ?').run(id)
         db.query('DELETE FROM agent_sessions WHERE session_id = ?').run(id)
         db.query(
           'INSERT OR REPLACE INTO gone_chats (id, title, agent) SELECT id, title, agent FROM sessions WHERE id = ?',
@@ -708,6 +715,19 @@ export function openDb(home: string) {
         .query<QueuedDbRow, Bind>('SELECT * FROM queued_messages WHERE session_id = ? ORDER BY ord')
         .all(session)
         .map(toQueued),
+    alarm(session: SessionId): AlarmRow | undefined {
+      const r = db.query<{ json: string }, Bind>('SELECT json FROM alarms WHERE session_id = ?').get(session)
+      return r ? (JSON.parse(r.json) as AlarmRow) : undefined
+    },
+    alarms: () =>
+      db
+        .query<{ session_id: SessionId; json: string }, Bind>('SELECT session_id, json FROM alarms')
+        .all()
+        .map((r) => [r.session_id, JSON.parse(r.json) as AlarmRow] as const),
+    setAlarm: (session: SessionId, r: AlarmRow | null) =>
+      void (r
+        ? db.query('INSERT OR REPLACE INTO alarms (session_id, json) VALUES (?, ?)').run(session, JSON.stringify(r))
+        : db.query('DELETE FROM alarms WHERE session_id = ?').run(session)),
     enqueue(session: SessionId, r: Omit<QueuedRow, 'ord'>) {
       db.query(`
         INSERT INTO queued_messages (id, session_id, ord, text, images, files, rid, at)

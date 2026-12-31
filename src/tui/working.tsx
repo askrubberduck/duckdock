@@ -1,6 +1,6 @@
 import { poolWaits } from '../client/box/box.ts'
 import { todoCount } from '../client/chat/steps.ts'
-import type { TurnLine } from '../client/chat/transcript.ts'
+import { alarmText, type TurnLine } from '../client/chat/transcript.ts'
 import { spinFrame, useElapsed, useTick } from '../client/clock.ts'
 import { statFoot } from '../client/look.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -69,7 +69,8 @@ export function Working({
         {mark} {what ? cut(what, width - tail.length - 2) : total}
         {line.k === 'work' && line.pool && ` · ${poolWaits(line.pool)}`}
         {n && ` · ${t('turn.todos', { done: n.done, total: n.total })}`}
-        {line.k === 'bg' && ` · ${tn('turn.bg', line.n)}`}
+        {line.k === 'bg' && line.n > 0 && ` · ${tn('turn.bg', line.n)}`}
+        {line.k === 'bg' && line.alarm && ` · ${alarmText(line.alarm)}`}
         {f && f.files > 0 && (
           <>
             {` · ${tn('count.files', f.files)} `}

@@ -33,6 +33,7 @@ import {
   kindsFor,
   LOOK_MINUTES,
   mergesOf,
+  goesOn,
   midTurn,
   NO_JOB,
   OWN_USD,
@@ -170,7 +171,7 @@ export const listed = (rows: readonly HelperRow[], open?: HelperId) => rows.filt
 export const taskAsks = (r: HelperRow) =>
   r.tasks.filter((s) => s.status === 'needs-approval' && (s.question || s.approval))
 export const botNeeds = (r: HelperRow) => taskAsks(r).length + +!!r.state?.ask + +(r.talk?.status === 'needs-approval')
-export const works = (s: Session) => midTurn(s.status) || !!s.bg
+export const works = (s: Session) => midTurn(s.status) || goesOn(s)
 // A bot's row in the sidebar: its dot and its end.
 export const botDot = (r: HelperRow) =>
   !r.up ? '' : botNeeds(r) || spent(r) ? 'warn' : [r.talk, ...r.tasks].some((s) => s && works(s)) ? 'run' : ''

@@ -133,6 +133,7 @@ export type Via = {
   // into a running turn too.
   queue?: true
   unasked?: true // not the human's own act now: queued, it does not let a paused queue go
+  alarm?: true // what the chat waited for came (hostd/alarms.ts): not the human's words
   calm?: true // queued, it waits for the turn's end: no steer (an artifact comment's commentWake idle)
   fromQueue?: { row: QueuedRow; steer?: true; handed: () => void }
   receipt?: true // send awaits the agent's receipt, its failure a rejection: session.fork ask's, which then removes the aside
@@ -180,6 +181,7 @@ export type Ctx = Deps & {
   eventAt(s: Session, seq: number, max: number): void
   liveSecrets(id: SessionId): Record<string, string> | undefined
   bgOf(id: SessionId): number
+  onGoing(id: SessionId): boolean // goesOn, read without its row
   dropFiles(s: Session): void // a chat's images and attachments
   imageOf(id: SessionId, image: string): Result<'session.image'>
   nativeRunning(id: SessionId, but?: string): number // the agent's own subagents that run now (sessions/peers.ts' check)
@@ -399,6 +401,7 @@ export function createSessions({
     ...artifacts,
     ...box,
     ...heavy,
+    onGoing: (id: SessionId) => cx.onGoing(id),
     bgOf: (id: SessionId) => cx.bgOf(id), // the factory's: a builder with background tasks is not done
     peerResult: (id: SessionId, reader: SessionId) => cx.peerResult(id, reader), // a bot's look
     privateTurn: (id: SessionId, seq: number, reader: SessionId) => cx.privateTurn(id, seq, reader), // a bot's look

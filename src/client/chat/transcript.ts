@@ -2,6 +2,8 @@
 // one item, steps collapsed into groups, a turn's duration, an item's open key and where a lane card goes.
 import { t, tn } from '../../i18n/index.ts'
 import {
+  type Alarm,
+  goesOn,
   midTurn,
   REFS_HEAD,
   type ApprovalDecision,
@@ -15,6 +17,7 @@ import {
 import { boardSayOf, boardSeen, type BoardRun, type BoardSay, placeRuns } from '../board/board.ts'
 import { agentName } from '../look.ts'
 import { deliveredOf, isAgentTool, noticeLine, shownEvents, switchLine } from '../store.ts'
+import { clock } from '../time.ts'
 import {
   callRuns,
   doneStep,
@@ -427,16 +430,19 @@ export type TurnLine =
   | { k: 'compact' }
   | { k: 'ask'; plan: boolean }
   | { k: 'off' }
-  | { k: 'bg'; n: number }
+  | { k: 'bg'; n: number; alarm?: Alarm }
+// What wakes the chat (Session.alarm).
+export const alarmText = (a: Alarm) =>
+  a.prs ? t('turn.alarmPrs', { prs: a.prs.map((n) => `#${n}`).join(', ') }) : t('turn.alarmAt', { at: clock(a.at) })
 export function turnLine(
-  s: Pick<Session, 'status' | 'bg' | 'todos' | 'planSeq' | 'poolWait'>,
+  s: Pick<Session, 'status' | 'bg' | 'todos' | 'planSeq' | 'poolWait' | 'alarm'>,
   connected: boolean,
   last?: SessionEvent,
 ): TurnLine | undefined {
-  if (!midTurn(s.status) && !s.bg) return undefined
+  if (!midTurn(s.status) && !goesOn(s)) return undefined
   if (!connected) return { k: 'off' }
   if (s.status === 'needs-approval') return { k: 'ask', plan: s.planSeq !== undefined }
-  if (s.status !== 'working') return { k: 'bg', n: s.bg! }
+  if (s.status !== 'working') return { k: 'bg', n: s.bg ?? 0, ...(s.alarm && { alarm: s.alarm }) }
   if (last?.type === 'notice' && last.kind === 'retry') return { k: 'retry', text: noticeLine(last).text }
   if (last?.type === 'notice' && last.kind === 'compact') return { k: 'compact' }
   const todos = openTodos(s)
@@ -630,7 +636,7 @@ export const heldMessages = (events: SessionEvent[]) => waiting(events).filter((
 // through them (recall: index 0 the newest; -1 the draft). null: the key stays the textarea's (a line to move to, or
 // nothing further back or forward).
 export const sentTexts = (events: SessionEvent[]) =>
-  events.flatMap((e) => (e.type === 'user' && !e.origin ? [e.text] : [])).reverse()
+  events.flatMap((e) => (e.type === 'user' && !e.origin && !e.alarm ? [e.text] : [])).reverse()
 export function recall(n: number, i: number, up: boolean, row: number, rows: number): number | null {
   if (up ? row > 0 : row < rows - 1) return null
   const j = Math.max(-1, Math.min(n - 1, i + (up ? 1 : -1)))
