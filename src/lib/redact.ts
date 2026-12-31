@@ -230,6 +230,16 @@ export function safeAt(raw: string, lines: [string, string][], p: number, dir: '
   return inPair(raw, p) ? p + (dir === 'back' ? -1 : 1) : p
 }
 
+// raw up to the start of a secret it may end in the middle of, a multi-line one's first lines too: for text still being
+// written, redacted afterwards. A whole secret at its end stays whole.
+export function settledText(raw: string, lines: [string, string][]): string {
+  let at = raw.length
+  for (const [, v] of lines)
+    for (let n = Math.min(v.length - 1, raw.length); n > raw.length - at; n--)
+      if (raw.endsWith(v.slice(0, n))) at = raw.length - n
+  return raw.slice(0, safeAt(raw, lines, at, 'forward'))
+}
+
 // A question's answers as stored: a secret question's typed answer hidden.
 export const maskAnswers = (qs: Question[], answers: string[][]) =>
   answers.map((a, i) => (qs[i]?.secret ? a.map(() => '•••') : a))

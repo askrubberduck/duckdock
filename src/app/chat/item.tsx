@@ -861,7 +861,7 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
   const ch = s.change
   const cmd = str((input as { command?: unknown } | null)?.command)
   const shell = s.kind === 'shell',
-    live = liveOf(compact ? undefined : k, x.id, x.call?.ts, spin)
+    live = liveOf(compact && !shell ? undefined : k, x.id, x.call?.ts, spin)
   const why = failReason(s.error, shell && x.result && s.ms !== undefined ? code : undefined)
   const decision = x.decision && ((x.ans && answeredBy(x.ans)) ?? t(`decision.${x.decision}`))
   const l = stepLook(s, spin, asking, bad)

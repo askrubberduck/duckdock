@@ -147,6 +147,7 @@ function GroupBody({
                 syntax={rest.syntax}
                 width={rest.width}
                 turn={rest.turn}
+                live={x?.live(k.id)}
                 bg={!!x?.bg(k.id)}
               />
             </box>
@@ -554,12 +555,20 @@ export const Entry = memo(
         )
         if (compact)
           return (
-            <box
-              flexDirection="row"
-              flexShrink={0}
-            >
-              {head}
-            </box>
+            <>
+              <box
+                flexDirection="row"
+                flexShrink={0}
+              >
+                {head}
+              </box>
+              {shell && runs && (
+                <Live
+                  id={i.id}
+                  tail={live}
+                />
+              )}
+            </>
           )
         return (
           <box

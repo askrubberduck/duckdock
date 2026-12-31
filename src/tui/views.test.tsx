@@ -438,7 +438,7 @@ test('a closed group shows the latest message and tool while its turn runs, its 
   }
 })
 
-test("an open fold's steps get what the screen knows of each call by its id: output tails, a background task, a part not shown", async () => {
+test("a fold's steps, open or closed, get what the screen knows of each call by its id: output tails, a background task, a part not shown", async () => {
   const [g] = turnsOf(
     (
       [
@@ -454,7 +454,7 @@ test("an open fold's steps get what the screen knows of each call by its id: out
   ).flatMap((x) => x.shown)
   if (g?.k !== 'group') throw new Error('no fold')
   const dumped: number[] = []
-  const E = () => {
+  const E = ({ open }: { open: boolean }) => {
     const r = useRenderer()
     const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
     return (
@@ -469,7 +469,8 @@ test("an open fold's steps get what the screen knows of each call by its id: out
         <Entry
           i={g}
           pending={false}
-          open
+          open={open}
+          turn={!open} // closed, it shows what runs in the live turn
           opens={new Map()} // its steps closed: one row each
           syntax={st}
           width={70}
@@ -477,7 +478,11 @@ test("an open fold's steps get what the screen knows of each call by its id: out
       </StepsLive.Provider>
     )
   }
-  const s = await testRender(<E />, { width: 70, height: 30 })
+  const shut = await testRender(<E open={false} />, { width: 70, height: 30 })
+  await act(async () => void (await shut.renderOnce()))
+  expect(shut.captureCharFrame()).toMatch(/make a[^]*out of a[^]*make b[^]*out of b/)
+  shut.renderer.destroy()
+  const s = await testRender(<E open />, { width: 70, height: 30 })
   await act(async () => {
     await s.renderOnce()
   })

@@ -313,6 +313,7 @@ test('a running command shows its live lines; ended, none of them, and its exit 
         { type: 'user', text: 'go' },
         { type: 'turn_start', turn: 1 },
         { type: 'tool_call', id: 't', name: 'Bash', input: { command: 'npm test' } },
+        { type: 'tool_call', id: 'r', name: 'Read', input: { file_path: 'a' } }, // two calls: a closed group's rows
       ),
       'working',
     )

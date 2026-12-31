@@ -1,7 +1,7 @@
 // The live output of a chat: its commands' and blocks' streams, and its background tasks' output.
 import { closeSync, constants, fstatSync, openSync, readSync, realpathSync, statSync } from 'node:fs'
 
-import { capRedacted, redactStream, safeAt } from '../../lib/redact.ts'
+import { capRedacted, redactStream, safeAt, settledText } from '../../lib/redact.ts'
 import {
   LIVE_CAP,
   OUTPUT_LINES,
@@ -203,16 +203,11 @@ export function createOutput(
           }
         }
         const at = safeAt(raw, lines, more > i ? buf.subarray(i, more).toString('utf8').length : 0, 'forward')
-        if (!x) {
-          // a running call's, as liveOut: the start of a secret still being written waits
-          let text = ''
-          redactStream(
-            () => lines,
-            (d) => (text += d),
-            1,
-          )(raw.slice(at))
-          return { text: outputTail(text), truncated: st.size > OUTPUT_TAIL }
-        }
+        if (!x)
+          return {
+            text: outputTail(redact(settledText(raw.slice(at), lines), l!.secrets)),
+            truncated: st.size > OUTPUT_TAIL,
+          }
         return { text: redact(raw.slice(at), l!.secrets), truncated: st.size > TASK_TAIL }
       } finally {
         closeSync(fd)

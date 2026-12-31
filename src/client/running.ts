@@ -6,7 +6,7 @@ import { traitsOf } from '../agents.ts'
 import { tn, type MsgKey } from '../i18n/index.ts'
 import type { BgTask, Session } from '../protocol.ts'
 import { current } from './events.ts'
-import { onScreen, rows, setOutput, state, taskList, type Key } from './store.ts'
+import { onScreen, rows, setOutput, state, taskList, taskRuns, type Key } from './store.ts'
 
 // text: its description; task: its background task; script: its id
 export interface RunLine {
@@ -127,7 +127,8 @@ export function followCall(k: Key | null | undefined, id: string) {
   return pollTask(
     { status: 'running' },
     async () => {
-      if (!current || !onScreen(k)) throw new Error('not on screen')
+      if (taskRuns(k, id)) setOutput(k, id, '') // moved to the background: the tasks show its output
+      if (!current || !onScreen(k) || taskRuns(k, id)) throw new Error('nothing to read')
       return (await current.call(r.host.name, 'session.taskOutput', { session: r.session.id, task: id })).text
     },
     (text) => text && setOutput(k, id, text), // empty: the file went just before the result

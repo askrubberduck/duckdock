@@ -508,7 +508,7 @@ test("live events: appended in seq order, blocks grow at their end, output tails
   {
     // claude's running command is asked for its tail only while its chat is on screen (DD-256)
     jest.useFakeTimers()
-    const { client, emit, sessions } = fake('of', { l: [] })
+    const { client, push, emit, sessions } = fake('of', { l: [] })
     const asked: string[] = []
     const events = client.call
     client.call = (async (h: string, m: string, p: any) =>
@@ -535,6 +535,12 @@ test("live events: appended in seq order, blocks grow at their end, output tails
     see(null)
     await secs(4)
     expect(asked).toEqual(['c'])
+    see(k)
+    sessions[0]!.tasks = [{ id: 'b', kind: 'bash', description: 'make', tool: 'c', status: 'running', startedAt: 1 }]
+    push({ type: 'hosts' })
+    await secs(4)
+    expect([asked, state.outputs.get('of/l#c')]).toEqual([['c'], '']) // moved to the background
+    see(null)
     stop!()
     jest.useRealTimers()
   }
