@@ -93,7 +93,7 @@ async function fakeOpencode(
         log.push(e)
         order.push(e.type)
         if (e.type === 'approval_request' && held.push(e.id) >= (o.hold ?? 1))
-          for (const id of held.splice(0)) a.approve(id, o.decide ?? 'allow')
+          for (const id of held.splice(0)) a.approve(id, o.decide ?? 'allow', 'why')
         if (e.type === 'turn_complete') resolve()
       },
       beforeTool: async () => (await Bun.sleep(50), void order.push('checkpoint')),
@@ -662,8 +662,8 @@ test('opencode never: rejected, and so is a later ask the same patterns cover, u
   const { log, reqs } = await fakeOpencode('ask', 'twice', { decide: 'never' })
   expect(log.filter((e) => e.type === 'approval_request').map((e) => e.id)).toEqual(['per_a']) // echo b matches echo *
   expect(
-    reqs.filter((r) => r.path.includes('/permission/')).map((r) => `${r.path.split('/')[5]} ${r.body.decision}`),
-  ).toEqual(['per_a reject', 'per_b reject'])
+    reqs.filter((r) => r.path.includes('/permission/')).map((r) => `${r.path.split('/')[5]} ${r.body.message}`),
+  ).toEqual(['per_a why', 'per_b undefined']) // a reject without the reason ends the turn
 })
 
 test('opencode: an ask not of its shape is rejected, so its turn never waits on it, and is an error in the chat', async () => {

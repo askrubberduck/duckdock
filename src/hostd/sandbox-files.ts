@@ -1,9 +1,11 @@
-// Whether a call of an agent's own file tools writes to a git folder. In a sandbox it may not: git reads its config and
-// hooks there and starts programs from them on the host, for git_run, for duckdock's own diffs and for the human.
+// Where the agent's own file tools may write in a sandbox: in the chat's folder, but in no git folder. What they write
+// elsewhere can start a program on the host (a shell's startup file, git's global config), and so can git's config and
+// hooks in the repository, for git_run, for duckdock's own diffs and for the human.
 import { readlinkSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 
 import { gitDirs } from '../node/git.ts'
+import { fromHome } from '../node/proc.ts'
 import { isObj } from '../schema/settings.ts'
 import { dotGit, inside } from './path.ts'
 
@@ -33,12 +35,17 @@ function real(path: string, left = 40): string {
     }
   }
 }
-// The first such path; dir: the chat's folder.
-export function gitFile(dir: string, tool: string, input: unknown): string | undefined {
+// Why not, for the first such path. dir: the chat's folder; plans: where the agent keeps the plans of its plan mode.
+export function refusedFile(dir: string, tool: string, input: unknown, plans?: string): string | undefined {
   if (!WRITES.test(tool)) return
   const at = gitDirs(dir),
     own = at ? [real(at.own), real(at.common)] : []
-  return pathsIn(input).find((p) =>
-    [resolve(dir, p), real(resolve(dir, p))].some((x) => x.split(sep).some(dotGit) || own.some((d) => inside(d, x))),
-  )
+  const roots = [dir, ...(plans ? [plans] : [])].map((x) => real(x))
+  for (const p of pathsIn(input)) {
+    const path = resolve(dir, fromHome(p)), // an agent may read ~ as the home
+      to = real(path)
+    if ([path, to].some((x) => x.split(sep).some(dotGit) || own.some((d) => inside(d, x))))
+      return `${p} is in a git folder`
+    if (!roots.some((d) => inside(d, to))) return `${p} is outside the chat's folder`
+  }
 }

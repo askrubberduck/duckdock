@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { fake } from '../../adapters/fake.ts'
 import { git } from '../../node/git.ts'
 import { limits } from '../../node/limits.ts'
+import { agentHome } from '../../node/proc.ts'
 import {
   ALIVE,
   type Automation,
@@ -325,16 +326,20 @@ test('an agent in a sandbox has no shell on the host, and its git runs no progra
     return [JSON.stringify(id).includes(ran), await open]
   }
   const top = (await git(w.dir, ['rev-parse', '--absolute-git-dir'])).trim()
-  // the agent's own file tools write to no git folder, by a link or in a patch either
+  // the agent's own file tools write in the chat's folder alone, and to no git folder, by a link or in a patch either
   symlinkSync(join(top, 'hooks/new'), join(w.dir, 'link'))
   const writes = async (tool: string, input: object, { token } = one) =>
     !(await call<Result<'session.denied'>>('session.denied', { token, id: 'w', tool, input })).deny
   const patch = { patch: { command: '*** Begin Patch\n*** Add File: a\n+x\n*** Move to: sub/.GIT/config\n' } }
-  for (const x of [{ file_path: '.git' }, { file_path: join(top, 'config') }, { file_path: 'link' }, patch])
+  symlinkSync(dir, join(w.dir, 'out'))
+  const plan = join(agentHome('claude', process.env), 'plans/a.md')
+  const off = ['.git', join(top, 'config'), 'link', '~/.zshrc', '../a', 'out/a', join(plan, '../../settings.json')]
+  for (const x of [...off.map((file_path) => ({ file_path })), patch])
     expect([x, await writes('Edit', x), await writes('Edit', x, own)]).toEqual([x, false, true])
   expect(await writes('edit', { patterns: ['a.txt', '.git/config'] })).toBe(false)
   expect(await writes('Write', { file_path: '.gitignore', content: '*** Add File: .git/x' })).toBe(true)
-  rmSync(join(w.dir, 'link'))
+  expect(await writes('Write', { file_path: plan })).toBe(true)
+  for (const x of ['link', 'out']) rmSync(join(w.dir, x))
   await git(w.dir, ['config', 'filter.x.clean', `touch ${ran}; cat`])
   expect(await asked('git status', 'deny')).toEqual([true, 'refused'])
   expect(existsSync(ran)).toBe(false)
