@@ -7,6 +7,7 @@ import type { MockInput } from '@opentui/core/testing'
 import { useState } from 'react'
 
 import type { LastOpen } from '../client/last.ts'
+import { clockSec } from '../client/time.ts'
 import type { Client } from '../client/types.ts'
 import type { RemoteStatus } from '../serve/remote/cli.ts'
 
@@ -103,7 +104,7 @@ export async function appHarness(
   // As main.tsx's: /log's activity, the client's calls logged there. Each call also lands in calls.
   const activity: string[] = []
   const logActivity = (line: string) => {
-    activity.push(`${new Date().toTimeString().slice(0, 8)} ${line}`)
+    activity.push(`${clockSec(Date.now())} ${line}`)
     if (activity.length > 500) activity.shift()
     store.changed()
   }

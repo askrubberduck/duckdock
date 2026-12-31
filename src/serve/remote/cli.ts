@@ -7,6 +7,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { PREFS, dockCopied, dockCopyMark, readRemote, writePrefs } from '../../client/prefs.ts'
+import { dateTimeText, fmtTime } from '../../client/time.ts'
 import { type WayId, WAYS } from '../../lib/client-choices.ts'
 import { bareHost } from '../../lib/https-origin.ts'
 import { Duration } from '../../lib/time.ts'
@@ -340,7 +341,7 @@ const relayWhy = (t: RelayTrouble) => {
   if (t.kind === 'udp') return 'this network lets no UDP out'
   const { limit: l } = t
   if (l.of === 'off') return 'the service gives no access now'
-  return `${l.of === 'day' ? `the ${l.gb} GB of today are` : 'the traffic of this month is'} used up, till ${new Date(l.until).toLocaleString()}`
+  return `${l.of === 'day' ? `the ${l.gb} GB of today are` : 'the traffic of this month is'} used up, till ${fmtTime(l.until)}`
 }
 const say = (s: RemoteStatus) =>
   console.log(
@@ -359,7 +360,7 @@ const say = (s: RemoteStatus) =>
 const USAGE =
   'usage: duckdock remote pair [name] [--way rtc|proxy] | devices | rename <id> <name> | revoke <id> | terminal <id> on|off | screen <id> on|off | log [id] | enable | disable | status | addr (JSON on stdin: {port?, host?, proxy?, direct?, anywhere?, relay?}, null: unset)  [--json]'
 const asWay = (s?: string) => WAYS.find((w) => w === s)
-const when = (ms: number | null) => (ms ? new Date(ms).toLocaleString() : 'never')
+const when = (ms: number | null) => (ms ? fmtTime(ms) : 'never')
 
 export async function main(argv: string[]) {
   const json = argv.includes('--json'),
@@ -414,9 +415,7 @@ export async function main(argv: string[]) {
     }
     case 'log': {
       for (const a of openDevices().actions(50, rest[0]).reverse())
-        console.log(
-          `${new Date(a.at).toLocaleString()}  ${a.device}  ${a.refused ? 'REFUSED ' : ''}${a.op}  ${a.params}`,
-        )
+        console.log(`${dateTimeText(a.at)}  ${a.device}  ${a.refused ? 'REFUSED ' : ''}${a.op}  ${a.params}`)
       return
     }
     case 'enable':

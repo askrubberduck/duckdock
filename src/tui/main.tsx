@@ -27,6 +27,7 @@ import { scope } from '../client/scope.ts'
 import { openState } from '../client/state.ts'
 import { changed, connect, flushSeen } from '../client/store.ts'
 import { setTrackers } from '../client/tickets/links.ts'
+import { clockSec } from '../client/time.ts'
 import { type Client } from '../client/types.ts'
 import { t, setLang, tn } from '../i18n/index.ts'
 import { procStats } from '../node/proc.ts'
@@ -49,7 +50,7 @@ const remotePanel = panel() // /devices: serve --remote's, wherever it runs
 // Notices too (notices.ts), taken on each store change.
 const activity: string[] = []
 function pushActivity(line: string) {
-  activity.push(`${new Date().toTimeString().slice(0, 8)} ${line}`)
+  activity.push(`${clockSec(Date.now())} ${line}`)
   if (activity.length > 500) activity.shift()
 }
 function logActivity(line: string) {
