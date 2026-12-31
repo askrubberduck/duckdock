@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
+import { channel } from '../../adapters/claude-channel.ts'
 import { updateCmd } from '../../install-cmd.ts'
 import { viaOf } from '../../node/versions.ts'
 import type { ToolStatus } from '../../protocol.ts'
@@ -201,6 +202,22 @@ test('an agent over ACP: its own npm package is offered and updated, never the l
   expect(await toolUpdates(acp, latest, get)).toEqual({ latest: { 'acp:gemini': '99.0.0' } })
   const cmd = (a: keyof typeof acp) => updateCmd(a, acp[a]?.via)?.slice(-2) ?? null
   expect([cmd('acp:gemini'), cmd('acp:launched'), cmd('acp:by-hand')]).toEqual([[pkg, 'latest'], null, null])
+})
+
+test("claude's channel: the user's, then the managed file, then its drop-ins in name order; an unknown one is as unset", () => {
+  const at = (f: string) => join(dir, 'claude-channel', f)
+  mkdirSync(at('managed-settings.d'), { recursive: true })
+  const cases = [
+    ['settings.json', 'beta', { channel: 'latest' }],
+    ['settings.json', 'stable', { channel: 'stable' }],
+    ['managed-settings.json', 'latest', { channel: 'latest', managed: true }],
+    ['managed-settings.d/20-b.json', 'stable', { channel: 'stable', managed: true }],
+    ['managed-settings.d/10-a.json', 'latest', { channel: 'stable', managed: true }],
+  ] as const
+  for (const [file, autoUpdatesChannel, want] of cases) {
+    writeFileSync(at(file), JSON.stringify({ autoUpdatesChannel }))
+    expect(channel({ CLAUDE_CONFIG_DIR: at('') }, at('managed-settings.json'))).toEqual(want)
+  }
 })
 
 test("tool.updates: the installed version against the npm tag of the agent's channel", async () => {
