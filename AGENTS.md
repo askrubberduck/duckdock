@@ -18,12 +18,12 @@ Run the tests of the zone that you edited, not the full set:
 | `src/hostd/**`                                                      | `bun run test:hostd`                      |
 | Any other file in `src/` (`client`, `serve`, `lib`, `node`…) | the test files that import a changed module: `bun test <files>`. CI runs all of `test:core` |
 | More than one zone                                                  | the run of each zone above, never `bun run test` |
-| `src/protocol.ts`, `src/protocol/**`, `src/test-setup.ts`, a harness (`src/hostd/hostd-harness.ts` too), `package.json`   | `bun run test:all`                        |
+| `src/protocol.ts`, `src/protocol/**`, `src/test-setup.ts`, a harness (`src/hostd/hostd-harness.ts` too), `package.json`   | the tests beside the changed file and those of the behaviour that you changed: `bun test <files>`. CI runs every zone |
 
 - `package.json` selects tmux tests by name. Name each new `tuiHarness` test
   `src/tui/tui-*.test.ts`. Give no other test such a name.
 - Commit only the kinds of test that `.agents/rules/tests.md` allows, never TDD steps. Read it before you add a test.
-- Outside the table's last row, run `bun run test:all` only one time, before a release.
+- Run `bun run test:all` only before a release, one time. For a PR, CI runs the zones that the change can break.
 - CI (`check.yml`) runs `check`, `test:ui` and `test:core` on Ubuntu. If a PR can break hostd or the TUI, CI
   also runs their tests (`slow`). A failed test in `slow` is a red check too. The job's summary lists it. Do not
   merge on it.
