@@ -242,9 +242,9 @@ A sandbox, for code that you do not trust:
 - `git`, `gh` and `glab` run on the chat's host, by `git_run` (`src/hostd/git-line.ts`, `src/hostd/server/git-run.ts`). It
   takes one command from a list, starts no shell, and refuses the options that run a program. The repository's hooks and
   its file monitor are off, and a remote that is a folder is refused, as its hooks would run. The agent's
-  own file tools do not write into a git folder (`src/hostd/git-files.ts`). opencode needs version 2.4.4 for that. Your
-  repository's config can name a program too. So duckdock asks you before `git_run` uses a program that this config, a
-  submodule's config, or a stopped merge, rebase or cherry-pick names (`src/hostd/git-config.ts`). Your yes holds for that chat
+  own file tools write only in the chat's folder, and into no git folder there (`src/hostd/sandbox-files.ts`). Claude Code
+  also writes its plans to its own plans folder. opencode needs version 2.4.4 for this check. Your repository's
+  config can name a program too. So duckdock asks you before `git_run` uses a program that this config, a submodule's config, or a stopped merge, rebase or cherry-pick names (`src/hostd/git-config.ts`). Your yes holds for that chat
   and that value, for a day at most. The command does not fetch, push or check out submodules. When a rule for `gh` or `glab` asks or denies, a call of its `api` asks too, unless it only reads. Your own
   config, global and system, is not checked. A chat that only reads, or that is in plan mode, gets the reading commands alone. Your
   permission rules hold for it, in `bypass` too.

@@ -25,6 +25,8 @@ export interface AgentTraits {
   plan: boolean | 'asked'
   // Or the pick that is its plan mode: AgentOption id -> value id (planning).
   planPick?: Record<string, string>
+  // It writes the plan as a file in this folder of its home dir.
+  planDir?: string
   // It has a read-only mode (claude without write tools, codex's sandbox), so it may review a factory item.
   reviews: boolean
   // hostd reads its usage from its transcripts, so a chat of it with turns and no usage is a missing one.
@@ -132,6 +134,7 @@ export const AGENT_TRAITS = {
     homeDir: '.claude',
     anthropic: true,
     plan: true,
+    planDir: 'plans',
     reviews: true,
     transcripts: true,
     commands: true,

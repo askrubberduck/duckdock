@@ -1,9 +1,9 @@
 // The live chats (lives): their adapters and events, turns, asks, background tasks, shell runs and titles.
-import { basename } from 'node:path'
+import { basename, join } from 'node:path'
 
 import { zeroTokens } from '../../adapters/turn-usage.ts'
 import { usageLimit } from '../../adapters/usage-limit.ts'
-import { canSteerQueued, compactCheck, compactText, traitsOf } from '../../agents.ts'
+import { canSteerQueued, compactCheck, compactText, isAgent, traitsOf } from '../../agents.ts'
 import { flights } from '../../lib/cache.ts'
 import type { Lifetime } from '../../lib/lifetime.ts'
 import { capHead, capRedacted } from '../../lib/redact.ts'
@@ -12,6 +12,7 @@ import { Duration } from '../../lib/time.ts'
 import { git } from '../../node/git.ts'
 import { checkImages, createImages } from '../../node/images.ts'
 import { eventBytes } from '../../node/limits.ts'
+import { agentHome } from '../../node/proc.ts'
 import { mark } from '../../node/watchdog.ts'
 import {
   canAutoAnswerApproval,
@@ -54,8 +55,8 @@ import { MAX_SEND } from '../../schema/params/params.ts'
 import type { PermissionRule } from '../../schema/settings.ts'
 import { BOT_RID, isRunRid } from '../automation/chats.ts'
 import { chargeOf, unpriced } from '../factory/policy/policy.ts'
-import { gitFile } from '../git-files.ts'
 import { gitReads } from '../git-line.ts'
+import { refusedFile } from '../sandbox-files.ts'
 import { termVerdict } from '../term-rules.ts'
 import { recordUsage, settleAccount } from '../usage/usage.ts'
 import { createAgent } from './agent.ts'
@@ -418,17 +419,21 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     })
   }
   // Why a sandbox chat's own file tool may not make this call. Its result shows the text in the chat.
-  function gitWrite(s: Session, tool: string, input: unknown): string | undefined {
-    const file = mods().boxFor(s)?.sandbox && gitFile(s.workspace.dir, tool, input)
-    return file ? `Not done: ${file} is in a git folder, and a chat in a sandbox does not write there.` : undefined
+  function noWrite(s: Session, tool: string, input: unknown): string | undefined {
+    if (!mods().boxFor(s)?.sandbox) return
+    const { planDir } = traitsOf(s.agent)
+    const env = { ...process.env, ...lives.get(s.id)?.opts?.env }
+    const plans = planDir && isAgent(s.agent) ? join(agentHome(s.agent, env), planDir) : undefined
+    const why = refusedFile(s.workspace.dir, tool, input, plans)
+    return why && `Not done: ${why}, and a chat in a sandbox does not write there.`
   }
   // AdapterStart.denied: why a deny rule refuses a call that the agent did not ask about; the chat shows it as an ask's.
   // In every permission mode: a chat set to ask in the middle of a turn may ask only from the next one (codex).
   function denied(id: SessionId, { id: call, tool, input }: DeniedCall): string | undefined {
     const s = db.get(id)
     if (!s || HOSTD_RULES.has(bareToolName(tool) ?? '')) return
-    const inGit = gitWrite(s, tool, input)
-    if (inGit) return inGit
+    const no = noWrite(s, tool, input)
+    if (no) return no
     let rules: readonly PermissionRule[]
     try {
       rules = settings.commandRules(s.workspace.projectId)
@@ -534,8 +539,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         })
       }
       if (q?.closed) return closedEarly(id, l, e, q.closed.allowed)
-      const inGit = gitWrite(must(id), e.tool, e.input)
-      if (inGit) return void l.adapter?.then((a) => a.approve(e.id, 'deny', inGit))
+      const no = noWrite(must(id), e.tool, e.input)
+      if (no) return void l.adapter?.then((a) => a.approve(e.id, 'deny', no))
       const ours = canAutoAnswerApproval(e)
       const own = bareToolName(e.tool),
         rules = ours ? settings.commandRules(must(id).workspace.projectId) : []

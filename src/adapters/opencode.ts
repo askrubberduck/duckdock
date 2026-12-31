@@ -555,6 +555,9 @@ async function start(from: AdapterStart): Promise<Adapter> {
       // gone: a reject closed the other asks of its message too
       if (!(e instanceof OpenCodeHttpError && e.status === 404)) fail(e)
     })
+  // A reject closes the asks still open of its message too: with a reason, after its parallel calls got their yes.
+  const answer = (q: Parameters<typeof reply>[0], decision: 'once' | 'reject', why?: string) =>
+    why ? setTimeout(() => void reply(q, decision, why), 100) : reply(q, decision)
   type Form = { fields: OcFormField[]; sessionID?: string | null }
   const forms = new Map<string, Form>() // asked forms by id
   const formAt = (id: string, f?: Form) => `/api/session/${f?.sessionID ?? st.sid}/form/${id}`
@@ -598,8 +601,7 @@ async function start(from: AdapterStart): Promise<Adapter> {
       }
       if (opts.permission === 'bypass' || granted(grants, q)) {
         const why = opts.denied?.check({ id: q.id, tool: q.action, input })
-        // a reject closes the asks still open of its message too: its parallel calls get their yes first
-        return void (why ? setTimeout(() => void reply(q, 'reject', why), 100) : reply(q, 'once'))
+        return void answer(q, why ? 'reject' : 'once', why)
       }
       // Its own id: one tool call can ask more than once (shell checks external_directory, then shell).
       pending.set(q.id, q)
@@ -881,7 +883,7 @@ async function start(from: AdapterStart): Promise<Adapter> {
           ? api('POST', `${formAt(id, f)}/reply`, { answer: formAnswer(f, answers) }).catch(fail)
           : cancelForm(id, f))
     },
-    approve(id, decision) {
+    approve(id, decision, message) {
       const q = pending.get(id)
       pending.delete(id)
       if (!q) return
@@ -893,7 +895,8 @@ async function start(from: AdapterStart): Promise<Adapter> {
             ...(decision === 'never' && { deny: true as const }),
           })),
         )
-      void reply(q, replyOf(decision))
+      const to = replyOf(decision)
+      void answer(q, to, to === 'reject' ? message : undefined)
     },
     // A manual compaction runs as its own execution; its events end the turn.
     compact() {
