@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { expect, jest, test } from 'bun:test'
 
 import {
   ACTIVITY,
@@ -14,6 +14,7 @@ import { until } from '../test-hostd.ts'
 import type { TicketList } from '../trackers/tickets.ts'
 import { tabbed } from './chat/children.ts'
 import { dismiss, notify, live, setNotices } from './notices.ts'
+import { followCall } from './running.ts'
 import { peekPrs, peekTickets } from './scope.ts'
 import {
   returnable,
@@ -48,7 +49,7 @@ import {
   type SeenStore,
   dockHub,
 } from './store.ts'
-import type { Client, ClientUpdate } from './types.ts'
+import { key, type Client, type ClientUpdate } from './types.ts'
 
 const marksOf1 = (host: string, sessions: Session[]) => marksOf([{ host, sessions }])
 
@@ -503,6 +504,39 @@ test("live events: appended in seq order, blocks grow at their end, output tails
     tail('d')
     emit('l', { type: 'turn_end', turn: 2 }, 7)
     expect(state.outputs.has('ot/l#d')).toBe(true)
+  }
+  {
+    // claude's running command is asked for its tail only while its chat is on screen (DD-256)
+    jest.useFakeTimers()
+    const { client, emit, sessions } = fake('of', { l: [] })
+    const asked: string[] = []
+    const events = client.call
+    client.call = (async (h: string, m: string, p: any) =>
+      m === 'session.taskOutput'
+        ? (asked.push(p.task), { text: 'line 1' })
+        : events(h, m as 'session.events', p)) as Client['call']
+    sessions[0]!.agent = 'claude'
+    connect(client)
+    const secs = async (n: number) => {
+      jest.advanceTimersByTime(n * 1000)
+      for (let i = 0; i < 9; i++) await Promise.resolve()
+    }
+    await secs(1)
+    const k = key('of', asSessionId('l'))
+    emit('l', { type: 'turn_start', turn: 1 }, 1)
+    emit('l', { type: 'tool_call', id: 'c', name: 'Bash', input: { command: 'make' }, kind: 'shell' }, 2)
+    see(null)
+    const stop = followCall(k, 'c')
+    await secs(4)
+    expect(asked).toEqual([]) // nobody looks
+    see(k)
+    await secs(2)
+    expect([asked, state.outputs.get('of/l#c')]).toEqual([['c'], 'line 1'])
+    see(null)
+    await secs(4)
+    expect(asked).toEqual(['c'])
+    stop!()
+    jest.useRealTimers()
   }
   {
     // a call a running background task carries on keeps its output tail past its turn

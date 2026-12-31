@@ -569,7 +569,12 @@ export const Entry = memo(
           >
             <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(own)}>{head}</Click>
             {decided}
-            {runs && <Live tail={live} />}
+            {runs && (
+              <Live
+                id={i.id}
+                tail={live}
+              />
+            )}
           </box>
         )
       }
@@ -633,7 +638,12 @@ export const Entry = memo(
             )}
           </Click>
           {decided}
-          {runs && <Live tail={live} />}
+          {runs && (
+            <Live
+              id={i.id}
+              tail={live}
+            />
+          )}
           {agent
             && (open ? (
               <box

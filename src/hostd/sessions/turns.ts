@@ -587,6 +587,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (q?.closed) return closedEarly(id, l, e, q.closed.allowed)
     }
     if (e.type === 'output') return liveOut(id, e.id, e.chunk, l.secrets)
+    if (e.type === 'output_file') return void (l.files ??= new Map()).set(e.id, e.path)
     if (e.type === 'delta') {
       if (settings.stream()) return liveText(id, l, e)
       // off: its block ends and stays ended, so a later on never shows it from its middle

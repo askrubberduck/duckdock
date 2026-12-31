@@ -123,6 +123,8 @@ export interface SessionMethods {
   // The last 16 KB of a Session.tasks entry's output, read on the host from the file the agent reported for that
   // task (never a path from the caller); with no file, the tail its call streamed (a codex terminal's, at most
   // 2 × OUTPUT_TAIL), kept while the task runs; else empty. Secrets redacted.
+  // task: also a running call's id (AgentTraits.callFile), for its last lines as Notifications.output has them; refused
+  // while the agent named no file for it.
   'session.taskOutput': { text: string; truncated: boolean }
   // Stops one running background task; its end arrives as a Session.tasks update.
   'session.stopTask': {}

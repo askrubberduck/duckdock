@@ -57,6 +57,7 @@ export interface Live {
   shells?: Map<string, () => void> // running session.shell runs: what stops each
   ran?: { command: string; output: string; exitCode: number | null }[] // ended since the last send, for its text
   outs?: Map<string, Out> // running shells' and tool calls' live output (liveOut), by their id
+  files?: Map<string, string> // running calls' output files (AdapterEvent output_file), by their id
   texts?: Map<string, LiveBlock> // blocks the agent is still writing (liveText), by their id
   textsDone?: Set<string> // the turn's blocks ended: a late delta of one starts none
   calls?: Set<string> // the turn's tool calls without a result yet, by their id (Session.restartCuts)

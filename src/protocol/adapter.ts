@@ -40,6 +40,9 @@ export type AdapterEvent =
   // A running tool call's output as it comes, raw (codex's commandExecution, its MCP calls' progress); hostd sends it on
   // as Notifications.output.
   | { type: 'output'; id: string; chunk: string }
+  // Where the agent writes a running call's output, for one that sends no output events (AgentTraits.callFile); hostd
+  // reads it when a client asks (session.taskOutput) and stores none of it.
+  | { type: 'output_file'; id: string; path: string }
   // The agent's text or thinking as it writes it, raw: id names the block it grows (its completed assistant_text or
   // thinking replaces it); hostd sends the block so far on as Notifications.live and stores none of it. parent: a
   // sub-agent's, as assistant_text's (its call's id); its own completed text or thinking replaces it.

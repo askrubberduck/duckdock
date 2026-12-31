@@ -73,6 +73,7 @@ export function createOutput(
   const outEnd = (l: Live | undefined, run: string) => {
     clearTimeout(l?.outs?.get(run)?.timer)
     l?.outs?.delete(run)
+    l?.files?.delete(run)
   }
   // A block the agent is still writing (AdapterEvent delta), redacted as it streams, to the chat's subscribers as what
   // it gained at most every LIVE_MS, whole every LIVE_FULL_MS. Its completed text or thinking (of its parent: the main
@@ -133,7 +134,8 @@ export function createOutput(
   const bgCall = (l: Live, run: string) =>
     [...(l.tasks?.values() ?? [])].some((x) => x.task.status === 'running' && x.task.tool === run)
   const callsEnd = (l: Live) => {
-    for (const run of l.outs?.keys() ?? []) if (!l.shells?.has(run) && !bgCall(l, run)) outEnd(l, run)
+    for (const run of [...(l.outs?.keys() ?? []), ...(l.files?.keys() ?? [])])
+      if (!l.shells?.has(run) && !bgCall(l, run)) outEnd(l, run)
     textsEnd(l)
     l.textsDone = undefined
   }
@@ -148,18 +150,19 @@ export function createOutput(
     async taskOutput(p: Params<'session.taskOutput'>) {
       must(p.session)
       const l = lives.get(p.session)
-      const x = l?.tasks?.get(p.task)
-      if (!x) throw new Error(`no task ${p.task} in session ${p.session}`)
-      if (!x.out) {
+      const x = l?.tasks?.get(p.task),
+        file = x ? x.out : l?.files?.get(p.task) // no task: a running call's
+      if (!x && !file) throw new Error(`no task ${p.task} in session ${p.session}`)
+      if (!file) {
         // no file: its call's output as it streamed (liveOut), redacted, while the task runs (a codex terminal)
-        const o = x.task.tool ? l?.outs?.get(x.task.tool) : undefined
+        const o = x?.task.tool ? l?.outs?.get(x.task.tool) : undefined
         return { text: o?.buf ?? '', truncated: !!o?.cut }
       }
       // The path is the agent's: never duckdock's own files, also not through a link or a parent swapped for one.
       const own = new Error(`task ${p.task} output is one of duckdock's own files`)
       let fd: number, real: string
       try {
-        real = realpathSync(x.out)
+        real = realpathSync(file)
         if (mods().ownFile(real)) throw own
         fd = openSync(real, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK) // a FIFO can't block us
       } catch (e) {
@@ -170,7 +173,7 @@ export function createOutput(
         const st = fstatSync(fd)
         let again: string, st2
         try {
-          again = realpathSync(x.out)
+          again = realpathSync(file)
           st2 = statSync(again)
         } catch {
           return { text: '', truncated: false }
@@ -181,7 +184,7 @@ export function createOutput(
         // secret its start falls in is dropped whole, and the part of one begun before the read is in what is dropped.
         // An agent's is its transcript: a longer tail, shown as a chat (whole lines only, redacted once parsed). ponytail:
         // parsed again on every read; keep the chat by offset if a poll of a long transcript shows.
-        const agent = x.task.kind === 'agent',
+        const agent = x?.task.kind === 'agent',
           tail = agent ? AGENT_TAIL : TASK_TAIL
         const lines = settings.secretLines(l!.secrets)
         const more = Math.max(0, Math.min(Math.max(0, ...lines.map(([, v]) => Buffer.byteLength(v))), st.size - tail))
@@ -200,6 +203,16 @@ export function createOutput(
           }
         }
         const at = safeAt(raw, lines, more > i ? buf.subarray(i, more).toString('utf8').length : 0, 'forward')
+        if (!x) {
+          // a running call's, as liveOut: the start of a secret still being written waits
+          let text = ''
+          redactStream(
+            () => lines,
+            (d) => (text += d),
+            1,
+          )(raw.slice(at))
+          return { text: outputTail(text), truncated: st.size > OUTPUT_TAIL }
+        }
         return { text: redact(raw.slice(at), l!.secrets), truncated: st.size > TASK_TAIL }
       } finally {
         closeSync(fd)
