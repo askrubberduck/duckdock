@@ -342,6 +342,9 @@ test('an agent in a sandbox has no shell on the host, and its git runs no progra
   const rules = { r: { decision: 'deny', prefix: [['git'], ['push']] } }
   await call('settings.setHost', { patch: { permissions: { rules } } })
   expect([await run('git push origin HEAD'), existsSync(ran)]).toEqual(['refused', false])
+  const gh = { decision: 'deny', prefix: [['gh'], ['pr'], ['merge']] }
+  await call('settings.setHost', { patch: { permissions: { rules: { ...rules, gh } } } })
+  expect((await asked('gh api -X PUT repos/o/r/pulls/1/merge', 'deny'))[1]).toBe('refused')
   await call('session.configure', { session: one.id, plan: true })
   expect([await run('git tag v1'), await run('git status -suno')]).toEqual(['refused', done])
   for (const e of [{ type: 'background', live: 1 }, { type: 'turn_complete' }] as const) own.emit(e)

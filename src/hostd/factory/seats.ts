@@ -35,7 +35,7 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
       dir && from && sha
         ? await git(
             dir,
-            ['diff', '--name-only', '--no-renames', '-z', `${from}...${sha}`],
+            ['diff', '--name-only', '--no-renames', '--ignore-submodules=none', '-z', `${from}...${sha}`],
             {},
             gitLimits.shortMs,
           ).catch(() => null)
@@ -49,30 +49,42 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
     dir && base && (await tryGit(dir, ['rev-parse', '-q', '--verify', `${base}^{commit}`])) === null
       ? `${settings.remote(r.project)}/${base}`
       : base
+  // A line so long is no line of a text: a packed file has a few, whatever its size.
+  const LONG_LINE = 2000
   // The files that the branch changed from base to sha, and the lines of them all; null: git cannot tell.
   const changed = async (r: ItemRow, base: string | null | undefined, sha: string | null | undefined) => {
     const dir = db.project(r.project)?.path,
       from = await baseRef(r, dir, base)
-    const out =
+    const diff = (args: string[]) =>
       dir && from && sha
-        ? await git(dir, ['diff', '--numstat', '--no-renames', '-z', `${from}...${sha}`], {}, gitLimits.shortMs).catch(
-            () => null,
-          )
+        ? git(
+            dir,
+            ['diff', '--no-renames', '--ignore-submodules=none', ...args, `${from}...${sha}`],
+            {},
+            gitLimits.shortMs,
+          ).catch(() => null)
         : null
+    const out = await diff(['--numstat', '-z'])
     if (out === null) return null
     const rows = out.split('\0').flatMap((l) => (l ? [l.split('\t')] : []))
+    // Whether it has what its lines do not tell the size of: a binary, a file that .gitattributes calls one, a
+    // submodule, a packed file.
+    const blind = async () => {
+      if (rows.some(([a]) => a === '-')) return true
+      const text = await diff(['--raw', '-p', '-U0', '--no-ext-diff', '--no-textconv', '--submodule=short'])
+      return text === null || text.split('\n').some((l) => /^:(160000|\d+ 160000) /.test(l) || l.length > LONG_LINE + 1) // its + or -
+    }
     return {
       paths: rows.map((x) => x.slice(2).join('\t')),
       lines: rows.reduce((n, [a, d]) => n + (Number(a) || 0) + (Number(d) || 0), 0),
-      // git counts no lines of a binary, nor of a file that .gitattributes calls one
-      binary: rows.some(([a]) => a === '-'),
-    } satisfies ReturnType<typeof diffOf> & { binary: boolean }
+      blind,
+    } satisfies ReturnType<typeof diffOf> & { blind: () => Promise<boolean> }
   }
   const diffAt = async (r: ItemRow, st: Result<'workspace.status'>, sha: string | null | undefined) => {
     const asks = cx.stepsIn(r).some((s) => readsDiff(s.only))
     if (isDoc(r) || !asks) return {}
     const diff = await changed(r, st.baseSha ?? st.baseBranch, sha)
-    return diff && { diff: JSON.stringify(diff) }
+    return diff && { diff: JSON.stringify({ paths: diff.paths, lines: diff.lines }) }
   }
   // The paths that the escapes of the last RISK.escapeMs changed: each landed commit's against its first parent.
   // ponytail: a git diff per recent escape a round and a merge poll; cache by SHA if escapes pile up.
@@ -87,14 +99,18 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
     const names = await Promise.all(shas.map((x) => gitNames(repo, ['diff', '--name-only', `${x}^1`, x])))
     return names.flatMap((x) => x ?? [])
   }
-  // What tells how big the change from base to sha is (policy/merge.ts acceptWait).
-  const sizeFacts = async (r: ItemRow, base: string | null | undefined, sha: string) => {
+  // What tells how big the change from base to sha is (policy/merge.ts acceptWait). most: over so many lines it is big
+  // whatever is in it.
+  const sizeFacts = async (r: ItemRow, base: string | null | undefined, sha: string, most: number) => {
     const [hit, diff, escaped] = await Promise.all([
       touched(r, base, sha, config(r.project)?.protected ?? FACTORY_PROTECTED),
       changed(r, base, sha),
       escapedIn(r.project),
     ])
-    return { hit, lines: diff?.lines ?? null, binary: !!diff?.binary, near: !!diff && isNear(diff.paths, escaped) }
+    return {
+      ...{ hit, lines: diff?.lines ?? null, binary: !!diff && diff.lines <= most && (await diff.blind()) },
+      near: !!diff && isNear(diff.paths, escaped),
+    }
   }
   // A new review round's risk (risksOf) on its diff from st's base to sha, for its opening: a seat a signal, no
   // more than the free review entries outside the builder's family, never fewer than a round before. hit: touched's,

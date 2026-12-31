@@ -230,6 +230,7 @@ export type Ctx = Deps & {
     r: ItemRow,
     base: string | null | undefined,
     sha: string,
+    most: number,
   ): Promise<{ hit: FactoryWhy | null; lines: number | null; binary: boolean; near: boolean }>
   // what a when reads of its branch at sha, as its columns (none when no step of its line asks); null: git cannot say
   diffAt(r: ItemRow, st: Result<'workspace.status'>, sha: string | null | undefined): Promise<{ diff?: string } | null>

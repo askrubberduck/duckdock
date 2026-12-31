@@ -12,7 +12,7 @@ import { HostError, type Session, type Workspace } from '../../protocol.ts'
 import type { PermissionRule } from '../../schema/settings.ts'
 import { turns } from '../box/in-turn.ts'
 import { programsOf } from '../git-config.ts'
-import { gitLine } from '../git-line.ts'
+import { apiWrites, gitLine } from '../git-line.ts'
 import type { Handlers } from './requests.ts'
 
 const TEXT_MAX = 40_000 // characters of one answer: about 10k tokens
@@ -77,9 +77,12 @@ export const gitHandlers = (o: {
         const line = gitLine(command)
         if (typeof line === 'string') return no(`git_run: ${line}`)
         if (!line.reads && (o.reads(s) || planning(s))) no('this chat only reads now: it changes no repository')
-        const v = decide(o.rules(s), 'mcp__duckdock__git_run', { command })
+        const rules = o.rules(s),
+          v = decide(rules, 'mcp__duckdock__git_run', { command })
         if (v?.decision === 'deny') no(denial(v.rule))
-        return { s, line, asks: v?.decision === 'ask' }
+        // a rule that holds gh pr merge back cannot see the same merge by its address
+        const held = rules.some((r) => r.decision !== 'allow' && r.prefix?.[0]?.includes(line.argv[0]!))
+        return { s, line, asks: v?.decision === 'ask' || (held && apiWrites(line.argv)) }
       }
       let { s, line, asks } = look()
       if (asks) {

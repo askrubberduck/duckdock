@@ -115,13 +115,23 @@ export const tmuxLabel = (name: string, v: string) => [
   '@dd_label',
   ...(v ? [encodeURIComponent(v)] : []),
 ]
+// before 0.18.0: such a client does not take a terminal back as the human types in it, so tmux does: any keys do but
+// the agent's own (@dd_typing) and a report of the mouse or the focus. A tmux that does not name them changes nothing.
+const REPORT = '#{m/r:^-(H.* 1b$|l -t [^ ]+ "?[[][IOM<]),#{hook_arguments}}'
+const KEEP = `#{||:#{==:#{hook_arguments},},#{||:#{==:#{@dd_agent},},#{||:#{@dd_typing},${REPORT}}}}`
+const hook = (name: string) => [
+  ...['set-hook', '-t', `=${name}:`, 'after-send-keys'],
+  `if-shell -F '${KEEP}' '' 'set -u @dd_agent ; wait-for -S dd-said'`,
+]
 // The chat whose agent may type in a terminal, kept on its session; none unsets it. The human's typing does too
 // (lib/term-control.ts). @dd_agents stays: what an agent began there may outlive its control (hostd/peer.ts).
 export const tmuxAgent = (name: string, chat?: SessionId) => {
   const set = ['set', '-t', `=${name}:`]
   return [
     ...TMUX,
-    ...(chat ? [...set, '@dd_agents', '1', ';', ...set, '@dd_agent', chat] : [...set, '-u', '@dd_agent']),
+    ...(chat
+      ? [...set, '@dd_agents', '1', ';', ...set, '@dd_agent', chat, ';', ...hook(name)]
+      : [...set, '-u', '@dd_agent']),
   ]
 }
 // The first process of each terminal's pane, and 1 if an agent ever had the terminal.
@@ -132,7 +142,13 @@ export const arg = (s: string) => `'${s.replaceAll("'", `'"'"'`).replaceAll('\n'
 // who came meanwhile wins, and it prints 'taken'.
 export const tmuxType = (name: string, chat: SessionId, text: string, keys: string[]) => {
   const send = `send-keys -t ${arg(`=${name}:`)}`
-  const all = [text && `${send} -l -- ${arg(text)}`, keys.length && `${send} -- ${keys.map(arg).join(' ')}`]
+  const own = `set -t ${arg(`=${name}:`)}`
+  const all = [
+    `${own} @dd_typing 1`,
+    text && `${send} -l -- ${arg(text)}`,
+    keys.length && `${send} -- ${keys.map(arg).join(' ')}`,
+    `${own} -u @dd_typing`,
+  ]
   return [
     ...[...TMUX, 'if-shell', '-F', '-t', `=${name}:`, `#{==:#{@dd_agent},${chat}}`],
     ...[all.filter(Boolean).join(' ; '), 'display-message -p taken'],

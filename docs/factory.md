@@ -148,7 +148,7 @@ waits for you. So does a change that:
 - touches a [protected path](#a-command-run);
 - touches a folder where a merged change was undone in the last 30 days;
 - comes from a task of the `deep` class;
-- has a binary file, because git counts no lines in it.
+- has a binary file, a submodule or a very long line, because its lines do not tell its size.
 
 If two merges of one size in a row were undone, you merge that size for a week. The settings show how many merges went
 without you in 30 days, and how many were undone.

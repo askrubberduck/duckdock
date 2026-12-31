@@ -100,7 +100,7 @@ export const FACTORY_WHY = {
   M5unlisted: ['sha'],
   M6: ['sha'],
   M6big: ['sha', 'lines', 'most'],
-  M6binary: ['sha'], // a file in it has no count of lines
+  M6binary: ['sha'], // its lines do not tell its size
   M6near: ['sha'], // where it changes files, a change was undone not long ago
   M6deep: ['sha'],
   M6rest: ['sha', 'till'],
@@ -260,7 +260,10 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
     ),
   M6: (a) => waitsFor(`M6 (the human's accept on ${a.sha})`),
   M6big: (a) => waitsFor(`M6 (${a.lines} lines, over ${a.most}: the human's accept on ${a.sha})`),
-  M6binary: (a) => waitsFor(`M6 (a binary file is in it, so its size is unknown: the human's accept on ${a.sha})`),
+  M6binary: (a) =>
+    waitsFor(
+      `M6 (a binary file, a submodule or a very long line is in it, so its size is unknown: the human's accept on ${a.sha})`,
+    ),
   M6near: (a) => waitsFor(`M6 (a change next to it was undone lately: the human's accept on ${a.sha})`),
   M6deep: (a) => waitsFor(`M6 (a deep task: the human's accept on ${a.sha})`),
   M6rest: (a) => {
