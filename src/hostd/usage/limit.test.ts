@@ -126,3 +126,25 @@ test('a resumed turn drops the limit once the agent takes it and accepts the hum
   await until(() => a.sends.includes('Also check the tests.') || null, 5000, 'the human message to reach the agent')
   expect((await current()).limit).toBeUndefined()
 })
+
+// DD-257: an update of the agent on the host reaches an open chat, whose process would stay on the old version.
+test('a chat whose agent refused its model as too old starts the agent anew on the next send', async () => {
+  const a = agent('held')
+  const c = await client((await start(await temp(), a.factory)).path)
+  const s = await chat(c, await repo(), 'folder', { agent: 'codex' })
+  const send = (text: string) => c.call('session.send', { session: s.id, text })
+  const settled = async () => (await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!.status === 'idle'
+  await send('one')
+  await until(() => a.emits[0], 5000, 'the first send')
+  a.emits[0]!({ type: 'error', message: 'too old', outdated: { agent: 'codex', model: 'gpt-7' } })
+  a.emits[0]!({ type: 'turn_complete' })
+  await until(settled, 5000, 'the refused turn to end')
+  await send('two')
+  await until(() => a.emits[1], 5000, 'the second send')
+  a.emits[1]!({ type: 'turn_complete' })
+  await until(settled, 5000, 'the second turn to end')
+  await send('three')
+  expect([a.sends, a.shells.length]).toEqual([['one', 'two', 'three'], 2]) // starts: the refused one, then one for both
+  const events = await c.call<Result<'session.events'>>('session.events', { session: s.id, since: 0 })
+  expect(events.filter((e) => e.type === 'error')).toHaveLength(1)
+})

@@ -7,6 +7,7 @@ import { ttlCache } from '../lib/cache.ts'
 import { longContext } from '../lib/prices.ts'
 import { shownCommand } from '../lib/shell-words.ts'
 import { agentHome, quiet } from '../node/proc.ts'
+import { UA } from '../node/versions.ts'
 import {
   bareToolName,
   MCP_HOSTD_ASKS,
@@ -38,6 +39,7 @@ import {
 } from '../protocol.ts'
 import {
   codexResult as CX,
+  codexModelNeeds,
   type CodexAccount,
   type CodexItem,
   type CodexModel,
@@ -53,13 +55,13 @@ import { readConfig, stdioOf } from './agent-mcp.ts'
 import { appServer, connect, noteOf } from './codex-app-server.ts'
 import { approvalOfRequest, decisionReply, neverKey, requestOf } from './codex-approvals.ts'
 import { codexConfig } from './codex-config.ts'
-import { codexTurnTokens, mapCodexNotification, mapNote, pathName, rateLimitsOf } from './codex-events.ts'
+import { codexFailure, codexTurnTokens, mapCodexNotification, mapNote, pathName, rateLimitsOf } from './codex-events.ts'
 import { isStep } from './import.ts'
 import { schemaContent, schemaQuestions } from './questions.ts'
 import { RpcReplyError } from './rpc.ts'
 import { SUGGEST, suggestionOf } from './suggest.ts'
 import { addTokens, zeroTokens } from './turn-usage.ts'
-import { limitOrError, limitReset } from './usage-limit.ts'
+import { limitReset } from './usage-limit.ts'
 
 // The MCP servers codex would start in cwd, by name, but duckdock's own; fails when it cannot tell, or a name would not
 // make a dotted key.
@@ -725,6 +727,7 @@ export const codex: AdapterFactory = async (from) => {
       for (const x of bgs.keys()) started.add(x) // its completion is its result alone
     }
     for (const e of mapNote(n, started, method === 'turn/completed' ? limitReset(limitWindows) : undefined)) {
+      if (e.type === 'error' && e.outdated) retire()
       opts.emit(
         e.type === 'turn_complete'
           ? {
@@ -758,7 +761,7 @@ export const codex: AdapterFactory = async (from) => {
     exit: () => !stopped && opts.emit({ type: 'exit', message: 'codex app-server exited' }),
     bad: (e) => opts.emit({ type: 'error', message: `codex: ${e.message}` }),
   })
-  const { call, leave, exited, p } = await server.catch((e) => {
+  const { call, leave, exited, retire, p } = await server.catch((e) => {
     stopped = true
     throw e
   })
@@ -857,12 +860,12 @@ export const codex: AdapterFactory = async (from) => {
       undo()
       turn = null
       proposal = undefined
-      opts.emit(
-        limitOrError(`codex: ${e.message}`, {
-          resetAt: limitReset(limitWindows),
-          ...(e instanceof RpcReplyError && { retry: true, confirmed: e.code === 429 }),
-        }),
-      )
+      const failed = codexFailure(e.message, {
+        resetAt: limitReset(limitWindows),
+        ...(e instanceof RpcReplyError && { retry: true, confirmed: e.code === 429 }),
+      })
+      if (failed.type === 'error' && failed.outdated) retire()
+      opts.emit(failed)
       opts.emit({ type: 'turn_complete' })
     })
     return quiet(turn.then(() => {}))
@@ -1116,6 +1119,17 @@ const toml = (v: unknown): string =>
           .join(', ')} }`
       : JSON.stringify(v)
 
+// codex's own list of its models. Its refusal names no version.
+const MODELS = 'https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json'
+async function needs(get: typeof fetch) {
+  const r = await get(MODELS, { headers: UA, signal: AbortSignal.timeout(10_000) })
+  if (!r.ok) throw new Error(`models: HTTP ${r.status}`)
+  const { models } = parse(codexModelNeeds, await r.json(), 'codex models')
+  return Object.fromEntries(
+    models.flatMap((m) => (m.minimal_client_version ? [[m.slug, m.minimal_client_version]] : [])),
+  )
+}
+
 // This agent for hostd (adapters/index.ts modules).
 export const module: AgentModule = {
   start: codex,
@@ -1131,4 +1145,5 @@ export const module: AgentModule = {
   login,
   loginPolicy,
   importer,
+  needs,
 }

@@ -484,6 +484,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     const trust = trustMoved(s, l),
       env = !trust && (envMoved(s, l) || feedMoved(s, l))
     if (midTurn(s.status)) return setStale(s.id, l, env)
+    if (!trust && !env && !l.restart && l.outdated && !bgCount(l)) return stopAdapter(s.id, 'trust') // no news: the chat said why
     if (!trust && !env && !l.restart) return void ((l.retrustSaid = false), setStale(s.id, l, false)) // changed back
     if (bgCount(l) && !shellLeft(s, l)) {
       if (!l.retrustSaid)
@@ -523,7 +524,18 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     if (!l || !p) return
     const n = bgCount(l)
     const had = !!l.mcp
-    l.adapter = l.instance = l.gen = l.bgLive = l.restart = l.agentId = l.envKey = l.inFeed = l.pid = l.mcp = undefined
+    l.adapter =
+      l.instance =
+      l.gen =
+      l.bgLive =
+      l.restart =
+      l.outdated =
+      l.agentId =
+      l.envKey =
+      l.inFeed =
+      l.pid =
+      l.mcp =
+        undefined
     l.stale = false
     callsEnd(l)
     mcp?.drop(id)

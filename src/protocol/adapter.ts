@@ -357,6 +357,8 @@ export interface AgentModule {
   nativeMcp?: (mcp: NonNullable<AdapterStart['mcp']>, servers: AdapterStart['servers']) => NativeMcp
   // The npm dist-tag that its own update follows, from its config (hostd/agents/updates.ts readChannel); none: latest
   channel?: (env: Record<string, string | undefined>) => AgentChannel
+  // The lowest version of it that each model runs on, as its maker publishes them; none: its refusal names the version
+  needs?: (get: typeof fetch) => Promise<Record<string, string>>
   // Sets the release channel in its user config, every other key kept (AGENT_TRAITS.channel: the human picks it in
   // duckdock); null: removes the one duckdock wrote (was), if it is still that. pin: the installed version, which a
   // switch to stable keeps as the lowest it updates to. false: nothing to change.

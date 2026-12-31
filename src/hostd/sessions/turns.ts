@@ -610,6 +610,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     if (e.type === 'tool_call' && (e.kind === 'edit' || e.kind === 'shell')) (l.editCalls ??= new Set()).add(e.id)
     if (e.type === 'tool_result' && l.editCalls?.delete(e.id)) mods().turnEdited(id, l.turn)
     const ev = append(id, e)
+    if (e.type === 'error' && e.outdated) l.outdated = true
     if (restartCuts(l) !== cuts) broadcast('session', must(id)) // a call began or ended beside a wait on the human
     if (e.type === 'todos' || e.type === 'cleared') {
       // Session.todos: the latest list, none after a clear

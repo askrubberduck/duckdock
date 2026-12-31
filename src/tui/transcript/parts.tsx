@@ -319,7 +319,7 @@ export const KIND: Record<StepKind, string> = {
 export const StepMark = ({ l, own }: { l: ReturnType<typeof stepLook>; own: string }) => (
   <span fg={l.state === 'err' ? C.err : C.dim}>{l.state === 'err' ? '✕' : own}</span>
 )
-const hostNear = (near: string) => state.hosts.find((h) => h.sessions.some((s) => s.id === near))
+export const hostNear = (near: string) => state.hosts.find((h) => h.sessions.some((s) => s.id === near))
 // A handoff's other end: that chat on the host of chat `near`, or undefined once it is gone.
 export const chatNear = (near: string, id: string) => hostNear(near)?.sessions.find((s) => s.id === id)
 // Its name and agent, once it is gone too.

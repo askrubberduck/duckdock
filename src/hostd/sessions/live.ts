@@ -48,6 +48,7 @@ export interface Live {
   started?: number // the current turn's start
   retrustSaid?: boolean // the transcript says its restart for a trust change waits for background tasks
   restart?: boolean // configure set options the running adapter can't take live: it restarts before the next turn
+  outdated?: true // the agent refused its model as too old: the next send starts it anew, an update may be in
   forking?: Promise<string | undefined> // nativeFork's one attempt, its agent session id: sends at once share it
   ctxSince?: number // context held back from an opencode command turn: the turn_start seq the next send checks from
   quietFailed?: boolean // a quiet start failed: the command list does not retry until a send starts the agent

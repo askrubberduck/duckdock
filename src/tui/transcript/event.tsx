@@ -12,6 +12,7 @@ import { commentAt, msgSegs } from '../../client/chat/quotes.ts'
 import { agentWho, doneStep, doneTitle, thinkStep, TODO_GLYPH, todoCount, withWho } from '../../client/chat/steps.ts'
 import { ctxKey, planKey, rowKey, type OpenKey } from '../../client/chat/transcript.ts'
 import { imgExt, kb, summary } from '../../client/format.ts'
+import { isOutdated, useOutdated } from '../../client/installs/outdated.ts'
 import { msgHead, msgState, stepLook, agentName } from '../../client/look.ts'
 import { isAgentTool, noticeLine, report, switchLine } from '../../client/store.ts'
 import { t, tn } from '../../i18n/index.ts'
@@ -20,6 +21,7 @@ import { QChip, ReviewCard } from '../cards.tsx'
 import { cut } from '../keys.ts'
 import { C, Click } from '../views.tsx'
 import {
+  hostNear,
   namedNear,
   CtxRow,
   Gutter,
@@ -51,6 +53,26 @@ type EventProps = {
   planOpen?: boolean
   arts: boolean
 }
+function Outdated({ host, e }: { host: string; e: Parameters<typeof useOutdated>[1] }) {
+  const { text, note, act } = useOutdated(host, e)
+  return (
+    <box
+      flexDirection="column"
+      marginTop={1}
+      flexShrink={0}
+    >
+      <text fg={C.err}>✕ {text}</text>
+      <text fg={C.dim}>{e.message}</text>
+      {note && <text fg={C.text}>{note}</text>}
+      {act && (
+        <Click click={(m) => m.button === MouseButton.LEFT && act.run()}>
+          <text fg={C.accent}>[{act.label}]</text>
+        </Click>
+      )}
+    </box>
+  )
+}
+
 // A transcript entry that is no step, group or thread: a background agent's end, else the event by its type.
 export function eventEntry({
   i,
@@ -457,7 +479,15 @@ export function eventEntry({
           {open && <text fg={C.dim}>{e.message}</text>}
         </box>
       )
-    case 'error':
+    case 'error': {
+      const near = isOutdated(e) && hostNear(e.session)
+      if (near && isOutdated(e))
+        return (
+          <Outdated
+            host={near.name}
+            e={e}
+          />
+        )
       return (
         <text
           fg={C.err}
@@ -466,6 +496,7 @@ export function eventEntry({
           ✕ {e.message}
         </text>
       )
+    }
     case 'handoff':
       return (
         <text

@@ -35,7 +35,7 @@ const jsonl = async (f: string) =>
 // The foreign form elicitation of codex-question.jsonl (constructed: no MCP server at hand asked one).
 const form = (await jsonl(fixturePath('codex-question.jsonl'))).find((m) => m.id === 'q2').params
 
-test('claude and opencode distinguish a provider limit from other terminal errors', async () => {
+test('claude, codex and opencode distinguish a limit, and a model that needs a newer agent, from other errors', async () => {
   const messages = await lines('claude-turn.jsonl')
   const assistant = messages.find((m) => m.type === 'assistant')
   const result = messages.find((m) => m.type === 'result')
@@ -68,6 +68,21 @@ test('claude and opencode distinguish a provider limit from other terminal error
     message: `claude: ${text}`,
     resetAt: resetsAt * 1000,
   })
+  // DD-257: only the refusal itself, never an error that quotes it
+  const old = 'API Error: 400 Claude Code 2.1.278 does not support this model; version 2.1.280 or newer is required.'
+  mapClaudeMessage({ type: 'system', subtype: 'init', model: 'claude-opus-5-5[1m]' } as never, cost)
+  const said = { ...assistant.message, model: '<synthetic>', content: [{ type: 'text', text: old }] }
+  expect(mapClaudeMessage({ ...assistant, message: said }, cost).some((e) => e.type === 'assistant_text')).toBe(false)
+  const ended = (text: string) => mapClaudeMessage({ ...result, is_error: true, result: text }, cost)
+  const outdated = { agent: 'claude' as const, model: 'claude-opus-5-5', min: '2.1.280' }
+  expect(ended(old)).toContainEqual({ type: 'error', message: `claude: ${old}`, outdated })
+  expect(ended(`Bad: ${old}`)).toContainEqual({ type: 'error', message: `claude: Bad: ${old}` })
+  const refusal = "The 'gpt-6.3-astra' model requires a newer version of Codex. Please upgrade."
+  const codex = (message: string) =>
+    mapCodexNotification('turn/completed', { turn: { id: 't', status: 'failed', error: { message } } })[0]
+  for (const m of [refusal, JSON.stringify({ type: 'error', error: { message: refusal } })])
+    expect(codex(m)).toMatchObject({ type: 'error', outdated: { agent: 'codex', model: 'gpt-6.3-astra' } })
+  expect(codex(`Bad: ${refusal}`)).toEqual({ type: 'error', message: `codex: Bad: ${refusal}` })
   for (const [message, type] of [
     ['Too many requests', 'usage_limit'],
     ['Context window exceeded', 'error'],

@@ -7,8 +7,9 @@ import { modules } from '../../adapters/index.ts'
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
 import { ttlCache } from '../../lib/cache.ts'
 import { Duration } from '../../lib/time.ts'
+import { newer } from '../../lib/versions.ts'
 import { runFile } from '../../node/proc.ts'
-import { BREW, newer, UA } from '../../node/versions.ts'
+import { BREW, UA } from '../../node/versions.ts'
 import {
   type AcpId,
   type AgentChannel,
@@ -69,6 +70,7 @@ export async function toolUpdates(
 ): Promise<Omit<Result<'tool.updates'>, 'fetchedAt'>> {
   const latest: Partial<Record<Tool | AcpId, string>> = {},
     channels: Partial<Record<AgentKind, AgentChannel>> = {},
+    needs: NonNullable<Result<'tool.updates'>['needs']> = {},
     errs: string[] = []
   const ask = (t: Tool | AcpId, p: Promise<string>) =>
     p.then(
@@ -167,10 +169,21 @@ export async function toolUpdates(
           (e) => void errs.push(`${a}: ${why(e)}`),
         ),
       )
+  for (const a of AGENTS)
+    if (tools[a])
+      asks.push(
+        modules[a]()
+          .then((m) => m.needs?.(get))
+          .then(
+            (n) => void (n && (needs[a] = n)),
+            (e) => void errs.push(`${a}: ${why(e)}`),
+          ),
+      )
   await Promise.all(asks)
   return {
     latest,
     ...(Object.keys(channels).length > 0 && { channels }),
+    ...(Object.keys(needs).length > 0 && { needs }),
     ...(errs.length > 0 && { error: errs.join('; ') }),
   }
 }

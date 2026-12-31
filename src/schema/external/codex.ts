@@ -5,6 +5,8 @@ import { n, obj, list } from './external.ts'
 
 // codex app-server's notification and request params, by method. An item of a type not listed here is never read.
 const id = obj({ id: s })
+// codex's models.json in its repo (codex.ts needs): the lowest codex each model runs on.
+export const codexModelNeeds = obj({ models: list(obj({ slug: s, minimal_client_version: s.nullish() })) })
 const breakdown = obj({
   totalTokens: n,
   inputTokens: n,

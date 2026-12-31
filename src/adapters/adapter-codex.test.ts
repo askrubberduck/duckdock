@@ -1061,6 +1061,11 @@ test("codex shared: chats of one env share one app-server, each its own thread's
     const sent = (await jsonl(out)).map((m) => m.method)
     expect(sent.filter((m) => m === 'initialize')).toHaveLength(1)
     expect(sent).toContain('thread/unsubscribe')
+    // DD-257: too old for b's model: b keeps the process, the next chat starts the binary anew, updated or not
+    void b.a.send('old')
+    await b.done
+    await (await fakeCodex({ shared: true }, env)).a.stop()
+    expect((await jsonl(out)).filter((m) => m.method === 'initialize')).toHaveLength(2)
   } finally {
     await b.a.stop()
   }

@@ -40,6 +40,7 @@ import {
   callOf,
 } from '../../client/chat/transcript.ts'
 import { summary } from '../../client/format.ts'
+import { isOutdated, useOutdated } from '../../client/installs/outdated.ts'
 import { FROM_LOOK, msgHead, msgState, stepLook, agentName } from '../../client/look.ts'
 import { loopback } from '../../client/ports/loopback.ts'
 import { answeredBy } from '../../client/settings/rules-edit.ts'
@@ -397,6 +398,34 @@ export function ItemView(p: Parameters<typeof ItemBody>[0]) {
   )
 }
 
+function Outdated({ host, e }: { host: string; e: Parameters<typeof useOutdated>[1] }) {
+  const { text, note, act } = useOutdated(host, e),
+    off = useContext(HostDown)
+  return (
+    <div className="banner err">
+      <div className="grow">
+        {text}
+        {note && <div role="status">{note}</div>}
+        <details className="usage-limit-history">
+          <summary>{t('usageLimit.details')}</summary>
+          <pre>{e.message}</pre>
+        </details>
+      </div>
+      {act && (
+        <button
+          className="btn sm"
+          disabled={off}
+          title={act.tip}
+          onClick={act.run}
+        >
+          {act.label}
+        </button>
+      )}
+      <CopyBtn text={e.message} />
+    </div>
+  )
+}
+
 function ItemBody({
   i,
   running,
@@ -417,7 +446,8 @@ function ItemBody({
   fresh?: boolean
 }) {
   const line = useContext(LineItem),
-    talk = useContext(Talk)
+    talk = useContext(Talk),
+    host = useContext(LinkHost)
   switch (i.k) {
     case 'user': {
       const note = i.e.planFrom ? undefined : noteOfUser(i.e)
@@ -518,6 +548,13 @@ function ItemBody({
         </details>
       )
     case 'error':
+      if (isOutdated(i.e) && host)
+        return (
+          <Outdated
+            host={host}
+            e={i.e}
+          />
+        )
       return (
         <div className="banner err">
           <pre>{i.e.message}</pre>

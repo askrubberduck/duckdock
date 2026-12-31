@@ -675,12 +675,15 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
                 via: { by: 'brew', pkg: 'gh', cask: false },
               }
             : null,
-        claude: { path: '/usr/local/bin/claude', version: '2.1.0 (Claude Code)' },
+        claude: {
+          path: '/usr/local/bin/claude',
+          version: `${putOf(host).has('claude') ? '2.1.5' : '2.1.0'} (Claude Code)`,
+        },
         codex:
           host === 'local'
             ? {
                 path: '/opt/homebrew/bin/codex',
-                version: 'codex-cli 0.50.0',
+                version: `codex-cli ${putOf(host).has('codex') ? '0.52.0' : '0.50.0'}`,
                 via: { by: 'brew', pkg: 'codex', cask: true },
               }
             : null,
@@ -867,6 +870,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
           ),
         ),
       },
+      needs: { codex: { 'gpt-6.3-astra': '0.52.0', 'gpt-7': '0.60.0' } },
       channels: Object.fromEntries(
         AGENTS.filter((a) => AGENT_TRAITS[a].channel).map((a) => {
           const c = channelOf(appOf(host), hostSettings.get(host) ?? {}, a)

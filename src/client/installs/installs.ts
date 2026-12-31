@@ -200,6 +200,9 @@ export async function install(c: Pick<Client, 'call'>, host: string, tool: Updat
     .catch((e: unknown) => notify(e, 'error', { cause: `install:${installKey(host, tool)}` }))
 }
 
+// followOps' client, for a row that no frontend hands one (outdated.ts).
+export const opsClient = () => client
+
 // An install or update in the human's terminal (run: the app's tab, the TUI suspended; its exit, -1 when it did not
 // run), at the head of its host's queue: the queue waits for it (tool.terminal), and hostd says what it left
 // (tool.terminalDone). lost: the terminal did not run.

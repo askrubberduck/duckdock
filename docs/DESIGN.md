@@ -706,7 +706,8 @@ is a 16px accent count. `.pr-badge` is a solid GitHub label (§2.4) with an icon
 ring, `.released` a dashed ring, `.pulse` pulses, `.running` lights (§4).
 
 **Banner** (`.banner`): a band with `--border` above and below, no fill. `.err` makes the text `--err`. Output
-inside is `--t-code`. `.info-strip` is a framed `--surface-1` line in `--t-xs`.
+inside is `--t-code`. A chat's error that a newer agent mends says which one, with Update and the raw text under Details.
+`.info-strip` is a framed `--surface-1` line in `--t-xs`.
 
 **Card** (`.card`): `--bg`, 1px `--border`, padding `--sp-3`, `--r-0`. Hover: `--border-strong`. `.on`: `--selected`
 with a `--fg` edge. `.need`: an `--accent` edge. `.bad`: a 2px inset left edge in `--err`. `.dashed`: unlinked.

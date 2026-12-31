@@ -78,6 +78,8 @@ test('tool.updates: one brew run per prefix, npm and GitHub fetched, only newer 
   const asked: string[] = []
   const get = (async (u: string) => {
     asked.push(u)
+    if (u.includes('/models.json'))
+      return Response.json({ models: [{ slug: 'gpt-7', minimal_client_version: '0.165.0' }, { slug: 'gpt-0' }] })
     if (u.includes('@openai/codex')) return Response.json({ latest: '0.165.0', alpha: '0.166.0-alpha.1' })
     if (u.includes('@anthropic-ai/claude-code')) throw new Error('offline')
     if (u.includes('github.com'))
@@ -109,12 +111,16 @@ test('tool.updates: one brew run per prefix, npm and GitHub fetched, only newer 
   expect(r).toEqual({
     latest: { gh: '2.103.3', claude: '2.1.311', codex: '0.165.0' },
     channels: { claude: { channel: 'latest' } },
+    needs: { codex: { 'gpt-7': '0.165.0' } },
   })
   expect(readFileSync(join(b, 'calls'), 'utf8').trim().split('\n')).toEqual([
     'update --quiet',
     'outdated --json=v2 --greedy-auto-updates',
   ])
-  expect(asked).toEqual(['https://registry.npmjs.org/-/package/@openai/codex/dist-tags']) // opencode, git: not checked
+  expect(asked.sort()).toEqual([
+    'https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json',
+    'https://registry.npmjs.org/-/package/@openai/codex/dist-tags',
+  ]) // opencode, git: not checked
 
   // Not by how they were installed either: opencode v2 on npm would be offered v1's latest, a downgrade.
   asked.length = 0
@@ -143,10 +149,12 @@ test('tool.updates: one brew run per prefix, npm and GitHub fetched, only newer 
   expect(v).toEqual({
     latest: { gh: '2.104.0' },
     channels: { claude: { channel: 'latest' } },
+    needs: { codex: { 'gpt-7': '0.165.0' } },
     error: 'claude: offline',
   })
   expect(asked.sort()).toEqual([
     'https://github.com/cli/cli/releases/latest',
+    'https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json',
     'https://registry.npmjs.org/-/package/@anthropic-ai/claude-code/dist-tags',
     'https://registry.npmjs.org/-/package/@openai/codex/dist-tags',
   ])

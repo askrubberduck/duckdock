@@ -627,6 +627,13 @@ export const en = {
   'install.fail': '{tool} on {host}: install failed (exit {code})',
   'install.missing': "{tool} on {host}: the install finished, but hostd doesn't find {tool} yet",
   'install.lost': 'install of {tool} on {host}: connection lost',
+  'outdated.min': '{model} needs {agent} {version} or newer.',
+  'outdated.newer': '{model} needs a newer {agent}.',
+  'outdated.update': 'Update {agent}',
+  'outdated.running': 'Updating {agent} on {host}…',
+  'outdated.again': '{agent} on {host} is up to date for this model. Send the message again.',
+  'outdated.newChat':
+    '{agent} on {host} is up to date for this model. Start a new chat: this one keeps the old version while its background tasks run.',
   'install.updateTip': 'Update {tool} on {host} to {version}, the way it was installed',
   'install.updateTipChannel':
     'Update {tool} on {host} to {version} from the {channel} channel, the way it was installed',

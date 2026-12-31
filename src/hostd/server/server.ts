@@ -14,11 +14,11 @@ import { ttlCache } from '../../lib/cache.ts'
 import { lifetime } from '../../lib/lifetime.ts'
 import { errorHead } from '../../lib/redact.ts'
 import { Duration } from '../../lib/time.ts'
+import { versionNumber } from '../../lib/versions.ts'
 import { lockNow } from '../../node/flock.ts'
 import { ensureHome } from '../../node/home.ts'
 import { fit, limits } from '../../node/limits.ts'
 import { reloadPath, transcriptRoots, userHome, which, within } from '../../node/proc.ts'
-import { versionNumber } from '../../node/versions.ts'
 import { lastMark, mark } from '../../node/watchdog.ts'
 import {
   AGENTS,

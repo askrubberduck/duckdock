@@ -107,7 +107,7 @@ export async function connect(
 ) {
   if (!o.shared) {
     const s = await appServer(o, c)
-    return { ...s, leave: () => kill(s.p), exited: () => exitOf(s.p) }
+    return { ...s, leave: () => kill(s.p), exited: () => exitOf(s.p), retire: () => {} }
   }
   const key = JSON.stringify([o.binary ?? 'codex', Object.entries(o.env ?? {}).sort()])
   let e = shared.get(key)
@@ -174,5 +174,7 @@ export async function connect(
       killed = true
     },
     exited: () => (killed ? exitOf(s.p) : Promise.resolve()),
+    // no chat joins it any more: the next start runs the binary as it is then, an updated one
+    retire: () => void (shared.get(key) === entry && shared.delete(key)),
   }
 }

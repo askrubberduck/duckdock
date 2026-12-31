@@ -2,8 +2,10 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import { followOps, install, installing } from '../../client/installs/installs.ts'
+import { outdatedLook } from '../../client/installs/outdated.ts'
 import { createMockClient, mockInstall } from '../../client/mock.ts'
 import { noticeActs, live } from '../../client/notices.ts'
+import { loadStatus, loadUpdates } from '../../client/scope.ts'
 import { resetStore } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { until } from '../../test-hostd.ts'
@@ -44,5 +46,30 @@ test('Version: busy while it installs; failed: the toast, whose act opens the lo
   expect([n.level, n.text, n.act]).toEqual(['error', fail, t('install.showLog')])
   noticeActs.get(n.id)!()
   expect(logs).toEqual(['server-1/graphify'])
+  off()
+})
+
+// DD-257: the update is offered only when it is enough for the model, and done, the chat says to send again.
+test('a model that needs a newer agent: an update that is enough, then what to do', async () => {
+  const c = createMockClient(),
+    off = followOps(c, { log() {}, term() {} })
+  const look = (agent: 'claude' | 'codex', model: string, min?: string) =>
+    outdatedLook('local', {
+      type: 'error',
+      message: '',
+      outdated: { agent, model, min },
+      session: 's',
+      seq: 1,
+      ts: 1,
+    } as never)
+  await Promise.all([loadStatus(c.call, 'local'), loadUpdates(c, 'local')])
+  expect(look('claude', 'claude-opus-9', '2.1.6').act).toBeUndefined()
+  expect(look('codex', 'gpt-7').act).toBeUndefined() // the update there is older than it needs
+  expect(look('codex', 'gpt-8').act).toBeUndefined() // no known need
+  mockInstall.run = async () => 0
+  look('codex', 'gpt-6.3-astra').act!.run()
+  const again = t('outdated.again', { agent: 'Codex', host: 'local' })
+  await until(() => look('codex', 'gpt-6.3-astra').note === again)
+  expect(look('codex', 'gpt-6.3-astra').act).toBeUndefined()
   off()
 })
