@@ -5797,6 +5797,7 @@ export const ru: Record<keyof typeof en, string> = {
   'helper.did.answer': 'Ответил чату «{title}»',
   'helper.did.build': 'Поставил на фабрику «{title}»',
   'helper.did.merge': 'Смёржил «{title}»',
+  'helper.did.retry': 'Вернул в работу «{title}»',
   'helper.notSo': 'Так не надо',
   'helper.notSoSay': 'Так не надо: {what}. Запомни это.',
   'helper.tellIt': 'Чтобы что-то изменить, напишите боту.',

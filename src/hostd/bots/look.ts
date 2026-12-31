@@ -28,6 +28,7 @@ import {
   SILENT,
   SURE,
   titleOf,
+  whyText,
   worksIn,
 } from '../../protocol.ts'
 import type { Db } from '../db.ts'
@@ -184,7 +185,7 @@ export function createBotLook(o: {
       .slice(0, MOST)
       .map((i) => {
         const need = needOf(i)
-        return `- ${i.bot === x.id ? 'your task' : 'task'} ${i.key} "${flat(titleOf(i.prompt), 100)}" of the factory in ${names.get(i.project)}: ${placeOf(i)}${need ? `, waits for the human (${need.kind})` : ''}`
+        return `- ${i.bot === x.id ? 'your task' : 'task'} ${i.key} "${flat(titleOf(i.prompt), 100)}" of the factory in ${names.get(i.project)}: ${placeOf(i)}${placeOf(i) === 'hold' && i.why ? `, stopped on: ${flat(whyText(i.why), SAID)}` : ''}${need ? `, waits for the human (${need.kind})` : ''}`
       })
     const said = sessions.boardReplies(reader, since, MOST).filter((p) => names.has(p.project))
     const replies = said.map(({ author: a, text }) => {

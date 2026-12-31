@@ -7,7 +7,7 @@ import { limits } from '../../node/limits.ts'
 import type { ErrorKind, Project, Result, Session, SessionEvent, Workspace } from '../../protocol.ts'
 import { FILE_TOOLS } from '../../protocol/factory/line.ts'
 import { asHelperId } from '../../protocol/ids.ts'
-import { cleanup, client, repo, start, temp, until, waitStatus } from '../hostd-harness.ts'
+import { act, cleanup, client, repo, start, temp, until, waitStatus } from '../hostd-harness.ts'
 
 const { botLookTickMs, botNudgeMs, botMorning, botInHandMs } = limits
 afterEach(async () => (Object.assign(limits, { botLookTickMs, botNudgeMs, botMorning, botInHandMs }), await cleanup()))
@@ -104,8 +104,21 @@ test('a bot agrees on its job, looks around by itself, works in tasks, answers a
   expect(await c.call('helper.agent_build', task2)).toEqual({ key: 'FP-1', at: 'proposed' })
   expect(await c.call('helper.agent_build', { ...task2, title: 'b', size: 'small' })).toMatchObject({ at: 'queued' })
   await no(c.call('helper.agent_build', { ...task2, title: 'c', size: 'small' }), 'refused')
-  const { items } = await c.call<Result<'factory.list'>>('factory.list', { project: project.id })
-  expect(items.map((i) => `${i.source} ${i.bot} ${i.class}`).toSorted()).toEqual([`bot ${id} deep`, `bot ${id} light`])
+  const line = async () => (await c.call<Result<'factory.list'>>('factory.list', { project: project.id })).items
+  expect((await line()).map((i) => `${i.source} ${i.bot} ${i.class}`).toSorted()).toEqual([
+    `bot ${id} deep`,
+    `bot ${id} light`,
+  ])
+  // a task that stopped goes back to work by the bot one time: else a bot pays for a task that fails each time
+  const retry = { token: own, where: project.name, key: 'fp-2' } // mid-turn: its chat's turn ends first
+  const back = () => c.call('helper.agent_retry', retry).catch((e) => (/mid-turn/.test(e.message) ? null : e.kind))
+  await c.call('factory.halt', { project: project.id, on: false }) // the human's stop is not a bot's to undo
+  for (const [n, got] of ['refused', { key: 'FP-2', at: 'build' }, 'refused'].entries()) {
+    await until(async () => (await line()).some((i) => i.key === 'FP-2' && i.step === 'build' && i.chats.length))
+    await act(c, project.id, 'FP-2', { do: 'stop' }).catch(() => {}) // parked already
+    edit("UPDATE factory_items SET why = json_set(why, '$.code', ?) WHERE key = 'FP-2'", n ? 'stuck' : 'stopped')
+    expect(await until(back)).toEqual(got)
+  }
 
   // called in a chat: it answers there, and that chat's agent does not run
   await c.call('helper.call', { id, session: chat, text: 'write a note' })
@@ -134,7 +147,7 @@ test('a bot agrees on its job, looks around by itself, works in tasks, answers a
   edit('UPDATE helper_watches SET at = ?', 0)
   await until(async () => (await looks()).some((x) => /has not moved[^]*still waits/.test(x)) || null)
   const { deeds } = await c.call<Result<'helper.did'>>('helper.did', { id })
-  expect(deeds.map((d) => d.kind)).toEqual(['answer', 'build', 'build', 'task'])
+  expect(deeds.map((d) => d.kind)).toEqual(['answer', 'retry', 'build', 'build', 'task'])
   // before 0.18.0 a client's card shows no rights: its yes gives none
   await c.call('helper.agent_ask', { token: mine, may: ['answer', 'build', 'merge-usual'] })
   const more = (await state()).ask!

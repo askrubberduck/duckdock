@@ -36,6 +36,7 @@ const bad: Partial<Record<Method, [object, string]>> = {
   'notes.agent_find': [{ token, query: '' }, 'query must be 1 to 200 characters'],
   'helper.agent_ask': [{ token, name: '' }, 'name must be 1 to 100 characters'],
   'helper.agent_say': [{ token, chat: 's', text: '' }, 'text must be 1 to 4000 characters'],
+  'helper.agent_retry': [{ token, where: 'p', key: '' }, 'key must be 1 to 100 characters'],
   'helper.agent_watch': [{ token, after: 1, text: 'x' }, 'after must be 5 to 10080 minutes'],
   'helper.agent_answer': [
     { token, chat: 's', id: 'q', answers: [['a']], why: 'w', sure: 0.9, undo: 'no', human: false },

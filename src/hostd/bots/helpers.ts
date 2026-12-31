@@ -52,6 +52,7 @@ const fixText = (factories: string[], may: readonly HelperMay[] | undefined) => 
   return build
     ? [
         `- You need no leave to change code. In the projects with the factory give each change to it with bot_build: small steps, each with what must hold when it is done. They are:\n${listOf(factories)}`,
+        '- A task of the factory that stopped on a chance failure goes back to work with bot_retry, one time. Its second stop is for the human: tell them what stopped it.',
         `- In the other projects bot_task changes code: ${inTask}`,
         up === 'none'
           ? "- A merge is the human's: what is ready waits for them in duckdock."

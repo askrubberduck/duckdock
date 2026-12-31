@@ -2,7 +2,7 @@
 import type { Database } from 'bun:sqlite'
 
 import { Duration } from '../../lib/time.ts'
-import type { HelperDeed, HelperId, SessionId } from '../../protocol.ts'
+import type { HelperDeed, HelperId, ProjectId, SessionId } from '../../protocol.ts'
 import { type Bind, table } from '../schema.ts'
 
 const KEPT = 30 * Duration.Day
@@ -16,7 +16,14 @@ export function createJournal(o: { db: Database; redact: (s: string) => string; 
     'CREATE TABLE IF NOT EXISTS helper_did (id INTEGER PRIMARY KEY, helper TEXT NOT NULL, ts INTEGER NOT NULL, kind TEXT NOT NULL, chat TEXT NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL)',
   )
   db.run('CREATE INDEX IF NOT EXISTS helper_did_helper ON helper_did(helper, id)')
+  db.run(
+    'CREATE TABLE IF NOT EXISTS helper_retried (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, PRIMARY KEY (project, key, run))',
+  )
   return {
+    // A run of a factory's task that a bot sends back to work: true the first time, for all the bots together.
+    once: (project: ProjectId, key: string, run: number) =>
+      db.query('INSERT OR IGNORE INTO helper_retried (project, key, run) VALUES (?, ?, ?)').run(project, key, run)
+        .changes > 0,
     // chat: none is a task of the factory
     did(helper: HelperId, kind: HelperDeed['kind'], chat: { id?: SessionId; title: string }, text: string) {
       const now = Date.now()

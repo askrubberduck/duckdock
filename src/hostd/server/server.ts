@@ -774,8 +774,8 @@ export async function startServer(
   const bots = (botChats = createBotChats({
     ...{ db, home, settings, sessions, helpers, checkModel },
     changed: () => (botTalk?.meet(), broadcast('bots', {})),
-    did: journal.did,
-    line: { has: hasLine, put: (t) => line!.putBot(t), of: (id) => line!.ofBot(id) },
+    ...{ did: journal.did, once: journal.once },
+    line: { has: hasLine, put: (t) => line!.putBot(t), of: (id) => line!.ofBot(id), retry: (p) => line!.retryBot(p) },
   }))
   const looks = (botLook = createBotLook({
     ...{ db, settings, sessions, helpers, chats: bots },

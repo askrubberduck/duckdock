@@ -9,7 +9,7 @@
   },
   "hostd": {
     "tests": 1220,
-    "lines": 44369
+    "lines": 44383
   },
   "client": {
     "tests": 373,

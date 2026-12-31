@@ -189,6 +189,11 @@ export const HELPER_PARAMS = {
     undo: z.enum(['easy', 'hard'], { error: 'easy or hard' }).describe('How hard a wrong answer is to undo'),
     human: bool.describe('Is it of taste, money, plans, a merge, or of what you leave to the human'),
   }),
+  'helper.agent_retry': P({
+    ...token,
+    where: chars(1, 200).describe('The name of one of your projects that has the factory'),
+    key: chars(1, 100).describe('The key of the task that stopped, as bot_look shows it'),
+  }),
   'helper.agent_build': P({
     ...token,
     where: chars(1, 200).describe('The name of one of your projects that has the factory'),

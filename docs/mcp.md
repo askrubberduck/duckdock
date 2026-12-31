@@ -43,6 +43,7 @@ bot. [security.md](security.md) has the limits. The bot's conversation has no `s
 | `bot_answer` | the answer to a chat's open question, with the right to answer | its conversation |
 | `bot_change` | when the bot looks and what it leaves to you; more rights, dollars or projects wait for your yes on a card | its conversation |
 | `bot_task` | a task: a chat of the bot in one of its projects | its conversation and its tasks |
+| `bot_retry` | a stopped task of the factory back to work, with the right to build; once a task | its conversation and its tasks |
 | `bot_build` | a change of the code for the factory, with the right to build; a big one waits for you | its conversation and its tasks |
 
 The feed and artifacts add their own tools while they are on. Start is in Settings › Subchats. With Ask, each message

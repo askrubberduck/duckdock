@@ -39,6 +39,7 @@ import { tidy } from '../automation/chats.ts'
 import { nextTimes } from '../automation/policy.ts'
 import type { Db } from '../db.ts'
 import type { BotTask } from '../factory/gate.ts'
+import type { BotRetry } from '../factory/human.ts'
 import type { Check, Sessions } from '../sessions/sessions.ts'
 import type { Settings } from '../settings/settings.ts'
 import type { createHelpers } from './helpers.ts'
@@ -59,11 +60,13 @@ export function createBotChats(o: {
   checkModel: Check
   changed: () => void // a bot, its talk or its card
   did: Journal['did']
+  once: Journal['once']
   // The factory: whether a project has one, a bot's task for it, and what this bot has on it that has not ended.
   line: {
     has: (id: ProjectId) => boolean
     put: (t: BotTask) => { key: string; at: Place }
     of: (id: HelperId) => { key: string; at: Place }[]
+    retry: (p: BotRetry) => Promise<{ key: string; at: Place }>
   }
 }) {
   const { db, sessions, helpers } = o
@@ -419,6 +422,28 @@ export function createBotChats(o: {
       const made = o.line.put({ ...task, bot: x.id, name: x.name, project: p.id })
       o.did(x.id, 'build', { title: `${made.key} ${task.title}` }, '')
       return made
+    },
+    // A stopped task of the factory back to work, by the same right as a task of the bot's own. hostd counts: once a
+    // run, for all the bots together. The next stop is the human's.
+    async 'helper.agent_retry'({
+      token,
+      where,
+      key,
+    }: Params<'helper.agent_retry'>): Promise<Result<'helper.agent_retry'>> {
+      const { s, x } = caller(token),
+        p = named(where, projectsOf(x)),
+        { off, may } = helpers.state(x.id)
+      starts(s, x, p)
+      if (off || !may?.includes('build')) throw new HostError('refused', 'the human has not given you the factory')
+      if (!o.line.has(p.id) || o.settings.unsafe(p.id)) throw new HostError('refused', `${p.name} has no factory`)
+      const back = await o.line.retry({
+        project: p.id,
+        key,
+        name: x.name,
+        once: (run) => o.once(p.id, key.toUpperCase(), run),
+      })
+      o.did(x.id, 'retry', { title: back.key }, '')
+      return back
     },
   }
 

@@ -5782,6 +5782,7 @@ export const en = {
   'helper.did.answer': 'Answered the chat “{title}”',
   'helper.did.build': 'Put on the factory: “{title}”',
   'helper.did.merge': 'Merged “{title}”',
+  'helper.did.retry': 'Sent back to work: “{title}”',
   'helper.notSo': 'Not like that',
   'helper.notSoSay': 'Not like that: {what}. Remember it.',
   'helper.tellIt': 'To change something, write to the bot.',
