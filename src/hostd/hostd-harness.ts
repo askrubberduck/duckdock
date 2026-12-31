@@ -698,7 +698,7 @@ export function agent(mode: Mode) {
     answers: [string, string[][] | null][] = []
   let interrupts = 0
   const revs: Reviewer[] = []
-  const factory: AdapterFactory = async ({ cwd, emit, mcp, resume, readOnly, noShell }) =>
+  const factory: AdapterFactory = async ({ cwd, emit, mcp, resume, readOnly, noShell, denied }) =>
     mcp?.env.DUCKDOCK_MCP_REVIEWER
       ? ((me: Reviewer) => (
           revs.push(me),
@@ -711,7 +711,7 @@ export function agent(mode: Mode) {
           }
         ))({ cwd, token: mcp.env.DUCKDOCK_MCP_TOKEN!, sends: [], emits: [], readOnly: !!readOnly })
       : (mcp && tokens.push(mcp.env.DUCKDOCK_MCP_TOKEN!),
-        shells.push(!noShell),
+        shells.push(!(noShell && denied?.hook)),
         {
           agentSessionId: 'a1',
           send(text) {

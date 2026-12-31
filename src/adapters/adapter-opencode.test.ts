@@ -460,7 +460,11 @@ test('opencode rules and replies', () => {
   }
   // without a shell: what is not named may run a command on the host
   const bare = opencodeRules('bypass', false, ['api']).flatMap((r) => (r.effect === 'allow' ? [r.action] : r.effect))
-  expect([bare[0], bare.filter((x) => /^(\*|shell|subagent)$/.test(x)), bare.at(-1)]).toEqual(['deny', [], 'api_*'])
+  expect([bare[0], bare.filter((x) => /^(\*|shell|subagent)$/.test(x))]).toEqual(['deny', []])
+  const edit = (p: 'bypass' | 'ask', path: string) =>
+    opencodeRules(p, false, [], true).findLast((r) => wildcard(r.action, 'edit') && wildcard(r.resource, path))?.effect
+  for (const p of ['bypass', 'ask'] as const)
+    expect(['.git/config', '../r/.git/hooks/x', '.gitignore'].map((x) => edit(p, x))).toEqual(['deny', 'deny', 'ask'])
   // "always" is never sent: opencode would keep it for the project; duckdock grants it to the session itself
   expect((['allow', 'always', 'deny'] as const).map(replyOf)).toEqual(['once', 'once', 'reject'])
 })
@@ -499,6 +503,8 @@ test('opencode v1 is refused before its serve starts, saying v2 is needed', asyn
       opencode({ cwd: tmpdir(), binary, permission: 'ask', emit() {}, beforeTool: async () => {} }),
     ).rejects.toThrow(NEEDS_V2('1.19.3'))
     await expect(listOpencodeModels({ cwd: tmpdir(), binary })).rejects.toThrow('duckdock needs opencode v2')
+    const old = { cwd: tmpdir(), binary: await fakeBin('2.4.3'), noShell: true, permission: 'ask' as const }
+    await expect(opencode({ ...old, emit() {}, beforeTool: async () => {} })).rejects.toThrow('2.4.4 or newer')
     expect(spawned.mock.calls.filter((c) => c[0][0] !== 'sh')).toEqual([]) // only the version check ran
   } finally {
     spawned.mockRestore()

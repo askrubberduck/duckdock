@@ -224,7 +224,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
         checked = mods().subagentsChecked(s)
       const hook =
         server
-        && (denies.length || checked)
+        && (denies.length || checked || sandbox)
         && callHook(
           s.id,
           server.env.DUCKDOCK_MCP_TOKEN!,
@@ -270,7 +270,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
         // a paid suggestion only where the human writes: no reviewer's, read-only or factory chat
         ...(traitsOf(s.agent).suggest === 'paid' && !readsOnly(o) && !o.factoryKey && { suggest: settings.suggest }),
         ...(hook && checked && { subagent: { check: (x) => mods().subagentAsk(s.id, x), hook } }),
-        ...(denies.length && {
+        ...((denies.length || sandbox) && {
           denied: { check: (x) => mods().denied(s.id, x), ...(hook && { hook }), lines: deniedLines(denies) },
         }),
         // an adapter's long-lived child is its agent (codex app-server, opencode serve, agy acp)

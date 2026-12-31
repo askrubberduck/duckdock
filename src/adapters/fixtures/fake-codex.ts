@@ -9,6 +9,7 @@
 // turn started: its item/completed, failed with exit code 143. A turn/start whose text is "hang" starts a turn that only
 // turn/interrupt ends; "die" starts one, then exits with 3; "bad" writes a line that is not JSON before the replay.
 // hooks/list lists the PreToolUse hook of a thread's thread/start config, trusted once its hooks.state names the hash.
+// FAKE_CODEX_NO_HOOKS: it lists none.
 // FAKE_CODEX_STEER_LATE=n: the first n turn/steer wait; the n-th ends the turn, then each of them is refused (no turn).
 // thread/sample answers a two-line text and its tokens after FAKE_CODEX_SAMPLE_MS (default 0); thread/sample/cancel
 // refuses it at once.
@@ -67,7 +68,7 @@ for await (const line of console) {
   if (m.method === "hooks/list") {
     const h = configs[m.params.threadId]?.hooks;
     const trusted = h?.state?.[HOOK]?.trusted_hash === "sha256:fake";
-    const hooks = h ? [{ key: HOOK, source: "sessionFlags", eventName: "preToolUse", currentHash: "sha256:fake", trustStatus: trusted ? "trusted" : "untrusted" }] : [];
+    const hooks = h && !process.env.FAKE_CODEX_NO_HOOKS ? [{ key: HOOK, source: "sessionFlags", eventName: "preToolUse", currentHash: "sha256:fake", trustStatus: trusted ? "trusted" : "untrusted" }] : [];
     console.log(JSON.stringify({ id: m.id, result: { data: [{ cwd: "/x", hooks, warnings: [], errors: [] }] } }));
     continue;
   }

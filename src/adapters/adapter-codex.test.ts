@@ -736,6 +736,12 @@ test("codex subagent check: the thread starts with its spawn_agent hook, trusted
   const all = await run({ denied: { hook, check: () => undefined, lines: [] } }, join(dir, 'all'))
   expect(all.starts[1].config.hooks.PreToolUse[0].matcher).toBe('.*')
   expect(all.evs.filter((e) => e.type === 'notice')).toEqual([])
+  // in a sandbox no chat without it
+  const bare = fakeCodex(
+    { denied: { hook, check: () => undefined, lines: [] }, noShell: true },
+    { FAKE_CODEX_NO_HOOKS: '1' },
+  )
+  expect(await bare.then(String, (e: Error) => e.message)).toContain('A chat in a sandbox needs it')
 })
 
 test('codex: two steers that the turn ends before both reach codex in order, in the turn the first starts', async () => {

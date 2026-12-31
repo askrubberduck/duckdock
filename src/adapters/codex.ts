@@ -772,7 +772,7 @@ export const codex: AdapterFactory = async (from) => {
       : undefined
     // Both take these; config keys are codex's config.toml names. The policy too: a resumed thread otherwise runs
     // with codex's own defaults, an "ask" chat's commands unasked among them.
-    // Without a trusted hook the chat still starts: its calls then run outside the human's rules and bounds (said below).
+    // Without a trusted hook a chat outside a sandbox still starts: its calls then run outside the human's rules and bounds (said below).
     const command = opts.denied?.hook ?? opts.subagent?.hook,
       hook = command !== undefined && { command, all: !!opts.denied }
     const trust = hook && (await hookTrust(call, p.pid, hook, opts.cwd).catch(() => undefined))
@@ -810,6 +810,8 @@ export const codex: AdapterFactory = async (from) => {
       )
     ) {
       hookTrusts.delete(hookKey(p.pid, hook))
+      // nothing else keeps its edits out of a git folder
+      if (opts.noShell) throw new Error('duckdock could not set its hook in codex. A chat in a sandbox needs it.')
       // a notice, not an error: the chat works on, and an error would hold its queue
       opts.emit({
         type: 'notice',

@@ -3,6 +3,7 @@ import os from 'node:os'
 
 import { words } from '../lib/shell-words.ts'
 import { exitOf, quiet, runFile } from '../node/proc.ts'
+import { newer } from '../node/versions.ts'
 import {
   isV1,
   BOX_TOOLS,
@@ -74,13 +75,18 @@ const OWN_ACTIONS = [
 ]
 // noShell: the names of the MCP servers that the chat keeps (AdapterStart.noShell). The rest is denied, as it may run a
 // command on the host: the shell, a sub-agent (its own agent's rules hold for it), other servers' and plugins' tools.
+// An edit of a git folder is denied here by its path, by hostd where a link leads there.
 // denies: a bypass chat asks too, for duckdock to answer by the human's deny rules (AdapterStart.denied).
 export function opencodeRules(p: PermissionMode, readOnly = false, noShell?: string[], denies = false): OpencodeRule[] {
   const r = (action: string, effect: OpencodeRule['effect']): OpencodeRule => ({ action, resource: '*', effect })
   const all = p === 'bypass' && !readOnly,
     other = all && !denies ? 'allow' : readOnly ? 'deny' : 'ask'
   const base = noShell
-    ? [r('*', 'deny'), ...[...OWN_ACTIONS, ...['duckdock', ...noShell].map((n) => `${n}_*`)].map((x) => r(x, other))]
+    ? [
+        r('*', 'deny'),
+        ...[...OWN_ACTIONS, ...['duckdock', ...noShell].map((n) => `${n}_*`)].map((x) => r(x, other)),
+        ...['.git', '.git/*', '*/.git', '*/.git/*'].map((resource) => ({ ...r('edit', 'deny'), resource })),
+      ]
     : [r('*', other)]
   if (all) return base
   // read-only without a shell: hostd bounds these for such a chat
@@ -126,10 +132,12 @@ const formQuestions = (f: { fields: OcFormField[] }): Question[] =>
 const formAnswer = (f: { fields: OcFormField[] }, answers: string[][]) => fieldContent(fieldsOf(f), answers)
 // duckdock's MCP server as a config layer (OPENCODE_CONFIG_CONTENT, merged over the user's config files), added to
 // one the env already has; one that is not a JSON object is left alone, without it.
+// asks: opencode answers none by an "always" saved for the project, so hostd sees each edit, one through a link too.
 export function opencodeEnv(
   env: Record<string, string> | undefined,
   mcp: AdapterStart['mcp'],
   servers: AdapterStart['servers'] = {},
+  asks = false,
 ) {
   if (!mcp) return env
   let cfg
@@ -149,9 +157,16 @@ export function opencodeEnv(
   })
   // a relayed server's name never starts with duckdock (mcpName): no allow rule of duckdock's own tools matches it
   const ours = Object.fromEntries(Object.entries(servers).map(([n, x]) => [n, local(x)]))
+  const noSaved = { effect: 'deny', action: 'experimental.permission.save', resource: '*' }
   return {
     ...env,
-    OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...cfg, mcp: { ...cfg.mcp, ...ours, duckdock: local(mcp) } }),
+    OPENCODE_CONFIG_CONTENT: JSON.stringify({
+      ...cfg,
+      mcp: { ...cfg.mcp, ...ours, duckdock: local(mcp) },
+      ...(asks && {
+        experimental: { ...cfg.experimental, policies: [...(cfg.experimental?.policies ?? []), noSaved] },
+      }),
+    }),
   }
 }
 // A prompt's images: data URIs (opencode v2's prompt takes files by URI).
@@ -368,9 +383,13 @@ async function serve(o: {
   signal?: AbortSignal
   spawned?: (pid: number) => () => void
   untrusted?: boolean
+  noShell?: boolean
 }) {
   const version = await versionOf(o)
   if (isV1(version)) throw new Error(NEEDS_V2(version))
+  // the first that knows opencodeEnv's policy; an older one skips it
+  if (o.noShell && newer('2.4.4', version))
+    throw new Error(`A chat in a sandbox needs opencode 2.4.4 or newer. This host has ${version}. Update opencode.`)
   const password = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString('hex')
   const p = Bun.spawn([o.binary ?? 'opencode', 'serve', '--port', '0', '--hostname', '127.0.0.1'], {
     cwd: o.cwd,
@@ -500,7 +519,7 @@ async function start(from: AdapterStart): Promise<Adapter> {
   let agent = opts.options?.agent
   const srv = await serve({
     ...opts,
-    env: opencodeEnv(opts.env, opts.mcp, opts.servers),
+    env: opencodeEnv(opts.env, opts.mcp, opts.servers, opts.noShell),
     untrusted: !opts.trusted,
   })
   const { p, auth, api } = srv
@@ -577,12 +596,11 @@ async function start(from: AdapterStart): Promise<Adapter> {
         patterns: q.resources,
         metadata: q.metadata,
       }
-      if (opts.permission === 'bypass') {
+      if (opts.permission === 'bypass' || granted(grants, q)) {
         const why = opts.denied?.check({ id: q.id, tool: q.action, input })
         // a reject closes the asks still open of its message too: its parallel calls get their yes first
         return void (why ? setTimeout(() => void reply(q, 'reject', why), 100) : reply(q, 'once'))
       }
-      if (granted(grants, q)) return void reply(q, 'once')
       // Its own id: one tool call can ask more than once (shell checks external_directory, then shell).
       pending.set(q.id, q)
       const save = q.save?.length ? q.save : (q.resources ?? [])
