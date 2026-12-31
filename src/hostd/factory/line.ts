@@ -23,7 +23,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   return {
     api: {
       async line(p: Params<'factory.line'>): Promise<FactoryLineView> {
-        if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
+        db.mustProject(p.project)
         const v = lineView(settings.get({ project: p.project })),
           errors = v.errors.map((e) => settings.errorText(p.project, e)),
           c = config(p.project),
@@ -64,8 +64,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       // The readiness card (protocol.ts factory.ready): each row's facts as readOf and put check them, from the ticket now.
       // E1 and E8 are facts too: an unread ticket is a row with them alone; no [factory]: the line shows the defaults.
       async ready(p: Params<'factory.ready'>): Promise<FactoryReady> {
-        const proj = db.project(p.project)
-        if (!proj) throw new Error(`no project ${p.project}`)
+        const proj = db.mustProject(p.project)
         const conf = proj.git ? config(proj.id) : null,
           c = conf ?? ({ ...DEFAULTS } as NonNullable<typeof conf>)
         const no = !proj.git

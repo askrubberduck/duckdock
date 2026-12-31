@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { notify } from '../../client/notices.ts'
 import { addToHost, groups, matchOn, type Group } from '../../client/sidebar.ts'
-import { msg, state, tilde } from '../../client/store.ts'
+import { connectedHosts, msg, state, tilde } from '../../client/store.ts'
 import { parent } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import {
@@ -67,12 +67,7 @@ function useMatch(call: WsClient['call'], origin: string | null) {
     if (!origin) return
     let live = true
     const timer = setTimeout(
-      () =>
-        void matchOn(
-          call,
-          state.hosts.filter((h) => h.connected).map((h) => h.name),
-          origin,
-        ).then((hits) => live && setM({ origin, hits })),
+      () => void matchOn(call, connectedHosts(), origin).then((hits) => live && setM({ origin, hits })),
       250,
     )
     return () => (clearTimeout(timer), void (live = false))

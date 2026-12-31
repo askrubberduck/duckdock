@@ -84,7 +84,6 @@ export const formProject = (f: FormPop) =>
 // A chat's project's tracker scope (Project.approvedOrigin): its ticket listing's and views' origin.
 export const chatOrigin = (c: { host: { name: string }; session: { workspace: { projectId: string } } }) =>
   findProject(c.host.name, c.session.workspace.projectId)?.approvedOrigin ?? undefined
-export const connectedHosts = () => state.hosts.filter((h) => h.connected).map((h) => h.name)
 export function wsChoices(host: string) {
   const h = state.hosts.find((x) => x.name === host)
   return (h?.workspaces.filter((w) => !w.parent) ?? []).map((w) => ({

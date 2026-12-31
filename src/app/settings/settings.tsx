@@ -17,7 +17,7 @@ import { AGENT_NAME } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import { readSettings } from '../../client/scope.ts'
 import { currentHost, groups, originOf, type Group } from '../../client/sidebar.ts'
-import { dockWaits, key, state } from '../../client/store.ts'
+import { connectedHosts, dockWaits, key, state } from '../../client/store.ts'
 import { fmtTime } from '../../client/time.ts'
 import { t } from '../../i18n/index.ts'
 import type { Updatable } from '../../install-cmd.ts'
@@ -281,7 +281,7 @@ export function Settings({
   const bad = !!file && 'error' in file
   const locked = bad || (!!file && 'copy' in file) // a moved panel's copy: shown, not edited
   const layer = file && 'dock' in file ? file.dock : bad ? {} : undefined
-  const upHosts = state.hosts.filter((x) => x.connected).map((x) => x.name)
+  const upHosts = connectedHosts()
   const hostPage = page.k === 'repo' || page.k === 'host' || page.k === 'factory' || perHost
   const gone =
     hostPage

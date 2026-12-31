@@ -2,9 +2,9 @@ import { useMetrics } from '../../client/factory/metrics.ts'
 import { readFactory, useFactoryLists } from '../../client/factory/reads.ts'
 import { haltLine, type ScreenProject } from '../../client/factory/screen.ts'
 import { run } from '../../client/notices.ts'
+import { connectedHosts } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { type Result } from '../../protocol.ts'
-import { connectedHosts } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
 
 type FactoryModel = Pick<Nav, 'pop'> & {

@@ -35,7 +35,7 @@ import { onLanded, readFactory, useFactoryLists } from '../../client/factory/rea
 import { factoryScreen, haltLine, projectName, signoffText, type ScreenTok } from '../../client/factory/screen.ts'
 import { placeWord, providerOut } from '../../client/look.ts'
 import { noteOf, peekTickets, pickGate, picksOf, readSettings, useItemDrafts } from '../../client/scope.ts'
-import { msg, state, ticketIdOf } from '../../client/store.ts'
+import { connectedHosts, msg, state, ticketIdOf } from '../../client/store.ts'
 import { ticketIdIn } from '../../client/tickets/links.ts'
 import { t } from '../../i18n/index.ts'
 import {
@@ -159,8 +159,7 @@ export function Factory({
   useEffect(() => (setMore(false), setTab('log')), [open])
   const box = useRef<HTMLElement>(null)
   useMoves(box)
-  const connected = () => state.hosts.filter((h) => h.connected).map((h) => h.name)
-  const up = connected()
+  const up = connectedHosts()
   const lists: Lists = useFactoryLists(client, up)
   // a ticket the line dropped by itself since the last read (done or canceled in its tracker): one line, 4 s
   const outside = (was: Result<'factory.list'> | undefined, r: Result<'factory.list'>) => {

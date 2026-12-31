@@ -597,7 +597,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       return write(me.workspace.projectId, me, p.text, p.parent, p.options, ch)
     },
     boardSay(p: Params<'board.say'>): Post {
-      if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
+      db.mustProject(p.project)
       return write(p.project, null, p.text, p.parent, undefined, p.channel)
     },
     // A bot's word to a chat of another project than its own folder's (helper.agent_say).
@@ -674,7 +674,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       return out(mine(me, p.channel).id, me.id)
     },
     channelList(p: Params<'channel.list'>): Channel[] {
-      if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
+      db.mustProject(p.project)
       return store.channels(p.project)
     },
     // The human takes a chat's call into a channel: they post there from now on.
@@ -702,11 +702,11 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     },
     boardWake: (id: SessionId) => void drain(id),
     boardList(p: Params<'board.list'>): Post[] {
-      if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
+      db.mustProject(p.project)
       return store.page(p.project, p.before, BOARD_PAGE)
     },
     boardRemoteChats(p: Params<'board.remote'>): BoardChat[] {
-      if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
+      db.mustProject(p.project)
       return store.remoteChats(p.project)
     },
     boardHide(p: Params<'board.hide'>): {} {
@@ -805,7 +805,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     // The factory's (a rework's hint): the chat out of the feed.
     feedOffOf: (id: SessionId) => ((s) => !s || !!feedOff(s))(db.get(id)),
     boardSeen(p: Params<'board.seen'>): {} {
-      if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
+      db.mustProject(p.project)
       store.humanSeen(p.project)
       youChanged(p.project)
       return {}

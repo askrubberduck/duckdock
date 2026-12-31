@@ -6,7 +6,7 @@ import { kitSource } from '../../client/kits/look.ts'
 import { useGroups } from '../../client/kits/reads.ts'
 import { readGroups } from '../../client/scope.ts'
 import { vaultLoad } from '../../client/settings/vault.ts'
-import { state } from '../../client/store.ts'
+import { connectedHosts } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Result, VaultHostState } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
@@ -22,18 +22,13 @@ export function useVault(client: Call) {
   const [st, setSt] = useState<Record<string, VaultHostState>>({})
   const load = () => (
     src && void readGroups(client.call, src).catch(() => {}),
-    vaultLoad(
-      client.call,
-      src,
-      () => state.hosts.filter((h) => h.connected).map((h) => h.name),
-      (h, x) => setSt((m) => ({ ...m, [h]: x })),
-    ).then(
+    vaultLoad(client.call, src, connectedHosts, (h, x) => setSt((m) => ({ ...m, [h]: x }))).then(
       (x) => (setV(x), setErr('')),
       (e: Error) => setErr(e.message),
     )
   )
   const groups = useGroups(src)
-  const live = state.hosts.filter((h) => h.connected).map((h) => h.name)
+  const live = connectedHosts()
   useEffect(() => void load(), [src, live.join()])
   useEffect(() => {
     const off = client.on((u) => void (u.type === 'kits' && load()))

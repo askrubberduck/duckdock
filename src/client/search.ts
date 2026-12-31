@@ -7,7 +7,7 @@ import { ttlCache } from '../lib/cache.ts'
 import { HIT_OFF, HIT_ON, SEARCH_MIN, SEARCH_PAGE, type MessageHit, type SearchMode } from '../protocol.ts'
 import { ANSI } from './format.ts'
 import { notify } from './notices.ts'
-import { askOf, chatMark, key, msg, reach, rows, state, type Hit } from './store.ts'
+import { askOf, chatMark, connectedHosts, key, msg, reach, rows, state, type Hit } from './store.ts'
 import type { Client, HostState } from './types.ts'
 
 // A query that searches messages: SEARCH_MIN characters, and not a project path (the palette's addAt).
@@ -172,7 +172,7 @@ export function messageSearch(client: Pick<Client, 'call'>, mode: SearchMode, on
   const start = (my: number) => {
     pages = new Map()
     offline = state.hosts.filter((h) => !h.connected).map((h) => h.name)
-    const on = state.hosts.filter((h) => h.connected).map((h) => h.name)
+    const on = connectedHosts()
     for (const h of on) pages.set(h, { got: [], total: 0, more: false, busy: true })
     onChange()
     for (const h of on) void fetch(my, h)

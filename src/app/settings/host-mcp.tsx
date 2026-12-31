@@ -18,7 +18,7 @@ import {
   relayRows,
   type RelayRow,
 } from '../../client/settings/env-list.ts'
-import { state } from '../../client/store.ts'
+import { connectedHosts, state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { originKey, plainSecrets, type HostSettings } from '../../protocol.ts'
@@ -118,7 +118,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
   useEffect(() => void (src && readGroups(client.call, src).catch(() => {})), [src])
   const canGroups = envCan({ copy, remote: isRemote }).vars
   const gs = groups ? groupMcp(groups) : null
-  const up = state.hosts.filter((x) => x.connected).map((x) => x.name)
+  const up = connectedHosts()
   // each connected host's settings as the hosts domain last read them, read again as the page opens and after a save
   const { known, read } = useViewReads(client.call, 'settings', up, true)
   const views = up.flatMap((host) => (known[host] ? [[host, known[host]] as const] : []))

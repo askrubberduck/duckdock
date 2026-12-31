@@ -3,7 +3,7 @@
 import { useEffect } from 'react'
 
 import { refreshStatus } from '../../client/scope.ts'
-import { state } from '../../client/store.ts'
+import { connectedHosts, state } from '../../client/store.ts'
 import type { WsClient } from '../app-types.ts'
 import type { Screen } from '../overlay.ts'
 import { prefs, setPrefs } from '../prefs.ts'
@@ -29,7 +29,7 @@ export function useHostSync({
       setPrefs({ host: h, lastWs: { ...prefs().lastWs, [h]: w } })
   }, [openAt?.[0], openAt?.[1], settled])
 
-  const connected = state.hosts.filter((h) => h.connected).map((h) => h.name)
+  const connected = connectedHosts()
   // Leaving settings, the host (re)connecting, the window coming back: a login or install there or elsewhere may have
   // changed what this host can run.
   const statusHost = wsRow?.host.connected ? wsRow.host.name : null

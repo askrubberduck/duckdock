@@ -154,11 +154,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       const { env: _e, mcp: _m, ...d } = dock()
       return { ...d, ...db.settings('group') }
     }
-  const project = (id: ProjectId) => {
-    const p = db.project(id)
-    if (!p) throw new Error(`no project ${id}`)
-    return p
-  }
+  const project = db.mustProject
   const modeOf = (projectId: string): TrustMode => db.settings(`mode:${projectId}`).mode ?? 'ask'
   // The git remote the copy works with (project.setRemote): its URL is the copy's origin.
   const remoteOf = (projectId: string) => db.gitRemote(projectId)

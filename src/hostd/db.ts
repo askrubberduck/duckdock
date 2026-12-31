@@ -494,6 +494,8 @@ export function openDb(home: string) {
     return { ...e, session, seq, ts }
   })
 
+  const project = (id: ProjectId) =>
+    one(db.query<ProjectDbRow, Bind>('SELECT * FROM projects WHERE id = ?').get(id), toProject)
   return {
     raw: db, // usage/usage.ts takes the Database itself
     ranOf,
@@ -757,8 +759,13 @@ export function openDb(home: string) {
         .map((r) => r.session_id),
 
     projects: () => db.query<ProjectDbRow, Bind>('SELECT * FROM projects ORDER BY created_at').all().map(toProject),
-    project: (id: ProjectId) =>
-      one(db.query<ProjectDbRow, Bind>('SELECT * FROM projects WHERE id = ?').get(id), toProject),
+    project,
+    // The same, refused when this host has no such project.
+    mustProject: (id: ProjectId) => {
+      const p = project(id)
+      if (!p) throw new Error(`no project ${id}`)
+      return p
+    },
     projectByPath: (path: string) =>
       one(db.query<ProjectDbRow, Bind>('SELECT * FROM projects WHERE path = ?').get(path), toProject),
     insertProject: (p: ProjectRow) =>

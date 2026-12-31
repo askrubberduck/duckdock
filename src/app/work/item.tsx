@@ -27,7 +27,7 @@ import { CRITERION_LOOK, REVIEW_ROLE, spent, usd, agentName } from '../../client
 import { notify } from '../../client/notices.ts'
 import { forgeName } from '../../client/prs/prs.ts'
 import { peekLists } from '../../client/scope.ts'
-import { askOf, chatMark, state } from '../../client/store.ts'
+import { connectedHosts, askOf, chatMark, state } from '../../client/store.ts'
 import { kindsFor } from '../../client/tickets/edit.ts'
 import { hasPr } from '../../client/tickets/lane.ts'
 import { trackerLabel } from '../../client/tickets/links.ts'
@@ -86,7 +86,7 @@ export function Item({
   chip: ReactNode
   acts: ReactNode
 }) {
-  const up = state.hosts.filter((h) => h.connected).map((h) => h.name)
+  const up = connectedHosts()
   // a ticket this one names is in its repo or tracker; another repo's opens on its site
   const openKey = (key: string, url?: string) =>
     otherRepo(key) ? url && links.git(url, up[0]) : setItem(ticketId({ ...c, key }))

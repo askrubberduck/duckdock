@@ -744,8 +744,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
           .filter((r) => config(r.project))
           .map((r) => ({ key: r.key, at: placeOf(r) })),
       async enqueue(p: Params<'factory.enqueue'>): Promise<Result<'factory.enqueue'>> {
-        const proj = db.project(p.project)
-        if (!proj) throw new Error(`no project ${p.project}`)
+        const proj = db.mustProject(p.project)
         if (!proj.git) throw new Error(`project ${proj.name} is not a git repo`)
         if (!config(proj.id))
           throw new Error(`project ${proj.name} has no factory settings ([factory] in its settings)`)

@@ -8,7 +8,7 @@ import { type GroupId, groupOf, type HostKit, type KitConflict, type Params } fr
 import type { HostMove, HostMoves } from '../domains/moves.ts'
 import { notify } from '../notices.ts'
 import { readGroups, readKitLib, readKits, readSettings, report, scope, setRefused, useDomainValue } from '../scope.ts'
-import { msg, state } from '../store.ts'
+import { connectedHosts, msg, state } from '../store.ts'
 import type { Client } from '../types.ts'
 import { kitSource } from './look.ts'
 import { type Moves, type Stuck, stuckLibrary, unfreeze } from './sync.ts'
@@ -33,7 +33,7 @@ const host = (call: Client['call'], h: string) =>
 // kits notification.
 export function useKitReads(client: Pick<Client, 'call' | 'on'>, active: boolean) {
   const s = src()
-  const live = state.hosts.filter((h) => h.connected).map((h) => h.name)
+  const live = connectedHosts()
   const [scans, scan] = useState(0) // a library changed somewhere: its marks too
   const [moves, setMoves] = useState<Moves>({ stuck: null, other: null })
   const refused = useDomainValue('hub', (h) => h.refused)
@@ -188,7 +188,7 @@ export function followMoves(
     const hosts = c.hosts()
     // an empty list is a socket that dropped before its hosts came (ws.ts), never the human's removal of all
     if (listed && hosts.length) setMoves((m) => without(m, (h) => !hosts.some((x) => x.name === h)))
-    const on = hosts.filter((h) => h.connected).map((h) => h.name)
+    const on = connectedHosts(hosts)
     const back = on.filter((h) => !up.has(h))
     up.clear()
     on.forEach((h) => up.add(h))
@@ -211,13 +211,7 @@ export const kitActs = (call: Client['call']) => ({
   // the library's folder on the source: hostd moves its files there first (hostd/kits/library.ts move)
   setDir: (dir: string) => call(src(), 'settings.setHost', { patch: { kits: { dir } } }).then(() => lib(call)),
   fresh: (h: string, seen: Seen) => call(h, 'kit.pending', { from: null, seen }).then(() => lib(call)),
-  stop: (x: Stuck) =>
-    unfreeze(
-      call,
-      state.hosts.filter((h) => h.connected).map((h) => h.name),
-      src(),
-      x,
-    ).then(() => lib(call)),
+  stop: (x: Stuck) => unfreeze(call, connectedHosts(), src(), x).then(() => lib(call)),
   approve: (name: string, exec: string) => call(src(), 'kit.approve', { name, exec }).then(() => lib(call)),
   rerun: (h: string, name: string, script: boolean) =>
     call(h, 'kit.rerun', { name, script }).finally(() => host(call, h)),

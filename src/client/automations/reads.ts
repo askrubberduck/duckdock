@@ -17,7 +17,7 @@ import { withBoxOn } from '../box/box.ts'
 import { kitSource } from '../kits/look.ts'
 import { useGroups, useHostGroups } from '../kits/reads.ts'
 import { readGroups, readHost, readKits, useDomainValue } from '../scope.ts'
-import { state } from '../store.ts'
+import { connectedHosts, state } from '../store.ts'
 import type { Client } from '../types.ts'
 import { type AutoHost, autoRows, type AutoRow, type HostRun, lookRuns, newFails } from './automations.ts'
 
@@ -33,7 +33,7 @@ const useJournals = () =>
 
 export function useAutomations({ call, on }: Reader, active: boolean) {
   const s = src(),
-    live = state.hosts.filter((h) => h.connected).map((h) => h.name),
+    live = connectedHosts(),
     up = live.includes(s)
   const list = () => s && (quiet(readHost(call, s, 'autos')), quiet(readGroups(call, s)))
   useEffect(() => void (active && up && list()), [active, s, up])
@@ -106,7 +106,7 @@ export function useAutoFails(
 
 // One automation's journal on every host that answered.
 export function useAutoRuns({ call, on }: Reader, auto: AutomationId | undefined): HostRun[] {
-  const live = state.hosts.filter((h) => h.connected).map((h) => h.name)
+  const live = connectedHosts()
   useEffect(() => {
     if (!auto) return
     for (const h of live) quiet(readHost(call, h, 'autoRuns', { auto }))

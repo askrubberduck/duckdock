@@ -167,7 +167,7 @@ export function createCut(cx: Deps, mods: () => Ctx) {
     api: {
       // [factory.release]: the human's sign-off on the candidate (cut).
       release_signoff(p: Params<'factory.release_signoff'>) {
-        if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
+        db.mustProject(p.project)
         const signed = p.sha.trim().toLowerCase()
         const cand = switches(p.project).rel?.cand
         store.putEvent(p.project, cand?.startsWith(signed) ? 'signed' : 'signed-other', signed, HUMAN_BY)

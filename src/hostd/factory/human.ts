@@ -215,7 +215,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
       // The items going to PR now (the push wait), held in memory: server/server.ts factorySeen's gate.
       goingToPr: () => [...toPr.keys()].join(' '),
       halt(p: Params<'factory.halt'>) {
-        if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
+        db.mustProject(p.project)
         if (p.on !== halted(p.project)) store.putEvent(p.project, p.on ? 'halt' : 'resume', null, HUMAN_BY)
         flip(p.project, { halted: p.on ? { at: Date.now(), by: HUMAN_BY } : undefined })
         if (!p.on) setTimeout(mods().tick)

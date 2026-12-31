@@ -7,7 +7,7 @@ import { dockNone, saveAsk, takeFrom, type Take } from '../../client/dock-take.t
 import { notify } from '../../client/notices.ts'
 import type { DockRead } from '../../client/prefs.ts'
 import { useViewReads } from '../../client/scope.ts'
-import { msg, state } from '../../client/store.ts'
+import { connectedHosts, msg } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { DockSettings } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
@@ -28,7 +28,7 @@ export function useDock(client: Pick<WsClient, 'getDock' | 'on' | 'call' | 'setD
     return () => void off()
   }, [])
   const none = dockNone(file)
-  const up = state.hosts.filter((x) => x.connected).map((x) => x.name)
+  const up = connectedHosts()
   // each connected host's copy of the app layer as the hosts domain last read it, read while dock.json has none
   const { known, read } = useViewReads(client.call, 'settings', up, true)
   useEffect(() => void (none && up.forEach((host) => void read(host).catch(() => {}))), [none, up.join(' ')])
