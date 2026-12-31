@@ -8,6 +8,7 @@ import {
   renameSession,
   type AccountInfo,
   type EffortLevel,
+  type McpSdkServerConfigWithInstance,
   type ModelInfo as SdkModel,
   type Options,
   type PermissionMode as SdkPermissionMode,
@@ -23,6 +24,7 @@ import {
 import { compactText } from '../agents.ts'
 import { words } from '../lib/shell-words.ts'
 import { Duration } from '../lib/time.ts'
+import { mcpServer } from '../mcp/server.ts'
 import { claudeJson } from '../node/proc.ts'
 import {
   MCP_UNASKED,
@@ -374,6 +376,21 @@ async function subagentOf(
   if (def.model && def.model !== 'inherit') return or(def.model)
   return { ...or(def.model ?? d.model), ...open }
 }
+type McpWire = { send: (m: object) => Promise<void>; onmessage?: (m: unknown) => void; onclose?: () => void }
+// A server of duckdock's inside hostd: as a process each would cost every chat 35 MB. The SDK's type asks for the MCP
+// SDK's whole class, but it calls connect alone.
+const inProcess = (name: string, { args, env }: NonNullable<AdapterStart['mcp']>): McpSdkServerConfigWithInstance => ({
+  type: 'sdk',
+  name,
+  instance: {
+    async connect(t: McpWire) {
+      const server = mcpServer(args, env, (m) => void t.send({ jsonrpc: '2.0', ...m }).catch(() => {}))
+      t.onmessage = (m) => void server.take(m)
+      t.onclose = server.close
+    },
+  } as unknown as McpSdkServerConfigWithInstance['instance'],
+})
+
 // query()'s options for an agent session. pending: approval resolvers by id, which approve() answers; asked: question
 // resolvers by id, which answer() answers (null: declined, as an abort). deny: takes a "never" answer's deny rules
 // (a deny result carries no updatedPermissions; the adapter adds them to the session's flag settings).
@@ -457,16 +474,11 @@ export function claudeOptions(
     // duckdock's MCP server beside the user's own (theirs still load); its writes go through canUseTool.
     ...(opts.mcp && {
       mcpServers: {
-        ...Object.fromEntries(
-          Object.entries(opts.servers ?? {}).map(([n, x]) => [n, { type: 'stdio' as const, ...x }]),
-        ),
+        ...Object.fromEntries(Object.entries(opts.servers ?? {}).map(([n, x]) => [n, inProcess(n, x)])),
         // claude's own default outlasts session_wait (AGENT_TRAITS longMcp): a timeout only over an MCP_TOOL_TIMEOUT
         // in the chat's env that is shorter
         duckdock: {
-          type: 'stdio',
-          command: opts.mcp.command,
-          args: opts.mcp.args,
-          env: opts.mcp.env,
+          ...inProcess('duckdock', opts.mcp),
           ...(Number({ ...process.env, ...opts.env }.MCP_TOOL_TIMEOUT) < MCP_CALL_SEC * 1000 && {
             timeout: MCP_CALL_SEC * 1000,
           }),

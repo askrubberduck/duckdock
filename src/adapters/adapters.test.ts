@@ -198,7 +198,7 @@ test("duckdock's MCP server: beside the user's own in each agent's start; its wr
   }
   // claude: an option that adds to the user's (and project's) MCP config, which still loads
   const c = claudeOptions(o, 'claude', new Map())
-  expect(c.mcpServers).toEqual({ duckdock: { type: 'stdio', ...mcp } })
+  expect(Object.keys(c.mcpServers!)).toEqual(['duckdock'])
   // a shorter MCP_TOOL_TIMEOUT in the chat's env would cut session_wait: duckdock's server gets its own
   expect(
     claudeOptions({ ...o, env: { MCP_TOOL_TIMEOUT: '60000' } }, 'claude', new Map()).mcpServers?.duckdock,
@@ -207,10 +207,10 @@ test("duckdock's MCP server: beside the user's own in each agent's start; its wr
   expect(claudeOptions({ ...o, mcp: undefined }, 'claude', new Map()).mcpServers).toBeUndefined()
   // project MCP servers (hostd's relay) beside it, by name
   const far = { command: '/bin/duckdock', args: ['mcp', '--relay', 'far'], env: { DUCKDOCK_MCP_TOKEN: 't' } }
-  expect(claudeOptions({ ...o, servers: { far } }, 'claude', new Map()).mcpServers).toEqual({
-    far: { type: 'stdio', ...far },
-    duckdock: { type: 'stdio', ...mcp },
-  })
+  expect(Object.keys(claudeOptions({ ...o, servers: { far } }, 'claude', new Map()).mcpServers!)).toEqual([
+    'far',
+    'duckdock',
+  ])
   const signal = new AbortController().signal
   expect(
     await c.canUseTool!('mcp__duckdock__ticket_get', { key: 'ENG-1' }, {
