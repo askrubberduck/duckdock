@@ -576,6 +576,7 @@ describe('the merge facts', () => {
           "INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) SELECT project, key, 1, round, ?, 1, '[]', 0 FROM factory_items WHERE key = ?",
         )
         .run(sha, key)
+    await fresh() // a gh that found no view of 7 may still read the one of every PR
     pass('ENG-0')
     pass('ENG-1')
     view()
