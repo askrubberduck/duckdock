@@ -179,8 +179,9 @@ export interface SessionMethods {
   // takes that turn's news: it comes no more as a message.
   'session.wait': SessionMethods['session.read'] & { waited: 'done' | 'timeout' | 'stopped' }
   // wake: hostd sends the chat a message once the checks of prs ended or minutes passed, whichever is first. It replaces
-  // the chat's last one; with neither, it only ends that. checks: those of prs now, null: none yet.
-  'session.wake': { alarm?: Alarm; checks: { pr: number; state: PullRequest['checks'] }[] }
+  // the chat's last one; with neither, it only ends that. checks: those of prs now, null: none yet; end: that PR is
+  // open no more, so nothing of it is waited for. No alarm if that is so of all.
+  'session.wake': { alarm?: Alarm; checks: { pr: number; state: PullRequest['checks']; end?: 'merged' | 'closed' }[] }
   'session.read': {
     id: SessionId
     title: string
