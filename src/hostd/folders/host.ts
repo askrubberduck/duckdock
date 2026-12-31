@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, realpathSync, renameSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
-import { exitOf, userHome } from '../../node/proc.ts'
+import { exitOf, fromHome, userHome } from '../../node/proc.ts'
 import {
   type AllowedFolder,
   fold,
@@ -28,7 +28,6 @@ const SANDBOX = '/usr/bin/sandbox-exec'
 
 // The disk of a Mac takes "Src" for "src", and realpath may answer with either. Elsewhere they are two folders.
 const samePlace = (a: string, b: string) => a === b || (process.platform === 'darwin' && fold(a) === fold(b))
-const full = (path: string) => (path.startsWith('~/') ? join(userHome(), path.slice(2)) : path)
 
 // All is denied but the folder, the agent's own data and what a Go program reads of the system. "/" itself: the agent
 // opens each folder of its path from there. Real paths only: the kernel compares what a link leads to.
@@ -84,7 +83,7 @@ export function createFolderHost(o: {
     const others = [
         ...o.list
           .get()
-          .flatMap((x) => [x.real, o.places.last(full(x.path))?.real ?? x.real].map((root) => ({ ...x, root }))),
+          .flatMap((x) => [x.real, o.places.last(fromHome(x.path))?.real ?? x.real].map((root) => ({ ...x, root }))),
         ...running.values(),
       ],
       hit = others.find((x) => key(x) !== key(f) && nested(real, x.root))
@@ -108,7 +107,7 @@ export function createFolderHost(o: {
       throw new Error('a Linux computer that joins a hub cannot limit a sync to one folder yet: it syncs none')
     return o.mutagen.ready().agent
   }
-  function rootOf(f: AllowedFolder, at = o.places.last(full(f.path))) {
+  function rootOf(f: AllowedFolder, at = o.places.last(fromHome(f.path))) {
     if (at && at.is !== 'silent') placed(f, at.real)
     isThere(f.path, at) // before the place: a link to a disk that is gone leads nowhere
     if (!samePlace(at!.real, f.real)) throw new Error(`${f.path} leads to another place now: allow it again`)
@@ -117,7 +116,7 @@ export function createFolderHost(o: {
   }
   // At its path, which may be a link by now, and at the real place that it syncs.
   const refresh = () =>
-    Promise.all(o.list.get().flatMap((f) => [...new Set([full(f.path), f.real])].map((path) => o.places.ask(path))))
+    Promise.all(o.list.get().flatMap((f) => [...new Set([fromHome(f.path), f.real])].map((path) => o.places.ask(path))))
   // Each open folder, as refresh last saw it, with why it may not sync, if check throws.
   const checked = (check: (f: AllowedFolder) => void) =>
     o.list.get().map((f): OpenFolder => {
@@ -145,7 +144,7 @@ export function createFolderHost(o: {
       await refresh()
       // Its own disk last, after all that may be slow: the other disks, the end of its agent or of another start's.
       for (;;) {
-        const at = await o.places.ask(full(path))
+        const at = await o.places.ask(fromHome(path))
         if (at.is === 'silent') isThere(path, at)
         const r = running.get(key(name))
         if (!r) break
@@ -153,7 +152,7 @@ export function createFolderHost(o: {
       }
       // No await from here on: what is checked is what starts, and it is alone.
       if (stopped) throw new HostError('disconnected', 'duckdock stops on this machine')
-      const at = o.places.now(full(path)), // first: it may renew the opening
+      const at = o.places.now(fromHome(path)), // first: it may renew the opening
         f = opened(),
         root = rootOf(f, at),
         bin = realpathSync(agent()),
@@ -178,7 +177,7 @@ export function createFolderHost(o: {
       'folders.allow': async ({ path, ...name }: Params<'folders.allow'>) => {
         if (path !== null) {
           await refresh()
-          const at = await o.places.ask(full(path)) // last: another disk may have been slow
+          const at = await o.places.ask(fromHome(path)) // last: another disk may have been slow
           if (stopped) throw new HostError('disconnected', 'duckdock stops on this machine')
           if (at.is === 'silent') isThere(path, at)
         }
@@ -197,16 +196,16 @@ export function createFolderHost(o: {
           } catch {} // it never ran
           return {}
         }
-        const { real, is } = o.places.now(full(path)),
+        const { real, is } = o.places.now(fromHome(path)),
           inHome = placed({ ...name, path }, real),
           old = last()
         // Made once. Open already, it vanished: an empty one in its place would look like a deletion of all its files.
         // Out of the home, only in a folder that is there: that of a disk not mounted would come to be on this one.
-        if (is === 'none' && !(old && samePlace(o.places.last(full(old.path))?.real ?? old.real, real))) {
+        if (is === 'none' && !(old && samePlace(o.places.last(fromHome(old.path))?.real ?? old.real, real))) {
           if (!inHome) isThere(dirname(real), o.places.now(dirname(real)))
           mkdirSync(real, { recursive: inHome })
         }
-        const made = o.places.now(full(path)),
+        const made = o.places.now(fromHome(path)),
           { disk } = made,
           dir = made.dir!
         isThere(path, made)
@@ -231,7 +230,7 @@ export function createFolderHost(o: {
       const all = o.list.get(),
         now = all.map((f) => {
           // That its real place is there again does not tell that its path leads to it.
-          if (full(f.path) !== path && (f.real !== path || at.dir === f.dir)) return f
+          if (fromHome(f.path) !== path && (f.real !== path || at.dir === f.dir)) return f
           if (isIn(f, at)) return f
           const r = running.get(key(f))
           if (r) void end(r)

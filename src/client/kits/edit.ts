@@ -16,7 +16,14 @@ import {
   setupPlan,
   toolsWith,
 } from '../../kits/setup-kit.ts'
-import type { AgentKind, KitShow, LibraryKit, Marketplace, Params } from '../../protocol.ts'
+import {
+  type AgentKind,
+  kitPartOf,
+  type KitShow,
+  type LibraryKit,
+  type Marketplace,
+  type Params,
+} from '../../protocol.ts'
 import { download, uploaded } from '../chat/attach.ts'
 import type { Call } from '../move.ts'
 import type { HostState } from '../types.ts'
@@ -37,8 +44,6 @@ export type Picks = Record<PartGroup, string[]>
 export const NO_PICKS: Picks = { skills: [], agents: [], commands: [], bots: [], mcp: [] }
 export const PICK_GROUPS: PartGroup[] = ['skills', 'agents', 'commands', 'bots', 'mcp']
 
-// A kit path's part: a skill is its dir, the rest their files.
-const partOf = (path: string) => (path.startsWith('skills/') ? path.split('/').slice(0, 2).join('/') : path)
 const partGroup = (p: string) =>
   p.startsWith('skills/')
     ? 'skills'
@@ -69,7 +74,7 @@ export const picksPaths = (p: Picks) => [
 ]
 // A kit's parts by group, as a pick offers them (another kit's, for take).
 export function kitPicks(show: KitShow): Picks {
-  const parts = [...new Set(show.files.map((f) => partOf(f.path)))]
+  const parts = [...new Set(show.files.map((f) => kitPartOf(f.path)))]
   const of = (g: string) => parts.filter((p) => partGroup(p) === g).map(partName)
   return { skills: of('skills'), agents: of('agents'), commands: of('commands'), bots: of('bots'), mcp: show.mcp }
 }
@@ -181,12 +186,12 @@ export type DraftPart = {
 // The parts the editor lists: the kit's and those the draft adds. A part dropped and added again is a fresh one (the
 // save drops it, then takes it whole).
 export function draftParts(d: KitDraft, show: KitShow) {
-  const have = [...new Set(show.files.map((f) => partOf(f.path)))]
+  const have = [...new Set(show.files.map((f) => kitPartOf(f.path)))]
   const added = [
     ...Object.keys(d.put).filter((p) => !show.files.some((f) => f.path === p)),
     ...d.take.flatMap((x) => x.paths),
     ...(d.fromHost ? picksPaths(d.fromHost.picks) : []),
-  ].map(partOf)
+  ].map(kitPartOf)
   const parts: DraftPart[] = [...new Set([...have, ...added])]
     .filter((p) => p !== 'kit.toml')
     .map((p) => {
@@ -216,7 +221,7 @@ export function removePart(d: KitDraft, x: DraftPart): KitDraft {
     return {
       ...d,
       put: rest,
-      take: d.take.map((t) => ({ ...t, paths: t.paths.filter((y) => partOf(y) !== x.p) })),
+      take: d.take.map((t) => ({ ...t, paths: t.paths.filter((y) => kitPartOf(y) !== x.p) })),
       fromHost: h && {
         ...h,
         picks: {

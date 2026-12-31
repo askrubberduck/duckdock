@@ -7,7 +7,7 @@ import { flights, ttlCache } from '../../lib/cache.ts'
 import { errorHead } from '../../lib/redact.ts'
 import { Duration } from '../../lib/time.ts'
 import { git, gitLimits, netEnv, originKey, toplevel, tryGit } from '../../node/git.ts'
-import { runFile, userHome } from '../../node/proc.ts'
+import { fromHome, runFile, userHome } from '../../node/proc.ts'
 import {
   cleanName,
   dirName,
@@ -25,8 +25,7 @@ import type { Ctx, Deps } from './sessions.ts'
 const MAX_DIRS = 500
 const TCC_DIRS = new Set(['Desktop', 'Documents', 'Downloads', 'Library', 'Movies', 'Music', 'Pictures'])
 
-export const expandHome = (p: string) =>
-  p === '~' ? userHome() : p.startsWith('~/') ? join(userHome(), p.slice(2)) : p
+export const expandHome = (p: string) => (p === '~' ? userHome() : fromHome(p))
 // p with ~ expanded; refused unless absolute.
 function absPath(p: string) {
   const abs = expandHome(p)

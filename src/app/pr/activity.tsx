@@ -14,7 +14,7 @@ import type { Params, PrCommit, PrDetail, PrNote, PrThread, PullRequest } from '
 import { Markdown } from '../chat/markdown.tsx'
 import { LineThreadCard } from '../files/threads.tsx'
 import { activityItems, type ActivityFilter, prNoteItems } from '../items/pr.ts'
-import { imeKey, MOD } from '../keys.ts'
+import { imeKey, MOD, modEnter } from '../keys.ts'
 import { prefs, setPrefs } from '../prefs.ts'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton, Seg } from '../ui/menu.tsx'
@@ -87,7 +87,7 @@ export function Write({
       }}
       onKeyDown={(e) => {
         if (imeKey(e.nativeEvent)) return
-        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+        if (modEnter(e)) {
           e.preventDefault()
           if (!folded && !e.repeat && (empty || text.trim())) void submit()
           return

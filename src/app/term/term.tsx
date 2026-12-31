@@ -4,7 +4,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { type ITerminalInitOnlyOptions, type ITerminalOptions, Terminal } from '@xterm/xterm'
-import { useEffect, useRef, useState } from 'react'
+import { type RefObject, useEffect, useRef, useState } from 'react'
 
 import { notify } from '../../client/notices.ts'
 import { reattach } from '../../client/reattach.ts'
@@ -17,7 +17,7 @@ import type { WsClient } from '../app-types.ts'
 import { links } from '../chat/markdown.tsx'
 import { MAC } from '../keys.ts'
 import { usePhone } from '../phone/phone.tsx'
-import { prefs } from '../prefs.ts'
+import { type Prefs, prefs } from '../prefs.ts'
 import { FindBar } from '../ui/find-bar.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { underKeyboard } from './keyboard.ts'
@@ -73,6 +73,20 @@ export const ctrled = (d: string) =>
     ? String.fromCharCode(d.toUpperCase().charCodeAt(0) & 31)
     : // oxlint-disable-next-line no-control-regex -- the arrows' own escapes
       d.replace(/^\x1b[O[]([A-D])$/, '\x1b[1;5$1')
+
+// The terminal in the app's colours, as the theme picked or the system's changes.
+function useTheme(
+  ref: RefObject<{ term: Terminal } | null>,
+  el: RefObject<HTMLElement | null>,
+  scheme: Prefs['theme'],
+) {
+  useEffect(() => {
+    const on = () => ref.current && el.current && (ref.current.term.options.theme = theme(el.current))
+    on()
+    DARK?.addEventListener('change', on)
+    return () => DARK?.removeEventListener('change', on)
+  }, [scheme])
+}
 
 // An xterm in box, with the terminal's look and its copy. A left-button selection made here copies itself on mouseup,
 // even released outside (user activation for WebKit); a click that leaves a stale selection unchanged copies nothing.
@@ -282,12 +296,7 @@ export function LogView({ text, rows = 16, onLink }: { text: string; rows?: numb
   useEffect(() => {
     if (ref.current) (Object.assign(ref.current.term.options, { fontSize, fontFamily }), size())
   }, [fontSize, fontFamily])
-  useEffect(() => {
-    const on = () => ref.current && el.current && (ref.current.term.options.theme = theme(el.current))
-    on()
-    DARK?.addEventListener('change', on)
-    return () => DARK?.removeEventListener('change', on)
-  }, [scheme])
+  useTheme(ref, el, scheme)
   return (
     <div
       className="log term-log"
@@ -478,12 +487,7 @@ export function Term({
     if (active) ref.current.fit()
   }, [fontSize, fontFamily, scrollback])
 
-  useEffect(() => {
-    const on = () => ref.current && el.current && (ref.current.term.options.theme = theme(el.current))
-    on()
-    DARK?.addEventListener('change', on)
-    return () => DARK?.removeEventListener('change', on)
-  }, [scheme])
+  useTheme(ref, el, scheme)
 
   useEffect(() => {
     if (!active || !ref.current) return

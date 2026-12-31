@@ -72,6 +72,10 @@ const table = <S extends z.ZodRawShape>(s: S) => z.strictObject(s, TABLE).partia
 export const isObj = (v: unknown): v is Record<PropertyKey, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 export const isStr = (v: unknown): v is string => typeof v === 'string'
+// what: the name of the id in an error.
+export const uuid = (what: string) => rule<string>(what, (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v))
+export const hex64 = (what: string) => rule<string>(what, (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))
+export const sha256Hex = hex64('a sha256 in hex')
 export const isNum = (v: unknown): v is number => typeof v === 'number'
 export const quoted = (xs: readonly string[]) =>
   xs
@@ -568,10 +572,10 @@ const projectBox = table({
   ),
 })
 // A host group's id (protocol/groups.ts): a uuid the source mints (group.put), a brand of its own.
-export const groupId = rule<string>('a group id', (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v)).brand<'GroupId'>()
+export const groupId = uuid('a group id').brand<'GroupId'>()
 export type GroupId = z.infer<typeof groupId>
 // A hostd's lasting id, a uuid (library.json's own id).
-export const machineId = rule<string>('a machine id', (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v)).brand<'MachineId'>()
+export const machineId = uuid('a machine id').brand<'MachineId'>()
 export type MachineId = z.infer<typeof machineId>
 // Another host for one half of a pair (protocol/box.ts): name: what the human calls it. host: the ssh alias, here, by
 // which this hostd calls it; none: that one calls this one.

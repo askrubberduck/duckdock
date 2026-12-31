@@ -17,7 +17,7 @@ import { join } from 'node:path'
 import { fileShaAsync } from '../../archive.ts'
 import { sha256 } from '../../kits/kit.ts'
 import { Duration } from '../../lib/time.ts'
-import { userHome } from '../../node/proc.ts'
+import { fromHome, userHome } from '../../node/proc.ts'
 import { ARCHIVE_BLOCK, type ArchiveFile, type Params, type Result } from '../../protocol.ts'
 import { openVendor, type TranscriptRoots } from '../usage/scan.ts'
 
@@ -147,8 +147,7 @@ export function createArchive(o: {
       }
       // and hostd's tmp: the lists' snapshots are in it, a new name each list
       const skip = new Set([join(o.home, 'tmp'), ...dbs.flatMap((d) => SQLITE_FILES.map((x) => d + x))])
-      for (const d of [...dirs, ...(p.paths ?? []).map((x) => (x.startsWith('~/') ? join(userHome(), x.slice(2)) : x))])
-        walk(d, out, skip, true)
+      for (const d of [...dirs, ...(p.paths ?? []).map(fromHome)]) walk(d, out, skip, true)
       // Kept from earlier lists too: two clients' pulls (another's paths, the hub's) do not cut each other's reads. A
       // snapshot is read by its list's id instead.
       for (const [k, f] of out) f.kind === 'blocks' ? snaps.add(k) : named.set(k, f.src)

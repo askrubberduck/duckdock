@@ -19,6 +19,8 @@ import {
   mcpName,
   rule,
   isStr,
+  sha256Hex,
+  uuid,
   sharedEnvSchema,
   upTo,
 } from './settings.ts'
@@ -60,7 +62,7 @@ const bin = z.strictObject(
     ).optional(),
     sha256: z.record(
       rule<string>('a platform like linux-x64', (k) => isStr(k) && PLATFORM.test(k)),
-      rule<string>('a sha256 in hex', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v)),
+      sha256Hex,
       TABLE,
     ),
   },
@@ -166,7 +168,7 @@ export const librarySnapshot = z.strictObject(
 )
 const groupIds = z.array(groupId, { error: 'a list of group ids' })
 const vaultEntry = {
-  id: rule<string>('a uuid', (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v)),
+  id: uuid('a uuid'),
   kind: z.enum(['secret', 'file']),
   name: rule<string>('a secret name or a ~/ path', (v) => isStr(v) && (SECRET_NAME.test(v) || /^~\/[^/]/.test(v))),
   mode: z.union([z.literal(0o600), z.literal(0o644)]).optional(),
@@ -240,11 +242,7 @@ export const vaultSecrets = z.record(
 // kits.json, groups.json, automations.json, a kit, its ready version, and the vault's files (hostd/settings/vault.ts): secrets.json, vault.json, files/<id>.
 const LIBRARY_FILE =
   /^((kits|groups|automations)\.json|(\.approved\/)?[a-z0-9][a-z0-9-]{0,40}\.ddkit|vault\/(secrets\.json|vault\.json|files\/[0-9a-f-]{36}))$/
-const hashes = z.record(
-  kitName,
-  z.array(rule<string>('a sha256 in hex', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))),
-  TABLE,
-)
+const hashes = z.record(kitName, z.array(sha256Hex), TABLE)
 const marks = {
   // each kit's approved execs (the human's kit.approve): a version with one of them goes to the hosts
   approved: hashes.optional(),

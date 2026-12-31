@@ -25,7 +25,7 @@ import { clipboardFiles, loadout } from './client.ts'
 import { PARAMS, projectId, sessionId, ticketActs, workspaceId } from './params/params.ts'
 import { SCREEN_PARAMS, screenInput } from './params/screen.ts'
 import { limit } from './relay.ts'
-import { bool, isStr, oneOf, rule, str, tracker, trackersPatch } from './settings.ts'
+import { bool, hex64, isStr, oneOf, rule, str, tracker, trackersPatch } from './settings.ts'
 
 const num = z.number({ error: 'a number' }),
   int = rule<number>('an integer', Number.isInteger),
@@ -166,7 +166,7 @@ export type RemoteStatus = z.infer<typeof remoteStatus>
 
 // A page's first messages to `serve --rtc` (serve/remote/rtc.ts), before the panel's socket. who: whether its token still pairs.
 // open's z: the page reads compressed messages (protocol/rtc-wire.ts Z); absent: a browser that cannot.
-const token = rule<string>('a device token', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))
+const token = hex64('a device token')
 // POST /pair, by any way. name: what the device calls itself (app/hosts/pair.tsx deviceName).
 export const deviceName = rule<string>('1 to 64 characters', (v) => isStr(v) && !!v.trim() && v.length <= 64)
 export const pairAsk = z.object({ code: str, name: deviceName.optional() })

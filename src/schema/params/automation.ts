@@ -12,15 +12,12 @@ import {
   MAX_AUTOMATIONS,
 } from '../../protocol/automation.ts'
 import { BOT_KINDS } from '../../protocol/bot.ts'
-import { bool, groupId, intRange, isStr, machineId, peerHost, rule, str } from '../settings.ts'
+import { bool, groupId, intRange, machineId, peerHost, str, uuid } from '../settings.ts'
 import { helperId, MAX_SEND, P, agent, chars, filled, permission, rid, sessionId, token } from './base.ts'
 
 const TABLE = { error: 'a table' }
 // A uuid that the client mints: it names a folder too (<home>/auto/<id>).
-export const automationId = rule<string>(
-  'an automation id',
-  (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v),
-).brand<'AutomationId'>()
+export const automationId = uuid('an automation id').brand<'AutomationId'>()
 export type AutomationId = z.infer<typeof automationId>
 
 // tz: an IANA zone, the human's when they wrote it: hosts in other zones run it at the same moment.

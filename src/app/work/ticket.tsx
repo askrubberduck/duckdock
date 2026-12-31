@@ -9,6 +9,7 @@ import { kindName, t } from '../../i18n/index.ts'
 import { otherRepo, readyRowOf, type Ticket, type TicketView } from '../../trackers/shared.ts'
 import type { WsClient } from '../app-types.ts'
 import { factRows } from '../fact-list.tsx'
+import { modEnter } from '../keys.ts'
 import { useLoad } from '../settings/kit.tsx'
 import { Select } from '../ui/menu.tsx'
 import { IconButton } from '../ui/ui.tsx'
@@ -245,7 +246,7 @@ export function TicketEdit({
       )
   }
   const keys = (e: KeyboardEvent) => {
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) (e.preventDefault(), save())
+    if (modEnter(e)) (e.preventDefault(), save())
     else if (e.key === 'Escape') (e.preventDefault(), e.stopPropagation(), close())
   }
   return (
@@ -406,7 +407,7 @@ export function TicketEdit({
             aria-label={t('ticket.linkKey')}
             placeholder={t('ticket.linkKey')}
             onChange={(e) => setAdd({ ...add, key: e.target.value })}
-            onKeyDown={(e) => e.key === 'Enter' && !e.metaKey && !e.ctrlKey && addLink()}
+            onKeyDown={(e) => e.key === 'Enter' && !modEnter(e) && addLink()}
           />
           <button
             className="btn sm"

@@ -27,6 +27,7 @@ const MAGIC: Record<ImageMime, (b: Buffer) => boolean> = {
 }
 // The image type its bytes say, if it is one we take.
 export const sniff = (b: Buffer) => IMAGE_MIMES.find((m) => MAGIC[m](b))
+const IMAGE_ID = /^[0-9a-f]{64}$/ // its sha256
 const B64 = /^[A-Za-z0-9+/]*={0,2}$/
 
 // size bytes of a blob from at, null when size is over max (the blob is removed once the message's attachments are
@@ -89,7 +90,7 @@ export function createImages(home: string) {
     },
     // id is checked here: only a sha256 name under the session's own dir is ever read.
     read(session: string, id: unknown): { mime: ImageMime; data: string } {
-      if (typeof id !== 'string' || !/^[0-9a-f]{64}$/.test(id)) throw new Error('image id must be 64 hex characters')
+      if (typeof id !== 'string' || !IMAGE_ID.test(id)) throw new Error('image id must be 64 hex characters')
       for (const mime of IMAGE_MIMES) {
         const path = join(dirOf(session), `${id}.${EXT[mime]}`)
         if (existsSync(path)) return { mime, data: readFileSync(path).toString('base64') }
@@ -98,14 +99,14 @@ export function createImages(home: string) {
     },
     load(session: string, refs: ImageRef[]): AdapterImage[] {
       return refs.map((r) => {
-        if (!/^[0-9a-f]{64}$/.test(r.id)) throw new Error('image id must be 64 hex characters')
+        if (!IMAGE_ID.test(r.id)) throw new Error('image id must be 64 hex characters')
         const path = join(dirOf(session), `${r.id}.${EXT[r.mime]}`)
         if (!existsSync(path)) throw new Error(`no image ${r.id} in session ${session}`)
         return { mime: r.mime, data: readFileSync(path).toString('base64'), path }
       })
     },
     remove(session: string, id: string) {
-      if (!/^[0-9a-f]{64}$/.test(id)) return
+      if (!IMAGE_ID.test(id)) return
       for (const mime of IMAGE_MIMES) rmSync(join(dirOf(session), `${id}.${EXT[mime]}`), { force: true })
     },
     drop: (session: string) => rmSync(dirOf(session), { recursive: true, force: true }),

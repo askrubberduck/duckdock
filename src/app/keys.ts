@@ -26,6 +26,8 @@ export function keyOf(e: { key: string; code: string; shiftKey: boolean }) {
 // The shortcut modifier: ⌘ on a Mac, where Ctrl keeps its emacs and terminal meaning; elsewhere Ctrl outside a
 // terminal (Ctrl in one belongs to it) or the Super key.
 export const isMod = (e: Mods, mac: boolean, inTerm: boolean) => e.metaKey || (!mac && e.ctrlKey && !inTerm)
+// ⌘Enter or Ctrl+Enter, on any system: sends a form.
+export const modEnter = (e: Pick<Mods, 'key' | 'metaKey' | 'ctrlKey'>) => e.key === 'Enter' && (e.metaKey || e.ctrlKey)
 export const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '')
 export const [MOD, SHIFT, ALT] = MAC ? ['⌘', '⇧', '⌥'] : ['Ctrl+', 'Shift+', 'Alt+']
 // A Cmd.key as shown: an upper-case letter means ⇧.

@@ -38,6 +38,7 @@ import {
   str,
   typed,
   upTo,
+  uuid,
   whole,
 } from '../settings.ts'
 
@@ -74,7 +75,6 @@ export const gitObject = rule<string>(
   'a git object id in hex',
   (v) => isStr(v) && /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(v),
 )
-export const sha256Hex = rule<string>('a sha256 in hex', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))
 export const nonNeg = rule<number>('a non-negative integer', (v) => Number.isSafeInteger(v) && (v as number) >= 0)
 export const noOther = z.undefined({ error: 'absent: n, of a workspace or the host, or a session' }).optional() // term.attach
 export const epoch = nonNeg // a hub move's epoch (protocol.ts HubEpoch)
@@ -408,7 +408,7 @@ export const ticketActs = z.discriminatedUnion(
 )
 export type TicketAct = z.infer<typeof ticketActs>
 // A uuid that the client mints, so that a repeated put makes no second one.
-export const helperId = rule<string>('a helper id', (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v)).brand<'HelperId'>()
+export const helperId = uuid('a helper id').brand<'HelperId'>()
 export type HelperId = z.infer<typeof helperId>
 export const id = { id: projectId },
   ws = { id: workspaceId },
