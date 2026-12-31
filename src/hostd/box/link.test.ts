@@ -337,7 +337,7 @@ test('an agent in a sandbox has no shell on the host, and its git runs no progra
     !(await call<Result<'session.denied'>>('session.denied', { token, id: 'w', tool, input })).deny
   const patch = '*** Begin Patch\n*** Add File: a\n+x\n*** Move to: sub/.GIT/config\n'
   symlinkSync(dir, join(w.dir, 'out'))
-  const [home, away] = [agentHome('claude', process.env), ['link', '~/.zshrc', '../a', 'out/a', '/etc/x']]
+  const [home, away] = [agentHome('claude', process.env), ['link', '~/.zshrc', '../a', 'out/a', '/etc/x', ' /etc/x']]
   away.push(join(home, 'plans'))
   for (const x of [...['.git', join(top, 'config'), ...away].map((path) => ({ path })), { patch }])
     expect([x, await may('Edit', x), await may('Edit', x, own)]).toEqual([x, false, true])
