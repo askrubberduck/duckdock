@@ -27,6 +27,10 @@ export interface AgentTraits {
   planPick?: Record<string, string>
   // It writes the plan as a file in this folder of its home dir.
   planDir?: string
+  // Its plugins lie in this folder of its home dir, their skills in them.
+  pluginDir?: string
+  // It keeps what it cut from a tool's answer in this folder of $XDG_DATA_HOME, all chats' together, and reads it there.
+  outputDir?: string
   // It has a read-only mode (claude without write tools, codex's sandbox), so it may review a factory item.
   reviews: boolean
   // hostd reads its usage from its transcripts, so a chat of it with turns and no usage is a missing one.
@@ -135,6 +139,7 @@ export const AGENT_TRAITS = {
     anthropic: true,
     plan: true,
     planDir: 'plans',
+    pluginDir: 'plugins/cache',
     reviews: true,
     transcripts: true,
     commands: true,
@@ -257,6 +262,7 @@ export const AGENT_TRAITS = {
     exe: 'opencode',
     homeEnv: 'OPENCODE_CONFIG_DIR',
     homeDir: null,
+    outputDir: 'opencode/tool-output',
     anthropic: false,
     plan: false,
     planPick: { agent: 'plan' },
