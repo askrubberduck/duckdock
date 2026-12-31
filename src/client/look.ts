@@ -543,6 +543,9 @@ export const PROGRAM_ROLE: Record<Said['state'], Role> = {
   blocked: 'warn',
   error: 'err',
 }
+// Whether a terminal's program works: by its own status, else any program in front does.
+export const termRuns = ({ status, busy }: Pick<HostTerm, 'status' | 'busy'>) =>
+  status ? status.state === 'working' : busy
 // Where a terminal runs, if not on its own host: a chat's container.
 export const termPlace = ({ box }: Pick<HostTerm, 'box'>) =>
   box ? [box.sandbox && t('box.sandbox'), box.host].filter(Boolean).join(' · ') : ''

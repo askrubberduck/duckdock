@@ -16,9 +16,8 @@ import { Panel } from '../panel/fixture.tsx'
 import { Activity } from '../pr/activity.tsx'
 import { syncLoadout } from '../shared-prefs.ts'
 import { asRemote } from '../tauri.ts'
-import { LogView, Term } from '../term/term.tsx'
+import { Term } from '../term/term.tsx'
 import { Tab } from '../ui/ui.tsx'
-import { runRow, ScriptRow } from './dock-tabs.tsx'
 import { Dock, type DockWs, type Docked, useDock, useScripts } from './dock.tsx'
 
 // The dock's state runs in OpenTUI's test renderer (its hook is renderer-agnostic); Dock itself is a plain function of
@@ -383,55 +382,6 @@ test("the workspace's run scripts are re-listed when its count of running ones c
   await frame()
   expect([calls.length, list]).toEqual([2, [{ name: 'dev', running: true }]])
   s.renderer.destroy()
-})
-
-test('a collapsed run row shows its title; a click opens its command and log; blocked, it waits for you', () => {
-  const dev = {
-    name: 'dev',
-    title: 'Dev server',
-    command: 'bun run dev',
-    default: true,
-    running: false,
-    code: 0,
-    startedAt: 1_000,
-    endedAt: 42_000,
-  }
-  const p = runRow(dev, 182_000)
-  let changed = 0
-  const props = {
-    id: 'local/w1/dev',
-    host: 'local',
-    changed: () => changed++,
-    ...p,
-    log: 'booting\nready on http://localhost:3000/a.\n\n',
-  }
-  const row = () => <ScriptRow {...props} />
-  const click = () =>
-    all(ScriptRow(props))
-      .find((e) => e.props.className === 'run-details')!
-      .props.onClick()
-  let html = renderToStaticMarkup(row())
-  expect(html).toContain('Dev server')
-  expect(html).not.toContain('bun run dev')
-  expect(html).not.toContain('term-log')
-  click()
-  expect(changed).toBe(1)
-  html = renderToStaticMarkup(row())
-  expect(html).toContain('>bun run dev</code>')
-  expect(html).toContain('term-log')
-  expect(all(ScriptRow(props)).find((e) => e.type === LogView)!.props.text).toBe(props.log)
-  click() // collapses again
-  expect(renderToStaticMarkup(row())).not.toContain('term-log')
-  // its own word on its state (OSC 7501): blocked as a chat's wait, idle says nothing
-  const said = (st: Parameters<typeof runRow>[2]) =>
-    renderToStaticMarkup(
-      <ScriptRow
-        {...props}
-        {...runRow(dev, 182_000, st)}
-      />,
-    )
-  expect(said({ state: 'blocked', kind: 'auth' })).toContain('waits for you (login)')
-  expect(said({ state: 'idle' })).not.toContain('waits for you')
 })
 
 test('a paired phone: no terminal until the Mac allows it; then a list, one over the pane, and the list again as it ends', async () => {

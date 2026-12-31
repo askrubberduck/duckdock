@@ -1,7 +1,7 @@
 import { termSaid } from '../../client/attention.ts'
 import { newId, type Op } from '../../client/journal.ts'
 import { panesOf } from '../../client/layout.ts'
-import { programWord, termLabel, termPlace } from '../../client/look.ts'
+import { programWord, termLabel, termPlace, termRuns } from '../../client/look.ts'
 import { apart, joined, left, renamed, rowOf, shellHost, shellPane, type SpaceRow } from '../../client/spaces.ts'
 import { state, wsLabel } from '../../client/store.ts'
 import { ago } from '../../client/time.ts'
@@ -33,7 +33,7 @@ export type TermsActs = {
 const said = (host: string, x: HostTerm) => programWord(termSaid(x, state.seen.get(shellPane(host, x))))
 // A terminal's end of a line: its program's own word, else that it runs, else its last output.
 export const termEnd = (host: string, x: HostTerm) =>
-  [termPlace(x), said(host, x) || (x.busy ? t('dock.busy') : t('dock.ago', { ago: ago(Date.now() - x.at) }))]
+  [termPlace(x), said(host, x) || (termRuns(x) ? t('dock.busy') : t('dock.ago', { ago: ago(Date.now() - x.at) }))]
     .filter(Boolean)
     .join(' · ')
 

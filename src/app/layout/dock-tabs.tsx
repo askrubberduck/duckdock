@@ -5,7 +5,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 're
 
 import { useSlowTick, useTick } from '../../client/clock.ts'
 import { ANSI } from '../../client/format.ts'
-import { programWord, SCRIPT_ROLE, scriptPhase, scriptState } from '../../client/look.ts'
+import { programWord, SCRIPT_ROLE, scriptPhase, scriptState, termRuns } from '../../client/look.ts'
 import { macUrl } from '../../client/ports/loopback.ts'
 import { portUrl, portWho } from '../../client/ports/ports.ts'
 import { readScripts, useScriptList, useScriptLogs, useStarts } from '../../client/ports/scripts.ts'
@@ -169,11 +169,11 @@ export function ScriptRow({
 
 // The end of a listed terminal's line: its program runs, else its last output; then its program's own word.
 export function TermState({ host, row }: { host: string; row?: HostTerm }) {
-  useTick(!!row && !row.busy, true)
+  useTick(!!row && !termRuns(row), true)
   if (!row) return undefined
   return (
     <>
-      {` · ${row.busy ? t('dock.busy') : t('dock.ago', { ago: ago(Date.now() - row.at) })}`}
+      {` · ${termRuns(row) ? t('dock.busy') : t('dock.ago', { ago: ago(Date.now() - row.at) })}`}
       <Said
         s={saidOn(host, row)}
         lead=" · "

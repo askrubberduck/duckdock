@@ -10,6 +10,7 @@ import { toolActs } from '../acts/tools.ts'
 import type { Spaces } from '../hooks/use-spaces.ts'
 import type { Screen } from '../overlay.ts'
 import { HostTermPages } from './host-terms.tsx'
+import { SpacePage } from './space-page.tsx'
 
 const window = () => {
   let tabs: TermTab[] = [],
@@ -51,22 +52,22 @@ test("a host's login has a page of its own and leaves with it; an MCP server's i
   expect(w.screen()).toEqual(shown)
 })
 
+const PAGE = {
+  host: 'box',
+  up: true,
+  cmds: [],
+  rows: [],
+  shown: [],
+  opened: new Set(),
+  quick: null,
+  acts: {},
+  drag: {},
+}
+
 // Unmounted, a login's terminal is killed.
 test('a page left hides, its terminal stays mounted', () => {
   const cmd = { id: 7, k: null, host: 'box', title: ['tab.login', { agent: 'Codex' }], argv: ['codex', 'login'] }
-  const m = {
-    on: null,
-    host: 'box',
-    up: true,
-    cmds: [cmd],
-    rows: [],
-    shown: [],
-    opened: new Set(),
-    quick: null,
-    acts: {},
-    drag: {},
-    client: {},
-  }
+  const m = { ...PAGE, cmds: [cmd] }
   const html = (on: string | null) =>
     renderToStaticMarkup(
       <HostTermPages
@@ -78,4 +79,37 @@ test('a page left hides, its terminal stays mounted', () => {
   const spaces = '<section class="work" hidden="">' // the spaces' page, no terminal picked
   expect(html('t7')).toEqual([spaces, '<section class="work">', 'class="term"'])
   expect(html(null)).toEqual([spaces, '<section class="work" hidden="">', 'class="term"'])
+})
+
+// Regression: a tab swept for as long as any program was in front, an agent that waited for the human too.
+test("a terminal's tab sweeps only while its program works; one that waits has its mark beside the icon", () => {
+  const says = { a: { state: 'idle' }, b: { state: 'blocked', kind: 'permission' }, c: { state: 'working' } } as const
+  const [term, said] = [(p: 'a') => ({ n: 1, busy: true, status: says[p] }), (p: 'a') => says[p]]
+  const tree = { panes: ['a', 'b', 'c'], active: 'a' }
+  const calls = {
+    term,
+    said,
+    nameOf: String,
+    rowName: () => 's',
+    hostsOf: () => [],
+    offline: () => false,
+    ended: () => false,
+  }
+  const m = { ...PAGE, ...calls, rows: [{ id: 's', tree }], row: { id: 's', tree }, on: 'a' }
+  const html = renderToStaticMarkup(
+    <SpacePage
+      m={m as unknown as Spaces}
+      phone={false}
+      menuOn={() => ({}) as never}
+    />,
+  )
+  const tabs = html
+    .split(/class="tab(?=[ "])/)
+    .slice(1)
+    .map((x) => [/^[^"]*run/.test(x), x.includes('<svg'), /aria-label="(Waits[^"]*)"/i.exec(x)?.[1]])
+  expect(tabs).toEqual([
+    [false, true, undefined],
+    [false, true, 'waits for you (access)'],
+    [true, true, undefined],
+  ])
 })

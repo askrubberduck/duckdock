@@ -32,8 +32,7 @@ import { PrBadge } from '../pr/parts.tsx'
 import { TrustIcon } from '../settings/project.tsx'
 import { Rename } from '../sidebar/row.tsx'
 import { copy } from '../tauri.ts'
-import { Said } from '../term/calls.tsx'
-import { DriverMark } from '../term/driver.tsx'
+import { TermLabel } from '../term/calls.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton, Popover, type MenuItems } from '../ui/menu.tsx'
 import { IconButton, ProjectIcon, Stat, Tab, Tabs } from '../ui/ui.tsx'
@@ -556,21 +555,16 @@ export const tabRow = (
               closeLabel={t(x.mark || x.panel ? 'tab.close' : 'term.end')}
               {...more(x.pane, x.run)}
             >
-              {x.panel ? null : x.mark ? (
-                <span className={`child-mark${x.mark === '◇' ? ' t-6' : ''}`}>{x.mark}</span>
-              ) : x.driver ? (
-                <DriverMark s={x.driver} />
+              {x.mark && <span className={`child-mark${x.mark === '◇' ? ' t-6' : ''}`}>{x.mark}</span>}
+              {x.mark || x.panel ? (
+                x.title
               ) : (
-                <Icon
-                  name="terminal"
-                  size={14}
+                <TermLabel
+                  name={x.title}
+                  said={x.said}
+                  driver={x.driver}
                 />
               )}
-              {x.title}
-              <Said
-                s={x.said}
-                className="meta"
-              />
             </Tab>
           ),
         ]),
