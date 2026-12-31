@@ -149,7 +149,8 @@ export const HOST_PARAMS = {
       .optional(),
     ...termLines,
   }),
-  'host.load': P({ on: bool }),
+  // idle: nobody looks at the load now, so a slow pace is enough. Unset (before 0.19.0): the full one.
+  'host.load': P({ on: bool, idle: bool.optional() }),
   'host.here': P({ on: bool }),
   'git.signing': P({}),
   'agent.models': P({ agent: listedChatAgent, project: projectId.optional(), ...refresh }),

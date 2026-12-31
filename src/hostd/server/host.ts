@@ -265,7 +265,7 @@ export function hostHandlers(d: HostDeps) {
       if (p.to !== undefined) sessions.workspaceTerm(p.to) // it takes a new terminal
       return termMove(p)
     },
-    'host.load': (p, s) => ((s.data.load = p.on), {}),
+    'host.load': (p, s) => ((s.data.load = p.on ? (p.idle ? 'idle' : 'shown') : undefined), {}),
     'host.here': (p, s) => ((s.data.here = p.on), presence()),
     'git.signing': () => gitSigning(),
     'agent.models': agentModels,

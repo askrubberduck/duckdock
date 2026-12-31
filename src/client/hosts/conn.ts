@@ -657,9 +657,10 @@ export function createClient(
           `${name}: connected to hostd ${info!.version} in ${Math.round(performance.now() - at)} ms, ${state.sessions.length} chats`,
         )
         if (dock) void syncDock() // sent first: a settings.get after the emit finds the app layer
+        // a frontend's load, live (the hosts domain keeps its history and asks for the full pace while a screen shows it:
+        // after this one); a hub's link to its member shows none
+        if (!via) void rpc('host.load', { on: true, idle: true }).catch(() => {})
         emit({ type: 'hosts', host: name })
-        // a frontend's load, live (the hosts domain keeps its history); a hub's link to its member shows none
-        if (!via) void rpc('host.load', { on: true }).catch(() => {})
         ups.forEach((f) => f())
         if (trackers) void syncTrackers()
         // After connecting: the host stays usable while a remote upload runs. A failed replace (busy meanwhile,

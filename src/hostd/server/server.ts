@@ -41,6 +41,7 @@ import {
   type SessionEvent,
   isAcpId,
   LOAD_EVERY_MS,
+  LOAD_IDLE_MS,
   agentOn,
   type AcpId,
   type AgentChannel,
@@ -998,9 +999,14 @@ export async function startServer(
   void bots.heldTasks()
   life.every(PRUNE_MS, prune.run, { unref: true, name: 'timer prune' }) // as at the start, on an idle host too
   // The load, sampled and sent while a connection asked for it (host.load): an agent's MCP or a hub's link does not.
+  // On macOS a sample starts five programs, so with no screen that shows it the pace is slow.
+  let loadAt = -Infinity
   const loadTick = async () => {
     const to = [...conns].filter((s) => s.data.load),
-      load = await sampleHist(to.length > 0)
+      now = performance.now()
+    if (to.length && !to.some((s) => s.data.load === 'shown') && now - loadAt < LOAD_IDLE_MS - LOAD_EVERY_MS / 2) return
+    loadAt = now
+    const load = await sampleHist(to.length > 0)
     if (load) for (const s of to) if (conns.has(s)) send(s, { method: 'load', params: { load } })
   }
   life.every(LOAD_EVERY_MS, () => void loadTick().catch(() => {}), { unref: true, name: 'timer load' })

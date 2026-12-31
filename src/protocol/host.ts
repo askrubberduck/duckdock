@@ -137,8 +137,9 @@ export interface HostDisk {
   total: number // bytes, without those kept for root
   free: number // bytes a process without root can write
 }
-export const LOAD_HISTORY = 30 // load samples hostd keeps, one each LOAD_EVERY_MS: a spark's points
-export const LOAD_EVERY_MS = 2000
+export const LOAD_HISTORY = 30 // load samples hostd keeps: a spark's points
+export const LOAD_EVERY_MS = 2000 // while a client shows them
+export const LOAD_IDLE_MS = 10_000 // while one is connected and shows none
 // The machine hostd runs on; hist: hostd's last LOAD_HISTORY loads, oldest first, sampled while a client asks for them
 // (host.load). The load notification carries each next one.
 export interface HostSystem extends HostLoad {

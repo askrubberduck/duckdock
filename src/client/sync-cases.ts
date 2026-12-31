@@ -223,15 +223,15 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
     })
 
     // ws.ts dropped hostd's load push, so the chart in Settings › Host stood still after its first read. A frontend's
-    // connection asks for the push itself (hosts/conn.ts host.load); it comes each LOAD_EVERY_MS.
+    // connection asks for the push itself (hosts/conn.ts host.load); it comes each LOAD_IDLE_MS.
     test('the load push reaches the client', async () => {
       let got = false
       const off = K.client.on((u) => void (u.type === 'load' && u.host === K.host && (got = true)))
       try {
-        await until(() => got, 10_000, 'a load update')
+        await until(() => got, 20_000, 'a load update')
       } finally {
         off()
       }
-    }, 15_000)
+    }, 25_000)
   })
 }

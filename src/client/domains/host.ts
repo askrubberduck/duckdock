@@ -485,6 +485,19 @@ export const hosts = defineDomain('hosts', [], {
     reset: reduce({ by: {}, order: [] }),
   },
   watch: {
+    // hostd samples its load at the full pace only for a screen that shows it.
+    pace: watch(
+      (s) =>
+        Object.entries(s.by)
+          .filter(([, e]) => live(e, 'system') || live(e, 'procs'))
+          .map(([h]) => h)
+          .sort(),
+      (now, was) => {
+        const tell = (host: string, idle: boolean) => void call?.(host, 'host.load', { on: true, idle }).catch(() => {})
+        for (const h of now) if (!was?.includes(h)) tell(h, false)
+        for (const h of was ?? []) if (!now.includes(h)) tell(h, true)
+      },
+    ),
     // Starts a pair's timer as it goes live and stops it as it goes off; the pairs that stay keep theirs.
     poll: watch(
       (s) =>
