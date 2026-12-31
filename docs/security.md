@@ -423,11 +423,12 @@ An automation starts a chat or a command by itself. None starts until you turn i
   the archive on another host brings the bots too.
 - Bots are off until you turn them on in Labs. Off, no bot starts a task, runs an automation, advises the foreman or
   adds to its memory. A chat that was open goes on without the bot's instruction. Their settings and memory stay.
-- A bot has one conversation with you, in a folder of its own. There its agent has the services of the agent's own settings, not those of duckdock's MCP relay. A bot that asks
-  nothing in its tasks still asks there: your command rules answer a command or a call of a service first, then the host's reviewer.
-  The reviewer refuses a critical one and leaves the rest that it does not pass to you. On a host without a reviewer each one waits for you. Nothing else holds the conversation to reading. With Claude Code it has no tool that
+- A bot has one conversation with you, in a folder of its own. There its agent has the services of the agent's own settings, not those of duckdock's MCP relay. A bot
+  with `bypass` works in `auto`, there and in its tasks: your command rules answer a command or a call of a service first, then the host's reviewer.
+  The reviewer refuses a critical one and leaves the rest that it does not pass to you. You can still give one task
+  `bypass`, until an event brings it new words or hostd starts again. On a host without a reviewer each one waits for you. Nothing else holds the conversation to reading. With Claude Code it has no tool that
   edits a file; with another agent only its instruction holds it. Its agent works in tasks: each is a chat with the
-  bot's model, permission and memory, in a project that you gave it. An agent of the bot starts them. One that an event of GitHub or GitLab started cannot.
+  bot's model and memory, in a project that you gave it. An agent of the bot starts them. One that an event of GitHub or GitLab started cannot.
 - A new bot has the rights of your new chats, or the approvals' reviewer where the host has one, and $5 a day. In a
   project that you do not trust its tasks ask about each command. It has no job until you write to it. From your words
   its agent writes a card: its name, goal, projects, rights and what it leaves to you. It starts nothing until you say
@@ -458,7 +459,8 @@ An automation starts a chat or a command by itself. None starts until you turn i
   something changed there, and takes stock each morning. A question, an error or the end of a chat of yours can start a
   look at once, at most one a minute. So can a reminder that the bot set for itself: at most 20, each 5 minutes to 7 days ahead. Then it can start tasks, which change code in worktrees of their
   own with the bot's rights. The switch "Works by itself" stops its looks and its times. A bot without a limit starts
-  nothing by itself after $5 in a day.
+  nothing by itself after $5 in a day. A turn of a model without a price counts at the highest price that duckdock knows.
+  A turn whose agent reports no tokens counts as $0.25, and one that its provider refused counts nothing.
 - A look, and the bot's own `bot_look`, send to its model the titles, the last words and the open questions of your chats
   in its projects, and the titles of the factory's tasks there. Known secrets are redacted, and a private channel's turn stays out. The
   bot can also read one chat closer. A task's title can come from a stranger's issue. The bot gets all of it framed as

@@ -18,7 +18,7 @@ import {
 import { human } from '../sessions/approval-review.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { overOf } from './policy/line.ts'
-import { inRound, actAfter, backoff, chargeOf, paid, watchLog, watchNote, type Act } from './policy/policy.ts'
+import { inRound, actAfter, backoff, chargeOf, paid, unpriced, watchLog, watchNote, type Act } from './policy/policy.ts'
 import { isDoc } from './store/rows.ts'
 import { askOf, said, whyOf, type ChatRow, type ItemRow } from './store/store.ts'
 
@@ -139,7 +139,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     // The model its builder runs, as it reports it, on the run whose chat it is, whatever it does now (as charge).
     const at = bindings.bindingOf(e.session),
       mine = builtBy(at)
-    if (at?.r?.bot) helpers.paid(at.r.bot, chargeOf(e)) // of its own day too
+    if (at?.r?.bot) helpers.paid(at.r.bot, chargeOf(e), unpriced(e)) // of its own day too
     if (e.model && at?.b.role === 'builder') {
       if (mine) store.setBuilderModel(mine.project, mine.key, e.model) // no updated_at: the item did not move
       else store.setRunModel(at.b, e.model)

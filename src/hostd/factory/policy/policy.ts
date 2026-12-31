@@ -1,9 +1,10 @@
 // The factory's decisions that need no I/O (factory/factory.ts createFactory reads their inputs and performs what they decide):
 // each takes what it decides on, the time too, and returns the decision; none reads the store, git, gh or the clock.
 import { sha256 } from '../../../kits/kit.ts'
-import { priceOf } from '../../../lib/prices.ts'
+import { priceOf, topPrice } from '../../../lib/prices.ts'
 import { Duration } from '../../../lib/time.ts'
 import { GIT_SHA } from '../../../node/git.ts'
+import { limits } from '../../../node/limits.ts'
 import {
   FACTORY_DEFAULTS as DEFAULTS,
   type FactorySettings,
@@ -30,6 +31,7 @@ import {
   hasPr,
   isAfterMerge,
   type AgentUsage,
+  type TurnUsage,
 } from '../../../protocol.ts'
 import {
   type TicketView,
@@ -453,9 +455,17 @@ export function probed(e: Pick<Out, 'waits' | 'reset_at'>, u: Omit<AgentUsage, '
 }
 // A probe's answer applies only to the entry it probed (until then): a resume or a new outage meanwhile wins.
 export const stillProbed = (now: Pick<Out, 'until'> | null, until: number) => !!now && now.until === until
-// A turn's dollars: the agent's own figure, else its tokens priced (codex reports tokens only).
-export const chargeOf = (e: Pick<Extract<SessionEvent, { type: 'turn_end' }>, 'costUsd' | 'usage'>) =>
-  e.costUsd ?? (e.usage ?? []).reduce((n, u) => n + (u.costUsd ?? priceOf(u.model, u.tokens, u.long, u) ?? 0), 0)
+type Paid = Pick<Extract<SessionEvent, { type: 'turn_end' }>, 'costUsd' | 'usage'>
+const priced = (u: TurnUsage) => u.costUsd ?? priceOf(u.model, u.tokens, u.long, u)
+// A turn's dollars as a limit counts them: the agent's own figure, else its tokens priced (codex reports tokens only),
+// at the top price for a model without one. Else a turn without a price would pass each limit.
+export const chargeOf = (e: Paid): number =>
+  e.costUsd
+  ?? (e.usage?.length
+    ? e.usage.reduce((n, u) => n + (priced(u) ?? topPrice(u.tokens, u.long, u)), 0)
+    : limits.blindTurnUsd)
+// Whether chargeOf counted some of it without a price.
+export const unpriced = (e: Paid) => e.costUsd === undefined && !e.usage?.every((u) => priced(u) !== null)
 // A turn's dollars on its item, and on the item's run.
 export const paid = (r: Pick<ItemRow, 'cost_usd' | 'spent'>, usd: number) => ({
   cost_usd: r.cost_usd + usd,

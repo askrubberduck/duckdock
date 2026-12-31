@@ -5,7 +5,7 @@ type Tier = { in: number; out: number; cacheRead: number; cacheWrite: number }
 type Price = Tier & { long?: Tier & { over: number } }
 
 // USD per million tokens, API list prices, standard tier. Edited by hand when vendors change them; a model missing here
-// reports no cost (the report shows "no price") rather than a guess. Cache write: Anthropic 5-minute, OpenAI 30-minute.
+// reports no cost (the report shows "no price") rather than a guess. A limit counts it at the top price (topPrice). Cache write: Anthropic 5-minute, OpenAI 30-minute.
 // OpenAI's long context (>272K input): input, cache read and cache write twice, output 1.5×.
 const dbl = (p: Tier): Tier => ({
   in: p.in * 2,
@@ -95,3 +95,7 @@ export function priceOf(model: string, t: TokenCounts, long?: TokenCounts, x: Ex
   }
   return (cost(rest, p) + cost(long, p.long) + extra(model, p, x)) / 1e6
 }
+
+// The most that these tokens cost at any model here: what a limit counts for a model without a price.
+export const topPrice = (t: TokenCounts, long?: TokenCounts, x: Extras = {}) =>
+  Math.max(...Object.keys(PRICES).map((k) => priceOf(k, t, long, x)!))

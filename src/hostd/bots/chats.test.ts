@@ -85,7 +85,7 @@ test('a bot agrees on its job, looks around by itself, works in tasks, answers a
   await no(c.call('helper.agent_say', { token: own, chat: far, text: 'hi' }), 'absent')
   await no(c.call('helper.agent_task', { ...job, token: own, where: other.name }), 'absent')
   const task = await c.call<Session>('helper.agent_task', { ...job, token: own })
-  expect(task).toMatchObject({ parent: talk, helper: id, workspace: { projectId: project.id } })
+  expect(task).toMatchObject({ parent: talk, helper: id, permission: 'auto', workspace: { projectId: project.id } })
   await until(async () => (await events(talk)).some((e) => e.type === 'user' && /echo: [^]*fix/.test(e.text)) || null)
   expect(await c.call('helper.agent_ask', { token: own, task: 'Rule the host.' })).toEqual({ asks: true }) // another job
   expect((await bot()).prompt).toBe('Fix the pelican CI.')

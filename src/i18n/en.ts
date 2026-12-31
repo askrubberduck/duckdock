@@ -5801,6 +5801,7 @@ export const en = {
   'helper.looksNow': 'looks around soon',
   'helper.looksAt': 'looks around at {time}',
   'helper.today': '{usd} of {max}',
+  'helper.unpriced': 'part of it is an estimate: a turn had no price',
   'helper.taskWorks': 'works',
   'helper.taskWaits': 'waits for your answer',
   'helper.taskFailed': 'stopped with an error',

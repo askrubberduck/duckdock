@@ -16,6 +16,7 @@ import {
   type ProjectId,
   type RunSkip,
   settled,
+  askingPermission,
 } from '../../protocol.ts'
 import type { BoxChoice } from '../../schema/settings.ts'
 import type { BotChats, Woken } from '../bots/chats.ts'
@@ -141,6 +142,9 @@ export function createActions(o: ActionDeps & { store: AutomationStore; forge: F
     if (!sessions.free(s.id)) throw new Skip('waits')
     if (pr && settled(s.status)) await sessions.workspaceToPr(id, pr, was.began)
     await begins(r, dir)
+    // the event has words of others: a bot's task takes them as it began (sessions.bear), whatever it was given since
+    if (s.helper && s.permission === 'bypass')
+      await sessions.configure({ session: s.id, permission: askingPermission(s.permission) }, o.checkModel)
     await sessions.send({ session: s.id, text: prompt, rid: ridOf(r) }, { queue: true, calm: true, unasked: true })
     return { chat: { session: s.id, workspace: id } }
   }

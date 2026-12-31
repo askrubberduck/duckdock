@@ -25,6 +25,7 @@ import {
   putHelper,
   renewed,
   setAdvice,
+  permissionOf,
   spentText,
   takeNew,
   useJournal,
@@ -535,7 +536,7 @@ export function BotForm({
               set={(slot) => put({ slot })}
             />
             <PermChip
-              value={f.permission}
+              value={permissionOf(f.host, f)}
               set={(v) => v && put({ permission: v })}
               reviewer={reviewer}
             />

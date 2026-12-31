@@ -111,7 +111,7 @@ export const HELPER_PARAMS = {
       .max(100)
       .describe('The names of the projects that you work in; empty: every project of this host')
       .optional(),
-    permission: permission.describe('ask: every command asks the human; auto: the risky ones; bypass: none').optional(),
+    permission: permission.describe('ask: every command asks the human; auto and bypass: the risky ones').optional(),
     maxUsd: overZero.describe('Your dollars a day').optional(),
     every: every.describe('The minutes between your own looks at what goes on').optional(),
     wakes: z

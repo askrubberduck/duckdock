@@ -23,7 +23,7 @@ import {
   type Session,
   type SessionId,
   takesWip,
-  talkPermission,
+  askingPermission,
   settled,
   shelved,
   hasJob,
@@ -100,7 +100,7 @@ export function createBotChats(o: {
       const p = await sessions.projectAdd({ path: dir }),
         w = await sessions.folderWs(p.id)
       const { agent, model, effort, fast } = x,
-        permission = talkPermission(x.permission)
+        permission = askingPermission(x.permission)
       const s = await sessions.create(
         { workspace: w.id, agent, model, effort, fast, permission, plan: false, helper: id },
         o.checkModel,
@@ -122,7 +122,7 @@ export function createBotChats(o: {
       x = helpers.get(id)
     if (!s || !x || (!settled(s.status) && s.agent !== x.agent)) return
     const { agent, model = null, effort = null, fast = null } = x,
-      permission = talkPermission(x.permission),
+      permission = askingPermission(x.permission),
       moved =
         s.agent !== agent
         || (s.model ?? null) !== model
@@ -338,13 +338,15 @@ export function createBotChats(o: {
       const from = (first && ask?.helper) || x // a correction goes on from what the card says
       const picked = p.projects && new Set(p.projects.map((n) => named(n, all).id)),
         same = picked && from.projects?.length === picked.size && from.projects.every((y) => picked.has(y))
+      const asked = p.permission && askingPermission(p.permission)
       const helper: Helper = {
         ...from, // first: the order of its keys is what tells a change below
         ...(p.name && { name: p.name.trim() }),
         ...(p.task && { prompt: p.task.trim() }),
         // none by its word: every project
         ...(picked && !same && { projects: picked.size ? [...picked] : undefined }),
-        ...(p.permission && { permission: p.permission }),
+        // bypass is auto to a bot: such a change asks for nothing
+        ...(asked && asked !== askingPermission(from.permission) && { permission: asked }),
         ...(p.maxUsd && { maxUsd: p.maxUsd }),
       }
       fitHelper(helper, helpers.all(), (y: ProjectId) => !!db.project(y))
@@ -465,6 +467,14 @@ export function createBotChats(o: {
     // before 0.18.0: a conversation kept its bot's bypass. One restored from the archive does too.
     held() {
       for (const x of helpers.all()) if (talkOf(x.id)?.permission === 'bypass') fit(x.id)
+    },
+    // before 0.18.1: a task kept its bot's bypass. At hostd's start alone: later the human may give one more.
+    async heldTasks() {
+      for (const s of db.list())
+        if (s.helper && s.parent && !s.talk && s.permission === 'bypass')
+          await sessions
+            .configure({ session: s.id, permission: askingPermission('bypass') }, o.checkModel)
+            .catch((e: Error) => console.error(`duckdock hostd: bot task ${s.id} stays in bypass: ${e.message}`))
     },
     // The conversation of a removed bot goes away with a day's delay: the human may bring the bot back.
     sweep() {

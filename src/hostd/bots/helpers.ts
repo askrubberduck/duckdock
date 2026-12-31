@@ -137,7 +137,7 @@ export function createHelpers(o: {
   // What its chats cost today: apart from them, so that a removed chat gives no dollars back.
   table(
     db,
-    'CREATE TABLE IF NOT EXISTS helper_spent (helper TEXT PRIMARY KEY, day INTEGER NOT NULL, usd REAL NOT NULL)',
+    'CREATE TABLE IF NOT EXISTS helper_spent (helper TEXT PRIMARY KEY, day INTEGER NOT NULL, usd REAL NOT NULL, unpriced INTEGER NOT NULL DEFAULT 0)',
   )
 
   // What a bot has beside its row (HelperState), less its talk, which is a chat's own mark. Apart from the row: a client
@@ -181,9 +181,13 @@ export function createHelpers(o: {
     return r && read(r)
   }
   const midnight = () => startOfDay(Date.now())
-  const today = (id: HelperId) =>
-    db.query<{ usd: number }, Bind>('SELECT usd FROM helper_spent WHERE helper = ? AND day = ?').get(id, midnight())
-      ?.usd ?? 0
+  const dayOf = (id: HelperId) =>
+    db
+      .query<{ usd: number; unpriced: number }, Bind>(
+        'SELECT usd, unpriced FROM helper_spent WHERE helper = ? AND day = ?',
+      )
+      .get(id, midnight())
+  const today = (id: HelperId) => dayOf(id)?.usd ?? 0
   // Its limit of the day is spent, whether the bots are on or not: a chat of its goes on while they are off.
   const spent = (id: HelperId) => {
     const max = get(id)?.maxUsd
@@ -238,13 +242,14 @@ export function createHelpers(o: {
     // Those that give the foreman an opinion on a kind of decision in the project now, by name.
     advisers: (kind: ForemanKind, project: ProjectId): Helper[] =>
       all().filter((x) => x.kinds?.includes(kind) && typeof free(x.id, project) === 'object'),
-    // A turn of a chat of its or of a subchat of one, or an opinion, cost this.
-    paid(id: HelperId, usd: number) {
+    // A turn of a chat of its or of a subchat of one, or an opinion, cost this. guess: some of it has no price.
+    paid(id: HelperId, usd: number, guess = false) {
       if (usd > 0)
         db.query(`
-          INSERT INTO helper_spent (helper, day, usd) VALUES (?1, ?2, ?3)
-          ON CONFLICT (helper) DO UPDATE SET day = ?2, usd = ?3 + iif(day = ?2, usd, 0)
-        `).run(id, midnight(), usd)
+          INSERT INTO helper_spent (helper, day, usd, unpriced) VALUES (?1, ?2, ?3, ?4)
+          ON CONFLICT (helper) DO UPDATE
+          SET day = ?2, usd = ?3 + iif(day = ?2, usd, 0), unpriced = max(?4, iif(day = ?2, unpriced, 0))
+        `).run(id, midnight(), usd, Number(guess))
     },
     // Up to what size it may merge its own tasks of the factory: none once it is paused, or the bots are off.
     merges(id: HelperId): MergesAlone {
@@ -279,6 +284,7 @@ export function createHelpers(o: {
         return {
           helpers,
           today: Object.fromEntries(helpers.map((x) => [x.id, today(x.id)])),
+          unpriced: helpers.flatMap((x) => (dayOf(x.id)?.unpriced ? [x.id] : [])),
           kits: o.redactStored(o.kits()),
           state: Object.fromEntries(
             helpers.map((x) => {

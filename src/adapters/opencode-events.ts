@@ -22,8 +22,8 @@ interface OpencodeState {
   tools: Map<string, string> // tool call id -> tool name (session.tool.input.started)
   todos?: Map<string, unknown> // todowrite call id -> its todos, applied once it succeeds
   inputs?: Map<string, Record<string, unknown> | null | undefined> // edit/write/apply_patch call id -> its input, for its diff when the result has none; an OWN_ARGS tool's for its ask
-  cost: number // this turn
-  by: Map<string, { tokens: TokenCounts; cost: number }> // this turn's, per model of each billed step and compaction
+  cost?: number // this turn; none: a step of it came without
+  by: Map<string, { tokens: TokenCounts; cost?: number }> // this turn's, per model of each billed step and compaction
   busy: boolean
   compactions: number // automatic ones since the last tool call this turn
   model?: string // provider/model of the last step
@@ -71,11 +71,12 @@ export function spent(
   },
   model = st.model,
 ) {
-  st.cost += d.cost ?? 0
+  const add = (n?: number) => (n === undefined || d.cost == null ? undefined : n + d.cost)
+  st.cost = add(st.cost)
   if (!model) return
   const s = st.by.get(model) ?? { tokens: zeroTokens(), cost: 0 },
     t = d.tokens
-  s.cost += d.cost ?? 0
+  s.cost = add(s.cost)
   if (t) s.tokens = addTokens(s.tokens, ocTokens(t))
   st.by.delete(model) // the last billed model last: the turn's model
   st.by.set(model, s)
@@ -337,11 +338,14 @@ function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
           ? [limitOrError(`opencode: ${d.error?.message ?? 'failed'}`, { confirmed: d.error?.statusCode === 429 })]
           : []
       if (!st.busy) return out
-      const usage = [...st.by].map(([model, { tokens, cost }]) => ({ model, tokens, costUsd: cost }))
+      const usage = [...st.by].map(([model, { tokens, cost }]) => ({
+        ...{ model, tokens },
+        ...(cost !== undefined && { costUsd: cost }),
+      }))
       const model = [...st.by.keys()].at(-1) ?? st.model
       out.push({
         type: 'turn_complete',
-        costUsd: st.cost,
+        ...(st.cost !== undefined && { costUsd: st.cost }),
         ...(model && { model }),
         ...(usage.length && { usage }),
         ...(st.at && { native: { resume: st.sid, at: st.at } }),
