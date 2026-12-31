@@ -15,7 +15,7 @@ Run the tests of the zone that you edited, not the full set:
 | ------------------------------------------------------------------- | ----------------------------------------- |
 | `src/app/**`, `src/i18n/**` (design, styles, copy)                  | `bun run test:ui` and `bun run typecheck` |
 | `src/tui/**`                                                        | `bun run test:tui`                        |
-| `src/hostd/**`                                                      | `bun run test:hostd`                      |
+| `src/hostd/**`                                                      | the tests beside the changed file and those of the behaviour that you changed: `bun test --timeout 15000 <files>`. CI runs all of `test:hostd` |
 | Any other file in `src/` (`client`, `serve`, `lib`, `node`…) | the test files that import a changed module: `bun test <files>`. CI runs all of `test:core` |
 | More than one zone                                                  | the run of each zone above, never `bun run test` |
 | `src/protocol.ts`, `src/protocol/**`, `src/test-setup.ts`, a harness (`src/hostd/hostd-harness.ts` too), `package.json`   | the tests beside the changed file and those of the behaviour that you changed: `bun test <files>`. CI runs every zone |
@@ -208,11 +208,11 @@ To add a project setting, follow the list in `.agents/rules/settings.md`.
 - A refactor changes no output: the same messages, request order, SQL text, bound values, broadcast order and
   timers. Existing tests pass with their expectations unchanged.
 - A behaviour change goes in its own commit and says so in its message. It needs the human's decision.
-- Each step is its own PR. It gets an independent review, and runs its zones' tests one time, before the PR. Fix the
+- Each step is its own PR. It gets an independent review, and runs its tests by "Build and test" one time, before the PR. Fix the
   review's findings, or say in the PR why one waits.
 - Then `main` can move. If it moves, rebase onto it. A clean rebase needs only `bun run check` and a green CI. It needs
   no second gate and no second test run.
-- Run the zones' tests again only after you resolve a conflict in code by hand.
+- Run those tests again only after you resolve a conflict in code by hand.
 - `src/i18n/en.ts` and `ru.ts` merge as a union (`.gitattributes`): two new keys never conflict. Two edits of one key
   keep both lines, and `bun run check` fails on them (TS1117 or a syntax error). Keep one line.
 - A semantic conflict can break `main`. The first chat that sees it posts to the feed and fixes it in its own PR.
@@ -228,7 +228,7 @@ To add a project setting, follow the list in `.agents/rules/settings.md`.
 - `gh stack submit` opens the PRs with the right bases. Each PR body follows "Commits and PRs".
 - Read a stack with `gh stack view --short` or `--json`. A plain `gh stack view` is interactive: it waits for keys
   and holds your turn open until the human stops it.
-- Each layer is one step: its own review and its zones' tests, as in "Refactors and merges".
+- Each layer is one step: its own review and its tests, as in "Refactors and merges".
 - After you change a lower layer, run `gh stack rebase`, then `gh stack push`. Never rebase a layer by hand.
 - Merge the whole stack at one time, never layer by layer: `gh stack merge --squash --yes <top PR>`. Each layer
   lands as its own squash commit. First wait for a green CI on every layer.
