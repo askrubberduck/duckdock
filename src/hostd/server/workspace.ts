@@ -6,7 +6,7 @@ import type { createReview } from '../review.ts'
 import type { Scripts } from '../scripts.ts'
 import type { Sessions } from '../sessions/sessions.ts'
 import type { Settings } from '../settings/settings.ts'
-import type { Handlers } from './server.ts'
+import type { Handlers } from './requests.ts'
 
 type WorkspaceDeps = Pick<ReturnType<typeof createAgentCatalog>, 'checkModel'> & {
   settings: Settings

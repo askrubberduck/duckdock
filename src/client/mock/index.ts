@@ -166,7 +166,7 @@ export function createMockClient(
       listeners.forEach((fn) => fn(v))
     },
     call: (host, m, p) => handlers[m](host, p),
-    // As hostd/server/server.ts's dispatch: a hub's factory.enqueue and factory.release checked before their rid is looked up (its
+    // As hostd/server/requests.ts's dispatch: a hub's factory.enqueue and factory.release checked before their rid is looked up (its
     // name and epoch the member's, as hostd/hub/member.ts check), then a ONCE call runs once (once.ts). A handler's own calls
     // skip it, as hostd's do: an epic's children are not its rid's.
     wire: (host, m, p) => {

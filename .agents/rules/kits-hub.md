@@ -6,6 +6,7 @@ paths:
   - "src/schema/params/kits.ts"
   - "src/schema/params/hub.ts"
   - "src/hostd/server/kits.ts"
+  - "src/hostd/server/requests.ts"
   - "src/hostd/server/hub.ts"
   - "src/hostd/server/folders.ts"
   - "src/kits/**"
@@ -44,7 +45,7 @@ The hub is the hostd that connects to the other hosts. A member is a host that j
   there is one, else `local`.
 - Each host has one sender. The hub's hostd sends to itself and its members. The Mac sends to the hosts outside the
   hub, and the shared settings to the hub too. A member takes kits, vault files, shared secrets, shared settings and
-  open folders only from its hub (`fromHub`, `src/hostd/server/server.ts`). Add a new method of that sort there. The human's
+  open folders only from its hub (`fromHub`, `src/hostd/server/requests.ts`). Add a new method of that sort there. The human's
   Replace of a member's file goes through its hub (`vault.take`).
 - Each path that removes a host uses `removeHost` (`src/client/hub.ts`). It refuses a hub that answers and has
   members.

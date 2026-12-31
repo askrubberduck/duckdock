@@ -10,7 +10,7 @@ import { HostError, type Session, type Workspace } from '../../protocol.ts'
 import type { PermissionRule } from '../../schema/settings.ts'
 import { turns } from '../box/in-turn.ts'
 import { gitLine } from '../git-line.ts'
-import type { Handlers } from './server.ts'
+import type { Handlers } from './requests.ts'
 
 const TEXT_MAX = 40_000 // characters of one answer: about 10k tokens
 const RUN_MS = 5 * Duration.Minute

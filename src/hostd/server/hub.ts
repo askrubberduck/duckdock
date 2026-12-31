@@ -11,7 +11,8 @@ import type { createMcpRelay } from '../mcp/relay.ts'
 import type { Sessions } from '../sessions/sessions.ts'
 import type { Broadcast, Settings } from '../settings/settings.ts'
 import type { createTrackers } from '../trackers/trackers.ts'
-import type { Handlers, Sock } from './server.ts'
+import type { Sock } from './connections.ts'
+import type { Handlers } from './requests.ts'
 
 type HubDeps = {
   db: Db

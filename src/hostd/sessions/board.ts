@@ -45,7 +45,7 @@ import { boardYou, createBoardStore } from '../board-store.ts'
 import { attr } from './frame.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
-// The line's factory_* methods whose calls go on the board as their chat's post (server/server.ts), and the post's text: the
+// The line's factory_* methods whose calls go on the board as their chat's post (server/requests.ts), and the post's text: the
 // method and each argument the agent gave, one a line.
 export const BOARD_TOOLS: ReadonlySet<Method> = new Set<Method>([
   'factory.verdict',

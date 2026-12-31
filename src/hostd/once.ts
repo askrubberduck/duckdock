@@ -50,7 +50,7 @@ export function createOnce(db: Database, now = Date.now, keep = () => Infinity) 
     void db
       .query("UPDATE once SET state = 'done', result = ?, at = ? WHERE rid = ?")
       .run(JSON.stringify({ r }), now(), rid)
-  // A sync result stays sync: it goes out before any notification can overtake it (server/server.ts handle).
+  // A sync result stays sync: it goes out before any notification can overtake it (server/requests.ts).
   const run = (method: string, rid: string, fn: () => unknown): unknown => {
     prune()
     const row = db

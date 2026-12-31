@@ -9,7 +9,7 @@ import type { createKitLibrary } from '../kits/library.ts'
 import type { Marketplaces } from '../kits/marketplaces.ts'
 import type { Broadcast, Settings } from '../settings/settings.ts'
 import type { createVault } from '../settings/vault.ts'
-import type { Handlers } from './server.ts'
+import type { Handlers } from './requests.ts'
 
 type KitsDeps = {
   db: Db
