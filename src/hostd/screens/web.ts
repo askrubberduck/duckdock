@@ -274,10 +274,13 @@ export function createWebScreens(o: {
       },
     }
     try {
-      const helper = await within(Promise.race([begin(cdp, tabs), gone.then(() => null)]), START_MS, () => null)
-      if (!helper) throw new Error('no answer')
+      const helper = await within(Promise.race([begin(cdp, tabs), gone.then(() => null)]), START_MS, () => {
+        throw new Error(`no answer to ${cdp.waiting().join(', ') || 'its first page'}`)
+      })
+      if (!helper) throw new Error('it ended')
       return Object.assign(b, helper)
-    } catch {
+    } catch (e) {
+      console.error(`duckdock hostd: ${exe} did not start: ${(e as Error).message}\n${said.slice(-1000)}`)
       b.close()
       if (p.pid) killGroup(p.pid, 'SIGKILL')
       await gone // else its end would drop the next one's entry

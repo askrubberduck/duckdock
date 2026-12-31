@@ -1,13 +1,15 @@
 import { afterEach, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { inflateRawSync } from 'node:zlib'
 
 import { installedBrowsers } from '../../client/hosts/browser.ts'
 import { afterAnswer, rpcLine } from '../../lib/lines.ts'
 import { limits } from '../../node/limits.ts'
+import { quiet } from '../../node/proc.ts'
 import {
   type ArtifactThread,
+  isKind,
   type Project,
   readScreenTile,
   type ScreenCopied,
@@ -74,19 +76,14 @@ test.skipIf(!chrome)(
           )
         }
         if (u.pathname === '/did') return (did.push(decodeURIComponent(u.search.slice(1))), new Response(''))
-        const page =
-          u.pathname === '/secret'
-            ? SECRET
-            : u.pathname === '/late'
-              ? '<title>Late</title><img src="/late.svg#a">'
-              : u.pathname === '/two'
-                ? '<title>Two</title>'
-                : u.pathname === '/long'
-                  ? LONG
-                  : u.pathname === '/copy'
-                    ? COPIED
-                    : PAGE
-        return new Response(page, { headers: { 'content-type': 'text/html' } })
+        const pages: Record<string, string> = {
+          '/secret': SECRET,
+          '/late': '<title>Late</title><img src="/late.svg#a">',
+          '/two': '<title>Two</title>',
+          '/long': LONG,
+          '/copy': COPIED,
+        }
+        return new Response(pages[u.pathname] ?? PAGE, { headers: { 'content-type': 'text/html' } })
       },
     })
     const dir = await repo(),
@@ -103,7 +100,7 @@ test.skipIf(!chrome)(
         w = read.writable.getWriter()
       const s = await Bun.connect({
         unix: path,
-        socket: { data: (_, b) => void w.write(new Uint8Array(b)), close: () => void w.close().catch(() => {}) },
+        socket: { data: (_, b) => void quiet(w.write(new Uint8Array(b))), close: () => void quiet(w.close()) },
       })
       const say = (x: ScreenInput) => void s.write(rpcLine(x))
       const size = { width: 400, height: 600, touch: false }
@@ -121,6 +118,7 @@ test.skipIf(!chrome)(
         .catch((e) => (v.error = e))
         .finally(() => (v.over = true))
       await until(() => open || v.over, 40_000, 'an answer') // nothing may go up before it
+      if (!open && !isKind(v.error, 'browser')) throw v.error ?? new Error('closed with no answer')
       // what came after the first n frames, once a picture and then its still are there
       const pictures = (n = 0) =>
         got.slice(n).filter((f) => f.kind !== SCREEN_FRAME.state && f.kind !== SCREEN_FRAME.logs)
@@ -140,7 +138,9 @@ test.skipIf(!chrome)(
       setEnv('PATH', `${bin}:${PATH}`)
       sh(bin, 'google-chrome', `echo start >>${join(bin, 'starts')}\nexec ${chrome} --no-sandbox "$@"`)
 
-      const a = await look()
+      // CI's Chrome can hang at its start: hostd gives up on it and logs why, and the next viewer starts another
+      const again = () => (rmSync(join(bin, 'starts'), { force: true }), look())
+      const a = await look().catch((e: Error) => (e.message.includes('does not start') ? again() : Promise.reject(e)))
       a.say({ do: 'open', url: `http://127.0.0.1:${site.port}/` })
       await until(() => a.state?.title === 'Pond' && !a.state.loading, 40_000, 'the page')
       await a.sharp(0, 'its still')
@@ -462,7 +462,7 @@ test.skipIf(!chrome)(
         w = read.writable.getWriter()
       const v = await Bun.connect({
         unix: path,
-        socket: { data: (_, b) => void w.write(new Uint8Array(b)), close: () => void w.close().catch(() => {}) },
+        socket: { data: (_, b) => void quiet(w.write(new Uint8Array(b))), close: () => void quiet(w.close()) },
       })
       const size = { width: 400, height: 600, touch: false }
       v.write(rpcLine({ id: 1, method: 'screen.attach', params: { workspace: ws.id, codecs: [], ...size } }))
