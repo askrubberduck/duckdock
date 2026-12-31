@@ -297,7 +297,10 @@ export function useMenus(d: {
           setModel: loadout.setModel,
         },
       ),
-    box: () => (cur ? boxItems({ source: cur.host.name, all: state.hosts, ...box }, { set: box.set }) : []),
+    box: () =>
+      cur
+        ? boxItems({ source: cur.host.name, all: state.hosts, agent: cur.session.agent, ...box }, { set: box.set })
+        : [],
     checks: () => checkItems({ prView: wsOps.prView }, { openLink: links.openLink }),
     host: (m) => hostRows(m.host!),
     acpCatalog: (m) => acpCatalogItems({ host: m.host! }, { run, setPop, install: away.install }),

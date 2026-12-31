@@ -25,7 +25,7 @@ import type { Ctx, Deps } from './sessions.ts'
 type Port = {
   runningFor: (from: Session, but?: string) => number
   inBudget: (b: SpawnBounds, id: SessionId) => void
-  agentsOn: () => AgentKind[]
+  agentsOn: (from: Session) => AgentKind[]
   runsOf: (from: Session, gone: AgentKind[]) => { out: Set<AgentId>; author: { agent: AgentId; model?: string } }
 }
 
@@ -156,7 +156,7 @@ export function createSubagents(cx: Deps, mods: () => Ctx, p: Port) {
     const first = subagentWhy(id, x, false)
     if (first) return { deny: first }
     const pickOf = (row: TaskRow) =>
-      taskPick(row, { bounds: settings.spawnOf(from.workspace.projectId), on: agentsOn(), ...runsOf(from, []) })
+      taskPick(row, { bounds: settings.spawnOf(from.workspace.projectId), on: agentsOn(from), ...runsOf(from, []) })
     if (!Object.values(rows).some((row) => 'pick' in pickOf(row))) return checked(x)
     const r = await taskOf(from, x, rows)
     // a kept task the human renamed or dropped since: as the agent chose

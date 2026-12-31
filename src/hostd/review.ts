@@ -25,6 +25,7 @@ import {
   type SessionEvent,
   type Workspace,
   type SessionId,
+  sandboxOf,
 } from '../protocol.ts'
 import { unfenced } from '../protocol/handoff.ts'
 import { acceptanceOf } from '../trackers/tickets.ts'
@@ -223,6 +224,7 @@ export function createReview(
         ...(model && { model }),
         ...(effort && { effort }),
         ...(fast && { fast }),
+        ...sandboxOf(db.sessionOpts(target.id).box),
       },
       undefined,
       { reviewOf: target.id, title: `review: ${target.title}` },

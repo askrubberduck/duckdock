@@ -39,6 +39,7 @@ import {
   canSubchat,
   midTurn,
   secretNames,
+  type AgentKind,
   type Workspace,
   type WorkspaceId,
   type ProjectId,
@@ -47,10 +48,13 @@ import {
 import { writerAt } from '../../protocol/handoff.ts'
 import { fitChats } from '../../schema/before-0.18.ts'
 import { movedChats } from '../../schema/params/workspace.ts'
-import { parse } from '../../schema/settings.ts'
+import { type BoxChoice, parse } from '../../schema/settings.ts'
 import { newWorkspaceId, type ProjectRow } from '../db.ts'
 import { tipRef } from './checkpoints.ts'
 import type { Check, Ctx, Deps } from './sessions.ts'
+
+// A moved chat's own, on the host that it came to.
+const boxOf = (c: MovedChat): { box?: BoxChoice } => (c.opts.sandbox ? { box: { sandbox: true } } : {})
 
 export function createTransfer(cx: Deps, mods: () => Ctx) {
   const { db, home, settings, blobs, helpers, must, redact, broadcast } = cx
@@ -110,7 +114,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
     // A chat's env goes as ${secret:NAME} references only: a literal value may be a pasted key, and secrets stay here.
     const envDropped = new Set<string>()
     const chats: MovedChat[] = list.map((s) => {
-      const { env, limit: _, box: _box, ...opts } = db.sessionOpts(s.id) // box: a host of this machine's
+      const { env, limit: _, box, ...opts } = db.sessionOpts(s.id) // box: a host of this machine's, but for its sandbox
       const refs = Object.entries((env ?? {}) as Record<string, string>).filter(
         ([k, v]) => usesSecret(v) || (envDropped.add(k), false),
       )
@@ -123,7 +127,11 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
           permission: s.permission,
           title: copied ? forkTitle(s.title) : s.title,
           createdAt: s.createdAt,
-          opts: { ...opts, ...(refs.length && { env: Object.fromEntries(refs) }) },
+          opts: {
+            ...opts,
+            ...(box?.sandbox && { sandbox: true }),
+            ...(refs.length && { env: Object.fromEntries(refs) }),
+          },
           events: copied ?? db.events(s.id, 0),
           ...(s.movedFrom && { movedFrom: s.movedFrom }),
         },
@@ -417,7 +425,12 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         db.setAgent(id, c.agent, was.permission === 'bypass' ? c.permission : was.permission, was.title)
         const { model: _m, effort: _e, fast: _f, options: _o, plan: _p, box: _b, keepWarm, ...own } = db.sessionOpts(id)
         const { env: _env, ...picks } = sessionOptsOf(c.opts)
-        db.setSessionOpts(id, { ...own, ...picks, ...(keepWarm && traitsOf(c.agent).keepWarm && { keepWarm }) })
+        db.setSessionOpts(id, {
+          ...own,
+          ...picks,
+          ...boxOf(c),
+          ...(keepWarm && traitsOf(c.agent).keepWarm && { keepWarm }),
+        })
         mods().resetAgent(id)
       } else {
         const from = c.opts.handoffFrom
@@ -436,6 +449,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
           w.id,
           {
             ...sessionOptsOf(c.opts),
+            ...boxOf(c),
             ...(from && ids.has(from) && { handoffFrom: ids.get(from) }),
             ...(c.opts.factory === true && {
               factory: true,
@@ -670,7 +684,8 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
     const f = m.fork!,
       c = chats[0]!
     if (chats.length !== 1 || c.id !== f.session) throw new Error('a copy carries its one chat')
-    const agent = settings.agentOn(c.agent) ? c.agent : AGENTS.find((a) => settings.agentOn(a))
+    const fits = (a: AgentKind) => settings.agentOn(a) && (!c.opts.sandbox || traitsOf(a).shellOff)
+    const agent = fits(c.agent) ? c.agent : AGENTS.find(fits)
     if (!agent) throw new HostError('refused', 'every agent is turned off on this host')
     const { model, effort, fast, options, plan, env } = sessionOptsOf(c.opts)
     const envDropped: string[] = []
@@ -698,6 +713,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         {
           workspace: w.id,
           agent,
+          ...boxOf(c),
           ...(kept && { model, effort, fast, options }),
           ...(same && { plan: !!plan, ...(refs.length && { env: Object.fromEntries(refs) }) }),
         },

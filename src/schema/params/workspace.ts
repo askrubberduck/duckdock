@@ -68,6 +68,7 @@ const movedChat = z.object({
     parent: sessionId.optional(),
     readOnly: bool.optional(),
     aside: bool.optional(),
+    sandbox: bool.optional(), // its commands ran in one: they do there too, on that host itself
   }),
   movedFrom: z.object({ host: str, session: sessionId }).optional(),
   events: z

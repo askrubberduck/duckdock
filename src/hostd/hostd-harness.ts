@@ -691,11 +691,12 @@ export type Reviewer = {
 export function agent(mode: Mode) {
   const sends: string[] = [],
     tokens: string[] = [],
+    shells: boolean[] = [], // whether each start left the agent its own shell
     emits: ((e: AdapterEvent) => void)[] = [],
     answers: [string, string[][] | null][] = []
   let interrupts = 0
   const revs: Reviewer[] = []
-  const factory: AdapterFactory = async ({ cwd, emit, mcp, resume, readOnly }) =>
+  const factory: AdapterFactory = async ({ cwd, emit, mcp, resume, readOnly, noShell }) =>
     mcp?.env.DUCKDOCK_MCP_REVIEWER
       ? ((me: Reviewer) => (
           revs.push(me),
@@ -708,6 +709,7 @@ export function agent(mode: Mode) {
           }
         ))({ cwd, token: mcp.env.DUCKDOCK_MCP_TOKEN!, sends: [], emits: [], readOnly: !!readOnly })
       : (mcp && tokens.push(mcp.env.DUCKDOCK_MCP_TOKEN!),
+        shells.push(!noShell),
         {
           agentSessionId: 'a1',
           send(text) {
@@ -732,7 +734,7 @@ export function agent(mode: Mode) {
           stop: async () => {},
         })
   const does = (m: Mode) => void (mode = m)
-  return { factory, sends, tokens, emits, revs, answers, does, interrupts: () => interrupts }
+  return { factory, sends, tokens, shells, emits, revs, answers, does, interrupts: () => interrupts }
 }
 
 // The line's tracker as a duckdock client relays it (tracker.offer on c), its tickets the test's. put: a ticket (its

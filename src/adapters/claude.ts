@@ -300,6 +300,7 @@ export const claudeMcp = (ss: readonly { name: string; status: string; error?: s
     ...(x.error && { error: x.error }),
   }))
 
+const SHELL_TOOLS = ['Bash', 'PowerShell', 'Monitor'] // those that run a command (AdapterStart.noShell)
 // claude's tools that start its own subagents (Task: the Agent tool's older name).
 const SUBAGENT_TOOLS = new Set(['Agent', 'Task', 'Workflow'])
 // The CLI's default subagent model, as it reads it: CLAUDE_CODE_SUBAGENT_MODEL in the chat's env or in the env of a
@@ -435,8 +436,9 @@ export function claudeOptions(
     model: opts.model,
     effort: opts.effort as EffortLevel | undefined, // validated by the CLI
     ...(opts.options?.agent && { agent: opts.options.agent }),
-    ...((opts.fast || opts.options?.outputStyle || opts.compactAt) && {
+    ...((opts.fast || opts.options?.outputStyle || opts.compactAt || opts.noShell) && {
       settings: {
+        ...(opts.noShell && { disableSkillShellExecution: true }),
         ...(opts.fast && { fastMode: true }),
         ...(opts.options?.outputStyle && { outputStyle: opts.options.outputStyle }),
         ...(opts.compactAt && { autoCompactWindow: opts.compactAt }),
@@ -473,8 +475,11 @@ export function claudeOptions(
     // A plan chat starts in its work mode and enters plan before its first message (claude()): plan mode then
     // returns to that mode, not the user's settings' defaultMode (auto drops a bypass chat's bypass for good).
     permissionMode: workMode(opts.permission),
-    ...(opts.disallowedTools && { disallowedTools: opts.disallowedTools }),
-    ...(opts.readOnly && { strictMcpConfig: true }), // a read-only chat: duckdock's MCP server alone, as the user's could write
+    ...((opts.disallowedTools || opts.noShell) && {
+      disallowedTools: [...(opts.disallowedTools ?? []), ...(opts.noShell ? SHELL_TOOLS : [])],
+    }),
+    // a read-only chat: duckdock's MCP server alone, as the user's could write; without a shell: as they could run commands
+    ...((opts.readOnly || opts.noShell) && { strictMcpConfig: true }),
     ...(opts.permission === 'bypass' && { allowDangerouslySkipPermissions: true }),
     // A bypass chat's asks are those of its plan mode, of the human's own ask rules and hooks, and of the CLI's check for
     // a dangerous removal, which is refused unasked below. AskUserQuestion comes here in bypass too (CLI 2.1, despite

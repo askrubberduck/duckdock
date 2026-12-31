@@ -2200,6 +2200,7 @@ export const ru: Record<keyof typeof en, string> = {
   'box.m.noDocker': 'На {host} не работает Docker',
   'box.m.gvisor': 'На {host} нужен gVisor. Установите его в настройках хоста.',
   'box.m.ended': 'Доступ закончился. Выберите хост ещё раз.',
+  'box.m.ownShell': '{agent} не работает в песочнице: его собственную оболочку нельзя отключить.',
   'box.m.sandboxNote': 'Для чужого кода: контейнер без сети хоста, логинов и .env.',
   'box.m.net.packages': 'Интернет: только пакеты.',
   'box.m.net.all': 'Интернет есть.',

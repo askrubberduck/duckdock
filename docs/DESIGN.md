@@ -870,7 +870,7 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 - The box chip (`.box-chip`, behind its lab) follows the permission: where the chat runs its commands. It says
   "Commands: <host>" with a processor glyph, or adds "Sandbox" with a box glyph. "Pool" goes with both. The Pool row is first and says how many cores and how much memory are free on how many hosts. A command's row names the host that ran a part of it.
   The menu says over the items that the host gives the processor, memory and disk, and that the chat stays where it
-  is. It picks the pool or the chat's host, and the sandbox is a switch apart from it. The sandbox's hint says what the project opens to it. Another host has a row only if the chat uses
+  is. It picks the pool or the chat's host, and the sandbox is a switch apart from it. The sandbox's hint says what the project opens to it, or why the sandbox is off: the chat's agent or the host cannot. Another host has a row only if the chat uses
   it already. An automation's menu has all hosts. It spins while the choice is checked and is
   `--warn` when that host is down. A phone shows its glyph alone. A choice that failed leaves a `.strip-note.warn`
   with Retry.

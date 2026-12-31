@@ -217,6 +217,17 @@ A sandbox, for code that you do not trust:
 - A task of several repositories reaches only what its folder's project and each of them open.
 - Each sandbox has a network of its own with the relay. It reaches no other container.
 - It gets no `.env` file.
+- The agent itself stays on the chat's host, with its file tools and its login. It starts without its own shell there
+  (`AdapterStart.noShell`), and with duckdock's MCP server and those of duckdock's settings alone. Claude Code and opencode
+  start as in a project that you do not trust: the project's own settings and hooks for them do not load. Codex decides
+  about a project's `.codex` by its own list of trusted projects. An agent whose shell duckdock cannot turn off does not
+  start (`boxCheck` in `src/agents.ts`).
+- A subchat, a review, a bot's task and a chat that gets the plan have the same sandbox. A fork, a copy and a move to a
+  host of 0.18 or newer keep it too.
+- `git`, `gh` and `glab` run on the chat's host, by `git_run` (`src/hostd/git-line.ts`, `src/hostd/server/git-run.ts`). It
+  takes one command from a list, starts no shell, and refuses the options that run a program. The repository's hooks and
+  its file monitor are off, and a remote that is a folder is refused, as its hooks would run. A chat that only reads, or that is in plan mode, gets the reading commands alone. Your
+  permission rules hold for it, in `bypass` too.
 
 A container outside a sandbox:
 

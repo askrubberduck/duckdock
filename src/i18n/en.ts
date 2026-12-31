@@ -2188,6 +2188,7 @@ export const en = {
   'box.m.noDocker': 'Docker does not work on {host}',
   'box.m.gvisor': '{host} needs gVisor. Install it in the settings of the host.',
   'box.m.ended': 'Access has ended. Choose the host again.',
+  'box.m.ownShell': '{agent} does not work in a sandbox: its own shell cannot be turned off.',
   'box.m.sandboxNote': 'For code you do not trust: no network of the host, no logins, no .env.',
   'box.m.net.packages': 'Internet: packages only.',
   'box.m.net.all': 'The internet works.',

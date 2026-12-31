@@ -119,6 +119,9 @@ export interface AdapterStart {
   compactAt?: number // the context size, in tokens, where the agent compacts on its own (AGENT_TRAITS compactAt); absent: its own
   disallowedTools?: string[] // tools the agent never gets (claude): a read-only chat's writes
   readOnly?: boolean // a reviewer chat's, a read-only subchat's: codex in a read-only sandbox, opencode's writes denied, antigravity in plan mode; with duckdock's MCP server alone
+  // Its commands run in a sandbox (box_run): it gets no shell of its own, and of the MCP servers duckdock's and those in
+  // servers alone, as another one may run commands on the host. Only for an agent of AGENT_TRAITS shellOff.
+  noShell?: boolean
   shared?: boolean // codex: one app-server for the host's chats of the same binary and env (permissions.codexServer)
   instructions?: string // project prompt
   trusted?: boolean // the project file is trusted: the agent may load the project's own settings and hooks

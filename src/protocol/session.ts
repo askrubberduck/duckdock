@@ -192,6 +192,7 @@ export const BOX_TOOL = /^(mcp__duckdock__|duckdock[._])box_run$/
 // Tool name (any agent's spelling, case-insensitive) → kind. codex names an MCP call server.tool.
 const KINDS: [RegExp, StepKind][] = [
   [BOX_TOOL, 'shell'],
+  [/^(mcp__duckdock__|duckdock[._])git_run$/, 'shell'],
   [/^(mcp__duckdock__|duckdock[._])screen_\w+$/, 'web'],
   [/^(bash|shell|local_shell|exec_command|command_execution|run_command)$/, 'shell'],
   [/^(read|view_file|read_file)$/, 'read'],

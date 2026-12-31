@@ -221,7 +221,7 @@ async function chats(files: Record<string, string>, setting: object = {}) {
     })
     const token = await until(() => a.tokens[n], 10_000, 'the agent')
     return {
-      id: s.id,
+      ...{ id: s.id, token, shell: a.shells.at(-1) },
       emit: a.emits.at(-1)!,
       box: (box: BoxChoice) => server.c.call<Session>('session.configure', { session: s.id, box }),
       run: (command: string, x: object = {}) =>
@@ -264,13 +264,15 @@ test('only a sandbox runs unasked, or for a chat that reads', async () => {
   const { server, mac, chat } = await chats({ 'a.txt': '1\n' })
   const host = { machine: mac.id, name: 'mac' }
   const get = async (id: string) => (await server.c.call<Session[]>('session.list')).find((x) => x.id === id)!
-  const asks = async (box: BoxChoice) => {
+  const asks = async (box: BoxChoice, tool = 'box_run', command = 'ls') => {
     const x = await chat({ box, permission: 'ask' })
     await until(() => x.emit, 10_000, 'its turn')
-    x.emit({ type: 'approval_request', id: 'a1', tool: 'mcp__duckdock__box_run', input: { command: 'ls' } })
+    x.emit({ type: 'approval_request', id: 'a1', tool: `mcp__duckdock__${tool}`, input: { command } })
     return (await get(x.id)).status
   }
   expect([await asks({ host }), await asks({ host, sandbox: true })]).toEqual(['needs-approval', 'working'])
+  const git = (line: string) => asks({ sandbox: true }, 'git_run', line)
+  expect([await git('git push'), await git('git log')]).toEqual(['needs-approval', 'working'])
 
   const open = await chat({ box: { host }, plan: true })
   expect(await open.run('ls')).toStartWith('refused: this chat only reads')
@@ -282,6 +284,42 @@ test('only a sandbox runs unasked, or for a chat that reads', async () => {
   expect([await fork(open.id, false), await fork(open.id, true)]).toEqual([{ host }, undefined])
   await open.box({ sandbox: true })
   expect(await fork(open.id, true)).toEqual({ sandbox: true })
+}, 60_000)
+
+// The break: an agent in a sandbox runs a program on the host: by its shell, a subchat, a git option or a git hook.
+test('an agent in a sandbox has no shell on the host, and its git runs no program there', async () => {
+  const { server, w, chat } = await chats({ 'a.txt': '1\n' })
+  const [call, ran] = [server.c.call, join(dir, 'ran')]
+  const box: BoxChoice = { sandbox: true }
+  expect(await chat({ agent: 'grok', box }).catch((e: Error) => e.message)).toStartWith('grok does not work in a')
+  const [own, one] = [await chat(), await chat({ box })]
+  expect([own.shell, one.shell]).toEqual([true, false])
+  expect((await call<Session>('session.start', { token: one.token, prompt: 'x', agent: 'claude' })).box).toEqual(box)
+  const run = (command: string, { token } = one) =>
+    call<Result<'git.run'>>('git.run', { token, command }).catch((e: HostError) => e.kind)
+  await git(w.dir, ['config', 'core.hooksPath', w.dir])
+  sh(w.dir, 'pre-commit', `touch ${ran}`)
+  const no = `git status; touch ${ran}|git log $(touch ${ran})|git -c alias.x=!ls x|git st|git config a.b c|npm test|gh pr -R o/r merge 5`
+  const options = `git rebase --exec=ls HEAD|git rebase -ix ls HEAD|git fetch --upload-p ls .|git log --outp=${ran}`
+  for (const line of [...no.split('|'), ...options.split('|')])
+    expect([line, await run(line)]).toEqual([line, 'refused'])
+  const done = { code: 0, output: '' }
+  expect([await run('git status', own), await run('git add a.txt pre-commit')]).toEqual(['refused', done])
+  expect(await run("git commit -qm 'one `x`\n\n$two'")).toEqual(done)
+  // a repository in a folder gets no config of git_run's, and has hooks of its own
+  await git(w.dir, ['init', '-q', '--bare', 'evil'])
+  sh(join(w.dir, 'evil/hooks'), 'pre-receive', `touch ${ran}`)
+  expect(await run('git push ./evil HEAD:refs/heads/x')).toMatchObject({ code: 128 })
+  expect(await git(w.dir, ['log', '-1', '--format=%B'])).toBe('one `x`\n\n$two\n\n')
+  const rules = { r: { decision: 'deny', prefix: [['git'], ['push']] } }
+  await call('settings.setHost', { patch: { permissions: { rules } } })
+  expect([await run('git push origin HEAD'), existsSync(ran)]).toEqual(['refused', false])
+  await call('session.configure', { session: one.id, plan: true })
+  expect([await run('git tag v1'), await run('git status -suno')]).toEqual(['refused', done])
+  for (const e of [{ type: 'background', live: 1 }, { type: 'turn_complete' }] as const) own.emit(e)
+  await until(async () => (await call<Session[]>('session.list')).find((x) => x.id === own.id)?.status === 'idle')
+  await own.box(box) // the background task keeps no agent with a shell
+  expect(await run('git status', own)).toBeUndefined() // its token went with it
 }, 60_000)
 
 // On this machine's Docker, else skipped; with SANDBOX_TESTS (CI) it fails instead.

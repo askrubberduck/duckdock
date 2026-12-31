@@ -230,6 +230,7 @@ test("duckdock's MCP server: beside the user's own in each agent's start; its wr
   })
   expect(codexConfig({ effort: 'low' })).toEqual({ model_reasoning_effort: 'low' })
   expect(codexConfig({})).toBeNull()
+  expect(codexConfig({ noShell: true })).toMatchObject({ 'features.shell_tool': false, 'features.unified_exec': false })
   // the human's key: duckdock's provider reads it from env; auth.json's ChatGPT login stays
   expect(codexConfig({ env: { CODEX_API_KEY: 'sk-x' } })).toEqual({
     model_provider: 'duckdock',

@@ -1,6 +1,8 @@
 // Containers that chats run commands in, as both frontends say them, and the choice of one for a chat.
+import { traitsOf } from '../../agents.ts'
 import { t, tn } from '../../i18n/index.ts'
 import {
+  type AgentId,
   type BoxEngineState,
   type BoxNet,
   type BoxList,
@@ -18,7 +20,7 @@ import {
 } from '../../protocol.ts'
 import type { BoxChoice, PeerHost } from '../../schema/settings.ts'
 import { bytes } from '../format.ts'
-import type { Role } from '../look.ts'
+import { agentName, type Role } from '../look.ts'
 import { labOn, scope } from '../scope.ts'
 import { ago, timer } from '../time.ts'
 import type { Client, HostState } from '../types.ts'
@@ -185,6 +187,7 @@ export function boxOptions({
   pick: { to, sandbox, pool },
   fixed,
   net: open,
+  agent,
 }: {
   source: string
   all: HostState[]
@@ -192,6 +195,7 @@ export function boxOptions({
   pick: BoxPick
   fixed?: boolean
   net?: BoxNet // what the project opens to its sandboxes; none: not known yet
+  agent?: AgentId // the chat's
 }): { pool?: BoxOption; hosts: (BoxOption & { host: string })[]; sandbox: BoxOption } {
   const others = all.filter((h) => h.name !== source),
     at = to ? boxHost(to, all, now) : undefined
@@ -204,15 +208,18 @@ export function boxOptions({
   const lists = [source, ...others.map((h) => h.name)].flatMap((h) => now[h] ?? []),
     inPool = lists.filter((l) => l === mine || mine?.pool.hosts.some((x) => x.machine === l.machine)),
     known = inPool.filter((l) => l.pool.room)
-  const noBox = pool
-    ? inPool.length > n && inPool.every((l) => l.engine.state !== 'ready')
-      ? t('box.m.poolGvisor')
-      : undefined
-    : engine === 'docker'
-      ? t('box.m.noDocker', { host: target! })
-      : engine === 'gvisor'
-        ? t('box.m.gvisor', { host: target! })
-        : undefined
+  const noBox =
+    agent && !traitsOf(agent).shellOff
+      ? t('box.m.ownShell', { agent: agentName(agent) })
+      : pool
+        ? inPool.length > n && inPool.every((l) => l.engine.state !== 'ready')
+          ? t('box.m.poolGvisor')
+          : undefined
+        : engine === 'docker'
+          ? t('box.m.noDocker', { host: target! })
+          : engine === 'gvisor'
+            ? t('box.m.gvisor', { host: target! })
+            : undefined
   const net = there?.limits.network === false ? t('box.m.netOff') : open && t(`box.m.net.${open}`)
   // The pool has them all: one that the chat names already stays to be seen. Not even until source answers: a row that
   // goes takes the human's pick with it.

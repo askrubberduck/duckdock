@@ -6,6 +6,7 @@ import { moduleOf } from '../../adapters/index.ts'
 import { usageLimit } from '../../adapters/usage-limit.ts'
 import {
   agentSwitchCheck,
+  boxCheck,
   boxSet,
   keepWarmCheck,
   permissionCheck,
@@ -70,7 +71,9 @@ type Port = {
 
 // What the instructions say to a chat whose commands run in a container. Not where: the human may change it mid-turn.
 const BOX_RULES =
-  "The human chose to run this chat's commands in a container, on this host or on another one, and may change where at any time. Run builds, tests and all other commands with duckdock's box_run tool, not with your own shell. Keep your own shell for git, and your own tools to read and edit files. The first line of box_run's answer says where the command ran. If box_run fails, never run a command that was meant for a sandbox with your own shell: tell the human."
+  "The human chose to run this chat's commands in a container, on this host or on another one, and may change where at any time. Run builds, tests and all other commands with duckdock's box_run tool, not with your own shell. Keep your own shell for git, and your own tools to read and edit files. The first line of box_run's answer says where the command ran."
+const SANDBOX_RULES =
+  "The human chose to run this chat's commands in a sandbox, as the code may not be trusted. You have no shell of your own here. Run builds, tests and all other commands with duckdock's box_run tool, and git, gh and glab with its git_run tool. Read and edit files with your own tools; if none of them reads a file, read it with box_run. The first line of box_run's answer says where the command ran. If box_run fails, tell the human: look for no other way to run the command on the host. The project's own settings for you are not loaded: if you have not got the instructions of its AGENTS.md or CLAUDE.md, read them first."
 
 export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
   const { db, factory, settings, scripts, mcp, memory, helpers, must, redact, broadcast } = cx
@@ -142,7 +145,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       inFeed,
       mods().artifactsFor(s),
       labs,
-      !!mods().boxFor(s),
+      mods().boxFor(s)?.sandbox ? 'sandbox' : !!mods().boxFor(s),
       screen,
       memory(s.id)?.may ?? false,
       s.helper ? (s.talk ? 'talk' : 'task') : false,
@@ -158,7 +161,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       warm = factory(s.agent).warm
     if (!l.opts || !warm || !s.agentSessionId) throw new Error('no start to warm')
     const stopped = !l.adapter
-    const fresh = stopped && l.opts.mcp ? mcpFor(s, !!l.opts.trusted, !mods().feedOff(s)) : undefined
+    const fresh = stopped && l.opts.mcp ? mcpFor(s, !!l.trusted, !mods().feedOff(s)) : undefined
     const { model, effort, fast, options } = settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id)) // a configure since
     try {
       return await warm({
@@ -191,6 +194,8 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     const resumed = s.agentSessionId
     // async: a settings failure (missing secret, broken project file) takes the start-failed path.
     const p = (async () => {
+      const sandbox = !!mods().boxFor(s)?.sandbox
+      boxCheck(s.agent, { sandbox }) // one of before 0.18.0
       const { secrets, ...start } = settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id))
       l.secrets = secretsNow(l, secrets) // before the factory runs: its errors are redacted too
       l.trusted = start.trusted
@@ -236,16 +241,19 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
         ...(readsOnly(o)
           ? { disallowedTools: READ_DENIED_TOOLS, readOnly: true }
           : s.talk && { disallowedTools: FILE_TOOLS }),
+        ...(sandbox && { noShell: true }),
         ...(shared && { shared: true }),
         cwd: s.workspace.dir,
         permission: agentPermission(s.permission),
         ...(resumed && { costUsd: db.cost(s.id) }),
         ...start,
+        // the project's own settings have hooks, and those run here
+        ...(sandbox && { trusted: false }),
         env: { ...browser, ...start.env },
         instructions: [
           start.instructions,
           server && mods().boardRules(s.id),
-          server?.env?.DUCKDOCK_MCP_BOX && BOX_RULES,
+          sandbox ? SANDBOX_RULES : server?.env?.DUCKDOCK_MCP_BOX && BOX_RULES,
           s.helper && helpers.brief(s.helper, s.talk),
           server && memory(s.id)?.brief(),
         ]
@@ -447,6 +455,13 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     l.stale = on
     if (db.has(id)) broadcast('session', must(id))
   }
+  // The human chose a sandbox after this agent's start: its shell on the host goes, with the background tasks there, and
+  // before one of them begins a turn by its end.
+  const shellLeft = (s: Session, l: Live) => !!mods().boxFor(s)?.sandbox && !!l.opts && !l.opts.noShell
+  async function dropShell(id: SessionId) {
+    const l = lives.get(id)
+    if (l?.adapter && l.restart && shellLeft(must(id), l)) await retrust(must(id))
+  }
   // The project's trust or the settings the agent's env comes from moved since this idle chat's agent started, or
   // configure set options it can't take live (l.restart): it stops, to start with them as now, unless background tasks
   // run (they would die with it, a dev server say); then it waits for them, said once. A turn or background tasks
@@ -458,7 +473,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       env = !trust && (envMoved(s, l) || feedMoved(s, l))
     if (midTurn(s.status)) return setStale(s.id, l, env)
     if (!trust && !env && !l.restart) return void ((l.retrustSaid = false), setStale(s.id, l, false)) // changed back
-    if (bgCount(l)) {
+    if (bgCount(l) && !shellLeft(s, l)) {
       if (!l.retrustSaid)
         append(s.id, {
           type: 'error',
@@ -629,14 +644,17 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     if (p.box !== undefined) {
       if (Object.keys(p).some((k) => k !== 'session' && k !== 'box')) throw new Error('box changes alone')
       const opts = db.sessionOpts(s.id),
-        had = mods().boxWay(s)
+        way = () => [mods().boxWay(s), !!mods().boxFor(s)?.sandbox].join(),
+        had = way()
+      boxCheck(s.agent, p.box)
       if (boxSet(p.box)) opts.box = p.box
       else delete opts.box
       db.setSessionOpts(s.id, opts)
       mods().boxPicked(opts.box)
-      // The next command goes there. The tool itself comes and goes with the agent's start: before its next turn.
+      // The next command goes there. The tool itself and the agent's own shell come and go with its start: before its next turn.
       const l = lives.get(s.id)
-      if (l?.adapter && mods().boxWay(s) !== had) l.restart = true
+      if (l?.adapter && way() !== had) l.restart = true
+      await dropShell(s.id)
       broadcast('session', must(s.id))
       return must(s.id)
     }
@@ -646,6 +664,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     const to = p.agent && p.agent !== s.agent ? p.agent : undefined
     const agent = to ?? s.agent
     if (to && !settings.agentOn(to)) throw new HostError('refused', agentOffText(to))
+    if (to) boxCheck(to, db.sessionOpts(s.id).box)
     const fresh = (opts: ReturnType<typeof db.sessionOpts>) => {
       if (!to) return
       const plans = s.agentOpen
@@ -795,6 +814,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     warmChat,
     nameAgent,
     retrust,
+    dropShell,
     secretsNow,
     trustMoved,
     dropHook,

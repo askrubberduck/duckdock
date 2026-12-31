@@ -20,6 +20,7 @@ import { installKey, installOf } from '../../client/installs/installs.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { Installable } from '../../install-cmd.ts'
+import type { AgentId } from '../../protocol.ts'
 import type { Box } from '../hooks/use-box.ts'
 import type { HostInfo } from '../hooks/use-host-info.ts'
 import { C } from '../views.tsx'
@@ -40,10 +41,12 @@ export function boxItems(
     net,
     busy,
     pick,
-  }: { source: string; all: HostState[] } & Pick<Box, 'now' | 'busy' | 'pick'> & Partial<Pick<Box, 'net'>>,
+    agent,
+  }: { source: string; all: HostState[]; agent?: AgentId } & Pick<Box, 'now' | 'busy' | 'pick'>
+    & Partial<Pick<Box, 'net'>>,
   { set }: Pick<Box, 'set'>,
 ): Item[] {
-  const { pool, hosts, sandbox } = boxOptions({ source, all, now, pick, net })
+  const { pool, hosts, sandbox } = boxOptions({ source, all, now, pick, net, agent })
   const flip = () => !sandbox.off && set(sandbox.pick)
   const to = busy && !busy.pool ? (busy.to ? boxHost(busy.to, all, now)?.name : source) : undefined
   const head = t('box.m.head', { source })

@@ -449,6 +449,9 @@ test('opencode rules and replies', () => {
     expect(ro[0]).toEqual({ action: '*', resource: '*', effect: 'deny' })
     expect(ro.slice(1)).toEqual(opencodeRules('ask').slice(1))
   }
+  // without a shell: what is not named may run a command on the host
+  const bare = opencodeRules('bypass', false, ['api']).flatMap((r) => (r.effect === 'allow' ? [r.action] : r.effect))
+  expect([bare[0], bare.filter((x) => /^(\*|shell|subagent)$/.test(x)), bare.at(-1)]).toEqual(['deny', [], 'api_*'])
   // "always" is never sent: opencode would keep it for the project; duckdock grants it to the session itself
   expect((['allow', 'always', 'deny'] as const).map(replyOf)).toEqual(['once', 'once', 'reject'])
 })

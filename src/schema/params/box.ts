@@ -41,6 +41,13 @@ export const BOX_PARAMS = {
       .optional(),
     fresh: bool.describe('true: begin with a new container, without what earlier commands left there').optional(),
   }),
+  'git.run': P({
+    ...token,
+    command: chars(1, 100_000).describe(
+      "One command as a shell line, but no shell runs it: git commit -m 'Fix the parser'. A text of many lines goes in '…'",
+    ),
+    dir: chars(1, 4096).describe('In a task with several repositories: the folder of the one to work in').optional(),
+  }),
   'heavy.start': P({
     ...token,
     name: chars(1, 100),

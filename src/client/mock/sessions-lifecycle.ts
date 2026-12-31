@@ -2,6 +2,7 @@
 
 import {
   agentSwitchCheck,
+  boxCheck,
   boxDefault,
   boxSet,
   keepWarmCheck,
@@ -87,6 +88,7 @@ export function createLifecycle(
   const api = {
     'session.create': (host, p) => {
       if (!agentOn(mods().hostOf(host), p.agent)) throw new HostError('refused', agentOffText(p.agent))
+      boxCheck(p.agent, p.box)
       const id = asSessionId(rid())
       const w = ws(host, p.workspace)
       notArchived(w)
@@ -270,6 +272,7 @@ export function createLifecycle(
       }
       if (p.box !== undefined) {
         if (Object.keys(p).some((k) => k !== 'session' && k !== 'box')) throw new Error('box changes alone')
+        boxCheck(s.agent, p.box)
         if (boxSet(p.box)) s.box = p.box
         else delete s.box
         emit(row(host, s))
@@ -281,6 +284,7 @@ export function createLifecycle(
         choice = s.model
       if (p.agent && p.agent !== s.agent) {
         if (!agentOn(mods().hostOf(host), p.agent)) throw new HostError('refused', agentOffText(p.agent))
+        boxCheck(p.agent, s.box)
         const plans = s.agentOpen
           ? traitsOf(p.agent).plan === true
             && planOn(cx.call(host, 'settings.get', { project: s.workspace.projectId }).effective.plan) && {

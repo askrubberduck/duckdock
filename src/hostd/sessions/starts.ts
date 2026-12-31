@@ -1,5 +1,5 @@
 // A chat's start: session.create (a plan's hand-off, a fork's chat), session.import and its ids and handles.
-import { AGENT_TRAITS, boxDefault, boxSet, traitsOf } from '../../agents.ts'
+import { AGENT_TRAITS, boxCheck, boxDefault, boxSet, traitsOf } from '../../agents.ts'
 import { defaultNamed } from '../../lib/ducks.ts'
 import type { checkImages } from '../../node/images.ts'
 import { checkSessionOpts } from '../../node/settings-layers.ts'
@@ -17,6 +17,7 @@ import {
   type SessionId,
   type WorkspaceId,
   titleOf,
+  sandboxOf,
 } from '../../protocol.ts'
 import { MAX_SEND } from '../../schema/params/params.ts'
 import { type ChatMemory, newSessionId } from '../db.ts'
@@ -147,6 +148,9 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
       // a plan's hand-off; its chat on another host (title) is not here to check or link
       const { handed } = p,
         src = p.from && handed && handed.title === undefined ? planCheck(p.from, handed) : undefined // checked before the chat is made
+      const box =
+        p.box ?? (link ? undefined : ((src && sandboxOf(db.sessionOpts(src.id).box).box) ?? boxDefault(!!cx.pool())))
+      boxCheck(p.agent, box)
       const { plan, ...opts } = checkSessionOpts(p)
       if (plan && !traitsOf(p.agent).plan) throw new Error(`${p.agent} has no plan mode`)
       if (plan ?? (traitsOf(p.agent).plan === true && planOn(settings.effective(w.projectId).plan)))
@@ -162,8 +166,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
         throw new Error(`message too long (${text.length} characters, at most ${MAX_SEND})`)
       if ((pics.length || docs.length) && text.startsWith('/'))
         throw new Error('a slash command takes no images or files') // as send would, after the chat was made
-      const id = newId(),
-        box = p.box ?? (link ? undefined : boxDefault(!!cx.pool()))
+      const id = newId()
       const permission = p.permission ?? helper?.permission ?? settings.defaultPermission(p.agent, w.projectId)
       await insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, {
         ...opts,

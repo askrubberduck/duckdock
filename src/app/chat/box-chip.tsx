@@ -18,7 +18,7 @@ import {
 import { state } from '../../client/store.ts'
 import { msg, type Client, type HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import type { BoxNet, ProjectId, Session } from '../../protocol.ts'
+import type { AgentId, BoxNet, ProjectId, Session } from '../../protocol.ts'
 import { lab } from '../shared-prefs.ts'
 import { isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
@@ -34,6 +34,7 @@ function boxItems(
     busy,
     form,
     net,
+    agent,
   }: {
     source: string
     all: HostState[]
@@ -42,12 +43,13 @@ function boxItems(
     busy?: boolean
     form?: boolean // an automation's: its hosts are fixed
     net?: BoxNet
+    agent?: AgentId
   },
   set: (p: BoxPick) => void,
 ): MenuItems {
   // hostd takes no other host from a paired device
   const offered = isRemote ? all.filter((h) => h.name === source) : all
-  const { pool, hosts, sandbox } = boxOptions({ source, all: offered, now, pick, fixed: form, net })
+  const { pool, hosts, sandbox } = boxOptions({ source, all: offered, now, pick, fixed: form, net, agent })
   return [
     ...(pool
       ? [
@@ -91,6 +93,7 @@ export function BoxChip({
   err,
   form,
   projects,
+  agent,
 }: {
   call: Client['call']
   source: string // the chat's host
@@ -100,6 +103,7 @@ export function BoxChip({
   err?: string // why the last choice failed: the open menu may cover the strip
   // an automation's: its own words, and hosts, the others that it offers: none without the lab, then a sandbox alone
   form?: { hosts: HostState[] }
+  agent?: AgentId // the chat's; none: a command's
   projects?: ProjectId[] // whose sandboxes: what they may reach
 }) {
   const [now, setNow] = useState<BoxesNow>({}),
@@ -122,7 +126,10 @@ export function BoxChip({
           )
       }}
       items={() =>
-        boxItems({ source, all: form?.hosts ?? state.hosts, now, pick: shown, busy: !!busy, form: !!form, net }, set)
+        boxItems(
+          { source, all: form?.hosts ?? state.hosts, now, pick: shown, busy: !!busy, form: !!form, net, agent },
+          set,
+        )
       }
       head={{ title: t('box.chip'), note: form ? t('auto.f.boxHead') : t('box.m.head', { source }) }}
       foot={err ?? (form ? undefined : boxFoot(shown, source, now))}
@@ -172,6 +179,7 @@ export function useChatBox(call: Client['call'], host: string, s: Session) {
         source={host}
         pick={pick}
         set={set}
+        agent={s.agent}
         projects={boxProjects(
           state.hosts.find((h) => h.name === host),
           s.workspace.id,
