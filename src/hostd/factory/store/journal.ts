@@ -329,6 +329,18 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
         .all(project, n)
         .reverse(),
 
+    // Its last n on a's task at other waits, of any run, oldest first: what it said, and what the human said or did.
+    adviceOfTask: (a: AdviceRow, n: number) =>
+      raw
+        .query<Pick<AdviceRow, 'act' | 'reason' | 'say' | 'ask' | 'did'>, Bind>(`
+          SELECT act, reason, say, ask, did FROM factory_advice
+          WHERE project = ? AND key = ? AND id < ? AND wait <> ? AND state = 'ready'
+          ORDER BY id DESC
+          LIMIT ?
+        `)
+        .all(a.project, a.key, a.id, a.wait, n)
+        .reverse(),
+
     // factory_ruled: what a rule did; ruledDone: how it went.
     ruledOn: (r: Run) =>
       raw

@@ -20,6 +20,7 @@ import {
   foremanKind,
   actsOf,
   type ActId,
+  type Advice,
   type AdvisedAct,
   type FactoryItem,
   type ForemanKind,
@@ -475,6 +476,12 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       leads,
       own,
       earlier: store.adviceTaken(r.project, EARLIER),
+      same: store.adviceOfTask(a, EARLIER).map((x) => ({
+        act: x.act,
+        said: clean((x.say && (JSON.parse(x.say) as NonNullable<Advice['say']>).question) || x.reason || ''),
+        ask: x.ask && clean(x.ask),
+        did: x.did,
+      })),
       talk: thread.flatMap((x) =>
         x.kind === 'foreman' && x.advice !== a.id ? [{ by: x.by, text: clean(x.text) }] : [],
       ),

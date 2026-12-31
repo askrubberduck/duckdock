@@ -44,6 +44,7 @@ import { cut, data, DRAFTED, type Kinds } from './policy.ts'
 
 const FACTS = 80, // the newest of a run
   FACT_CHARS = 2000,
+  SAME_CHARS = 300,
   QUOTE_CHARS = 600,
   TICKET_CHARS = 20_000,
   AMEND_CHARS = 1000 // the act's own limit
@@ -354,6 +355,7 @@ export interface ForemanCase {
   open: readonly AdvisedAct[]
   own: { id: string; text: string }[] // the criteria that may change
   earlier: { act: string | null; did: string }[] // its advice before, and what the human did
+  same: { act: string | null; said: string; ask: string | null; did: string | null }[] // on this task, at its waits before
   talk: { by: 'human' | 'foreman'; text: string }[] // the human and it in this run, oldest first
   now: Pick<Advice, 'act' | 'reason' | 'missing' | 'note' | 'amend' | 'say'> | null // the advice that they see
   leads: readonly AdvisedAct[] // the acts that hostd takes by itself once advised
@@ -396,6 +398,11 @@ const SOURCES: Record<string, (c: ForemanCase) => string | null> = {
   earlier: (c) =>
     c.earlier.length
       ? `Your last advice in this project, and what the human did: ${c.earlier.map((x) => `${x.act ?? 'none'}, then ${x.did}`).join('; ')}.`
+      : null,
+  // a task that stops again, or runs again, brings what was settled on it: else each stop asks the human anew
+  same: (c) =>
+    c.same.length
+      ? `Your advice on this very task at its stops before, oldest first, with what the human said to you and did then:\n${data(c.same.map((x) => [`${x.act ?? 'none'}: ${cut(x.said, SAME_CHARS)}`, x.ask && `the human said: ${cut(x.ask, SAME_CHARS)}`, `the human ${x.did ? `did: ${x.did}` : 'took no act on it'}`].filter(Boolean).join('; ')).join('\n'))}\nNever ask again what they answered there, or what they passed over twice: advise an act.`
       : null,
   talk: (c) =>
     c.ask && c.talk.length
