@@ -103,7 +103,8 @@ const hostOf = (project: ProjectId) => state.hosts.find((h) => h.projects.some((
 export const keepers = (hosts: readonly string[], { host, order }: Pick<HostTalk, 'host' | 'order'>) =>
   (order?.project ? [hostOf(order.project) ?? host] : hosts).filter((h) => h !== host)
 // The human's press on a step of the answer x. hosts: those of the talk. What is for another host than the answer's is done
-// there first: a failure there leaves the step open.
+// there first: a failure there leaves the step open. So does a lost note on the answer's host after it: a task's step
+// then answers stale on the next press, and its button stays under that answer.
 export async function lineAct(
   call: Call,
   hosts: readonly string[],

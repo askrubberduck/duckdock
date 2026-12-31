@@ -121,8 +121,10 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
     try {
       await mods().act({ project, key, ...(wait && { wait }), act: { do: what } })
     } catch (e) {
-      // a stop parks the task, then ends its chat's turn: the task is stopped whatever that end answers
-      if (what !== 'stop' || !get(project, key)?.hold) throw e
+      // a stop parks the task, then ends its chats' turns: the task is stopped whatever that end answers
+      const now = get(project, key)
+      if (what !== 'stop' || !now?.hold) throw e
+      cx.logHere(now, `stopped, but a chat's turn did not end: ${(e as Error)?.message ?? e}`)
     }
   }
   const didOf = (a: { do: TalkDo; project: ProjectId; key: string; title: string }, done: boolean) => ({

@@ -921,6 +921,10 @@ describe('causes', () => {
     expect(acts).toMatchObject([{ do: 'stop', key: 'ENG-1' }])
     await l.c.call('factory.chat_do', { id, do: 'stop', project: l.p.id, key: 'ENG-1' })
     expect((await l.item('ENG-1')).state).toBe('hold')
+    // a step that is open now, for the task as it stood before: refused, and the task stays
+    const old = { do: 'requeue', project: l.p.id, key: 'ENG-1', seen: acts[0]!.seen }
+    expect(isKind(await l.c.call('factory.chat_do', old).catch((e: Error) => e), 'stale')).toBe(true)
+    expect((await l.item('ENG-1')).state).toBe('hold')
     // one foreman of two projects, called in a chat of the second: the task of its own project moves, never its namesake
     const { id: project } = await l.c.call<Project>('project.add', { path: (await moveRig()).src })
     await l.c.call('settings.setLocal', { project, patch: { factory: { on: true, foreman: CAUSES } } })
