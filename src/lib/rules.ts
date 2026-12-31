@@ -114,6 +114,12 @@ export function decide(rules: readonly PermissionRule[], tool: string, input: un
 // A rule as one line: its tool, or its prefix with alternatives joined by | ("git push|push-all").
 export const ruleText = (r: Pick<PermissionRule, 'tool' | 'prefix'>) =>
   r.tool ?? (r.prefix ?? []).map((alts) => alts.join('|')).join(' ')
+// The commands that the deny rules of rs name, a line for each choice of alternatives ("git push").
+export const deniedLines = (rs: readonly PermissionRule[]) =>
+  rs
+    .filter((r) => r.decision === 'deny')
+    .flatMap((r) => (r.prefix ?? []).reduce((ls, alts) => ls.flatMap((l) => alts.map((a) => `${l} ${a}`)), ['']))
+    .flatMap((l) => l.trim() || [])
 // What the agent reads when a rule denies its command.
 export const denial = (r: PermissionRule) => `denied by the human's rule "${ruleText(r)}"${r.why ? `: ${r.why}` : ''}`
 // A typed prefix line back: each word's alternatives split at |. null: no word, or an unclosed quote.

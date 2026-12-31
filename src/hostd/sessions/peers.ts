@@ -802,6 +802,11 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       const { token, ...x } = p
       return subagentAsk(caller(token), x)
     },
+    // session.denied: a hook's ask, as subagent's.
+    denied({ token, ...x }: Params<'session.denied'>): Result<'session.denied'> {
+      const deny = mods().denied(caller(token), x)
+      return deny === undefined ? {} : { deny }
+    },
     // session.close's checks: the server archives it.
     closable(p: Params<'session.close'>): SessionId {
       const { c } = childFor(p)

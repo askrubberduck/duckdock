@@ -52,6 +52,7 @@ import {
   ocModelId,
   opencodeSteps,
   ours,
+  OWN_ARGS,
   sessionOf,
   spent,
 } from './opencode-events.ts'
@@ -73,10 +74,11 @@ const OWN_ACTIONS = [
 ]
 // noShell: the names of the MCP servers that the chat keeps (AdapterStart.noShell). The rest is denied, as it may run a
 // command on the host: the shell, a sub-agent (its own agent's rules hold for it), other servers' and plugins' tools.
-export function opencodeRules(p: PermissionMode, readOnly = false, noShell?: string[]): OpencodeRule[] {
+// denies: a bypass chat asks too, for duckdock to answer by the human's deny rules (AdapterStart.denied).
+export function opencodeRules(p: PermissionMode, readOnly = false, noShell?: string[], denies = false): OpencodeRule[] {
   const r = (action: string, effect: OpencodeRule['effect']): OpencodeRule => ({ action, resource: '*', effect })
   const all = p === 'bypass' && !readOnly,
-    other = all ? 'allow' : readOnly ? 'deny' : 'ask'
+    other = all && !denies ? 'allow' : readOnly ? 'deny' : 'ask'
   const base = noShell
     ? [r('*', 'deny'), ...[...OWN_ACTIONS, ...['duckdock', ...noShell].map((n) => `${n}_*`)].map((x) => r(x, other))]
     : [r('*', other)]
@@ -506,7 +508,7 @@ async function start(from: AdapterStart): Promise<Adapter> {
   const st = newState()
   const pending = new Map<string, Extract<OcEvent, { type: 'permission.asked' }>['data']>() // permission id -> the permission request
   const kept = opts.noShell ? Object.keys(opts.servers ?? {}) : undefined
-  const rules = () => opencodeRules(opts.permission, opts.readOnly, kept)
+  const rules = (p = opts.permission) => opencodeRules(p, opts.readOnly, kept, !!opts.denied)
   // "always" and "never" answers, never sent to opencode (it would store them in the session's rules, kept past a stop
   // and seen by a native resume): this adapter answers matching asks "once" or "reject" itself, until it stops.
   const grants: Grant[] = []
@@ -525,8 +527,15 @@ async function start(from: AdapterStart): Promise<Adapter> {
     opencodeAgentOptions(parse(OC.agents, await api('GET', `/api/agent?${srv.loc}`), 'opencode agents').data ?? [])[0]
       ?.default ?? 'build'
   // an ask or a form goes back to its session: the chat's, or a sub-agent's
-  const reply = (q: { id: string; sessionID?: string | null }, decision: 'once' | 'reject') =>
-    api('POST', `/api/session/${q.sessionID ?? st.sid}/permission/${q.id}/reply`, { decision }).catch(fail)
+  // why: the agent reads it and goes on; a reject without it ends the turn.
+  const reply = (q: { id: string; sessionID?: string | null }, decision: 'once' | 'reject', why?: string) =>
+    api('POST', `/api/session/${q.sessionID ?? st.sid}/permission/${q.id}/reply`, {
+      decision,
+      ...(why && { message: why }),
+    }).catch((e: Error) => {
+      // gone: a reject closed the other asks of its message too
+      if (!(e instanceof OpenCodeHttpError && e.status === 404)) fail(e)
+    })
   type Form = { fields: OcFormField[]; sessionID?: string | null }
   const forms = new Map<string, Form>() // asked forms by id
   const formAt = (id: string, f?: Form) => `/api/session/${f?.sessionID ?? st.sid}/form/${id}`
@@ -560,26 +569,30 @@ async function start(from: AdapterStart): Promise<Adapter> {
       const q = ev.data
       if (!q.sessionID || !ours(st, q.sessionID)) return
       if (granted(grants, q, true)) return void reply(q, 'reject')
-      if (opts.permission === 'bypass' || granted(grants, q)) return void reply(q, 'once')
+      const asker = st.subs?.get(q.sessionID)?.st ?? st,
+        args = OWN_ARGS.test(q.action) ? asker.inputs?.get(q.source?.id ?? '') : undefined
+      // a shell ask's resources are its commands: as command, what the permission rules and the clients read
+      const input = args ?? {
+        ...(q.action === 'shell' && q.resources?.length && { command: q.resources.join('\n') }),
+        patterns: q.resources,
+        metadata: q.metadata,
+      }
+      if (opts.permission === 'bypass') {
+        const why = opts.denied?.check({ id: q.id, tool: q.action, input })
+        // a reject closes the asks still open of its message too: its parallel calls get their yes first
+        return void (why ? setTimeout(() => void reply(q, 'reject', why), 100) : reply(q, 'once'))
+      }
+      if (granted(grants, q)) return void reply(q, 'once')
       // Its own id: one tool call can ask more than once (shell checks external_directory, then shell).
       pending.set(q.id, q)
       const save = q.save?.length ? q.save : (q.resources ?? [])
       const always = save.length ? `${q.action} matching ${save.join(', ')} until this chat's agent stops` : undefined
-      // duckdock's ticket_edit, term_send and git_run: the call's own arguments (the permission carries none), for hostd's read
-      const args = /^duckdock_(ticket_edit|term_send|git_run)$/.test(q.action)
-        ? st.inputs?.get(q.source?.id ?? '')
-        : undefined
       const prefix = q.action === 'shell' ? shellPrefix(q.save) : undefined
       return opts.emit({
         type: 'approval_request',
         id: q.id,
         tool: q.action,
-        // a shell ask's resources are its commands: as command, what the permission rules and the clients read
-        input: args ?? {
-          ...(q.action === 'shell' && q.resources?.length && { command: q.resources.join('\n') }),
-          patterns: q.resources,
-          metadata: q.metadata,
-        },
+        input,
         ...(always && { always }),
         ...(prefix && { prefix }),
       }) // whole: hostd fits it (fitAsk)
@@ -881,8 +894,7 @@ async function start(from: AdapterStart): Promise<Adapter> {
       }
       agent = next
       if (!c.permission || c.permission === opts.permission) return
-      const permissions = opencodeRules(c.permission, opts.readOnly, kept)
-      await api('PATCH', `/api/session/${st.sid}`, { permissions })
+      await api('PATCH', `/api/session/${st.sid}`, { permissions: rules(c.permission) })
       opts.permission = c.permission
     },
     async rename(title) {

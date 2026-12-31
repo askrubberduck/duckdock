@@ -220,6 +220,7 @@ export const SESSION_PARAMS = {
     open: bool.optional(),
     about: chars(0, 4000).optional(),
   }),
+  'session.denied': P({ ...token, id: str, tool: str, input: z.unknown() }),
   'session.review': P({ ...rid, ...token }),
   'session.review_read': P(token),
 } satisfies Partial<Record<Method, z.ZodType>>

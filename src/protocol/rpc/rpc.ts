@@ -70,6 +70,7 @@ export const AGENT_METHODS = [
   'session.read',
   'session.wait',
   'session.subagent',
+  'session.denied',
   'session.review',
   'session.review_read',
   'artifact.publish',

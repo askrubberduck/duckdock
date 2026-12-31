@@ -21,7 +21,7 @@ interface OpencodeState {
   seen: Set<string> // tool call ids / text parts already emitted
   tools: Map<string, string> // tool call id -> tool name (session.tool.input.started)
   todos?: Map<string, unknown> // todowrite call id -> its todos, applied once it succeeds
-  inputs?: Map<string, Record<string, unknown> | null | undefined> // edit/write/apply_patch call id -> its input, for its diff when the result has none; ticket_edit's for its ask
+  inputs?: Map<string, Record<string, unknown> | null | undefined> // edit/write/apply_patch call id -> its input, for its diff when the result has none; an OWN_ARGS tool's for its ask
   cost: number // this turn
   by: Map<string, { tokens: TokenCounts; cost: number }> // this turn's, per model of each billed step and compaction
   busy: boolean
@@ -31,6 +31,7 @@ interface OpencodeState {
   at?: string // this turn's last assistant message
   agentIn?: Map<string, Record<string, unknown> | null | undefined> // subagent call id -> its input (description, agent)
   // sub-agents by their session: a subagent call's (a background one: it runs past the call's result and the turn)
+  // one map for the whole tree: a sub-agent's own sub-agents are the chat's too
   subs?: Map<string, { call: string; st: OpencodeState; task: BgTask }>
   // the chat's own shells by id (a sub-agent's are not tracked), till they exit: its command and output file, and its
   // task once its call moved it to the background
@@ -48,6 +49,8 @@ export const newState = (sid = '', limits: Record<string, number> = {}): Opencod
   compactions: 0,
   limits,
 })
+// duckdock's own tools whose arguments hostd reads in an ask: opencode's ask carries none.
+export const OWN_ARGS = /^duckdock_(ticket_edit|term_send|git_run|box_run)$/
 const once = (st: OpencodeState, key: string) => !st.seen.has(key) && !!st.seen.add(key)
 const toolText = (content: unknown) =>
   Array.isArray(content)
@@ -166,8 +169,8 @@ export function mapped(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
             : []
   return [
     ...mapEvent(ev, sub.st)
-      .filter((e) => SUB.has(e.type))
-      .map((e) => ({ ...e, parent: sub.call }) as AdapterEvent),
+      .filter((e) => SUB.has(e.type) || e.type === 'task')
+      .map((e) => (e.type === 'task' ? e : ({ ...e, parent: sub.call } as AdapterEvent))),
     ...end,
   ]
 }
@@ -186,7 +189,8 @@ function subOf(st: OpencodeState, call: string, metadata?: Record<string, unknow
     status: 'running',
     startedAt: Date.now(),
   }
-  ;(st.subs ??= new Map()).set(sid, { call, st: newState(sid, st.limits), task })
+  const subs = (st.subs ??= new Map())
+  subs.set(sid, { call, st: { ...newState(sid, st.limits), subs }, task })
   return [{ type: 'task', task: { ...task } }]
 }
 function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
@@ -212,8 +216,7 @@ function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
       if (kindOf(name) === 'agent') (st.agentIn ??= new Map()).set(d.id, d.input)
       const kind = kindOf(name),
         path = d.input?.filePath ?? d.input?.path // filePath before 2.2
-      if (kind === 'edit' || /^duckdock_(ticket_edit|term_send|git_run)$/.test(name))
-        (st.inputs ??= new Map()).set(d.id, d.input)
+      if (kind === 'edit' || OWN_ARGS.test(name)) (st.inputs ??= new Map()).set(d.id, d.input)
       return [
         {
           type: 'tool_call',

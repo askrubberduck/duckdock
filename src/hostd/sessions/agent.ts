@@ -16,6 +16,7 @@ import {
 } from '../../agents.ts'
 import { sha256 } from '../../kits/kit.ts'
 import { capRedacted } from '../../lib/redact.ts'
+import { deniedLines } from '../../lib/rules.ts'
 import { quoted } from '../../lib/shell-words.ts'
 import { self } from '../../node/bridge.ts'
 import { mark } from '../../node/watchdog.ts'
@@ -199,7 +200,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       const { secrets, ...start } = settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id))
       l.secrets = secretsNow(l, secrets) // before the factory runs: its errors are redacted too
       l.trusted = start.trusted
-      l.envKey = envKeyOf(start)
+      l.envKey = envKeyOf(start, s)
       const inFeed = (l.inFeed = !mods().feedOff(s))
       // The env the agent process gets (the adapters spread hostd's own under it).
       const acc = (l.account = resolveAccount(s.agent, { ...process.env, ...start.env }, { binary: start.binary }))
@@ -219,10 +220,12 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       // gh splits BROWSER into words and Python on ':' as well: a path with a space or a colon gets none
       const browser = script && /^[\w./-]+$/.test(script) ? { BROWSER: script } : undefined
       // only with duckdock's MCP server: the hook calls hostd with that server's token
+      const denies = deniesOf(s),
+        checked = mods().subagentsChecked(s)
       const hook =
         server
-        && mods().subagentsChecked(s)
-        && subagentHook(
+        && (denies.length || checked)
+        && callHook(
           s.id,
           server.env.DUCKDOCK_MCP_TOKEN!,
           settings.spawnOf(s.workspace.projectId).native === 'duckdock' ? ROUTE_MS + HOOK_MS : HOOK_MS,
@@ -266,7 +269,10 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
         ...(o.handoffFrom && { forked: true }),
         // a paid suggestion only where the human writes: no reviewer's, read-only or factory chat
         ...(traitsOf(s.agent).suggest === 'paid' && !readsOnly(o) && !o.factoryKey && { suggest: settings.suggest }),
-        ...(hook && { subagent: { check: (x) => mods().subagentAsk(s.id, x), hook } }),
+        ...(hook && checked && { subagent: { check: (x) => mods().subagentAsk(s.id, x), hook } }),
+        ...(denies.length && {
+          denied: { check: (x) => mods().denied(s.id, x), ...(hook && { hook }), lines: deniedLines(denies) },
+        }),
         // an adapter's long-lived child is its agent (codex app-server, opencode serve, agy acp)
         spawned: (pid) => (agentPid(pid), scripts.track(pid)),
         agentPid,
@@ -315,7 +321,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     return (l.adapter = p)
   }
 
-  // The command an agent's own hook runs to ask hostd about a subagent start (mcp/mcp.ts hook): its token goes in a file
+  // The command an agent's own hook runs to ask hostd about a subagent start or a call (mcp/hook.ts): its token goes in a file
   // that the human alone reads, never in argv. One path per chat, so a restart's command stays the same for codex's trust;
   // a stopped agent's token is void, so the file stays till its chat goes (dropHook), or a start finds it without one.
   const hooks = join(cx.home, 'hooks'),
@@ -342,7 +348,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     for (const f of files) if (!ids.has(f.split('.')[0]!)) rmSync(join(hooks, f), { force: true, recursive: true })
   }
   // ms: how long the hook waits for hostd: a routed start (spawn.native duckdock) may ask a classifier first.
-  function subagentHook(id: SessionId, token: string, ms: number) {
+  function callHook(id: SessionId, token: string, ms: number) {
     const file = hookFile(id)
     mkdirSync(hooks, { recursive: true, mode: 0o700 })
     writeFileSync(file, JSON.stringify({ token, home: cx.home, ms }), { mode: 0o600 })
@@ -400,14 +406,16 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
   const RESTARTS = 'project trust changed: the agent restarts with it'
   // What an agent's env comes from, hashed (it holds secret values): its env and binary (its command), every settings layer's and
   // the secrets' part in them.
-  const envKeyOf = (x: { env: Record<string, string>; binary?: string; own?: OwnAgent }) =>
-    sha256(JSON.stringify([x.env, x.binary ?? x.own ?? null]))
+  // The human's deny rules, which an agent gets at its start (AdapterStart.denied).
+  const deniesOf = (s: Session) => settings.commandRules(s.workspace.projectId).filter((r) => r.decision === 'deny')
+  const envKeyOf = (x: { env: Record<string, string>; binary?: string; own?: OwnAgent }, s: Session) =>
+    sha256(JSON.stringify([x.env, x.binary ?? x.own ?? null, deniesOf(s)]))
   // The settings this agent's env comes from moved since its start. A start that fails now (a broken secrets.json)
   // moves nothing: the agent keeps running on what it has.
   const envMoved = (s: Session, l: Live) => {
     if (!l.envKey) return false
     try {
-      return envKeyOf(settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id))) !== l.envKey
+      return envKeyOf(settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id)), s) !== l.envKey
     } catch {
       return false
     }

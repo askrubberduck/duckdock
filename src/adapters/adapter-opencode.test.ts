@@ -10,6 +10,7 @@ import {
   type AdapterEvent,
   type AdapterStart,
   type ApprovalDecision,
+  type DeniedCall,
   isV1,
   NEEDS_V2,
   type SessionEvent,
@@ -17,7 +18,7 @@ import {
 import { oc as OC } from '../schema/external/opencode.ts'
 import { parse } from '../schema/settings.ts'
 import { until } from '../test-hostd.ts'
-import { COMPACTION_LOOP, mapOpencodeEvent, newState } from './opencode-events.ts'
+import { COMPACTION_LOOP, mapOpencodeEvent, newState, ours } from './opencode-events.ts'
 import {
   commandLimits,
   granted,
@@ -64,7 +65,7 @@ async function fakeBin(version = 'opencode v2.0.32') {
 async function fakeOpencode(
   permission: 'bypass' | 'ask',
   text = 'hi',
-  o: { decide?: ApprovalDecision; instructions?: string; model?: string; hold?: number; resume?: string } = {},
+  o: { decide?: ApprovalDecision; hold?: number } & Partial<AdapterStart> = {},
 ) {
   const spawn = Bun.spawn
   const logFile = join(await temp(), 'log')
@@ -87,6 +88,7 @@ async function fakeOpencode(
       ...(o.instructions && { instructions: o.instructions }),
       ...(o.model && { model: o.model }),
       ...(o.resume && { resume: o.resume }),
+      ...(o.denied && { denied: o.denied }),
       emit(e: AdapterEvent) {
         log.push(e)
         order.push(e.type)
@@ -103,10 +105,7 @@ async function fakeOpencode(
   } finally {
     fake.mockRestore()
   }
-  const reqs = (await Bun.file(logFile).text())
-    .trim()
-    .split('\n')
-    .map((l) => JSON.parse(l) as { method: string; path: string; body: any })
+  const reqs: { method: string; path: string; body: any }[] = await jsonl(logFile)
   return { log, order, reqs }
 }
 
@@ -142,7 +141,7 @@ const edit = { oldStart: 1, newStart: 1, lines: [' one', ' two', '-three', '+THR
 
 const fixturePath = (n: string) => join(import.meta.dir, 'fixtures', n)
 
-const jsonl = async (f: string) =>
+const jsonl = async (f: string): Promise<any[]> =>
   (await Bun.file(f).text())
     .trim()
     .split('\n')
@@ -239,6 +238,16 @@ test("opencode: a subagent call's session goes under the call, its runs a backgr
   expect(run('session.execution.interrupted')).toMatchObject([
     { task: { status: 'stopped', endedAt: expect.any(Number) } },
   ])
+  // its own sub-agent is the chat's too: else its asks are never answered, and its commands are read without their words
+  const at = (sessionID: string, type: string, data: object) =>
+    mapOpencodeEvent({ type: `session.tool.${type}`, data: { sessionID, ...data } }, st)
+  const child = [...st.subs!.keys()][0]!
+  at(child, 'input.started', { id: 'k', name: 'subagent' })
+  at(child, 'called', { id: 'k', input: { agent: 'general' } })
+  expect(at(child, 'progress', { id: 'k', metadata: { sessionID: 'ses_deep' } })).toMatchObject([{ type: 'task' }])
+  at('ses_deep', 'input.started', { id: 'b', name: 'duckdock_box_run' })
+  at('ses_deep', 'called', { id: 'b', input: { command: 'rm x' } })
+  expect(ours(st, 'ses_deep') && st.subs!.get('ses_deep')!.st.inputs!.get('b')).toEqual({ command: 'rm x' })
 })
 
 // Recorded (opencode 2.3.2): a foreground shell, then one its call moves to the background (status running): a task
@@ -578,6 +587,13 @@ test("opencode ask: the approval, under the permission's own id, is answered onc
     },
   ])
   expect(reqs.filter((r) => r.path.includes('/permission/')).map((r) => r.body)).toEqual([{ decision: 'once' }])
+  // Else a deny rule holds nothing in bypass, or ends the turn: a reject with no message does.
+  const check = (c: DeniedCall) => ((c.input as { command: string }).command.startsWith('echo') ? 'no echo' : undefined)
+  const no = await fakeOpencode('bypass', 'hi', { denied: { check, lines: [] } })
+  expect(no.reqs.flatMap((r) => (r.path.includes('/permission/') ? [r.body] : []))).toEqual([
+    { decision: 'reject', message: 'no echo' },
+  ])
+  expect(no.log.filter((e) => e.type === 'approval_request')).toEqual([])
 })
 
 // An ask or a form opencode closed itself (its own TUI answered it, an interrupt rejected it) closes in the chat; duckdock
@@ -721,11 +737,7 @@ test('opencode: an interrupt during the command-list wait cancels the send', asy
   const binary = await fakeBin()
   const dir = await temp()
   const env = { FAKE_OPENCODE_LATE: '100000', FAKE_OPENCODE_LOG: join(dir, 'log') }
-  const reqs = async () =>
-    (await Bun.file(env.FAKE_OPENCODE_LOG).text())
-      .trim()
-      .split('\n')
-      .map((l) => JSON.parse(l) as { method: string; path: string })
+  const reqs = () => jsonl(env.FAKE_OPENCODE_LOG)
   const log: AdapterEvent[] = []
   const a = await withFake('fake-opencode.ts', () =>
     opencode({
@@ -755,11 +767,7 @@ test('opencode: a slash command sent right after an interrupt in the command-lis
   const binary = await fakeBin()
   const dir = await temp()
   const env = { FAKE_OPENCODE_LATE: '3', FAKE_OPENCODE_LOG: join(dir, 'log') }
-  const reqs = async () =>
-    (await Bun.file(env.FAKE_OPENCODE_LOG).text())
-      .trim()
-      .split('\n')
-      .map((l) => JSON.parse(l) as { method: string; path: string; body: any })
+  const reqs = () => jsonl(env.FAKE_OPENCODE_LOG)
   const log: AdapterEvent[] = []
   const a = await withFake('fake-opencode.ts', () =>
     opencode({
@@ -827,10 +835,7 @@ test('opencode: the default model is sent as the model it stands for, after anot
   const dir = await temp()
   const env = { FAKE_OPENCODE_LOG: join(dir, 'log') }
   const models = async () =>
-    (await Bun.file(env.FAKE_OPENCODE_LOG).text())
-      .trim()
-      .split('\n')
-      .map((l) => JSON.parse(l))
+    (await jsonl(env.FAKE_OPENCODE_LOG))
       .filter((r) => r.method === 'POST' && r.path.endsWith('/model'))
       .map((r) => r.body.model)
   const a = await withFake('fake-opencode.ts', () =>
@@ -864,12 +869,7 @@ test('opencode: the agent option goes on create, a change to /agent (default: th
   const binary = await fakeBin()
   const dir = await temp()
   const env = { FAKE_OPENCODE_LOG: join(dir, 'log') }
-  const reqs = async () =>
-    (await Bun.file(env.FAKE_OPENCODE_LOG).text())
-      .trim()
-      .split('\n')
-      .map((l) => JSON.parse(l))
-      .filter((r) => r.method === 'POST')
+  const reqs = async () => (await jsonl(env.FAKE_OPENCODE_LOG)).filter((r) => r.method === 'POST')
   const a = await withFake('fake-opencode.ts', () =>
     opencode({
       cwd: tmpdir(),

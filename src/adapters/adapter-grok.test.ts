@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { cleanup, temp } from '../hostd/hostd-harness.ts'
-import type { AdapterEvent, AdapterStart } from '../protocol.ts'
+import type { AdapterEvent, AdapterStart, DeniedCall } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { grok, listModels, listUsage } from './grok.ts'
 
@@ -101,6 +101,20 @@ test("the ask env stays, whatever the chat's env says", async () => {
     void c.a.send('hi')
     await c.find('turn_complete')
     expect((await c.log())[0].env).toEqual(['1', 'false'])
+  } finally {
+    await c.stop()
+  }
+})
+
+// Catches: a deny rule of the human's that holds nothing in bypass, for a command that grok asks about or runs unasked.
+test('bypass: a denied command is refused, and grok gets the denied lines', async () => {
+  const denied = { check: (c: DeniedCall) => (c.tool === 'Bash' ? 'no' : undefined), lines: ['git push', 'a*'] }
+  const c = await chat({ permission: 'bypass', denied })
+  try {
+    void c.a.send('rm')
+    expect(await c.answer('perm')).toMatchObject({ result: { outcome: { optionId: 'reject-once' } } })
+    const deny = ['--deny', 'Bash(git push)', '--deny', 'Bash(git push *)']
+    expect((await c.log())[0].argv).toEqual([...deny, 'agent', '--no-leader', 'stdio'])
   } finally {
     await c.stop()
   }

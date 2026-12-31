@@ -527,7 +527,8 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
       return reply('deny')
     }
     const human = plan && (editTool || leaves)
-    if (opts.permission === 'bypass' && !human) return reply('allow')
+    if (opts.permission === 'bypass' && !human)
+      return reply(opts.denied?.check({ id: aid, tool, input }) ? 'deny' : 'allow')
     asks.set(aid, reply)
     opts.emit({ type: 'approval_request', id: aid, tool, input, ...(human && { human }) })
   }

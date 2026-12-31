@@ -153,7 +153,13 @@ export interface AdapterStart {
   // refuses the start, the reason for the agent. hook: the shell command an agent's own hook runs (codex's PreToolUse
   // for spawn_agent): `duckdock hook <file>`, which asks hostd the same (session.subagent). Others ignore it.
   subagent?: { check: (s: SubagentStart) => Promise<SubagentAnswer>; hook: string }
+  // The human's deny rules on the calls that the agent does not ask about: present only while a rule denies. An
+  // adapter gives check each call before it runs; a string refuses it, the reason for the agent. hook: as subagent's, for
+  // an agent whose calls show in its own hook alone (codex); absent without duckdock's MCP server. lines: the commands that
+  // the rules name, for an agent that takes them itself, as it does not ask about each (grok).
+  denied?: { check: (c: DeniedCall) => string | undefined; hook?: string; lines: string[] }
 }
+export type DeniedCall = Omit<ParamsOf['session.denied'], 'token'>
 // A subagent start as a hook sees it (session.subagent's params). tool: the agent's tool. check: what its model is:
 // model, the one it names (an alias as its tool names it); chat, the chat's own (a fork, an agent type that inherits);
 // unknown, an agent type the agent does not list; none, nothing to check (a Workflow, whose agents pick their own).

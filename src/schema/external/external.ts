@@ -51,7 +51,7 @@ export const claudeAskInput = obj({
 // What canUseTool's options carry beyond the SDK's type (0.3.337): the kind of the CLI's reason to ask.
 export const claudeAskWhy = obj({ decisionReasonType: s.nullish() })
 // codex's PreToolUse hook's stdin (`duckdock hook`, mcp/mcp.ts hook).
-export const codexHookInput = obj({ tool_name: s, tool_use_id: s.nullish(), tool_input: subagentInput.nullish() })
+export const codexHookInput = obj({ tool_name: s, tool_use_id: s.nullish(), tool_input: z.unknown() })
 
 // nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits, a line a GPU
 // split at its commas: util a share (1 full), memory in bytes. [N/A] fails the line.
