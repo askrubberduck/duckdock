@@ -613,7 +613,10 @@ async function openTalk(hosts: readonly string[], a: FactoryActions, back?: Pop)
     for (const x of lines) {
       for (const { do: d, ...y } of x.acts)
         if (d !== 'open')
-          acts.push([stepLabel({ do: d, title: y.title }), step(x, { do: d, project: y.project, key: y.key })])
+          acts.push([
+            stepLabel({ do: d, title: y.title }),
+            step(x, { do: d, project: y.project, key: y.key, seen: y.seen }),
+          ])
       if (x.order?.state === 'open')
         acts.push(
           [`${t('factory.chat.keep.yes')}: ${x.order.text}`, step(x, { do: 'keep' })],

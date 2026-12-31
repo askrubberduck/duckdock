@@ -1096,6 +1096,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
               human: !!needOf(shown(i)),
               blockedBy: [],
               can: queueIn(i.project).indexOf(i) > 0 ? (['first'] as const) : [],
+              seen: '',
               usd: 0,
             },
           })),

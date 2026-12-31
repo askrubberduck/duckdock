@@ -144,7 +144,8 @@ test('a bot agrees on its job, looks around by itself, works in tasks, answers a
   await waitStatus(c, chat, 'idle')
   const [quiet, asked, second] = [(await looks()).length, cheap.asked, await chatIn(project, 'more')]
   expect((await until(() => cheap.asked > asked || null)) && (await looks()).length).toBe(quiet)
-  await c.call('session.send', { session: second, text: `at last, ${(cheap.says = 'wake')}` })
+  cheap.says = 'wake'
+  await c.call('session.send', { session: second, text: 'at last' })
   await until(async () => (await looks()).some((x) => x.includes(second) && x.includes(chat)) || null)
 
   // a question in a chat makes it look at once; hostd holds its answers to what the human gave, and tells whose they are

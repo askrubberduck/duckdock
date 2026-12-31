@@ -376,7 +376,9 @@ function Line({
           {x.acts.map(({ do: d, ...a }) =>
             d === 'open'
               ? button(t('factory.chat.open', { title: a.title }), () => answer({ do: d, ...a }))
-              : button(stepLabel({ do: d, title: a.title }), () => act({ do: d, project: a.project, key: a.key })),
+              : button(stepLabel({ do: d, title: a.title }), () =>
+                  act({ do: d, project: a.project, key: a.key, seen: a.seen }),
+                ),
           )}
         </div>
       )}

@@ -44,7 +44,8 @@ const talkTask = z.strictObject({
   place: oneOf(PLACES),
   waits: str, // what it waits for, in hostd's words
   human: bool, // it waits for the human
-  can: z.array(oneOf(TALK_DOES)), // what hostd may do to it now on the human's word
+  can: z.array(oneOf(TALK_DOES)), // the steps that it is open to now
+  seen: str, // it as it stands now: a step on it names this, and one that moved since refuses it
   blockedBy: z.array(str),
   usd: num,
 })
@@ -205,6 +206,6 @@ export const FACTORY_PARAMS = {
   }),
   'factory.chat_do': P({
     ...{ id: num.optional(), do: oneOf([...TALK_DOES, 'keep', 'leave']) },
-    ...{ project: projectId.optional(), key: str.optional() },
+    ...{ project: projectId.optional(), key: str.optional(), seen: str.optional() },
   }),
 } satisfies Partial<Record<Method, z.ZodType>>

@@ -915,7 +915,12 @@ describe('causes', () => {
     expect(await orders()).toEqual(['No releases.'])
     const twice = l.c.call('factory.chat_do', { id: did.id, do: 'keep' })
     expect(isKind(await twice.catch((e: Error) => e), 'stale')).toBe(true)
-    await act(l.c, l.p.id, 'ENG-1', { do: 'stop' })
+    // an order to stop is the model's word alone: a button, which stops the task as the answer read it and no later one
+    chats = () => JSON.stringify({ say: '.', order: { do: 'stop', task: 3 } })
+    const { id, acts } = await ask('stop it')
+    expect(acts).toMatchObject([{ do: 'stop', key: 'ENG-1' }])
+    await l.c.call('factory.chat_do', { id, do: 'stop', project: l.p.id, key: 'ENG-1' })
+    expect((await l.item('ENG-1')).state).toBe('hold')
     // one foreman of two projects, called in a chat of the second: the task of its own project moves, never its namesake
     const { id: project } = await l.c.call<Project>('project.add', { path: (await moveRig()).src })
     await l.c.call('settings.setLocal', { project, patch: { factory: { on: true, foreman: CAUSES } } })
@@ -937,8 +942,15 @@ describe('causes', () => {
       also = { lines: [{ ...own.lines[0]!, id: far }], tasks, talk: said, away: [away] }
     expect(await ask('put it first', { also })).toMatchObject({ did: null, acts: [{ project: far }] })
     expect(read.match(/asked (far|off|away)/g)).toEqual(['asked far', 'asked away'])
-    await l.c.call('factory.chat_do', { do: 'requeue', project: l.p.id, key: 'ENG-1' }) // another host's answer
+    const requeue = {
+      do: 'requeue',
+      project: l.p.id,
+      key: 'ENG-1',
+      seen: own.tasks.find((x) => x.key === 'ENG-1')!.seen,
+    }
+    await l.c.call('factory.chat_do', requeue) // another host's answer
     expect(await queue()).toContain('ENG-1')
+    expect(isKind(await l.c.call('factory.chat_do', requeue).catch((e: Error) => e), 'stale')).toBe(true) // it moved
   }, 30_000)
 
   test('a ticket without a kind and criteria: the foreman writes them once for its text; the human lets them go, and the builder gets them', async () => {
