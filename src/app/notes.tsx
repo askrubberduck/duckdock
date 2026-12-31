@@ -25,6 +25,7 @@ import { sessionOf, key } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { type Note, NOTE_CHARS, HUMAN_KINDS, type ProjectId, type Session } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
+import { modEnter } from './keys.ts'
 import { useSave } from './settings/kit.tsx'
 import { isRemote } from './tauri.ts'
 import { Chev, Icon } from './ui/icons.tsx'
@@ -198,7 +199,7 @@ function NoteForm({
     <form
       className="mem-form"
       onSubmit={(e) => (e.preventDefault(), save())}
-      onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && (e.preventDefault(), save())}
+      onKeyDown={(e) => modEnter(e) && (e.preventDefault(), save())}
     >
       {HUMAN_KINDS.includes(kind) && (
         <Seg

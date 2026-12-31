@@ -23,7 +23,7 @@ import { dirname, join, relative } from 'node:path'
 import { fileSha } from '../../archive.ts'
 import { Duration } from '../../lib/time.ts'
 import { git, gitLimits, netEnv, refSha, tryGit } from '../../node/git.ts'
-import { userHome } from '../../node/proc.ts'
+import { fromHome, userHome } from '../../node/proc.ts'
 import type { Params, Result, WorkspaceId } from '../../protocol.ts'
 import type { openDb } from '../db.ts'
 import { restoreRef } from '../sessions/checkpoints.ts'
@@ -51,9 +51,7 @@ export function createRestore(o: { home: string; roots: () => TranscriptRoots })
     if (path.split('/').includes('..')) return undefined
     const abs = path.startsWith('/') ? path : join(userHome(), path)
     const { dirs, dbs } = archiveRoots(o.home, o.roots())
-    const extra = theirs
-      .map((d) => (d.startsWith('~/') ? join(userHome(), d.slice(2)) : d))
-      .filter((d) => /\/(projects|sessions)$/.test(d))
+    const extra = theirs.map(fromHome).filter((d) => /\/(projects|sessions)$/.test(d))
     return dbs.includes(abs) || [...dirs, ...extra].some((d) => abs.startsWith(d + '/')) ? abs : undefined
   }
   return {

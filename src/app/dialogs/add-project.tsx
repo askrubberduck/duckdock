@@ -24,7 +24,7 @@ import {
 } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
 import { ALL, folderRows, fromRows, NEW_DIR, sourceRows, type FromRow } from '../items/add-project.ts'
-import { isMod, keyChar, MAC, MOD } from '../keys.ts'
+import { isMod, keyChar, MAC, MOD, modEnter } from '../keys.ts'
 import { usePhone } from '../phone/phone.tsx'
 import { prefs, setPrefs } from '../prefs.ts'
 import { ListStatus } from '../ui/list.tsx'
@@ -317,7 +317,7 @@ export function AddProject({
                 onChange={(e) => setNaming(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') (e.preventDefault(), e.stopPropagation(), setNaming(null))
-                  else if (e.key === 'Enter' && !(e.metaKey || e.ctrlKey)) (e.preventDefault(), nameOk && mkdir(naming))
+                  else if (e.key === 'Enter' && !modEnter(e)) (e.preventDefault(), nameOk && mkdir(naming))
                 }}
               />
               {!phone && <span className="muted">{t('add.newFolderKeys')}</span>}
@@ -342,7 +342,7 @@ export function AddProject({
             }
             onKey={(e, sel) => {
               const atEnd = e.currentTarget.selectionStart === q.length
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey || !sel)) (e.preventDefault(), valid && go(target))
+              if (modEnter(e) || (e.key === 'Enter' && !sel)) (e.preventDefault(), valid && go(target))
               else if ((e.key === 'Tab' && !e.shiftKey) || (e.key === 'ArrowRight' && atEnd && sel)) {
                 e.preventDefault()
                 if (sel && sel.id !== NEW_DIR) set(host, `${dir}${sel.id}/`, mode)
@@ -430,7 +430,7 @@ export function AddProject({
           placeholder={t('add.source')}
           empty={gh.err ? t('add.noList') : gh.repos ? t('pick.empty') : t('common.loading')}
           onPick={(x) => (setSrc(x.id), setNamed(null))}
-          onKey={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && (e.preventDefault(), primary())}
+          onKey={(e) => modEnter(e) && (e.preventDefault(), primary())}
         />
         {gh.err !== undefined && (
           <div className={`banner ${ghErr ? 'warn' : 'err'}`}>
@@ -520,7 +520,7 @@ export function AddProject({
           placeholder={t('add.fromFilter', { host: from })}
           empty={t('add.fromNone', { host: from })}
           onPick={toggle}
-          onKey={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && (e.preventDefault(), go())}
+          onKey={(e) => modEnter(e) && (e.preventDefault(), go())}
         />
         {rootField}
         {sel.length > 0 && <p className="add-preview xs mono muted">{sel.map((x) => join(root, x.dir)).join(', ')}</p>}

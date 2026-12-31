@@ -19,7 +19,7 @@ import { type ChangedFile, fileNote as note } from '../../client/changes.ts'
 import type { LineRange, LineThread } from '../../client/line-threads.ts'
 import { t, tn } from '../../i18n/index.ts'
 import type { DiffSides } from '../../protocol.ts'
-import { keyChar, MOD } from '../keys.ts'
+import { keyChar, MOD, modEnter } from '../keys.ts'
 import { usePhone } from '../phone/phone.tsx'
 import { prefs, reduced, setPrefs } from '../prefs.ts'
 import { FindBar } from '../ui/find-bar.tsx'
@@ -542,7 +542,7 @@ function CommentBox({ path, range, acts }: { path: string; range: LineRange; act
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Escape') (e.preventDefault(), e.stopPropagation(), acts.current.close())
-          else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) (e.preventDefault(), submit())
+          else if (modEnter(e)) (e.preventDefault(), submit())
         }}
       />
       <div className="hrow gap-2">

@@ -27,6 +27,7 @@ import {
   str,
   typed,
   upTo,
+  sha256Hex,
 } from '../settings.ts'
 import {
   P,
@@ -45,7 +46,6 @@ import {
   description,
   session,
   sessionId,
-  sha256Hex,
   token,
   workspaceId,
 } from './base.ts'

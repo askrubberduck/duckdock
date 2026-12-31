@@ -57,7 +57,7 @@ import {
 import type { WsClient } from '../app-types.ts'
 import { useAsk } from '../hooks/use-ask.ts'
 import { chipMenu, itemActs, lineMenu, rankMenu } from '../items/factory.ts'
-import { keyOf, letter } from '../keys.ts'
+import { keyOf, letter, modEnter } from '../keys.ts'
 import { JustKept } from '../notes.tsx'
 import { Menu, Popover, Select, type Anchor, type MenuItems } from '../ui/menu.tsx'
 import { ConfirmDialog, IconButton, Tabs } from '../ui/ui.tsx'
@@ -537,8 +537,7 @@ export function Factory({
       )
         return
       const aside = !!boss && !open && !!el?.closest && el.tagName !== 'BODY' && !el.closest('[data-on]')
-      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.repeat)
-        return primary && !aside && (e.preventDefault(), void primary())
+      if (modEnter(e) && !e.repeat) return primary && !aside && (e.preventDefault(), void primary())
       if (e.key === 'Escape' && met) return (e.preventDefault(), setMet(false))
       if (e.key === 'Escape' && open) return (e.preventDefault(), setOpen(''))
       if (e.metaKey || e.ctrlKey || e.altKey || el?.isContentEditable || el?.matches?.('input, textarea, select'))

@@ -24,7 +24,7 @@ import { placeLook, placeWord } from '../../client/look.ts'
 import { msg } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Place } from '../../protocol.ts'
-import { imeKey, letter } from '../keys.ts'
+import { imeKey, letter, modEnter } from '../keys.ts'
 import { Chev, Icon, type IconName } from './icons.tsx'
 
 // Borderless square button; label is its tooltip and accessible name.
@@ -103,7 +103,7 @@ export function Dialog({
           onKeyDown={(e) => {
             onKeyDown?.(e)
             if (e.defaultPrevented) return
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+            if (modEnter(e)) {
               const b = ref.current!.querySelector<HTMLButtonElement>(
                 '.dialog-foot .solid:not(:disabled), .actions .solid:not(:disabled)',
               )
@@ -280,7 +280,7 @@ export function ConfirmDialog({
     <Dialog
       onClose={close}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) return (e.preventDefault(), ok())
+        if (modEnter(e)) return (e.preventDefault(), ok())
         if (e.metaKey || e.ctrlKey || e.altKey) return
         if (letter(e) === 'y') (e.preventDefault(), ok())
         else if (letter(e) === 'n') (e.preventDefault(), close())

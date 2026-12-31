@@ -17,6 +17,7 @@ import {
   type KitTools,
   type Params,
   KIT_PART,
+  kitPartOf,
 } from '../protocol.ts'
 import { kitManifest, type KitManifest } from '../schema/kit.ts'
 import { parse } from '../schema/settings.ts'
@@ -382,8 +383,6 @@ export function manifestToml({ tools, mcp, plugins, commands, ...top }: KitManif
 
 const secretsOf = (d: NonNullable<KitManifest['mcp']>[string]) =>
   Object.values(d.env ?? {}).map((v) => v.slice('${secret:'.length, -1))
-// A kit path's part: a skill is its dir, the rest their files.
-const partOf = (f: string) => (f.startsWith('skills/') ? f.split('/').slice(0, 2).join('/') : f)
 // A kit edited (kit.edit), in this order: parts dropped; parts taken from a library kit (lib) or from a captured kit
 // (merged, each whole, in order), each one replacing the kit's part of that name whole; files put (the human's text wins); kit.toml's
 // fields set. An MCP server comes and goes with the secrets it names that nothing else in the kit names. kit.toml is
@@ -413,7 +412,7 @@ export function editKit(k: Kit, p: Params<'kit.edit'>, lib: (name: string) => Ki
     return [src.manifest, t.mcp ?? []] as const
   })
   for (const c of merged) {
-    takeFrom(c, [...new Set([...c.files.keys()].filter((f) => f !== 'kit.toml').map(partOf))], 'the capture')
+    takeFrom(c, [...new Set([...c.files.keys()].filter((f) => f !== 'kit.toml').map(kitPartOf))], 'the capture')
     takes.push([c.manifest, Object.keys(c.manifest.mcp ?? {})])
   }
   for (const f of p.put ?? []) files.set(f.path, { data: Buffer.from(f.data, 'base64'), x: f.x ?? false })

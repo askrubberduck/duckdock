@@ -4,6 +4,8 @@ import type { KitManifest } from '../schema/kit.ts'
 import type { GroupId } from '../schema/settings.ts'
 import type { AgentKind } from './base.ts'
 
+// A kit path's part: a skill is its dir, the rest their files.
+export const kitPartOf = (path: string) => (path.startsWith('skills/') ? path.split('/').slice(0, 2).join('/') : path)
 export const KIT_LOG = 256 << 10
 // A log's last n characters, from a line's start unless one line is longer than that (kit.log's tail; hostd, the mock).
 export const logTail = (s: string, n = s.length) => {

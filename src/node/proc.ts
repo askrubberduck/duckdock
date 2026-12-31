@@ -345,6 +345,8 @@ type Env = Record<string, string | undefined>
 const dirIn = (v: string | undefined) => (v && isAbsolute(v) && !usesSecret(v) ? v : undefined)
 // $HOME, else hostd's own HOME.
 export const userHome = (env: Env = process.env) => dirIn(env.HOME) ?? homedir()
+// ~/x under the home; any other path as it is.
+export const fromHome = (path: string) => (path.startsWith('~/') ? join(userHome(), path.slice(2)) : path)
 // $XDG_CONFIG_HOME, else ~/.config: the XDG spec ignores an empty or relative one.
 export const configHome = (env: Env = process.env) => dirIn(env.XDG_CONFIG_HOME) ?? join(userHome(env), '.config')
 // $XDG_DATA_HOME, else ~/.local/share (xdg-basedir's, on macOS too).

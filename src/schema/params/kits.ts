@@ -17,21 +17,9 @@ import {
   str,
   typed,
   upTo,
-} from '../settings.ts'
-import {
-  P,
-  agent,
-  agentKit,
-  chars,
-  envPatch,
-  groups,
   sha256Hex,
-  kitAgent,
-  nonNeg,
-  posInt,
-  token,
-  vaultPath,
-} from './base.ts'
+} from '../settings.ts'
+import { P, agent, agentKit, chars, envPatch, groups, kitAgent, nonNeg, posInt, token, vaultPath } from './base.ts'
 
 export const KIT_PARAMS = {
   'kit.list': P({}),
