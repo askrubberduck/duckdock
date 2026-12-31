@@ -11,7 +11,7 @@ import { parse } from '../schema/settings.ts'
 import { type End, taker } from './splice.ts'
 
 type Size = { cols: number; rows: number }
-type Its = { end: End; held: string[]; box: NonNullable<HostTerm['box']>; fill: () => Promise<boolean> }
+type Its = { end: End; held: string[]; box: NonNullable<HostTerm['box']>; fill: (long?: boolean) => Promise<boolean> }
 // key: its container's (sessions/box.ts boxed). busy: something came on a new line since the last prompt.
 type BoxTerm = { chat: Session; key: string; busy: boolean; box: NonNullable<HostTerm['box']>; fill?: Its['fill'] }
 const PROMPT = Buffer.from('\x1b]133;A\x07')
@@ -68,6 +68,18 @@ export function createBoxTerms(o: {
         if (at >= 0) t.busy = all.includes('\n', at)
         else if (b.includes(10)) t.busy = true
         if (at >= 0 && !to) {
+          // The workspace may have changed since the container took its files: what was typed meanwhile gets the new ones.
+          if (early) {
+            const { busy } = t
+            t.busy = true // what was typed has not run yet
+            try {
+              if (!(await on.fill(true))) void say('a command runs in the container: the files are as of its start')
+            } catch (e) {
+              early = ''
+              void say(`${errorHead(e, o.redact)}\nWhat was typed did not run.`)
+            }
+            t.busy = busy
+          }
           to = on.end
           send(now)
           if (early) send({ typed: Buffer.from(early, 'latin1').toString('base64') })

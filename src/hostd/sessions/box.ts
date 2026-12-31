@@ -601,7 +601,7 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
     }
   }
   // A terminal in the container of the chat's commands, ready with the workspace's files. fill brings them again; false:
-  // a command holds the container, with the files as of its start.
+  // a command holds the container, with the files as of its start. long: no caller waits for the answer, so no limit.
   async function boxTerm(s: Session, size: { cols: number; rows: number }, signal: AbortSignal) {
     const c = boxFor(s)
     if (!c) throw new HostError('refused', "this chat's commands run in no container now")
@@ -634,9 +634,9 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
     let filling: Promise<void> | undefined // a failed one stays till a call says why
     return {
       ...{ end, held, box: { sandbox: !!c.sandbox, ...(on && { host: on.name }) } },
-      async fill() {
+      async fill(long = false) {
         if (!filling && [...runs].some((r) => r.box === k)) return false
-        const late = Bun.sleep(FILL_MS).then(() => true)
+        const late = long ? new Promise<never>(() => {}) : Bun.sleep(FILL_MS).then(() => true)
         const once = async () => {
           filling ??= during((run) => ready(run, on, async () => {})).then(() => void (filling = undefined))
           const over = await Promise.race([filling, late]).catch((e: unknown) => {
