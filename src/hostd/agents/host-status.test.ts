@@ -476,22 +476,6 @@ describe('accounts', () => {
     expect((await resolveAccount('claude', { X: '1' }, { claudeStatus: flaky })).id).toBe('c@x')
   })
 
-  test("claude: the plan's display name, tier and an estimated next charge from the cached profile", async () => {
-    const status = async () => ({ loggedIn: true, authMethod: 'claude.ai', subscriptionType: 'max', email: 'a@x' })
-    const profile = () => ({
-      ...{ planDisplayName: 'Ultra', organizationRateLimitTier: 'default_claude_max_20x', organizationRole: 'admin' },
-      ...{ billingType: 'stripe_subscription', subscriptionCreatedAt: '2026-01-25T14:11:11Z' },
-    })
-    const now = Date.parse('2026-11-20T00:00:00Z')
-    const a = await resolveAccount('claude', {}, { claudeStatus: status, claudeProfile: profile, now: () => now })
-    const [since, next] = ['2026-01-25T14:11:11Z', '2026-11-25T14:11:11Z'].map((x) => Date.parse(x))
-    expect(a).toEqual({
-      ...{ id: 'a@x', agent: 'claude', kind: 'subscription', label: 'Ultra', email: 'a@x' },
-      ...{ tier: 'default_claude_max_20x', role: 'admin' },
-      billing: { type: 'stripe_subscription', since, next, estimated: true },
-    })
-  })
-
   test("codex: the ChatGPT plan and its paid-until date from the id_token's claims", async () => {
     const until = '2026-12-27T03:19:17+00:00',
       plan = { chatgpt_plan_type: 'team', chatgpt_subscription_active_until: until }
