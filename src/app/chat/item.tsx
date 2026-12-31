@@ -10,7 +10,6 @@ import { type ContextLine, contextLine, forkLine } from '../../client/chat/conte
 import { factoryNote, heldNote, originNote, postNote, sentNote } from '../../client/chat/note.ts'
 import {
   agentWho,
-  bgEnd,
   doneStep,
   doneTitle,
   quietOut,
@@ -561,7 +560,7 @@ function ItemBody({
       )
     case 'done': {
       const out = report(i.e.output).trim(),
-        s = i.call && bgEnd(i.call) && doneStep(i.call, i.e)
+        s = i.call && !isAgentTool(i.call.name) && doneStep(i.call, i.e)
       return (
         <Row
           at={openKey(i)}

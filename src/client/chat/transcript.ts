@@ -16,7 +16,6 @@ import { boardSayOf, boardSeen, type BoardRun, type BoardSay, placeRuns } from '
 import { agentName } from '../look.ts'
 import { deliveredOf, isAgentTool, noticeLine, shownEvents, switchLine } from '../store.ts'
 import {
-  bgEnd,
   callRuns,
   doneStep,
   FOLD_MIN,
@@ -99,7 +98,7 @@ export interface Group {
   k: 'group'
   seq: number
   items: Item[]
-  steps: Step[] // its tools' and thinking's, or its subagents' reports; none: its items are service lines (groupLine)
+  steps: Step[] // its tools', its thinking's and its background ends'; none: its items are service lines (groupLine)
   key: number // its first step's (service line's) seq: what opens it (openKey)
   tail: boolean // the transcript's last entry: while its turn runs, its closed preview is never empty (foldPreview)
 }
@@ -460,13 +459,22 @@ export function callsInView(
   return new Set(rows.flatMap((i) => (i.k === 'tool' && i.call ? [i.id] : [])))
 }
 
+// An item as a step of its group: a call, thinking or a background end. A codex approval's own row (no call) is none.
+const itemStep = (i: Item): Step | undefined =>
+  i.k === 'tool' && i.call
+    ? stepOf(i.call, i.result)
+    : i.k === 'think'
+      ? thinkStep(i.e.text)
+      : i.k === 'done' && i.call
+        ? doneStep(i.call, i.e)
+        : undefined
+
 // cuts: when lane cards came; a fold never spans one, so the card keeps its place among the tools.
-// Subagents' reports back to back fold too, apart from steps, and so do service lines.
-// Thinking with no other step beside it goes once its turn is over.
+// A background end, a subagent's report too, folds with the steps beside it. Service lines back to back fold too.
+// Thinking with no call beside it goes once its turn is over.
 // last: the transcript's last turn, whose last group is the tail.
 // grouped: the human's groupSteps; off, each step is a row of its own.
 export function collapse(turn: Turn, cuts: number[] = [], last = false, grouped = true): (Item | Group)[] {
-  const report = (i: Item) => i.k === 'done' && !!i.call && !bgEnd(i.call)
   const keep = (i: Item) =>
     i.k === 'user'
     || i.k === 'shell'
@@ -497,45 +505,28 @@ export function collapse(turn: Turn, cuts: number[] = [], last = false, grouped 
   // (no turn_end) still folds it.
   const ended = new Set(turn.items.flatMap((i) => (i.k === 'done' ? [i.e.id] : [])))
   const waits = (i: Item) => i.k === 'tool' && !!i.call && endsLate(i.call.input) && !ended.has(i.id)
+  const calls = (i: Item) => i.k === 'tool' && !!i.call
+  const fold = (all: Item[]) => {
+    const items = grouped && over && !all.some(calls) ? all.filter((i) => i.k !== 'think') : all
+    // The streamed answer is already below the group. Keep it there when its event arrives.
+    const end = !turn.end && items.some(waits) ? items.length : items.findLastIndex((i) => !!itemStep(i)) + 1
+    const inside = items.slice(0, end),
+      steps = inside.flatMap((i) => itemStep(i) ?? [])
+    if (!grouped || steps.length < FOLD_MIN) return void out.push(...items)
+    const key = inside.find((i) => !!itemStep(i))!.seq
+    out.push({ k: 'group', seq: items[0]!.seq, key, items: inside, steps, tail: false }, ...items.slice(end))
+  }
   const flush = () => {
-    // steps: calls and thinking; a codex approval's own row (no call) is none, and runs nothing
-    const steps: Step[] = []
-    let key = 0,
-      end = 0
-    for (const [index, i] of run.entries()) {
-      const step =
-        i.k === 'tool' && i.call
-          ? stepOf(i.call, i.result)
-          : i.k === 'think'
-            ? thinkStep(i.e.text)
-            : i.k === 'done' && i.call
-              ? doneStep(i.call, i.e)
-              : undefined
-      if (!step) continue
-      if (!steps.length) key = i.seq
-      steps.push(step)
-      end = index + 1
-    }
-    if (grouped && over && steps.every((s) => s.kind === 'think')) out.push(...run.filter((i) => i.k !== 'think'))
-    else if (!grouped || steps.length < FOLD_MIN) out.push(...run)
-    else {
-      // The streamed answer is already below the group. Keep it there when its event arrives.
-      if (!turn.end && run.some(waits)) end = run.length
-      const items = run.slice(0, end)
-      out.push({
-        k: 'group',
-        seq: run[0]!.seq,
-        key,
-        items,
-        steps,
-        tail: false,
-      })
-      out.push(...run.slice(end))
-    }
+    // Only background ends after the last text: it is the answer, so it stays in view and they fold below it.
+    const below = run.findLastIndex((i) => i.k === 'text') + 1,
+      rest = run.slice(below)
+    const apart = below > 0 && !rest.some((i) => calls(i) || i.k === 'think') && (!!turn.end || !run.some(waits))
+    if (apart) (fold(run.slice(0, below)), fold(rest))
+    else fold(run)
     run = []
   }
   for (const i of turn.items) {
-    if (run.length && (report(run[0]!) !== report(i) || cutBetween(run.at(-1)!, i))) flush()
+    if (run.length && cutBetween(run.at(-1)!, i)) flush()
     keep(i) ? (flush(), out.push(i)) : run.push(i)
   }
   flush()

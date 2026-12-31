@@ -835,10 +835,10 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 - Group of steps (`.fold-row`): what they did in words, the failed count in `--err`, the changed lines. Written tickets
   come first, their keys as links; above three keys for one act, their count. Closed, it shows one line for each step
   that still runs (`.fold-preview`). A subagent's line has its name in 600, its task, its step now and its age.
-  Subagents' reports back to back fold the same way.
+  A subagent's report folds with the steps beside it, and the head counts the reports.
 - Service lines back to back (a retry, a compaction, a branch, a move, a handoff): one `.fold-row` with their count and
   the last one's words. A warning and a stopped agent stay lines of their own.
-- Thinking: a fold in muted text. With no other step beside it, it goes when its turn ends.
+- Thinking: a fold in muted text. With no call beside it, it goes when its turn ends.
 - Working line (`.working`): a spinner of text frames (`.turn-spin`) and the turn's time in mono `--fg`; the total in
   `--fg-muted`. When the turn waits for the human, the spinner is the orange `!` disc. The turn ends as one line at
   the end of the chat.
