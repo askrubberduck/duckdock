@@ -8,10 +8,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type Rea
 import {
   humanIn,
   lastAsk,
-  pickedOf,
   REPLIES_SHOWN,
   sideOf,
-  threadOf,
   threads,
   ticketsOf,
   viewKey,
@@ -55,7 +53,7 @@ import { copy } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { Menu, type MenuItems } from '../ui/menu.tsx'
 import { Empty, IconButton, TicketChip } from '../ui/ui.tsx'
-import { feedRows, threadPane, useFeedField } from './feed.tsx'
+import { feedRows, threadPane, useFeed, useFeedField } from './feed.tsx'
 import { type PostDeps } from './post.tsx'
 import { boardSide, ScopeSwitch, type FeedGo } from './side.tsx'
 
@@ -93,17 +91,12 @@ export function Board({
     channels = page?.channels ?? NO_CHANNELS
   const [f, setF] = useState<BoardFilter>(first ?? { k: 'all' })
   const [tag, setTag] = useState<string | null>(null)
-  const [reply, setReply] = useState<Post | null>(null)
-  const [open, setOpen] = useState<PostId | null>(null) // the thread beside the feed: its top post's id
+  const { reply, thread, openThread, unreply, sent, jump, setJump, show, feed, box, stick, onScroll, deps } =
+    useFeed(posts)
   const [ctx, setCtx] = useState<{ at: { x: number; y: number }; items: MenuItems } | null>(null)
   const [archOpen, setArchOpen] = useState(false) // the list's channel archive, unfolded
-  const [jump, setJump] = useState<PostId | null>(null) // a waiting post the header count asked for
   const nextWait = useNextWait()
-  const feed = useRef<HTMLDivElement>(null),
-    box = useRef<HTMLTextAreaElement>(null),
-    answering = useRef<PostId | null>(null), // the post an option's pick is on its way to
-    stick = useRef(true), // the feed sits at its bottom: a new post keeps it there
-    placed = useRef(false)
+  const placed = useRef(false)
   useEffect(() => void (placed.current = false), [host, project])
   // ponytail: the newest BOARD_PAGE posts only; page back with board.list's before once a board outgrows it
   // read: this open's read settled: the post at is placed in its answer, not in the last page shown meanwhile
@@ -119,7 +112,6 @@ export function Board({
   const feedOff = proj?.feed === false
   const chat = (id: string) => h?.sessions.find((s) => s.id === id)
   const feedThreads = threads(posts, f, marks.muted)
-  const thread = open ? threadOf(posts, open) : undefined
   const tickets = ticketsOf(posts)
   const side = sideOf(posts, chats, marks, channels)
   const waiting = waitingOf(posts, marks.muted)
@@ -135,20 +127,9 @@ export function Board({
     if (!el || !loaded) return
     if (!placed.current && read) {
       placed.current = true
-      const to = at && el.querySelector(`[data-post="${CSS.escape(at)}"]`)
-      if (to) return to.scrollIntoView({ block: 'center' })
-      // a reply folded under its thread: the thread beside the feed shows it
-      const p = at && posts.find((x) => x.id === at)
-      if (p) openThread(p)
+      if (at && show(el, at)) return
     } else if (jump) {
-      const to = el.querySelector(`[data-post="${CSS.escape(jump)}"]`)
-      if (to) {
-        to.scrollIntoView({ block: 'center' })
-        setJump(null)
-        return
-      }
-      const p = posts.find((x) => x.id === jump)
-      if (p) openThread(p)
+      show(el, jump)
       setJump(null)
       return
     } else if (placed.current && !stick.current) return
@@ -164,12 +145,6 @@ export function Board({
       ...((ch) => ch && { channel: ch })(parent?.channel ?? (f.k === 'channel' ? f.id : undefined)),
     })
   }
-  const openThread = (p: Post | null) => {
-    const th = p && threadOf(posts, p.id)
-    ;(setOpen(th?.post.id ?? null), setReply(th?.post ?? null))
-  }
-  // the reply cancelled: back to the open thread's post, else the thread goes
-  const unreply = () => (thread && reply?.id !== thread.post.id ? setReply(thread.post) : openThread(null))
   const view = (x: BoardFilter) => (setF(x), openThread(null))
   const ticket = (key: string) => {
     const i = items.find((x) => x.key === key)
@@ -209,13 +184,11 @@ export function Board({
     setJump(p.id)
   }
   const d: PostDeps = {
+    ...deps(post),
     chats,
     chat,
     named: (id) => h && chatNamed(h, id)?.title,
     ticket,
-    picked: (p) => pickedOf(p, posts) ?? (answering.current === p.id ? '' : undefined),
-    reply: (p) => (setReply(p), box.current?.focus()),
-    thread: openThread,
     hide: (p) => void run(client.call(host, 'board.hide', { id: p.id, hidden: !p.hidden })),
     mute: (s) => void run(client.call(host, 'board.mute', { session: s.id, muted: !s.muted })),
     join: (p) => {
@@ -223,11 +196,6 @@ export function Board({
       return c && !c.closed && humanIn(c) === 'called' && p.tags.some((x) => x.kind === 'human')
         ? () => joinCh(c)
         : undefined
-    },
-    answer: (p, label) => {
-      if (answering.current) return
-      answering.current = p.id
-      void run(post(label, p)).finally(() => (answering.current = null))
     },
   }
 
@@ -308,7 +276,7 @@ export function Board({
         />
       </button>
     ),
-    send: (v) => post(reply ? v : withTag(v, tag), reply).then(() => setReply(open ? (thread?.post ?? null) : null)),
+    send: (v) => post(reply ? v : withTag(v, tag), reply).then(sent),
   })
 
   return (
@@ -402,10 +370,7 @@ export function Board({
               <div
                 className="feed-stream"
                 ref={feed}
-                onScroll={(e) => {
-                  const el = e.currentTarget
-                  stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
-                }}
+                onScroll={onScroll}
               >
                 {loaded && !rows.length && <Empty>{t('board.empty')}</Empty>}
                 {rows}
