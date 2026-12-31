@@ -402,7 +402,10 @@ An automation starts a chat or a command by itself. None starts until you turn i
   the archive on another host brings the bots too.
 - Bots are off until you turn them on in Labs. Off, no bot starts a task, runs an automation, advises the foreman or
   adds to its memory. A chat that was open goes on without the bot's instruction. Their settings and memory stay.
-- A bot has one conversation with you, in a folder of its own. Its agent works in tasks there: each is a chat with the
+- A bot has one conversation with you, in a folder of its own. There its agent has the services of the agent's own settings, not those of duckdock's MCP relay. A bot that asks
+  nothing in its tasks still asks there: your command rules answer a command or a call of a service first, then the host's reviewer.
+  The reviewer refuses a critical one and leaves the rest that it does not pass to you. On a host without a reviewer each one waits for you. Nothing else holds the conversation to reading. With Claude Code it has no tool that
+  edits a file; with another agent only its instruction holds it. Its agent works in tasks: each is a chat with the
   bot's model, permission and memory, in a project that you gave it. An agent of the bot starts them. One that an event of GitHub or GitLab started cannot.
 - A new bot has the rights of your new chats, or the approvals' reviewer where the host has one, and $5 a day. In a
   project that you do not trust its tasks ask about each command. It has no job until you write to it. From your words

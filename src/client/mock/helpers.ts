@@ -18,6 +18,7 @@ import {
   LOOK_MINUTES,
   LOOKED,
   SILENT,
+  talkPermission,
   worksIn,
 } from '../../protocol.ts'
 import { asAutomationId, asHelperId, asProjectId } from '../../protocol/ids.ts'
@@ -117,7 +118,8 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
     if (s) {
       s.title = helper.name
       for (const k of ['model', 'effort', 'fast'] as const) delete s[k]
-      const { agent, permission, model, effort, fast } = helper
+      const { agent, model, effort, fast } = helper,
+        permission = talkPermission(helper.permission)
       Object.assign(s, { agent, permission, ...(model && { model }), ...(effort && { effort }), ...(fast && { fast }) })
       rowOf(host, s)
     }
@@ -137,7 +139,7 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
     if (!w) h.workspaces.push((w = workspace(rid(), p, null)))
     const s: Session = {
       ...session(rid(), x.agent, 'idle', x.name, w),
-      ...{ agentSessionId: null, helper: id, talk: true as const, permission: x.permission },
+      ...{ agentSessionId: null, helper: id, talk: true as const, permission: talkPermission(x.permission) },
       ...(x.model && { model: x.model }),
     }
     h.sessions.push(s)

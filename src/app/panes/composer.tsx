@@ -13,7 +13,7 @@ import type { PendingSend } from '../../client/domains/composer.ts'
 import { installing, installKey, installOf } from '../../client/installs/installs.ts'
 import { mcpName, mcpText, agentName } from '../../client/look.ts'
 import { notify, run } from '../../client/notices.ts'
-import { configure } from '../../client/pick.ts'
+import { configure, permissionShown } from '../../client/pick.ts'
 import { canInterrupt, ctxLevel, ctxPct, wsLabel } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -274,7 +274,7 @@ function ChatPerm({ call, row: { host, session: s } }: { call: WsClient['call'];
     return <PermLabel mode={s.permission} />
   return (
     <PermChip
-      value={s.permission}
+      value={permissionShown(host.name, s)}
       set={(permission) => permission && void run(configure(call, host.name, s, { permission }))}
       reviewer={reviewer}
       nextTurn={traitsOf(s.agent).narrowsNextTurn && s.permission === 'bypass' && midTurn(s.status)}

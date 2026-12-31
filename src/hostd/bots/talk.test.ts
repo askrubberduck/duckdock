@@ -20,7 +20,8 @@ afterEach(async () => {
 type Client = Awaited<ReturnType<typeof client>>
 const labs = (c: Client, bots: boolean) => c.call('settings.labs', { board: true, artifacts: true, bots })
 // A host with projects of these names, and a linked messenger of the bot Duck.
-async function rig(names: string[], own: Partial<Helper> = {}, adapter?: AdapterFactory) {
+const free: AdapterFactory = (o) => fake({ ...o, permission: 'bypass' })
+async function rig(names: string[], own: Partial<Helper> = {}, adapter = free) {
   mailPace.firstMs = 20
   const slack = fakeSlack(),
     home = await temp(),
@@ -69,7 +70,7 @@ test('one messenger has every bot’s conversation: each is signed, words go to 
   const tokens = new Map<string, string>()
   const { slack, home, s, c, duck } = await rig(['app'], {}, async (o) => {
     if (o.instructions?.includes('You edit.')) tokens.set('Editor', o.mcp!.env.DUCKDOCK_MCP_TOKEN!)
-    const a = await fake(o),
+    const a = await free(o),
       send = a.send.bind(a)
     a.send = (text, images) => send(text.includes('!edit x') ? '!edit x' : text, images) // out of the task's frame
     return a
@@ -115,7 +116,7 @@ test('one messenger has every bot’s conversation: each is signed, words go to 
 
     // hostd starts again: nothing is said twice
     await s.stop()
-    const c2 = await client((await start(home)).path)
+    const c2 = await client((await start(home, free)).path)
     await until(async () => (await c2.call<{ bots: Bot[] }>('bot.list')).bots[0]?.health === 'live')
     const before = slack.posts.length
     slack.say('are you there', { thread: at })
@@ -145,7 +146,7 @@ test('one messenger has every bot’s conversation: each is signed, words go to 
 
 // Else an agent acts on the word of a stranger, or on one that the human gave for something else or did not see whole.
 test('an approval counts only from the human, for what the message shows whole; the first answer wins', async () => {
-  const { slack, c, press } = await rig(['app'], { permission: 'ask' })
+  const { slack, c, press } = await rig(['app'], { permission: 'ask' }, fake)
   const ask = (n: number) =>
     until(() => slack.posts.filter((p) => /Needs your approval/.test(p.text))[n], 10_000, 'an ask')
   try {
