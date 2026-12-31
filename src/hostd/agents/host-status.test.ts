@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, un
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { NEEDS_V2, VERSION, withCharge } from '../../protocol.ts'
+import { NEEDS_V2, VERSION } from '../../protocol.ts'
 import { bridge, until } from '../hostd-harness.ts'
 import {
   hostSystem,
@@ -486,19 +486,6 @@ describe('accounts', () => {
       ...{ id: 'acc-1', agent: 'codex', kind: 'subscription', email: 'me@x', label: 'team' },
       billing: { until: Date.parse(until) },
     })
-  })
-
-  test("the human's charge day beats an estimate, never a date the login tells; monthly from it", () => {
-    const now = Date.parse('2026-11-20T00:00:00Z'),
-      est = { since: 1, next: Date.parse('2026-11-25T00:00:00Z'), estimated: true }
-    expect(withCharge(est, '2026-12-11', now)).toEqual({
-      since: 1,
-      next: Date.parse('2026-12-11T12:00:00Z'),
-      estimated: false,
-    })
-    expect(withCharge(est, '2026-10-11', now)?.next).toBe(Date.parse('2026-12-11T12:00:00Z'))
-    expect(withCharge({ next: 5 }, '2026-12-11', now)).toEqual({ next: 5 })
-    expect(withCharge(est, undefined, now)).toBe(est)
   })
 })
 

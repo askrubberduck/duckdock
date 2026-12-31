@@ -340,7 +340,7 @@ export const reloadPath = async (log: (m: string) => void = () => {}) =>
 export const PATH_STALE = 'DUCKDOCK_PATH_STALE'
 export const which = (cmd: string, PATH = process.env.PATH ?? '') => Bun.which(cmd, { PATH })
 
-type Env = Record<string, string | undefined>
+export type Env = Record<string, string | undefined>
 // A dir an env names: a ${secret:…} or relative one is no path.
 const dirIn = (v: string | undefined) => (v && isAbsolute(v) && !usesSecret(v) ? v : undefined)
 // $HOME, else hostd's own HOME.
@@ -367,6 +367,11 @@ export const agentHome = (a: AgentKind, env: Env) => {
   if (t.homeDir) return join(userHome(env), t.homeDir)
   if (t.kit?.config) return join(configHome(env), t.kit.config)
   throw new Error(`${a} has no home dir of its own`) // agy: its kit has a dir (kit.dir), its history vendorData's
+}
+// Where its kits' parts go: a dir of its own under $HOME, else its home.
+export const kitHome = (a: AgentKind, env: Env) => {
+  const t: AgentTraits = AGENT_TRAITS[a]
+  return t.kit?.dir ? join(userHome(env), t.kit.dir) : agentHome(a, env)
 }
 
 // Claude Code's global config (its login's profile, its user and local MCP servers): in $CLAUDE_CONFIG_DIR, else $HOME.

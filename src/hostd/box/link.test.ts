@@ -305,6 +305,11 @@ test('an agent in a sandbox has no shell on the host, and its git runs no progra
   const options = `git rebase --exec=ls HEAD|git rebase -ix ls HEAD|git fetch --upload-p ls .|git log --outp=${ran}|git rebase -fsx/y HEAD`
   for (const line of [...no.split('|'), ...options.split('|')])
     expect([line, await run(line)]).toEqual([line, 'refused'])
+  writeFileSync(join(w.dir, '../key'), 'x')
+  const files = `git diff --no-index a.txt ../key|git diff --no-index -- -S ../key|git commit -qasF${w.dir}/../key|git apply --unsafe a`
+  const sends = `gh api x --input ../key|gh api x -F a=@../key|gh pr create --body-file=../b/a|gh release upload v ../k*|gh run download -D /b/a`
+  for (const x of `${files}|${sends}`.split('|')) expect([x, await run(x)]).toEqual([x, 'refused'])
+  expect(await run('git log -1 --format=%% --grep=/usr/bin -S/usr/x -- a.txt')).toMatchObject({ code: 0 })
   const done = { code: 0, output: '' }
   expect([await run('git status', own), await run('git add a.txt pre-commit')]).toEqual(['refused', done])
   expect(await run("git commit -qm 'one `x`\n\n$two'")).toEqual(done)
@@ -326,19 +331,23 @@ test('an agent in a sandbox has no shell on the host, and its git runs no progra
     return [JSON.stringify(id).includes(ran), await open]
   }
   const top = (await git(w.dir, ['rev-parse', '--absolute-git-dir'])).trim()
-  // the agent's own file tools write in the chat's folder alone, and to no git folder, by a link or in a patch either
+  // the agent's own file tools work in the chat's folder alone, and write to no git folder, by a link or in a patch either
   symlinkSync(join(top, 'hooks/new'), join(w.dir, 'link'))
-  const writes = async (tool: string, input: object, { token } = one) =>
+  const may = async (tool: string, input: object, { token } = one) =>
     !(await call<Result<'session.denied'>>('session.denied', { token, id: 'w', tool, input })).deny
-  const patch = { patch: { command: '*** Begin Patch\n*** Add File: a\n+x\n*** Move to: sub/.GIT/config\n' } }
+  const patch = '*** Begin Patch\n*** Add File: a\n+x\n*** Move to: sub/.GIT/config\n'
   symlinkSync(dir, join(w.dir, 'out'))
-  const plan = join(agentHome('claude', process.env), 'plans/a.md')
-  const off = ['.git', join(top, 'config'), 'link', '~/.zshrc', '../a', 'out/a', join(plan, '../../settings.json')]
-  for (const x of [...off.map((file_path) => ({ file_path })), patch])
-    expect([x, await writes('Edit', x), await writes('Edit', x, own)]).toEqual([x, false, true])
-  expect(await writes('edit', { patterns: ['a.txt', '.git/config'] })).toBe(false)
-  expect(await writes('Write', { file_path: '.gitignore', content: '*** Add File: .git/x' })).toBe(true)
-  expect(await writes('Write', { file_path: plan })).toBe(true)
+  const [home, away] = [agentHome('claude', process.env), ['link', '~/.zshrc', '../a', 'out/a', '/etc/x']]
+  away.push(join(home, 'plans'))
+  for (const x of [...['.git', join(top, 'config'), ...away].map((path) => ({ path })), { patch }])
+    expect([x, await may('Edit', x), await may('Edit', x, own)]).toEqual([x, false, true])
+  for (const [tool, key] of Object.entries({ Read: 'file_path', Grep: 'path', view_image: 'path', read: 'patterns' }))
+    for (const x of away) expect([tool, x, await may(tool, { [key]: [x] })]).toEqual([tool, x, false])
+  const [plan, skill, grep] = [join(home, 'plans/a.md'), join(home, 'skills/a/SKILL.md'), { patterns: ['/api'] }]
+  for (const x of ['a.txt', '.git', skill, plan]) expect([x, await may('Read', { file_path: x })]).toEqual([x, true])
+  expect([await may('grep', grep), await may('grep', { ...grep, metadata: { path: 'out' } })]).toEqual([true, false])
+  expect([await may('Glob', { pattern: '/etc/*' }), await may('Write', { file_path: skill })]).toEqual([false, false])
+  expect(await may('Write', { file_path: plan, content: '*** Add File: .git/x' })).toBe(true)
   for (const x of ['link', 'out']) rmSync(join(w.dir, x))
   await git(w.dir, ['config', 'filter.x.clean', `touch ${ran}; cat`])
   expect(await asked('git status', 'deny')).toEqual([true, 'refused'])

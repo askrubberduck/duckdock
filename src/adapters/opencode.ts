@@ -73,6 +73,8 @@ const OWN_ACTIONS = [
   ...['read', 'edit', 'glob', 'grep', 'external_directory', 'webfetch', 'websearch'],
   ...['skill', 'question', 'todowrite', 'doom_loop'],
 ]
+// What reads files: in a sandbox duckdock bounds each such call (hostd's sandbox-files.ts), and the human is not asked.
+const READS = ['read', 'glob', 'grep']
 // noShell: the names of the MCP servers that the chat keeps (AdapterStart.noShell). The rest is denied, as it may run a
 // command on the host: the shell, a sub-agent (its own agent's rules hold for it), other servers' and plugins' tools.
 // An edit of a git folder is denied here by its path, by hostd where a link leads there.
@@ -95,9 +97,9 @@ export function opencodeRules(p: PermissionMode, readOnly = false, noShell?: str
   // question: the question tool's own form is the ask.
   return [
     ...base,
-    ...['read', 'glob', 'grep', 'skill', 'question', ...[...MCP_UNASKED, ...box].map((t) => `duckdock_${t}`)].map((x) =>
-      r(x, 'allow'),
-    ),
+    ...READS.map((x) => r(x, noShell ? 'ask' : 'allow')),
+    ...(noShell ? [r('external_directory', 'ask')] : []), // a skill's folder; an edit has its own rule
+    ...['skill', 'question', ...[...MCP_UNASKED, ...box].map((t) => `duckdock_${t}`)].map((x) => r(x, 'allow')),
     r('subagent', 'deny'),
   ]
 }
@@ -599,7 +601,8 @@ async function start(from: AdapterStart): Promise<Adapter> {
         patterns: q.resources,
         metadata: q.metadata,
       }
-      if (opts.permission === 'bypass' || granted(grants, q)) {
+      const reads = opts.noShell && (READS.includes(q.action) || q.action === 'external_directory')
+      if (opts.permission === 'bypass' || reads || granted(grants, q)) {
         const why = opts.denied?.check({ id: q.id, tool: q.action, input })
         return void answer(q, why ? 'reject' : 'once', why)
       }

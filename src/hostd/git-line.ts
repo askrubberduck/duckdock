@@ -32,11 +32,11 @@ const TAKES: Record<string, { reads: string[]; writes: string[] }> = {
     writes: ['mr', 'issue', 'ci', 'release', 'label', 'api'],
   },
 }
-// git's options with a program in their value, a file to write, or a way into a submodule, whose config names programs of
+// git's options with a program in their value, a file to write anywhere, or a way into a submodule, whose config names programs of
 // its own. It takes any start of a long name.
 const RUNS = [
   ...['--exec', '--upload-pack', '--receive-pack', '--output', '--open-files-in-pager'],
-  ...['--recurse-submodules', '--submodule', '--no-quiet', '--autostash'],
+  ...['--recurse-submodules', '--submodule', '--no-quiet', '--autostash', '--unsafe-paths'],
 ]
 const runs = (w: string) => {
   if (/^--(recurse-submodules|submodule)=(no|check|log|short)$/.test(w)) return false

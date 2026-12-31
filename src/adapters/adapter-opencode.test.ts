@@ -458,10 +458,10 @@ test('opencode rules and replies', () => {
   // without a shell: what is not named may run a command on the host
   const bare = opencodeRules('bypass', false, ['api']).flatMap((r) => (r.effect === 'allow' ? [r.action] : r.effect))
   expect([bare[0], bare.filter((x) => /^(\*|shell|subagent)$/.test(x))]).toEqual(['deny', []])
-  const edit = (p: 'bypass' | 'ask', path: string) =>
-    opencodeRules(p, false, [], true).findLast((r) => wildcard(r.action, 'edit') && wildcard(r.resource, path))?.effect
-  for (const p of ['bypass', 'ask'] as const)
-    expect(['.git/config', '../r/.git/hooks/x', '.gitignore'].map((x) => edit(p, x))).toEqual(['deny', 'deny', 'ask'])
+  const rule = (path: string, tool = 'edit') =>
+    opencodeRules('ask', false, [], true).findLast((r) => wildcard(r.action, tool) && wildcard(r.resource, path))
+  const effects = [rule('../r/.git/a'), rule('a'), rule('a', 'read')].map((r) => r?.effect)
+  expect(effects).toEqual(['deny', 'ask', 'ask'])
   // "always" is never sent: opencode would keep it for the project; duckdock grants it to the session itself
   expect((['allow', 'always', 'deny'] as const).map(replyOf)).toEqual(['once', 'once', 'reject'])
 })

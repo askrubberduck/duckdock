@@ -13,6 +13,7 @@ import type { PermissionRule } from '../../schema/settings.ts'
 import { turns } from '../box/in-turn.ts'
 import { programsOf } from '../git-config.ts'
 import { apiWrites, gitLine } from '../git-line.ts'
+import { outsideWord } from '../sandbox-files.ts'
 import type { Handlers } from './requests.ts'
 
 const TEXT_MAX = 40_000 // characters of one answer: about 10k tokens
@@ -93,6 +94,11 @@ export const gitHandlers = (o: {
         at = `${dir?.replace(/^\.\/|\/+$/g, '')}/`
       const part = parts.length === 1 ? parts[0] : parts.find((x) => x.at === at || `${x.w.dir}/` === at)
       if (!part) return no(`dir must be a repository of this task: ${parts.map((x) => x.at.slice(0, -1)).join(', ')}`)
+      const file = outsideWord(s.workspace.dir, part.w.dir, line.argv)
+      if (file)
+        no(
+          `git_run: ${o.clean(s, file)} may name a file outside the chat's folder. Copy what you need into that folder`,
+        )
       const env = quiet({ ...process.env, ...o.env(s) })
       const came = ++calls,
         repo = `${s.id}\n${part.w.dir}`

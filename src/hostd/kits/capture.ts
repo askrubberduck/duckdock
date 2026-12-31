@@ -7,16 +7,13 @@ import { join } from 'node:path'
 import { AGENT_TRAITS, type AgentTraits } from '../../agents.ts'
 import { encodeKit, KIT_LIMITS, type KitFiles, kitOf, manifestToml, partName, scanKit } from '../../kits/kit.ts'
 import { envOver } from '../../lib/env-over.ts'
-import { agentHome, userHome } from '../../node/proc.ts'
+import { kitHome } from '../../node/proc.ts'
 import { type AgentKind, type BlobInfo, type HostSettings, type Params, SECRET_ONLY } from '../../protocol.ts'
 import type { Marketplaces } from './marketplaces.ts'
 
-// An agent's dir as its chats get it: its own under their $HOME, else its home (node/proc.ts agentHome).
-export const kitRoot = (a: AgentKind, h: HostSettings) => {
-  const t: AgentTraits = AGENT_TRAITS[a],
-    env = envOver({ process: process.env, host: h, agent: a })
-  return t.kit?.dir ? join(userHome(env), t.kit.dir) : agentHome(a, env)
-}
+// An agent's dir as its chats get it: its own under their $HOME, else its home (node/proc.ts kitHome).
+export const kitRoot = (a: AgentKind, h: HostSettings) =>
+  kitHome(a, envOver({ process: process.env, host: h, agent: a }))
 
 export function createKitCapture(o: {
   host: () => HostSettings
