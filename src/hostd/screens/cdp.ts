@@ -15,7 +15,7 @@ export function createCdp(to: Writable, from: Readable) {
   let last = 0,
     parts: Buffer[] = [],
     over = false
-  const waits = new Map<number, { done(v: unknown): void; fail(e: Error): void }>(),
+  const waits = new Map<number, { method: string; done(v: unknown): void; fail(e: Error): void }>(),
     // a session's events; '': the browser's own
     hears = new Map<string, (method: string, params: unknown) => void>()
   const gone = () => new Error('the browser is gone')
@@ -53,11 +53,12 @@ export function createCdp(to: Writable, from: Readable) {
     call: <R = unknown>(method: string, params: object = {}, sessionId?: string) =>
       new Promise<R>((done, fail) => {
         if (over) return fail(gone())
-        waits.set(++last, { done: done as (v: unknown) => void, fail })
+        waits.set(++last, { method, done: done as (v: unknown) => void, fail })
         to.write(JSON.stringify({ id: last, method, params, sessionId }) + '\0')
       }),
     hear: (session: string, f: (method: string, params: unknown) => void) => void hears.set(session, f),
     unhear: (session: string) => void hears.delete(session),
+    waiting: () => [...waits.values()].map((w) => w.method), // the calls with no answer yet
     end,
   }
 }
