@@ -890,6 +890,9 @@ test('session.wake: the end of the checks wakes a chat once, over a restart; a s
   r.end(woken)
   await until(() => woken.sends[1] ?? null, 10_000, 'the failure')
   expect(woken.sends[1]).toContain('- #7: failed: test; 1 still run')
+  await gh({ view: { 7: prView('feat', 'main', { state: 'MERGED' }) } })
+  expect(await wake(token, { prs: [7] })).toEqual({ checks: [{ pr: 7, state: null, end: 'merged' }] })
+  expect((await r.row(me.id)).alarm).toBeUndefined()
   // a subchat's answer is that of the turn after its wait, not of the turn that began it
   const n = r.agents.length,
     kidRow = await r.go(token),

@@ -221,11 +221,11 @@ export function createPrs(o: {
     }
   }
 
-  // A PR's checks read now, for a chat that waits for them (hostd/alarms.ts).
-  async function checks(id: ProjectId, n: number) {
+  // A PR's state and checks read now, for a chat that waits for them (hostd/alarms.ts).
+  async function look(id: ProjectId, n: number) {
     const h = settings.hostEnv(),
       { f, cx } = on(db.mustProject(id), h.env)
-    return f.checks(cx, n).catch((e) => Promise.reject(hidden(e, h.secrets)))
+    return f.pr(cx, String(n), 'merge').catch((e) => Promise.reject(hidden(e, h.secrets)))
   }
 
   // autoArchiveOnMerge with no client listing PRs: the same cached listing every prPollMs, each project on its own
@@ -279,7 +279,7 @@ export function createPrs(o: {
     resolve: (p: Params<'pr.resolve'>) => prRun('pr.resolve', p, ({ f, cx }) => f.resolve(cx, p.thread, p.resolved)),
     rerun: prRerun,
     checkLog: prCheckLog,
-    checks,
+    look,
     poll,
   }
 }

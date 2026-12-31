@@ -624,7 +624,7 @@ export async function startServer(
   const alarms = createAlarms({
     db,
     sessions,
-    checks: prs.checks,
+    pr: prs.look,
     changed: (id) => void sessions.changed(id),
     redact,
     held,

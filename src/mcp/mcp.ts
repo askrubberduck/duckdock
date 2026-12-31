@@ -364,18 +364,20 @@ const TOOLS = [
     apart: true,
     method: 'session.wake',
     description:
-      "Wait without holding your turn: for the checks (CI) of pull requests, for a time, or for both, whichever is first. Call it, then end your turn: duckdock sends you a message once the checks ended or one failed, or the minutes passed. Use it instead of sleep, a watch command or polling, also for a deploy, a remote job or a limit that resets: set the minutes that it likely takes, then look once and set it again if it is not ready. Each call replaces this chat's last one; with neither prs nor minutes it ends that. It outlives a restart of duckdock. The human's Stop ends it.",
+      "Wait without holding your turn: for the checks (CI) of pull requests, for a time, or for both, whichever is first. Call it, then end your turn: duckdock sends you a message once the checks ended or one failed, or the minutes passed. A merged or closed pull request is not waited for: the answer says so at once. Use it instead of sleep, a watch command or polling, also for a deploy, a remote job or a limit that resets: set the minutes that it likely takes, then look once and set it again if it is not ready. Each call replaces this chat's last one; with neither prs nor minutes it ends that. It outlives a restart of duckdock. The human's Stop ends it.",
     args: PARAMS['session.wake'].omit(noToken),
     send: withToken,
     text: (r) =>
       !r.alarm
-        ? 'Nothing wakes this chat now.'
+        ? r.checks.length
+          ? `No wait is set: ${r.checks.map((x) => `#${x.pr} is ${x.end}`).join(', ')}.`
+          : 'Nothing wakes this chat now.'
         : [
             r.alarm.prs
               ? `duckdock wakes you once the checks ended or one failed, at the latest at ${isoAt(r.alarm.at)}.`
               : `duckdock wakes you at ${isoAt(r.alarm.at)}.`,
             ...(r.checks.length
-              ? [`Now: ${r.checks.map((x) => `#${x.pr} ${x.state ?? 'no checks yet'}`).join(', ')}.`]
+              ? [`Now: ${r.checks.map((x) => `#${x.pr} ${x.end ?? x.state ?? 'no checks yet'}`).join(', ')}.`]
               : []),
             'End your turn now if nothing else is left.',
           ].join(' '),
