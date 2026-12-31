@@ -454,6 +454,8 @@ export const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk
 // hold: its agents never answer a send. tick: its watchdog's, in ms. exited: its signal, once it ended by itself.
 export async function killable(home: string, o: { hold?: boolean; tick?: number } = {}) {
   const sends = join(home, 'sends.jsonl')
+  // A killed hostd's: on Linux it may take a client for a moment more, then close it.
+  rmSync(join(home, 'hostd.sock'), { force: true })
   const p = Bun.spawn([process.execPath, join(import.meta.dir, '../fixtures/fake-hostd.ts')], {
     env: {
       ...process.env,
