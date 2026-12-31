@@ -9,20 +9,11 @@ import { contextLine, forkLine } from '../../client/chat/context.ts'
 import { fromChat } from '../../client/chat/handoff.ts'
 import { heldNote, originNote, sentNote } from '../../client/chat/note.ts'
 import { commentAt, msgSegs } from '../../client/chat/quotes.ts'
-import {
-  agentWho,
-  bgEnd,
-  doneStep,
-  doneTitle,
-  thinkStep,
-  TODO_GLYPH,
-  todoCount,
-  withWho,
-} from '../../client/chat/steps.ts'
+import { agentWho, doneStep, doneTitle, thinkStep, TODO_GLYPH, todoCount, withWho } from '../../client/chat/steps.ts'
 import { ctxKey, planKey, rowKey, type OpenKey } from '../../client/chat/transcript.ts'
 import { imgExt, kb, summary } from '../../client/format.ts'
 import { msgHead, msgState, stepLook, agentName } from '../../client/look.ts'
-import { noticeLine, report, switchLine } from '../../client/store.ts'
+import { isAgentTool, noticeLine, report, switchLine } from '../../client/store.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { type SessionId } from '../../protocol.ts'
 import { QChip, ReviewCard } from '../cards.tsx'
@@ -91,7 +82,7 @@ export function eventEntry({
         </Gutter>
       )
     const out = report(e.output).trim()
-    if (bgEnd(call)) {
+    if (!isAgentTool(call.name)) {
       const s = doneStep(call, e)
       return (
         <box

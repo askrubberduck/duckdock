@@ -267,12 +267,12 @@ test('an answer after the steps stays below the fold when the turn ends or is cu
       call('q', 'Read'),
     ),
   )
-  const [reports, steps] = collapse(back!)
-  if (reports?.k !== 'group' || steps?.k !== 'group') throw new Error('no fold')
-  expect([foldHead(reports.steps), ids(steps.items)]).toMatchObject([
-    { text: '2 subagent reports', failed: 1 },
-    ['r', 'q'],
-  ])
+  const folded = collapse(back!)
+  expect(kinds(folded)).toEqual(['group'])
+  expect(folded[0]!.k === 'group' && foldHead(folded[0]!.steps)).toMatchObject({
+    text: 'read 2 files, 2 subagent reports',
+    failed: 1,
+  })
 })
 
 test("background ends: an agent's or command's second result is an entry of its own, also turns later, named by its call", () => {
@@ -314,7 +314,7 @@ test("background ends: an agent's or command's second result is an entry of its 
       ['Read', 'r'],
     ],
   ])
-  // a command's end folds among its turn's steps and counts as no tool use; a lone subagent's report stays a row
+  // a command's end and a subagent's report fold among their turn's steps; neither counts as a tool use
   const [, t] = groupTurns(
     evs(
       { type: 'turn_start', turn: 1 },
@@ -332,11 +332,28 @@ test("background ends: an agent's or command's second result is an entry of its 
     ),
   )
   const shown = collapse(t!)
-  expect(kinds(shown)).toEqual(['group', 'done'])
+  expect(kinds(shown)).toEqual(['group'])
   expect(shown[0]!.k === 'group' && [shown[0]!.steps.map((s) => s.preview), foldHead(shown[0]!.steps).text]).toEqual([
-    ['r', 'b'],
-    'read 1 file',
+    ['r', 'b', 'ag'],
+    'read 1 file, 1 subagent report',
   ])
+  // A report after the turn's answer does not hide it in the group; beside thinking alone a report stays a row.
+  const ag: AgentEvent[] = [{ type: 'turn_start', turn: 1 }, call('1'), res('1'), call('ag', 'Agent'), res('ag')]
+  const answer: AgentEvent = { type: 'assistant_text', text: 'answer' }
+  const [early] = groupTurns(evs(...ag, answer, res('ag'), { type: 'turn_end', turn: 1 }))
+  expect(kinds(collapse(early!))).toEqual(['group', 'text', 'done'])
+  const [, woken] = groupTurns(
+    evs(
+      ...ag,
+      { type: 'turn_end', turn: 1 },
+      res('ag'),
+      { type: 'turn_start', turn: 2 },
+      { type: 'thinking', text: 'hm' },
+      answer,
+      { type: 'turn_end', turn: 2 },
+    ),
+  )
+  expect(kinds(collapse(woken!))).toEqual(['done', 'text'])
   // A text after a background command whose end has not come says the agent waits: it folds in while the turn runs.
   // Once the turn ends, its last text is the answer and stays below the group, the command running or not (the
   // human, 2026-11-28; #768 folded a finished turn's answer too).

@@ -307,8 +307,6 @@ export const doneStep = (call: CallLike, r: Pick<Result, 'output' | 'isError'>):
   ...(r.isError && { error: errorLine(r.output) }),
 })
 const isEnd = (s: Pick<Step, 'glyph'>) => s.glyph === BG_DONE_GLYPH
-// A late result that folds among its turn's steps: a command's. A subagent's report folds only with other reports.
-export const bgEnd = (call: CallLike) => !isAgentTool(call.name)
 // An approval's decision that its step's row shows, in err; any other goes into the row's tooltip (the TUI drops it).
 export const denied = (d?: ApprovalDecision): d is 'deny' | 'never' => d === 'deny' || d === 'never'
 // A subagent start that duckdock's check denied (hostd's subagentWhy): its reason, from "duckdock: ", as the agent's
