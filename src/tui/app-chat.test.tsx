@@ -264,7 +264,7 @@ test('a slow session.send shows the optimistic message with Sending… and clear
   expect(h.calls.filter(([, m]) => m === 'session.send').length).toBe(1)
 })
 
-test('a mid-turn send queues above the composer (not in the transcript) and /queue edits or deletes it', async () => {
+test('a mid-turn send queues above the composer (not in the transcript) and /queue or ↑ edits it, /queue deletes it', async () => {
   const { createMockClient } = await import('../client/mock.ts')
   const client = createMockClient(() => ({ steer: false })) // a send mid-turn waits in the queue
   const h = await fresh({ speed: 1, client }) // mid-turn: open chat is working
@@ -285,6 +285,15 @@ test('a mid-turn send queues above the composer (not in the transcript) and /que
   // Queue again and delete via /queue -> d
   await h.keys('Enter')
   await h.until('re-queued', (s) => s.includes('◷ Queued (1)') && s.includes('1  later fix'))
+  // ↑ leaves the queue alone in shell mode, else it takes the message back too
+  await h.type('!')
+  await h.keys('Up')
+  expect(await h.settled()).toContain('◷ Queued (1)')
+  await h.keys('BSpace')
+  await h.keys('Up')
+  await h.until('back by ↑', (s) => !s.includes('◷ Queued (1)') && s.includes('later fix'))
+  await h.keys('Enter')
+  await h.until('queued once more', (s) => s.includes('◷ Queued (1)') && s.includes('1  later fix'))
   await send(h, '/queue')
   await h.until('queue popup open again', (s) => s.includes('Queued (1)') && s.includes('d delete'))
   await h.keys('d')

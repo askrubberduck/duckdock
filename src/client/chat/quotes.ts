@@ -23,6 +23,8 @@ export const artQuote = (path: string, sel?: string) => (sel?.trim() ? `${path}:
 // A reply's quote goes first, a blank line, then the text.
 export const withReply = (reply: string | undefined, text: string) =>
   reply?.trim() ? `${quote(reply)}\n\n${text}` : text
+// Text that joins a draft goes at its end, after a blank line.
+export const atEnd = (draft: string, text: string) => (draft.trim() ? `${draft.trimEnd()}\n\n${text}` : text)
 
 // The text cut into plain parts and quotes: a run of lines that start with ">" is one quote, its markers gone.
 // The blank line after a quote stays out of the next part.

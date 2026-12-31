@@ -4,6 +4,7 @@ import { useState, type ComponentProps, type JSX, type ReactNode } from 'react'
 
 import { botRows, helperAt } from '../../client/bots/helpers.ts'
 import { download } from '../../client/chat/attach.ts'
+import { atEnd } from '../../client/chat/quotes.ts'
 import type { Ev } from '../../client/chat/transcript.ts'
 import type { PendingSend } from '../../client/domains/composer.ts'
 import { doAct } from '../../client/factory/act.ts'
@@ -519,9 +520,7 @@ export const chatBody = (
                                         session: cur.session.id,
                                         id,
                                         deliver: false,
-                                      }).then(() =>
-                                        setText((was) => (was.trim() ? `${was.trimEnd()}\n\n${text}` : text)),
-                                      ),
+                                      }).then(() => setText((was) => atEnd(was, text))),
                                     ),
                                 }}
                               >

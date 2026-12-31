@@ -7,7 +7,7 @@ import { SPIN } from '../client/clock.ts'
 import { summary, tokens } from '../client/format.ts'
 import { MARK_LOOK, usd, agentName } from '../client/look.ts'
 import { type StatusField } from '../client/prefs.ts'
-import { ctxLevel, ctxPct, MARKS, type Mark } from '../client/store.ts'
+import { ctxLevel, ctxPct, ESC_AGAIN, MARKS, type Mark } from '../client/store.ts'
 import { span } from '../client/time.ts'
 import { t, tn, type MsgKey } from '../i18n/index.ts'
 import {
@@ -398,8 +398,7 @@ const forCtx = (table: Binding[], ctx: Ctx) => [
 // to a key; a printable key no verb takes opens the composer with it. Esc: interrupt a running turn, else from a list
 // back to the composer, else (a draft) esc again within ESC_AGAIN clears it (a popup's esc is the popup's). ^c clears
 // a draft on screen from any focus, else asks for a second ^c within QUIT_AGAIN to quit.
-export const ESC_AGAIN = 1000,
-  QUIT_AGAIN = 2000
+export const QUIT_AGAIN = 2000
 export interface Mode {
   escAt: number
   quitAt: number

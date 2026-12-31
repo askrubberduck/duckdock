@@ -715,6 +715,7 @@ export function App({ deps }: { deps: AppDeps }) {
     laneBump: chat.laneBump,
     pending: chat.pending,
     quest: chat.quest,
+    queueBack: actsChat.queueBack,
     exit: actsNav.exit,
     move: actsNav.move,
     popKey: popk.popKey,

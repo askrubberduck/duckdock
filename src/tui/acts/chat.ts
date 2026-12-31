@@ -2,7 +2,7 @@ import { homedir } from 'node:os'
 
 import { traitsOf } from '../../agents.ts'
 import { boxesOn } from '../../client/box/box.ts'
-import { readBack, takenBack } from '../../client/chat/attach.ts'
+import { readBack, takenBack, takeQueued } from '../../client/chat/attach.ts'
 import { archiveFinished, type ChildRow } from '../../client/chat/child-list.ts'
 import { asidesOf, parentOf, reviewedOf } from '../../client/chat/children.ts'
 import { handoffOf } from '../../client/chat/handoff.ts'
@@ -306,7 +306,7 @@ export function chatActs(m: ChatActsModel) {
         }),
       )
     // its delete/clear asks first, over the queue's list: the list shows the queue as it is now
-    if (action !== 'delete' && action !== 'clear') return void go()
+    if (action !== 'delete' && action !== 'clear') return go()
     setPop((p) => ({
       k: 'choose',
       text: t(action === 'clear' ? 'queue.clearAsk' : 'queue.deleteAsk'),
@@ -315,6 +315,8 @@ export function chatActs(m: ChatActsModel) {
       ...(p && { up: p }),
     }))
   }
+  const queueBack = (press: { held: boolean; empty: boolean }) =>
+    !!cur && takeQueued(cur, press, (id) => queueAct(id, 'edit'))
   const lostHere = cur ? shared.lost.filter((x) => x.key === cur.key) : []
   // An event's part not shown (session.dump) in the host's pager, the TUI suspended.
   const dump = (seq: number) => {
@@ -442,6 +444,19 @@ export function chatActs(m: ChatActsModel) {
       notify(t('tui.unread.none'))
     },
   }
-  return { review, copyTo, planTo, lostHere, dump, usageLimit, resumeLimit, openQueue, openSubs, queueAct, ACT }
+  return {
+    review,
+    copyTo,
+    planTo,
+    lostHere,
+    dump,
+    usageLimit,
+    resumeLimit,
+    openQueue,
+    openSubs,
+    queueAct,
+    queueBack,
+    ACT,
+  }
 }
 export type ChatActs = ReturnType<typeof chatActs>
