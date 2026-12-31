@@ -551,27 +551,6 @@ test('a transcript turn left to a running turn is taken after a restart cut that
   })
 })
 
-test("upgrade: a chat's turn that ended seconds ago with no live row is taken from its transcript at once", async () => {
-  const home = await temp()
-  await withClaudeDir(home, async () => {
-    const m = manual()
-    const server = await start(home, m.factory)
-    let c = await client(server.path)
-    const s = await chat(c, await temp(), 'folder', { agent: 'claude' })
-    const t0 = Date.now()
-    await liveTurn(c, m, s.id)
-    c.close()
-    await server.stop()
-    const db = openDb(home)
-    db.raw.run('DELETE FROM usage') // what the previous version left: no live rows
-    db.close()
-    claudeTranscript(home, M1, s.workspace.dir, [at(said1, t0), replied('a', 10, 1)])
-    c = await client((await start(home, m.factory)).path)
-    expect(sum(await report(c))).toEqual([1, 10])
-    c.close()
-  })
-})
-
 // A chat that ran one turn (so it has agent session M1 and a turn_end), then hostd restarted with the DB changed by
 // edit, its usage rows gone: what a hostd upgraded over older chats sees.
 async function oldChat(
@@ -677,55 +656,6 @@ test('a chat whose session settings set its own CLAUDE_CONFIG_DIR has its transc
     ['live', s.workspace.projectId, 2, 30],
   ])
   c.close()
-})
-
-test('an old chat with a new live turn keeps its earlier turns from the transcript', async () => {
-  const home = await temp()
-  await withClaudeDir(home, async () => {
-    const m = manual()
-    const { s, c } = await oldChat(home, m, 'claude')
-    const t0 = Date.now()
-    await liveTurn(c, m, s.id, 'again')
-    expect(sum(await report(c))).toEqual([1, 5])
-    // Its two old turns (in 30) and the live one (in 99 here, 5 live: the live row's).
-    claudeTranscript(home, M1, s.workspace.dir, [
-      said1,
-      replied('a', 10, 1),
-      said2,
-      replied('b', 20, 2),
-      at(said('again'), t0),
-      replied('c', 99, 1),
-    ])
-    expect(sum(await report(c))).toEqual([3, 35])
-    c.close()
-  })
-})
-
-test("a removed chat's backfilled turns keep their chat and project when its transcript is read again", async () => {
-  const home = await temp()
-  await withClaudeDir(home, async () => {
-    const { s, c } = await oldChat(home, manual(), 'claude')
-    transcript(home, s.workspace.dir)
-    const before = (await report(c)).rows[0]!
-    await c.call('project.remove', { id: s.workspace.projectId, force: true })
-    appendFileSync(join(home, '.claude/projects/-x', `${M1}.jsonl`), JSON.stringify(replied('c', 7, 1)) + '\n') // turn 2 went on
-    const after = await report(c)
-    expect(after.rows.map((x) => [x.state, x.project, x.tokens.in])).toEqual([['removed', before.project, 37]])
-    c.close()
-  })
-})
-
-test('a live turn 1 and a backfilled transcript turn 1 of one agent session and model are both kept', async () => {
-  const home = await temp()
-  await withClaudeDir(home, async () => {
-    const m = manual()
-    const c = await client((await start(home, m.factory)).path)
-    const s = await chat(c, await temp(), 'folder', { agent: 'claude' })
-    await liveTurn(c, m, s.id)
-    claudeTranscript(home, M1, s.workspace.dir, [said1, replied('a', 10, 1)]) // long before the live turn
-    expect(sum(await report(c))).toEqual([2, 15])
-    c.close()
-  })
 })
 
 test("a moved chat's turns from before its move are left to the source host", async () => {

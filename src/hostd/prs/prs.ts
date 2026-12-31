@@ -221,6 +221,13 @@ export function createPrs(o: {
     }
   }
 
+  // A PR's checks read now, for a chat that waits for them (hostd/alarms.ts).
+  async function checks(id: ProjectId, n: number) {
+    const h = settings.hostEnv(),
+      { f, cx } = on(db.mustProject(id), h.env)
+    return f.checks(cx, n).catch((e) => Promise.reject(hidden(e, h.secrets)))
+  }
+
   // autoArchiveOnMerge with no client listing PRs: the same cached listing every prPollMs, each project on its own
   // forge; an error is logged when it changes, not on every tick.
   const pollErrs = new Map<ProjectId, string>()
@@ -272,6 +279,7 @@ export function createPrs(o: {
     resolve: (p: Params<'pr.resolve'>) => prRun('pr.resolve', p, ({ f, cx }) => f.resolve(cx, p.thread, p.resolved)),
     rerun: prRerun,
     checkLog: prCheckLog,
+    checks,
     poll,
   }
 }

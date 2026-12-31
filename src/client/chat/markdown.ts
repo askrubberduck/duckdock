@@ -148,6 +148,7 @@ function block(items: Item[], m: ChatMeta): string[] {
 // Who wrote a user event: the human, else the chat, the feed post's author or the factory hostd relayed it from.
 function whoOf(e: Ev<'user'>) {
   const o = e.origin
+  if (e.alarm) return t('msg.alarm')
   if (!o) return t('export.you')
   if (o.kind === 'chat') return o.title
   if (o.kind === 'factory') return t('msg.factory')

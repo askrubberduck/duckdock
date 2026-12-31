@@ -359,7 +359,8 @@ Six group colours (`.tag`, an 8px square; `.t-1` … `.t-6`). A tag always sits 
 | `--tag-6` violet | #7a4fd0 | #b39cf0 |
 
 The tags also mark the source of a received message (`FROM_LOOK`). The feed is `#` in `--tag-6`. A chat is `✉` in
-`--tag-2`. A review is `◇` in `--tag-5`. The factory is `⚡` in the accent.
+`--tag-2`. A review is `◇` in `--tag-5`. The factory is `⚡` in the accent. The end of what the chat waited for is `◷`
+in `--tag-6`.
 
 ### 2.7 Chart series
 

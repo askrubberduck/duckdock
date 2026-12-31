@@ -9,8 +9,7 @@ import { join } from 'node:path'
 import { fake } from '../adapters/fake.ts'
 import { adapterOf } from '../adapters/index.ts'
 import { openDb } from '../hostd/db.ts'
-import { cleanup, client, commit, repo, settingsEnv, start, temp, waitStatus } from '../hostd/hostd-harness.ts'
-import { BOARD_RULES } from '../hostd/sessions/board.ts'
+import { cleanup, client, commit, repo, settingsEnv, start, temp, waitStatus, ins } from '../hostd/hostd-harness.ts'
 import { copyIgnored } from '../hostd/sessions/copy-ignored.ts'
 import { createSettings, readProjectFile } from '../hostd/settings/settings.ts'
 import {
@@ -45,9 +44,6 @@ import {
 afterEach(cleanup)
 
 const WRITING = STYLE_TEXT.askrubberduck
-
-// A chat's instructions: the settings' part, then the board's rules (hostd/sessions/turns.ts).
-const ins = (x: string) => `${x}\n\n${BOARD_RULES}`
 
 // hostd with an adapter that records what it was started with.
 async function hostd(adapter: AdapterFactory = fake, home?: string) {
@@ -267,7 +263,7 @@ test("style: askrubberduck by default, none prepends nothing, the project's over
   )
   expect(await start()).toBe(ins(STYLE_TEXT.askrubberduck))
   await h.call('settings.dock', { dock: { style: 'none' } })
-  expect(await start()).toBe(BOARD_RULES)
+  expect(await start()).toBe(ins('').trim())
   await h.call('settings.setLocal', { project: project.id, patch: { style: 'askrubberduck', prompt: 'be brief' } })
   expect(await start()).toBe(ins(`${STYLE_TEXT.askrubberduck}\n\nbe brief`))
   await h.call('settings.setLocal', { project: project.id, patch: { style: 'none' } })

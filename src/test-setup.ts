@@ -80,6 +80,8 @@ const { limits } = await import('./node/limits.ts')
 Object.assign(limits, {
   factoryTickMs: 250,
   automationTickMs: 100,
+  alarmTickMs: 50,
+  alarmChecksMs: 100,
   hubLeaveMs: 100,
   hubHandleMs: 500,
   prPollMs: 200,

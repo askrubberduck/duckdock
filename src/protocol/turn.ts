@@ -25,6 +25,8 @@ export const canDrain = (q: {
 // replace go on past it.
 export const atWork = (s: Pick<Session, 'status' | 'bg' | 'restartCuts'>) =>
   s.status === 'working' || !!s.bg || !!s.restartCuts
+// Its turn ended, but not its work: it goes on in the background, or something will wake it.
+export const goesOn = (s: Pick<Session, 'bg' | 'alarm'>) => !!s.bg || !!s.alarm
 // A chat archived itself (session.archive) or in an archived workspace: its agent is off, and it takes no send, tag,
 // wake, peer or Remote Control till restored.
 export const shelved = (s: { archivedAt?: number; workspace: { archivedAt?: number } }) =>

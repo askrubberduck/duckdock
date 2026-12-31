@@ -2,6 +2,7 @@
 import { t } from '../../i18n/index.ts'
 import {
   bareToolName,
+  goesOn,
   isSilent,
   LOOKED,
   type Session,
@@ -82,7 +83,7 @@ export function taskRow(host: string, s: Session | undefined): { state: TaskStat
       ? 'warn'
       : s.status === 'error'
         ? 'err'
-        : s.status === 'idle' && !s.bg && !s.pending
+        : s.status === 'idle' && !goesOn(s) && !s.pending
           ? 'ok'
           : 'run'
   const word =

@@ -244,7 +244,7 @@ export function createBotChats(o: {
       const s = talkOf(p.id)
       if (s)
         for (const x of [s, ...tasksOf(s.id)])
-          if (midTurn(x.status)) void sessions.interrupt({ session: x.id }).catch(() => {})
+          if (midTurn(x.status) || db.alarm(x.id)) void sessions.interrupt({ session: x.id }).catch(() => {})
       o.changed()
       return {}
     },

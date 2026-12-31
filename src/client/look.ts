@@ -193,6 +193,7 @@ export const FROM_LOOK = {
   board: { glyph: '#', tone: 'tag-6' },
   chat: { glyph: '✉', tone: 'tag-2' },
   review: { glyph: '◇', tone: 'tag-5' },
+  alarm: { glyph: '◷', tone: 'tag-6' }, // what the chat waited for came
 } as const
 // A board member's chat in the side list by its status: its glyph (TUI) and the app's row class, with its space.
 export const memberLook = (status: string) =>

@@ -1,9 +1,10 @@
 // A chat's subchats (protocol.ts session.start, tell, close): what the human's bounds let it start, and that each news of
 // a subchat reaches it once, by itself, when it is free. Scripted agents.
-import { afterEach, expect, test } from 'bun:test'
+import { afterEach, expect, setSystemTime, test } from 'bun:test'
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { Duration } from '../../lib/time.ts'
 import { spawnBounds, TYPESAFE_CREDIT_USD } from '../../protocol.ts'
 import type {
   Adapter,
@@ -17,9 +18,21 @@ import type {
   Workspace,
 } from '../../protocol.ts'
 import type { SpawnSettings } from '../../schema/settings.ts'
-import { cleanup, client, fakeFetch, repo, start, temp, until, waitStatus } from '../hostd-harness.ts'
+import {
+  cleanup,
+  client,
+  fakeFetch,
+  ghFixture,
+  prView,
+  repo,
+  start,
+  temp,
+  until,
+  waitStatus,
+} from '../hostd-harness.ts'
 
 afterEach(cleanup)
+const gh = ghFixture()
 // The host's gate model for spawn.native duckdock: a fake TypeSafe, which picks a task by the start's text.
 const routes = fakeFetch(/^http:\/\/route\.test\//, ({ body }) => {
   const choice = /say_hi/.test(body.state) ? 'quick' : /review the diff/.test(body.state) ? 'review' : null
@@ -841,4 +854,64 @@ test("spawn.tasks: the human's layers turn the matrix on for a project, a truste
   const v = await r.c.call<Result<'settings.get'>>('settings.get', { project: r.p.id })
   await r.c.call('settings.trust', { project: r.p.id, hash: v.trust!.hash })
   await expect(review()).rejects.toThrow('spawn.tasks')
+}, 30_000)
+
+test('session.wake: the end of the checks wakes a chat once, over a restart; a subchat answers after its wait for a time; Stop and a rewind end one', async () => {
+  const r = await rig()
+  const ci = (...checks: [string, string][]) =>
+    gh({
+      view: {
+        7: prView('feat', 'main', {
+          statusCheckRollup: checks.map(([name, conclusion]) => ({
+            __typename: 'CheckRun',
+            ...{ name, conclusion, status: conclusion ? 'COMPLETED' : 'IN_PROGRESS' },
+          })),
+        }),
+      },
+    })
+  await ci(['lint', 'SUCCESS'], ['test', ''])
+  const wake = (token: string, o: object) => r.c.call<Result<'session.wake'>>('session.wake', { token, ...o })
+  const me = await r.chat()
+  const none = await wake(me.token, { prs: [9] }).catch((e: Error) => e.message)
+  expect(none).toContain('the checks of #9 cannot be read')
+  expect((await wake(me.token, { prs: [7], note: 'merge it' })).checks).toEqual([{ pr: 7, state: 'pending' }])
+  r.end(me.ag)
+  await waitStatus(r.c, me.id, 'idle')
+  await r.again()
+  expect((await r.row(me.id)).alarm?.prs).toEqual([7])
+  await ci(['lint', 'SUCCESS'], ['test', 'SUCCESS'])
+  const woken = await until(() => r.agents.slice(1).find((a) => a.sends.length) ?? null, 10_000, 'the wake')
+  expect(woken.sends[0]).toContain('the checks ended.\n- #7: passed (2)\nYour note: merge it')
+  expect((await r.row(me.id)).alarm).toBeUndefined()
+  expect((await r.evs(me.id)).findLast((e) => e.type === 'user')).toMatchObject({ alarm: true, own: true })
+  const token = woken.o.mcp!.env.DUCKDOCK_MCP_TOKEN!
+  await ci(['test', 'FAILURE'], ['e2e', ''])
+  await wake(token, { prs: [7] })
+  r.end(woken)
+  await until(() => woken.sends[1] ?? null, 10_000, 'the failure')
+  expect(woken.sends[1]).toContain('- #7: failed: test; 1 still run')
+  // a subchat's answer is that of the turn after its wait, not of the turn that began it
+  const n = r.agents.length,
+    kidRow = await r.go(token),
+    kid = await r.taken(n)
+  await wake(kid.o.mcp!.env.DUCKDOCK_MCP_TOKEN!, { minutes: 30 })
+  r.end(kid, 'I wait')
+  r.end(woken)
+  await waitStatus(r.c, kidRow.id, 'idle')
+  setSystemTime(Date.now() + 31 * Duration.Minute)
+  try {
+    await until(() => kid.sends[1] ?? null, 10_000, 'the time')
+  } finally {
+    setSystemTime()
+  }
+  r.end(kid, 'it is ready')
+  await until(() => woken.sends[2] ?? null, 10_000, 'the answer')
+  expect(woken.sends[2]).toContain('it is ready')
+  r.end(woken)
+  await waitStatus(r.c, me.id, 'idle')
+  for (const [method, o] of [['session.interrupt'], ['session.rewind', { seq: 1 }]] as const) {
+    await wake(token, { minutes: 30 })
+    await r.c.call(method, { session: me.id, ...o })
+    expect((await r.row(me.id)).alarm).toBeUndefined()
+  }
 }, 30_000)

@@ -1,8 +1,10 @@
 // JSON-RPC methods of the session domain: name -> result (rpc/rpc.ts Methods).
 import type { BlobInfo, SessionId, TaskMeta } from '../../schema/params/params.ts'
 import type { SlashCommand, SubagentAnswer } from '../adapter.ts'
+import type { Alarm } from '../alarm.ts'
 import type { AgentKind } from '../base.ts'
 import type { Peer } from '../board.ts'
+import type { PullRequest } from '../pr.ts'
 import type { DiffStat, FileRef, ImageMime, ImageRef, MessageHit, Review, Session, SessionEvent } from '../session.ts'
 import type { SpawnBounds } from '../spawn.ts'
 import type { SessionStatus } from '../turn.ts'
@@ -176,6 +178,9 @@ export interface SessionMethods {
   // (done), timeoutSec passes (timeout), or the caller's turn ends or hostd stops (stopped). read's result then. done
   // takes that turn's news: it comes no more as a message.
   'session.wait': SessionMethods['session.read'] & { waited: 'done' | 'timeout' | 'stopped' }
+  // wake: hostd sends the chat a message once the checks of prs ended or minutes passed, whichever is first. It replaces
+  // the chat's last one; with neither, it only ends that. checks: those of prs now, null: none yet.
+  'session.wake': { alarm?: Alarm; checks: { pr: number; state: PullRequest['checks'] }[] }
   'session.read': {
     id: SessionId
     title: string

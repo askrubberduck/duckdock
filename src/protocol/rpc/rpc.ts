@@ -69,6 +69,7 @@ export const AGENT_METHODS = [
   'session.options',
   'session.read',
   'session.wait',
+  'session.wake',
   'session.subagent',
   'session.denied',
   'session.review',

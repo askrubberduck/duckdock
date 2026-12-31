@@ -90,6 +90,7 @@ test('every agent method refuses malformed params by path, before its handler; a
     'session.peers',
     'session.options',
     'session.review_read',
+    'session.wake',
     'kit.agent_list',
     'mcp.agent_list',
     'helper.agent_look',

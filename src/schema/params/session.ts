@@ -2,7 +2,7 @@
 import { z } from 'zod'
 
 import { HANDLE } from '../../lib/ducks.ts'
-import { MAX_WAIT_SEC, type Method } from '../../protocol.ts'
+import { ALARM_CHECKS_MIN, ALARM_MAX_MIN, ALARM_NOTE, ALARM_PRS, MAX_WAIT_SEC, type Method } from '../../protocol.ts'
 import { bool, boxChoice, isStr, oneOf, rule, str, typed, upTo } from '../settings.ts'
 import {
   MAX_SEND,
@@ -207,6 +207,22 @@ export const SESSION_PARAMS = {
     timeoutSec: typed(z.int, `an integer of 1 to ${MAX_WAIT_SEC}`, (v) => v >= 1 && v <= MAX_WAIT_SEC)
       .describe(`Seconds to wait, at most ${MAX_WAIT_SEC} (the default)`)
       .optional(),
+  }),
+  'session.wake': P({
+    ...token,
+    minutes: typed(z.number, `a number of 1 to ${ALARM_MAX_MIN}`, (v) => v >= 1 && v <= ALARM_MAX_MIN)
+      .describe(
+        `Wake after so many minutes, 1 to ${ALARM_MAX_MIN}. With prs: the longest wait, ${ALARM_CHECKS_MIN} if unset`,
+      )
+      .optional(),
+    prs: z
+      .array(posInt)
+      .min(1, `must be 1 to ${ALARM_PRS} numbers`)
+      .max(ALARM_PRS, `must be 1 to ${ALARM_PRS} numbers`)
+      .describe('Numbers of pull requests: wake once the checks of all of them ended, or one failed')
+      .optional(),
+    repo: str.describe('With prs, in a task of several repositories: the folder of theirs').optional(),
+    note: chars(1, ALARM_NOTE).describe('What to do then. It comes back to you with the message').optional(),
   }),
   'session.subagent': P({
     ...token,

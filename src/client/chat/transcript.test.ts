@@ -839,6 +839,7 @@ test('turn line: what the line at the transcript end shows', () => {
     [[{ status: 'needs-approval', planSeq: 4 }, true], { k: 'ask', plan: true }],
     [[{ status: 'needs-approval' }, false], { k: 'off' }],
     [[{ status: 'idle', bg: 2 }, true], { k: 'bg', n: 2 }],
+    [[{ status: 'idle', alarm: { at: 5, prs: [7] } }, true], { k: 'bg', n: 0, alarm: { at: 5, prs: [7] } }],
   ]
   for (const [args, want] of cases) expect(turnLine(...args)).toEqual(want)
 })

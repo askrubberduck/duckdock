@@ -21,6 +21,7 @@ import {
   collapse,
   foldThreads,
   openKey,
+  alarmText,
   turnLine,
   type TurnLine,
   callsInView,
@@ -225,7 +226,8 @@ function TurnStatus({
             </button>
           </>
         )}
-        {line.k === 'bg' && ` · ${tn('turn.bg', line.n)}`}
+        {line.k === 'bg' && line.n > 0 && ` · ${tn('turn.bg', line.n)}`}
+        {line.k === 'bg' && line.alarm && ` · ${alarmText(line.alarm)}`}
         {line.k === 'work' && turnStat && turnStat.stat.length > 0 && (
           <>
             {' · '}

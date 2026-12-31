@@ -10,8 +10,8 @@ import type { Sessions } from '../sessions/sessions.ts'
 // no message waiting or undelivered (Session.pending: a hold start's too) or queued, and none the factory line needs (named).
 export const prunable = (
   s: Pick<Session, 'status' | 'pending'>,
-  { bg, named, queued = false }: { bg: number; named: boolean; queued?: boolean },
-) => settled(s.status) && !s.pending && !queued && !bg && !named
+  { goes, named, queued = false }: { goes: boolean; named: boolean; queued?: boolean },
+) => settled(s.status) && !s.pending && !queued && !goes && !named
 
 export function createPrune({
   db,
@@ -22,7 +22,7 @@ export function createPrune({
   named,
 }: {
   db: ReturnType<typeof openDb>
-  sessions: Pick<Sessions, 'bgOf' | 'dropFiles' | 'workspaceExpire'>
+  sessions: Pick<Sessions, 'onGoing' | 'dropFiles' | 'workspaceExpire'>
   once: Pick<Once, 'prune'>
   keepMs: () => number // retentionDays, read at each run; Infinity: kept for good
   archivedDays: () => number | undefined // read at each run; undefined: kept for good
@@ -42,7 +42,7 @@ export function createPrune({
       const s = db.get(id)
       if (
         s
-        && prunable(s, { bg: sessions.bgOf(id), named: named(id), queued: db.queued(id).length > 0 })
+        && prunable(s, { goes: sessions.onGoing(id), named: named(id), queued: db.queued(id).length > 0 })
         && db.dropEvents(id, before)
       )
         sessions.dropFiles(s)

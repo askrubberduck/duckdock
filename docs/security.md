@@ -92,6 +92,9 @@ send, approve, deliver, trust, merge. hostd refuses them.
 - A process that hostd cannot identify counts as an agent: it gets the agent's methods only.
 - Each chat has its own token for duckdock's MCP server. hostd gives it to that server, or puts it in a file that
   only you can read. It never goes on a command line. A stopped agent's token is void.
+- A chat can wait for the checks of pull requests (`src/hostd/alarms.ts`). hostd reads them with the host's sign-in and
+  asks nobody. The chat names only the PR's number: hostd reads the repositories of the chat's own workspace alone. The
+  chat gets the names of the checks and their states, marked as untrusted data.
 
 **Known limit** (`src/hostd/peer.ts`): a process of your user can detach from hostd, with a double fork, `launchd`,
 `cron` or `ssh localhost`. It is then not under hostd, so it passes as you. Only a separate OS user or an OS sandbox

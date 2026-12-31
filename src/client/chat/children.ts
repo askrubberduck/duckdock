@@ -1,6 +1,6 @@
 // A chat's children (one rule for hostd's links, the app and the TUI): its checkers (Session.reviewOf, itemReviewOf),
 // subchats (Session.parent), asides (/btw) and its agent's subagents (Session.tasks), and which chats get a tab.
-import { midTurn, type ProjectId, type Session, type Workspace } from '../../protocol.ts'
+import { goesOn, midTurn, type ProjectId, type Session, type Workspace } from '../../protocol.ts'
 import type { HostState } from '../types.ts'
 
 // A checker: a review's reviewer chat or the factory's reviewer; checkOf names the chat it checks.
@@ -61,7 +61,7 @@ export function workProjects(h: Pick<HostState, 'workspaces'>, w: Pick<Workspace
 // a first task held for Deliver.
 export const subchatAsks = (s: Session) => s.status === 'needs-approval' || !!s.pending
 export const runningSubs = (h: Pick<HostState, 'sessions'>, id: string) =>
-  subchatsOf(h, id).filter((s) => s.child && (midTurn(s.status) || !!s.bg || !!s.pending))
+  subchatsOf(h, id).filter((s) => s.child && (midTurn(s.status) || goesOn(s) || !!s.pending))
 // A chat's live asides (/btw), oldest first: the cards under its transcript.
 export const asidesOf = (h: Pick<HostState, 'sessions'>, id: string) =>
   h.sessions.filter((s) => isAsideOf(s, id) && !s.archivedAt)

@@ -5,6 +5,7 @@ import {
   isAcpId,
   type SessionId,
   LIVE_CAP,
+  goesOn,
   midTurn,
   settled,
   type AgentId,
@@ -292,7 +293,7 @@ const sessionMark = (s: Session, unread: boolean) =>
         ? 'working'
         : s.status,
     unread,
-    !!s.bg,
+    goesOn(s),
   )
 export const chatMark = (host: string, s: Session) => sessionMark(s, unreadOf(key(host, s.id), s))
 
@@ -485,9 +486,9 @@ export function flushSeen() {
 }
 
 // What interrupt stops (app Stop and ., TUI esc): a turn under way, one asking too, the agent's background work
-// (Session.bg), or a shell the chat runs (session.shell).
-export function canInterrupt(k: Key, s: Pick<Session, 'status' | 'bg'>) {
-  if (midTurn(s.status) || s.bg) return true
+// (Session.bg), what it waits for (Session.alarm), or a shell the chat runs (session.shell).
+export function canInterrupt(k: Key, s: Pick<Session, 'status' | 'bg' | 'alarm'>) {
+  if (midTurn(s.status) || goesOn(s)) return true
   const evs = state.events.get(k) ?? [],
     ended = new Set(evs.flatMap((e) => (e.type === 'shell_end' ? [e.id] : [])))
   return evs.some((e) => e.type === 'shell' && !ended.has(e.id))

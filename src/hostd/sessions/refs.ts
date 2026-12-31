@@ -5,6 +5,7 @@ import { statSync } from 'node:fs'
 import { capRedacted } from '../../lib/redact.ts'
 import { liveIn, refNames, refsBlock, refsIn, taggable, type Session } from '../../protocol.ts'
 import { unfence, unfenced } from '../../protocol/handoff.ts'
+import { human } from './approval-review.ts'
 import { attr } from './frame.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
@@ -76,10 +77,10 @@ export function createReferences({ db, redact, mcp }: Deps, mods: () => Ctx) {
     return found.length ? refsBlock(found) : ''
   }
   // The human's calls of bots in this chat since their last message to its agent, with what the bots answered. A command
-  // or a relay carries none, so it does not count.
+  // or a message not theirs carries none, so it does not count.
   const botsText = (s: Session) => {
     let last = db.lastEvent(s.id, 'user')
-    while (last && (last.origin || last.relay || last.text.startsWith('/'))) last = db.lastEvent(s.id, 'user', last.seq)
+    while (last && (!human(last) || last.text.startsWith('/'))) last = db.lastEvent(s.id, 'user', last.seq)
     const said = db
       .events(s.id, last?.seq ?? 0)
       .flatMap((e) =>

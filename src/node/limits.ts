@@ -31,6 +31,9 @@ export const limits = {
   automationForgeMs: 1 * Duration.Minute, // how often a repository of GitHub or GitLab is asked for news (hostd/automation/forge.ts)
   automationCheckMs: 10 * Duration.Minute, // an automation's check's cap
   automationRunMs: 1 * Duration.Hour, // and its command's
+  alarmTickMs: 5000, // how often hostd looks at what chats wait for (hostd/alarms.ts); read at start
+  alarmChecksMs: 30_000, // how often it reads the checks of a PR that one waits for
+  alarmNoneMs: 5 * Duration.Minute, // a PR with no check for so long has none
   notesQuietMs: 30 * Duration.Minute, // how long a talk is quiet before its look back (hostd/notes/look.ts)
   offersTickMs: 10 * Duration.Minute, // how often the foreman looks whether a proposal of its own is due (hostd/factory/offers.ts); read at start
   notesTickMs: 1 * Duration.Minute, // how often the quiet ones are looked for; read at start

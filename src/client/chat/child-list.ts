@@ -4,7 +4,7 @@
 // running.ts has them.
 import { t, tn, type MsgKey } from '../../i18n/index.ts'
 import { flights } from '../../lib/cache.ts'
-import { midTurn, ranModel, type BgTask, type Session, type SessionEvent } from '../../protocol.ts'
+import { goesOn, midTurn, ranModel, type BgTask, type Session, type SessionEvent } from '../../protocol.ts'
 import { tokens } from '../format.ts'
 import { hideSubs } from '../scope.ts'
 import { isAgentTool } from '../store.ts'
@@ -37,7 +37,7 @@ type ChildGroup = { kind: 'subs' | 'agents' | 'checks'; rows: ChildRow[] }
 
 // A chat child's state: it asks (an approval, a first task held for Deliver), failed, works, or is done.
 const sessionState = (s: Session): ChildState =>
-  subchatAsks(s) ? 'asks' : s.status === 'error' ? 'failed' : midTurn(s.status) || s.bg ? 'running' : 'done'
+  subchatAsks(s) ? 'asks' : s.status === 'error' ? 'failed' : midTurn(s.status) || goesOn(s) ? 'running' : 'done'
 const stateOf = (status: BgTask['status']): ChildState =>
   status === 'running' ? 'running' : status === 'failed' ? 'failed' : 'done'
 

@@ -24,7 +24,7 @@ export interface Note {
 export const noteArrow = (n: Note) => (n.out ? '→' : '←')
 
 // A message hostd sent the chat, not the human's.
-export function originNote(o: UserOrigin): Note {
+function originNote(o: UserOrigin): Note {
   const base = { ...FROM_LOOK[o.kind], text: o.body }
   switch (o.kind) {
     case 'factory':
@@ -72,6 +72,10 @@ export function originNote(o: UserOrigin): Note {
       }
   }
 }
+
+// A user event that is not the human's words, as its note; undefined: theirs.
+export const noteOfUser = (e: Ev<'user'>): Note | undefined =>
+  e.origin ? originNote(e.origin) : e.alarm && { ...FROM_LOOK.alarm, label: t('msg.alarm'), text: e.text }
 
 // Another chat's message that waits for the human.
 export const heldNote = (e: Ev<'message'>): Note => ({

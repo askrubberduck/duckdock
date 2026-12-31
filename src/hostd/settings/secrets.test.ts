@@ -26,17 +26,13 @@ import {
 import { asProjectId } from '../../protocol/ids.ts'
 import { ENV_ONLY_HOST } from '../../schema/settings.ts'
 import { openDb } from '../db.ts'
-import { cleanup, client, readBlob, repo, settingsEnv, start, temp, until, waitStatus } from '../hostd-harness.ts'
-import { BOARD_RULES } from '../sessions/board.ts'
+import { cleanup, client, readBlob, repo, settingsEnv, start, temp, until, waitStatus, ins } from '../hostd-harness.ts'
 import { secretLayers, secretStore } from './secrets.ts'
 import { createSettings } from './settings.ts'
 
 afterEach(cleanup)
 
 const WRITING = STYLE_TEXT.askrubberduck
-
-// A chat's instructions: the settings' part, then the board's rules (sessions/turns.ts).
-const ins = (x: string) => `${x}\n\n${BOARD_RULES}`
 
 // hostd with an adapter that records what it was started with.
 async function hostd(adapter: AdapterFactory = fake, home?: string) {

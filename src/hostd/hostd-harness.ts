@@ -64,6 +64,8 @@ import { openDb } from './db.ts'
 import { pulses } from './factory/factory.ts'
 import { createFactoryStore, type Out } from './factory/store/store.ts'
 import { startServer } from './server/server.ts'
+import { WAKE_RULES } from './sessions/agent.ts'
+import { BOARD_RULES } from './sessions/board.ts'
 // Every built-in class's reviewers: n (0: no review, a built commit goes straight to pr).
 export const seats = (n: number) => ({
   classes: { light: { reviewers: n }, standard: { reviewers: n }, deep: { reviewers: n } },
@@ -161,6 +163,9 @@ export async function repo(files: Record<string, string> = {}, d?: string): Prom
   await git(d, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'])
   return d
 }
+
+// A chat's instructions: the settings' part, then the board's and the wait's rules (sessions/agent.ts).
+export const ins = (x: string) => `${x}\n\n${BOARD_RULES}\n\n${WAKE_RULES}`
 
 // usage: every agent's agent.usage (the factory's provider probe), else the real one's. login: codex's sign-in.
 export async function start(home: string, factory: AdapterFactory = fake, usage?: ListUsage, login?: AgentLogin) {

@@ -4,6 +4,7 @@ import type { HelperId } from '../schema/params/base.ts'
 import type { AskOption, ParamsOf, ProjectId, SessionId, WorkspaceId } from '../schema/params/params.ts'
 import type { BoxChoice, DockSettings, GateConfig, HostSettings } from '../schema/settings.ts'
 import type { ChannelPick, McpTrouble, NativeAt } from './adapter.ts'
+import type { Alarm } from './alarm.ts'
 import type { AgentId } from './base.ts'
 import type { FactoryNote, PostAuthor, PostId } from './board.ts'
 import type { FactoryCriterion } from './factory/item.ts'
@@ -459,6 +460,7 @@ export type AgentEvent =
       automation?: true // the human's words that an automation sent
       own?: true // beside automation: a bot's look, time or event sent it, so the words are not the human's
       bot?: true // the human's own, through a messenger bot
+      alarm?: true // beside own: what the chat waited for came (Session.alarm)
       planFrom?: SessionId
       planTitle?: string
       planComment?: string
@@ -827,6 +829,8 @@ export interface Session {
   // Background work the agent runs now: the most of its running tasks and its own count ('background' event), which
   // covers kinds without task events. Absent: none.
   bg?: number
+  // What wakes the chat after its turn (the agent's wake_me). hostd's restart keeps it; the human's Stop ends it.
+  alarm?: Alarm
   // Waiting on the human, with what a hostd restart would not keep: a secret question (openAsks drops it), or another
   // tool call of the turn still running (a subagent's, say). Absent: none, or the wait survives a restart.
   restartCuts?: true
