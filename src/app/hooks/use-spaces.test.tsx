@@ -20,13 +20,17 @@ test("a terminal's page stays while its host is away, while a busy program is as
   let up = (_: string[]) => {}
   let answer: (v: unknown) => void = () => {}
   const asked: unknown[] = []
-  const client = { call: () => new Promise((ok, no) => (answer = (v) => (v instanceof Error ? no(v) : ok(v)))) }
+  const calls: unknown[] = []
+  const call = (...a: unknown[]) => (
+    calls.push(a),
+    new Promise((ok, no) => (answer = (v) => (v instanceof Error ? no(v) : ok(v))))
+  )
   function Probe() {
     const [names, set] = useState(['a'])
     const [screen, setScreen] = useState<Screen | null>(null)
     up = set
     m = useSpaces({
-      client,
+      client: { call },
       hosts: ['a', 'b'].map((name) => ({ name, connected: names.includes(name) })),
       curHost: 'a',
       tabs: [],
@@ -34,6 +38,7 @@ test("a terminal's page stays while its host is away, while a busy program is as
       setScreen,
       leaveScreen: (when: (s: Screen) => boolean) => setScreen((s) => (s && when(s) ? null : s)),
       setDialog: (d: unknown) => void asked.push(d),
+      arrived: (...a: unknown[]) => void asked.push(a),
     } as never)
     return <text>x</text>
   }
@@ -84,6 +89,17 @@ test("a terminal's page stays while its host is away, while a busy program is as
   expect(await step(() => m.acts.exit(pane, 3))).toBe(pane)
   expect(m.ended(pane)).toBe(true)
   expect(await step(() => m.acts.close(pane))).toBeNull()
+
+  // dragged beside a chat of a workspace: its host's alone, the place it was dropped at
+  await step(() => list([{ ...row, id: 'y', n: 2 }]))
+  await step(() => m.drag.drag('shell:a/y'))
+  expect(['a', 'b'].map(m.drag.canSend)).toEqual([true, false])
+  const at = { to: 'chat:a/c', after: true },
+    ws = { id: 'w' } as never
+  await step(() => m.drag.send(ws, at))
+  expect(calls.at(-1)).toEqual(['a', 'term.move', { n: 2, to: 'w' }])
+  await step(() => answer({ n: 5 }))
+  expect(asked.at(-1)).toEqual(['a', ws, 5, at])
   s.renderer.destroy()
   await scope.emit('hosts.reset')
 })

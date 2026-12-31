@@ -34,7 +34,10 @@ export function useDockPanel({
   setTick: Dispatch<SetStateAction<number>>
   setSeen: Dispatch<SetStateAction<number>>
   setDialog: SetDialog
-  panes: Pick<Panes, 'inMain' | 'setView' | 'show' | 'foldDock' | 'putBeside' | 'shown' | 'rightOpen' | 'toggleSide'>
+  panes: Pick<
+    Panes,
+    'inMain' | 'setView' | 'show' | 'foldDock' | 'putBeside' | 'putTab' | 'shown' | 'rightOpen' | 'toggleSide'
+  >
   layout: Pick<ReturnType<typeof useLayout>, 'phone' | 'tablet' | 'drawers' | 'setUnfold'>
 }) {
   const dock = useDock(
@@ -54,7 +57,9 @@ export function useDockPanel({
     // '': the phone's list of terminals, which is no pane
     (p, beside) => {
       unfoldSide()
-      if (p && beside && !phone) panes.putBeside(p, beside.to, beside.side)
+      if (p && beside && !phone)
+        if ('side' in beside) panes.putBeside(p, beside.to, beside.side)
+        else panes.putTab(p, beside.to, beside.after)
       else if (p) panes.show(p)
       else if (phone) panes.foldDock(false)
     },

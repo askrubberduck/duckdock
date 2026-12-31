@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // A space's page: its terminals in groups (layout/split.tsx), each group its tabs over the one it shows. A phone has one
 // group of all of them. Every terminal opened stays mounted while its host lists it, on whatever page.
-import { type ReactNode, useEffect, useRef } from 'react'
+import { type HTMLAttributes, type ReactNode, useEffect, useRef } from 'react'
 
 import { type Group, groupOf, isGroup, type Layout, panesOf } from '../../client/layout.ts'
 import { termRuns } from '../../client/look.ts'
@@ -9,7 +9,7 @@ import { shellHost } from '../../client/spaces.ts'
 import { t } from '../../i18n/index.ts'
 import type { Spaces } from '../hooks/use-spaces.ts'
 import { termMenu } from '../items/spaces.ts'
-import { dragTab, Drop, dropBeside, PaneHosts, Slot, SplitView } from '../layout/split.tsx'
+import { dragTab, Drop, dropMark, PaneHosts, rowDrop, Slot, SplitView } from '../layout/split.tsx'
 import type { MenuOn } from '../overlay.ts'
 import { termPane } from '../panes/registry.tsx'
 import { Rename } from '../sidebar/row.tsx'
@@ -51,8 +51,7 @@ export function SpacePage({ m, nav, phone, menuOn }: { m: Spaces; nav?: ReactNod
           save={async (v) => acts.rename(pane, v)}
         />
       )
-    const x = m.term(pane),
-      drop = dropBeside(pane, drag.over, drag.overTab, drag.tab)
+    const x = m.term(pane)
     return (
       <Tab
         key={pane}
@@ -62,8 +61,8 @@ export function SpacePage({ m, nav, phone, menuOn }: { m: Spaces; nav?: ReactNod
         close={() => acts.close(pane)}
         closeLabel={t('term.end')}
         {...menuOn(() => menu(pane))}
-        {...(!phone && { ...dragTab(pane, drag.drag), ...drop.on })}
-        className={[drop.mark, x && termRuns(x) && !m.offline(pane) && 'run'].filter(Boolean).join(' ')}
+        {...(!phone && dragTab(pane, drag.drag))}
+        className={[dropMark(pane, drag.over), x && termRuns(x) && !m.offline(pane) && 'run'].filter(Boolean).join(' ')}
       >
         <TermLabel
           name={m.nameOf(pane)}
@@ -73,8 +72,9 @@ export function SpacePage({ m, nav, phone, menuOn }: { m: Spaces; nav?: ReactNod
       </Tab>
     )
   }
-  const tabs = (g: Group, className?: string) => (
-    <Tabs className={className}>
+  const drops = rowDrop(!!drag.carried, drag.overTab, drag.tab)
+  const tabs = (g: Group, o?: HTMLAttributes<HTMLDivElement>) => (
+    <Tabs {...o}>
       {g.panes.map((p) => tab(p, g))}
       <IconButton
         icon="plus"
@@ -93,9 +93,12 @@ export function SpacePage({ m, nav, phone, menuOn }: { m: Spaces; nav?: ReactNod
         data-on={picked || undefined}
       >
         {alone ? (
-          tabs(g, 'px-4')
+          tabs(g, { className: 'px-4', ...drops })
         ) : (
-          <div className={picked ? 'bar' : 'bar chrome'}>
+          <div
+            className={picked ? 'bar' : 'bar chrome'}
+            {...drops}
+          >
             {tabs(g)}
             <IconButton
               icon="maximize"

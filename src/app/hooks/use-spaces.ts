@@ -48,6 +48,7 @@ import { offHosts, terminals } from '../shared-prefs.ts'
 import * as shared from '../shared.ts'
 import { saidOn } from '../term/calls.tsx'
 import { useDragged } from './use-pane-drag.ts'
+import type { Panes } from './use-panes.ts'
 import { DYING_MS } from './use-term-list.ts'
 
 // A dock's terminal: where it is, and its row in the host's list (none: started a moment ago, not listed yet).
@@ -72,7 +73,7 @@ export function useSpaces({
   closeTab,
   patchTab,
   guest,
-  endDrag,
+  guestDrag,
   arrived,
 }: {
   client: WsClient
@@ -88,8 +89,9 @@ export function useSpaces({
   closeTab: TabActs['closeTab']
   patchTab: TabActs['patchTab']
   guest: DockTerm | undefined // the dock's tab that drags
-  endDrag: () => void // its drag, dropped here
-  arrived: (host: string, ws: Workspace, n: number) => void // a terminal of here is the workspace's now
+  guestDrag: Pick<Panes, 'over' | 'overTab' | 'drag'> // its drag
+  // a terminal of here is the workspace's now, at its place there
+  arrived: (host: string, ws: Workspace, n: number, at?: Spot) => void
 }) {
   const may = terminals()
   // no longer allowed here (a paired device): its page goes
@@ -190,7 +192,7 @@ export function useSpaces({
   const mine = dragged && (isShell(dragged) ? dragged : single(rows.find((r) => rowKey(r.id) === dragged)))
   const carried = mine || (guest && shellPane(guest.host, guest.row ?? guest))
   const drop = (ops: (pane: string) => Op[]) => {
-    if (guest) return void (endDrag(), acts.fetch(guest, ops))
+    if (guest) return void (guestDrag.drag?.(null), acts.fetch(guest, ops))
     drag(null) // its tab may be gone by now (moved), so it never sees its dragend
     if (!carried) return
     write(ops(carried))
@@ -351,14 +353,14 @@ export function useSpaces({
         setOwn((o) => ({ ...o, [pane]: { ...o[pane]!, row: { ...x.row, label: name || undefined } } }))
       else void label(x.host, x.row.n, name)
     },
-    // into a workspace of its host
-    send: async (pane: string, ws: Workspace) => {
+    // into a workspace of its host; at: beside a pane there
+    send: async (pane: string, ws: Workspace, at?: Spot) => {
       const x = known.get(pane)
       const r = x && (await client.call(x.host, 'term.move', { n: x.row.n, to: ws.id }).catch(refused(x.host)))
       if (!r) return
       write(left(shared.shelf().spaces, pane, newId)) // the rows may have lost it: its attach ends first
       forget(pane)
-      arrived(x.host, ws, r.n)
+      arrived(x.host, ws, r.n, at)
     },
     fetch: async (x: DockTerm, put?: (pane: string) => Op[]) => {
       const pane = await fetch(x, put)
@@ -462,8 +464,8 @@ export function useSpaces({
     drag: {
       on: !!(dragged || guest),
       carried,
-      over,
-      overTab,
+      over: guest ? guestDrag.over : over,
+      overTab: guest ? guestDrag.overTab : overTab,
       drag,
       // on a group's body: an edge, or into its tabs
       can: (to: string, z: Side | 'centre') => {
@@ -474,11 +476,11 @@ export function useSpaces({
       group: (to: string, z: Side | 'centre') =>
         drop((p) => into(p, to, z === 'centre' ? { to, after: true } : { to, side: z })),
       tab: (to: string, after: boolean) => drop((p) => into(p, to, { to, after })),
-      // on a workspace's row: it takes a terminal of its host
+      // on a workspace's row or its page: it takes a terminal of its host
       canSend: (host: string) => !!mine && !own[mine]?.ended && shellHost(mine) === host,
-      send: (ws: Workspace) => {
+      send: (ws: Workspace, at?: Spot) => {
         drag(null)
-        if (mine) void acts.send(mine, ws)
+        if (mine) void acts.send(mine, ws, at)
       },
       // on a sidebar row: a terminal joins its space
       canJoin: (r: SpaceRow) => !!carried && rowOf(rows, carried) !== r,

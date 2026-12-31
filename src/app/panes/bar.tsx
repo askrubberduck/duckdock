@@ -24,7 +24,7 @@ import type { TabFile } from '../files/file-view.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import type { SidebarMenus } from '../items/sidebar.tsx'
 import { kbd } from '../keys.ts'
-import { dragTab, dropBeside } from '../layout/split.tsx'
+import { dragTab, dropMark, type rowDrop } from '../layout/split.tsx'
 import { DraftMark, hostSt, MarkGlyph } from '../marks.tsx'
 import type { MenuOn } from '../overlay.ts'
 import { PhoneChatSheet } from '../phone/chats.tsx'
@@ -70,6 +70,7 @@ export type BarModel = {
   add?: ReactNode // after its tabs, out of their scroll: a dock group's new terminal (layout/main-area.tsx)
   order?: string[] // the group's panes in their tab order (pinned chats first)
   over?: { to: string; after: boolean } | null // the tab a dragged pane would drop beside (usePanes over)
+  drops?: ReturnType<typeof rowDrop> // the lone group's row takes a dragged pane; a group's .bar does for the others
 }
 export type BarActions = {
   setView: Dispatch<SetStateAction<string>>
@@ -89,8 +90,6 @@ export type BarActions = {
   chatMenu: (r: Row) => MenuItems
   paneMenu?: (pane: string) => MenuItems // split and move (items/panes.ts), after a tab's own items
   dragPane?: (pane: string | null) => void // a tab dragged onto a group (layout/split.tsx dragTab)
-  overTab?: (to: string, after: boolean) => void // a dragged pane over a tab (usePanes overTab)
-  dropTab?: (to: string, after: boolean) => void // a dragged pane dropped beside a tab (usePanes dropTab)
   phoneTab?: (x: Exclude<PhoneTab, 'chat'>) => void // a phone's head: Diff, the right pane's Details (the panel) or Run (the dock), the screen
   back?: () => void // a phone's head: back to the chat from the right pane
 }
@@ -363,6 +362,7 @@ export const tabRow = (
     add,
     order,
     over,
+    drops,
   }: BarModel,
   {
     setView,
@@ -379,8 +379,6 @@ export const tabRow = (
     chatMenu,
     paneMenu,
     dragPane,
-    overTab,
-    dropTab,
   }: BarActions,
   className?: string,
 ) => {
@@ -388,12 +386,10 @@ export const tabRow = (
     all = wsTabs.find((x) => x.changes)
   // run: its program runs (the tab's green sweep)
   const more = (pane: string, run = false) => {
-    const drop = overTab && dropTab && dropBeside(pane, over, overTab, dropTab)
     return {
       ...(paneMenu && menuOn(() => paneMenu(pane))),
       ...dragTab(pane, dragPane),
-      ...drop?.on,
-      className: [drop?.mark, run && 'run'].filter(Boolean).join(' '),
+      className: [dropMark(pane, over), run && 'run'].filter(Boolean).join(' '),
     }
   }
   const chatItems = (c: Row) => {
@@ -403,7 +399,10 @@ export const tabRow = (
   let last = -1 // the sort key of the tab before (the order below)
   const d = lines(changes, wsRow)
   return (
-    <Tabs className={className}>
+    <Tabs
+      className={className}
+      {...drops}
+    >
       {[
         ...(chatsView || !chatHere ? [] : chats).map((c): [string, ReactNode] => {
           const m = chatMark(c.host.name, c.session)

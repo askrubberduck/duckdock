@@ -25,9 +25,11 @@ export function useDragged(there: (p: string) => boolean) {
     dragged,
     drag,
     over,
-    // over a tab of a row: the dragged pane would go before it, or after it
-    overTab: (to: string, after: boolean) =>
-      dragged && (over?.to !== to || over.after !== after) && setOver({ to, after }),
+    // over a tab of a row: the dragged pane would go before it, or after it; null: over none
+    overTab: (to: string | null, after: boolean) => {
+      if (to === null) setOver(null)
+      else if (dragged && (over?.to !== to || over.after !== after)) setOver({ to, after })
+    },
   }
 }
 

@@ -251,6 +251,7 @@ export function PaneHosts({ bodies, parked }: { bodies: [string, ReactNode][]; p
 let starting: ReturnType<typeof setTimeout> | undefined
 export const dragTab = (pane: string, set: ((p: string | null) => void) | undefined) =>
   set && {
+    'data-pane': pane,
     draggable: true,
     onDragStart: (e: DragEvent) => (
       (e.dataTransfer.effectAllowed = 'move'),
@@ -260,26 +261,33 @@ export const dragTab = (pane: string, set: ((p: string | null) => void) | undefi
     onDragEnd: () => (clearTimeout(starting), set(null)),
   }
 
-// The same tab as a place to drop a dragged pane before or after: the half of the tab under the pointer. mark: where it
-// would go.
-export const dropBeside = (
-  pane: string,
-  over: { to: string; after: boolean } | null | undefined,
-  overTab: (to: string, after: boolean) => void,
+// A tab row takes a dragged pane anywhere: before or after the tab under the pointer (data-pane on its button), its close
+// too; past the tabs, after the last. on: something it can take drags.
+export const rowDrop = (
+  on: boolean,
+  overTab: (to: string | null, after: boolean) => void, // null: it left the row
   drop: (to: string, after: boolean) => void,
 ) => {
-  const after = (e: DragEvent) => {
-    const r = e.currentTarget.getBoundingClientRect()
-    return e.clientX > r.left + r.width / 2
+  if (!on) return {}
+  const act = (then: typeof drop) => (e: DragEvent) => {
+    const tabs = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-pane]')].map((el) => ({
+      pane: el.dataset.pane!,
+      box: el.closest('.tab')!.getBoundingClientRect(),
+    }))
+    const at = tabs.findLast((x) => x.box.left <= e.clientX) ?? tabs[0]
+    if (!at) return
+    e.preventDefault()
+    then(at.pane, e.clientX > at.box.left + at.box.width / 2)
   }
   return {
-    mark: over?.to === pane ? (over.after ? 'drop-r' : 'drop-l') : undefined,
-    on: {
-      onDragOver: (e: DragEvent) => (e.preventDefault(), overTab(pane, after(e))),
-      onDrop: (e: DragEvent) => (e.preventDefault(), drop(pane, after(e))),
-    },
+    onDragOver: act(overTab),
+    onDragLeave: (e: DragEvent) => !e.currentTarget.contains(e.relatedTarget as Node) && overTab(null, false),
+    onDrop: act(drop),
   }
 }
+// Where it would go, as a class of the tab it is over.
+export const dropMark = (pane: string, over: { to: string; after: boolean } | null | undefined) =>
+  over?.to === pane ? (over.after ? 'drop-r' : 'drop-l') : undefined
 
 // Over a group's body for the time a tab drags (panes-split.html 3): an edge (a quarter of its side) puts the pane in a
 // new group there, the centre into this group; the zone under the pointer is drawn where the pane would go, as the
