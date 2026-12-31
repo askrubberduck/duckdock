@@ -70,6 +70,7 @@ test('no backend gives the model a tool: claude one turn with tools [] and no se
     abortController: new AbortController(),
   })
   expect(o).toMatchObject({ tools: [], maxTurns: 1, settingSources: [], persistSession: false, systemPrompt: 's' })
+  expect(o.verbatimPrompts).toBe(true) // the text is data: the CLI reads no file or command out of it
   expect(o.mcpServers).toBeUndefined()
   expect(o.permissionMode).toBeUndefined()
   for (const c of [{ agent: 'typesafe' }, { agent: 'typesafe', model: 'm' }] as const)

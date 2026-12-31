@@ -21,6 +21,7 @@ export const oneShotOptions = (o: {
   ...(o.fast && { settings: { fastMode: true } }),
   tools: [],
   maxTurns: 1,
+  verbatimPrompts: true, // the text is sent as written: nothing in it names a file or a command to the CLI
   settingSources: [],
   persistSession: false,
   systemPrompt: o.system,
