@@ -115,6 +115,7 @@ export type ComposerPaneActions = {
   switchModel: ChatActs['switchModel']
   interrupt: ChatActs['interrupt']
   histKey: ChatActs['histKey']
+  stopKey: ChatActs['stopKey']
   queueAct: ChatActs['queueAct']
   settings: OpenSettings
   mcpLogin: ToolActs['mcpLogin']
@@ -296,6 +297,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
     switchModel,
     interrupt,
     histKey,
+    stopKey,
     queueAct,
     settings,
     mcpLogin,
@@ -411,6 +413,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
           if (m.quest) document.querySelector<HTMLElement>('.q-card button.q-opt, .q-card .q-opt input')?.focus()
           return true // y / n / a or 1-9 answer from outside the text
         }
+        if (stopKey(e)) return true
         // Tab in an empty composer takes the agent's suggested next message (Session.suggestion), as in Claude Code
         const hint = cur.session.suggestion
         if (e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && hint && !e.currentTarget.value)

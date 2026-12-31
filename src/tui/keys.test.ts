@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { recall } from '../client/chat/transcript.ts'
 import { reopen } from '../client/last.ts'
-import { state } from '../client/store.ts'
+import { ESC_AGAIN, state } from '../client/store.ts'
 import { en } from '../i18n/en.ts'
 import { ru } from '../i18n/ru.ts'
 import type { Session } from '../protocol.ts'
@@ -15,7 +15,6 @@ import {
   SLASH,
   type Mode,
   dispatch,
-  ESC_AGAIN,
   keyId,
   KEYS,
   LISTS,

@@ -1,8 +1,15 @@
 // A message's attachments reach the host through blobs (blob.write, a chunk a call), so a message takes any number
 // of them and a file up to MAX_FILE_BYTES, not one frame's worth. A sent file comes back through a blob too
 // (session.file, then blob.read).
-import { type FileRef, type ImageMime, type ImageRef, MAX_MOVE_BYTES, type SessionId } from '../../protocol.ts'
-import type { Client } from '../types.ts'
+import {
+  type FileRef,
+  type ImageMime,
+  type ImageRef,
+  MAX_MOVE_BYTES,
+  type QueuedMessage,
+  type SessionId,
+} from '../../protocol.ts'
+import type { Client, Key } from '../types.ts'
 import type { LocalAtt } from './clip-files.ts'
 import { segments, tag } from './tags.ts'
 
@@ -51,6 +58,30 @@ export async function download(call: Client['call'], host: string, token: string
     ;(parts.push(b), (off += b.length), (eof = r.eof))
   }
   return parts
+}
+
+// ↑ in an empty composer takes the newest queued message back to the draft (edit), before it recalls a sent one. Not
+// one that hostd is sending now. One at a time for each chat: true while it comes back too. held: a repeat of the
+// pressed ↑, which goes no further than its press: a recall would replace the text just taken back.
+const takingBack = new Set<Key>()
+let took = false // the last press
+export function takeQueued(
+  r: { key: Key; host: { connected: boolean }; session: { queue?: readonly QueuedMessage[] } },
+  { held, empty }: { held: boolean; empty: boolean },
+  edit: (id: string) => unknown,
+) {
+  if (held) return took
+  took = empty && takeNewest(r, edit)
+  return took
+}
+function takeNewest(r: Parameters<typeof takeQueued>[0], edit: (id: string) => unknown) {
+  if (!r.host.connected) return false
+  if (takingBack.has(r.key)) return true
+  const id = r.session.queue?.findLast((x) => !x.sending)?.id
+  if (!id) return false
+  takingBack.add(r.key)
+  void Promise.resolve(edit(id)).finally(() => takingBack.delete(r.key))
+  return true
 }
 
 // A queued message taken back to the composer (session.queue edit): refs, its images and files, and text(ns): its text

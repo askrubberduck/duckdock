@@ -10,6 +10,7 @@ import { canInterrupt, release, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type Acts } from '../acts/acts.ts'
+import { type ChatActs } from '../acts/chat.ts'
 import { type NavActs } from '../acts/nav.ts'
 import { laneAnswer } from '../items/lane-answer.ts'
 import { type Pop } from '../items/pop.ts'
@@ -66,6 +67,7 @@ type KeysModel = Pick<
     | 'setBang'
   > & { quoteSel: QuoteSel } & Pick<Acts, 'ACT'>
   & Pick<Slash, 'slashKey'>
+  & Pick<ChatActs, 'queueBack'>
   & Pick<Chat, 'lane' | 'laneBump' | 'pending' | 'quest'>
   & Pick<NavActs, 'exit' | 'move'>
   & Pick<PopKeys, 'popKey'>
@@ -110,6 +112,7 @@ export function useKeys(m: KeysModel) {
     popRef,
     promptKey,
     qRef,
+    queueBack,
     quest,
     questing,
     questionKey,
@@ -133,7 +136,8 @@ export function useKeys(m: KeysModel) {
 
   function handle(id: string, k: KeyEvent): boolean {
     const c = printable(k),
-      focus = focusRef.current
+      focus = focusRef.current,
+      held = !!k.repeated || k.eventType === 'repeat'
     if (id !== 'escape') mode.current.escAt = 0 // esc esc: two in a row, nothing between
     // A chat opening at a search hit, its pages still loading: esc stops it there (DD-145 §8.4).
     const tg = state.target
@@ -146,8 +150,8 @@ export function useKeys(m: KeysModel) {
     }
     if (!popRef.current && !filter?.typing) {
       // The prompt's keys only while its composer has focus (live: tab may have left it earlier in this burst).
-      if (asking && focus === 'composer' && promptKey(id, c, !!k.repeated || k.eventType === 'repeat')) return true
-      if (questing && focus === 'composer' && questionKey(id, c, !!k.repeated || k.eventType === 'repeat')) return true
+      if (asking && focus === 'composer' && promptKey(id, c, held)) return true
+      if (questing && focus === 'composer' && questionKey(id, c, held)) return true
       // ? on an empty composer: the keys (as in Claude Code); a list's ? is its binding's.
       if (
         c === '?'
@@ -235,6 +239,9 @@ export function useKeys(m: KeysModel) {
         if (runLines.length) return (openRun(), true)
         if ((cur?.session.queue?.length ?? 0) > 0) return (ACT.queue!(), true)
       }
+      // not in shell mode: the message would become the command
+      const empty = !!cur && !ta?.plainText && !isShell(drafts.current.get(cur.key))
+      if (id === 'up' && queueBack({ held, empty })) return true
       return (id === 'up' || id === 'down') && histKey(id === 'up')
     }
     const ctx = ctxOf(focusRef.current),

@@ -487,6 +487,7 @@ export const en = {
   'fold.linkTickets': 'linked {n} ticket|linked {n} tickets',
   'chat.running': 'running',
   'chat.turnTip': 'turn {n} · {start} → {end}',
+  'chat.escAgain': 'Esc again interrupts',
   'chat.interrupted': 'interrupted',
   'chat.turnFailed': 'failed',
   'chat.retry': 'Retry turn',

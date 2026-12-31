@@ -485,7 +485,9 @@ export function flushSeen() {
   seenStore?.save(Object.fromEntries(state.seen))
 }
 
-// What interrupt stops (app Stop and ., TUI esc): a turn under way, one asking too, the agent's background work
+// A second Esc counts with the first within this time: the app's Esc Esc interrupts, the TUI's clears a draft.
+export const ESC_AGAIN = 1000
+// What interrupt stops (app Stop, . and Esc Esc, TUI esc): a turn under way, one asking too, the agent's background work
 // (Session.bg), what it waits for (Session.alarm), or a shell the chat runs (session.shell).
 export function canInterrupt(k: Key, s: Pick<Session, 'status' | 'bg' | 'alarm'>) {
   if (midTurn(s.status) || goesOn(s)) return true

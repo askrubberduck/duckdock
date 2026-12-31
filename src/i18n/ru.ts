@@ -491,6 +491,7 @@ export const ru: Record<keyof typeof en, string> = {
   'fold.linkTickets': 'связал {n} тикет|связал {n} тикета|связал {n} тикетов',
   'chat.running': 'выполняется',
   'chat.turnTip': 'ход {n} · {start} → {end}',
+  'chat.escAgain': 'Esc ещё раз — прервать',
   'chat.interrupted': 'прервано',
   'chat.turnFailed': 'ошибка',
   'chat.retry': 'Повторить ход',

@@ -6,7 +6,7 @@ import { traitsOf } from '../../agents.ts'
 import { agentWaits, otherAgent } from '../../client/agents/models.ts'
 import { botCalled, callBot } from '../../client/bots/helpers.ts'
 import { type BoxPick, withBox } from '../../client/box/box.ts'
-import { readBack, takenBack, uploaded } from '../../client/chat/attach.ts'
+import { readBack, takenBack, takeQueued, uploaded } from '../../client/chat/attach.ts'
 import { archiveFinished, type ChildRow } from '../../client/chat/child-list.ts'
 import { runningSubs } from '../../client/chat/children.ts'
 import {
@@ -18,7 +18,7 @@ import {
   type HandoffAt,
 } from '../../client/chat/handoff.ts'
 import { exportChat } from '../../client/chat/markdown.ts'
-import { withReply } from '../../client/chat/quotes.ts'
+import { atEnd, withReply } from '../../client/chat/quotes.ts'
 import { routeSend } from '../../client/chat/send-route.ts'
 import { answerParams, answerPlan, type Answer, type PlanAct } from '../../client/chat/tools.ts'
 import { recall, sentTexts } from '../../client/chat/transcript.ts'
@@ -41,6 +41,8 @@ import {
   waitingAfter,
   state,
   compactOf,
+  canInterrupt,
+  ESC_AGAIN,
 } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
@@ -118,6 +120,7 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
     setPlace: Dispatch<SetStateAction<Placed>>
   }
 
+let firstEsc: { k: Key; at: number } | null = null // the composer's first Esc of two (stopKey)
 export function chatActs(deps: ChatDeps) {
   const configure = (r: Row, m: Slot) =>
     run(
@@ -416,6 +419,8 @@ export function chatActs(deps: ChatDeps) {
         ? deps.hist.current
         : (deps.hist.current = { k: deps.cur.key, i: -1, draft: '', shown: '' })
     if (h.i >= 0 && ta.value !== h.shown) h.i = -1
+    const press = { held: e.repeat, empty: h.i < 0 && !ta.value }
+    if (up && takeQueued(deps.cur, press, (id) => queueAct(id, 'edit'))) return e.preventDefault()
     const sent = sentTexts(state.events.get(deps.cur.key) ?? [])
     const i = recall(
       sent.length,
@@ -624,8 +629,7 @@ export function chatActs(deps: ChatDeps) {
         const added = res.text
         const b = takenBack({ ...res, text: added })
         deps.input.current?.focus()
-        // at the draft's end, after a blank line
-        const write = (s: string) => deps.setDraft(k, (was) => (was.trim() ? `${was.trimEnd()}\n\n${s}` : s))
+        const write = (s: string) => deps.setDraft(k, (was) => atEnd(was, s))
         if (!b.refs.length) return write(added)
         const lost = await deps.att.putBack(k, b, write, (got) =>
           readBack(deps.call, r.host.name, r.session.id, b.refs, got),
@@ -663,6 +667,20 @@ export function chatActs(deps: ChatDeps) {
     if (r) deps.pickChat(r.host.name, r.session)
   }
   const interrupt = (r = deps.cur) => r && run(deps.call(r.host.name, 'session.interrupt', { session: r.session.id }))
+  // Esc in the composer, twice within ESC_AGAIN with no key between, interrupts as Stop does: one Esc alone is too easy
+  // to press. It sees each key of the composer. true: taken.
+  function stopKey(e: React.KeyboardEvent<TextBox>) {
+    const r = deps.cur
+    if (e.key === 'Escape' && e.repeat) return true // held: one press
+    const first = firstEsc
+    firstEsc = null
+    if (e.key !== 'Escape' || imeKey(e.nativeEvent) || !r || !canInterrupt(r.key, r.session)) return false
+    const now = Date.now()
+    if (first?.k === r.key && now - first.at < ESC_AGAIN) return (void interrupt(r), true)
+    firstEsc = { k: r.key, at: now }
+    notify(t('chat.escAgain'))
+    return true
+  }
   // A turn's ⋯: a fork opens in its chat (in its new workspace), a reset asks first.
   // workspace.review of a chat (or the workspace's latest), at a turn; its card comes as the chat's event.
   const review = (h: string, ws: WorkspaceId, session?: SessionId, turn?: number) =>
@@ -710,6 +728,7 @@ export function chatActs(deps: ChatDeps) {
     nextWaiting,
     nextUnread,
     interrupt,
+    stopKey,
     review,
   }
 }

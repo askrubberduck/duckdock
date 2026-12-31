@@ -8,7 +8,7 @@ import { uploaded } from '../../client/chat/attach.ts'
 import type { takenBack } from '../../client/chat/attach.ts'
 import { isAsideOf, reviewedOf } from '../../client/chat/children.ts'
 import { fileAtt, type LocalAtt } from '../../client/chat/clip-files.ts'
-import { type ChipBody, chipTag, liveChips, nextChip, type Quotes, quotesOut } from '../../client/chat/quotes.ts'
+import { atEnd, type ChipBody, chipTag, liveChips, nextChip, type Quotes, quotesOut } from '../../client/chat/quotes.ts'
 import { blank, held, routeSend } from '../../client/chat/send-route.ts'
 import { slashAt } from '../../client/chat/slash.ts'
 import { freeN, kept, tag } from '../../client/chat/tags.ts'
@@ -212,7 +212,7 @@ export function useComposer(m: ComposerModel) {
     const ns = b.refs.map(() => (n = freeN(n + 1, was)))
     picN.current.set(k, n)
     const s = b.text(ns)
-    setDraft(k, was.trim() ? `${was.trimEnd()}\n\n${s}` : s)
+    setDraft(k, atEnd(was, s))
     return read((i, a) => setAtts(k, [...attsOf(k), attIn(a, ns[i]!)]))
   }
   // Text the composer would take whole that is only file paths (dragged files) attaches them instead. true: it did.
