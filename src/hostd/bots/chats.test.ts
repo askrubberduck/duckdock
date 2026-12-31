@@ -155,7 +155,7 @@ test('a bot agrees on its job, looks around by itself, works in tasks, answers a
   expect((await state()).may).toEqual(['answer', 'build'])
   // a new day: it closes the old one, starts afresh, and only then takes stock; else each look costs more than the last
   edit("UPDATE helper_states SET body = json_set(body, '$.day', ?)", (limits.botMorning = limits.botInHandMs = 0))
-  const fresh = /Your day ends[^]*"cleared"[^]*first look today/
+  const fresh = /Your day ends[^]*"cleared"[^]*you told the human[^]*echo: watch the CI[^]*first look today/
   await until(async () => fresh.test(JSON.stringify(await events(talk))) || null)
   await c.call('helper.set', { id, off: true })
   expect((await state()).next).toBeUndefined()
