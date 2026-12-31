@@ -87,6 +87,7 @@ async function render() {
       otherN: 0,
       needs: [],
       others: [],
+      shelved: { later: [], done: [] },
       connecting: false,
       pinned: [],
       ugs: [],

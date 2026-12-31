@@ -593,6 +593,7 @@ test("F8: the sidebar's pin button reads and toggles the shared shelf, not the p
       otherN: 0,
       needs: [],
       others: [],
+      shelved: { later: [], done: [] },
       connecting: false,
       pinned: [],
       ugs: shelf.groups,
