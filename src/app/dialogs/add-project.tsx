@@ -364,7 +364,7 @@ export function AddProject({
             {busy ? '…' : t('pick.add', { path: target })}
           </button>
         </div>
-        {!phone && <span className="xs muted">{t('pick.keys')}</span>}
+        {!phone && <span className="xs muted">{t('pick.keys', { mod: MOD })}</span>}
       </>
     )
   }

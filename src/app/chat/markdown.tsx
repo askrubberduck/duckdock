@@ -32,6 +32,7 @@ import { t } from '../../i18n/index.ts'
 import type { FactoryItem, Standing } from '../../protocol.ts'
 import type { TicketAt } from '../../trackers/shared.ts'
 import type { TabFile } from '../files/file-view.tsx'
+import { MOD } from '../keys.ts'
 import { copy } from '../tauri.ts'
 import { Chev } from '../ui/icons.tsx'
 import { IconButton } from '../ui/ui.tsx'
@@ -124,7 +125,7 @@ function TicketLink({ raw, r }: { raw: string; r: TicketRef }) {
           {x && <span className="strong">{x.title}</span>}
           {item && <span className="muted">{t('ticket.link.factory', { state: itemWord(item) })}</span>}
           <span className="muted">
-            {url ? t('ticket.link.tip', { tracker: trackerLabel(x!.tracker) }) : t('ticket.link.open')}
+            {url ? t('ticket.link.tip', { mod: MOD, tracker: trackerLabel(x!.tracker) }) : t('ticket.link.open')}
           </span>
         </span>
       )}

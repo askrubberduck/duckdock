@@ -505,7 +505,7 @@ export function AppearancePage() {
           <Row
             id="fontSize"
             title={t('settings.app.fontSize')}
-            desc={t('settings.app.fontSizeHint')}
+            desc={t('settings.app.fontSizeHint', { mod: MOD })}
           >
             <Select
               label={t('settings.app.fontSize')}

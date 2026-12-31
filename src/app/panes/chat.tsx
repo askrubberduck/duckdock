@@ -48,7 +48,7 @@ import type { FileView, TabFile } from '../files/file-view.tsx'
 import { useRow, useTranscript } from '../hooks/use-slice.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import type { FileMenus } from '../items/files.tsx'
-import { kbd } from '../keys.ts'
+import { kbd, MOD } from '../keys.ts'
 import type { AddProject, OpenBot, OpenSettings, Overlay, ShowChanges } from '../overlay.ts'
 import { isPhone } from '../phone/phone.tsx'
 import type { PrActs } from '../pr/parts.tsx'
@@ -678,7 +678,7 @@ const noChat = (
           </div>
         </div>
         <div className="spread">
-          {!isPhone() && <span className="xs muted">{t('empty.paletteHint')}</span>}
+          {!isPhone() && <span className="xs muted">{t('empty.paletteHint', { mod: MOD })}</span>}
           {!isRemote && (
             <button
               className="btn ghost sm"
@@ -725,7 +725,7 @@ const noChat = (
           </button>
         )}
       </div>
-      {!isPhone() && <p className="muted">{t('empty.paletteHint')}</p>}
+      {!isPhone() && <p className="muted">{t('empty.paletteHint', { mod: MOD })}</p>}
     </div>
   )
 }
