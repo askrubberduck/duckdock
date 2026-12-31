@@ -36,6 +36,8 @@ export interface Prefs {
   leftOpen: boolean // the sidebar (main.tsx, ⌘B)
   bypassNoted?: boolean // the first chat's "runs in bypass" line was shown (main.tsx)
   projOpen?: Record<string, boolean> // a sidebar project (Group key) opened or folded by the human; absent: open unless quiet
+  laterOpen?: boolean // the snoozed chats under Needs you, folded when false
+  doneOpen?: boolean // the done chats, unfolded
   archOpen?: boolean // the sidebar's Archived section, unfolded
   diffStyle?: 'unified' | 'split' // All changes (files/diff.tsx); absent: unified
   prOldest?: boolean // the PR tab's activity, oldest first (pr/activity.tsx); absent: newest first

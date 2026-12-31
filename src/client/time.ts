@@ -99,6 +99,11 @@ export function atText(at: number, now = Date.now()) {
   const day = new Intl.DateTimeFormat(locale(), { weekday: 'short', day: 'numeric', month: 'short' }).format(at)
   return `${day}, ${clock(at)}`
 }
+// A time to come, as short as it goes: 18:00 today, Thu 9:00 within a week, else as atText.
+export function soonText(at: number, now = Date.now()) {
+  const days = daysBetween(now, at)
+  return days > 0 && days < 7 ? `${fmt({ weekday: 'short' }, at)} ${clock(at)}` : atText(at, now)
+}
 // Local time; relative under a day.
 export function resetText(at: number, now = Date.now()) {
   const d = at - now

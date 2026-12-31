@@ -27,6 +27,27 @@ test('a chats-layout project lists its chats, a workspaces one its workspaces; e
   await h.until('its head: project › title, no tabs', (s) => /notes › summarise meeting notes/.test(s))
 })
 
+test('z snoozes the row till a term and x marks it done: it goes to its shelf, where the same key brings it back', async () => {
+  const h = await appHarness()
+  await h.until('the panel', (s) => s.includes('Request logging') && s.includes('summarise meeting notes'))
+  await h.idle()
+  await to(h, /│›[^│]*summarise meeting notes/)
+  await h.keys('z')
+  await h.until('the terms', (s) => s.includes('Snooze “summarise meeting notes”') && s.includes('Tomorrow morning'))
+  await h.keys('Enter') // in an hour
+  await h.until('its shelf', (s) => s.includes('▸ Snoozed · 1'))
+  expect(created(h, 'session.away').at(-1)).toMatchObject({ away: { until: expect.any(Number) } })
+  if (!(await h.frame()).includes('» workspaces')) await h.keys('Tab')
+  await to(h, /│›[^│]*▸ Snoozed · 1/, 'Down', false)
+  await h.keys('Enter')
+  await h.until('the shelf open', (s) => s.includes('▾ Snoozed · 1'))
+  await h.keys('Down')
+  await h.until('its row there', (s) => /│›[^│]*summarise meet/.test(s))
+  await h.keys('x')
+  await h.until('back in its project', (s) => !s.includes('Snoozed · 1'))
+  expect(created(h, 'session.away').at(-1)).toMatchObject({ away: null })
+})
+
 test('n in a project without git: the new-chat form in its folder at once, sent through startChat', async () => {
   const h = await appHarness()
   await h.until('the panel', (s) => s.includes('summarise meeting notes'))

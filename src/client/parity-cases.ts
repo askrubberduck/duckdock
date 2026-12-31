@@ -11,13 +11,14 @@ import {
   type ProjectId,
   type Result,
   type Session,
+  type Until,
   waitOf,
   whyText,
   type Workspace,
   type Place,
   placeOf,
 } from '../protocol.ts'
-import { asProjectId } from '../protocol/ids.ts'
+import { asProjectId, asSessionId } from '../protocol/ids.ts'
 import { until } from '../test-hostd.ts'
 
 interface Side {
@@ -195,6 +196,41 @@ export function parityCases(name: string, make: () => Promise<Side>) {
     await s.working(chat.id)
     const rm = await s.call('workspace.remove', { id: w.id }).catch((e: unknown) => e)
     expect([isKind(rm, 'busy'), isKind(rm, 'dirty')]).toEqual([true, false])
+  })
+
+  on('a chat put away waits for a term that can come, and its turn end or a message brings it back', async (s) => {
+    const project = (await s.call('project.add', { path: await s.repo() })).id
+    const w = await s.call('workspace.create', { project, mode: 'folder' })
+    const { id } = await s.call('session.create', { workspace: w.id, agent: 'claude', permission: 'bypass' })
+    const put = (until?: Until) => s.call('session.away', { sessions: [id], away: { ...(until && { until }) } }),
+      chat = async () => (await s.call('session.list', {})).find((x) => x.id === id)!
+    expect([
+      await refusal(put('turn')),
+      await refusal(put(Date.now() - 1)),
+      await refusal(put({ pr: 7, project: asProjectId('other') })),
+    ]).toEqual([
+      `chat ${(await chat()).title} has no turn to wait for`,
+      'until must be in the future',
+      `pull request #7 is of another project than chat ${(await chat()).title}`,
+    ])
+    // all or none
+    expect(await refusal(s.call('session.away', { sessions: [id, asSessionId('gone')], away: {} }))).toStartWith(
+      'no session ',
+    )
+    expect((await chat()).away).toBeUndefined()
+    await s.call('session.send', { session: id, text: 'go' })
+    await s.working(id)
+    await put('turn')
+    expect((await chat()).away?.until).toBe('turn')
+    await s.call('session.interrupt', { session: id })
+    await until(async () => !!(await chat()).back)
+    expect((await chat()).away).toBeUndefined()
+    await s.call('session.away', { sessions: [id], away: null, back: true }) // Undo of a Done on it
+    expect(!!(await chat()).back).toBe(true)
+    await put()
+    expect([(await chat()).away?.until, (await chat()).back]).toEqual([undefined, undefined])
+    await s.call('session.send', { session: id, text: 'more' })
+    expect((await chat()).away).toBeUndefined()
   })
 
   on('a shell run holds the workspace: a pull, a switch and an archive are refused as busy', async (s) => {

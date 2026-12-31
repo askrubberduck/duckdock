@@ -1,3 +1,4 @@
+import { type Put, putAway, putBack } from '../../client/away.ts'
 import { wsFeedOff } from '../../client/board/board.ts'
 import { renameChat, renameValue } from '../../client/ducks.ts'
 import { findBrowsers } from '../../client/hosts/browser.ts'
@@ -5,11 +6,13 @@ import { defaultPlace, spots } from '../../client/new-ws.ts'
 import { notify, run } from '../../client/notices.ts'
 import { readDock } from '../../client/prefs.ts'
 import { labOn } from '../../client/scope.ts'
-import { connectedHosts, dockHub, loadTickets, wsLabel } from '../../client/store.ts'
+import { chatsNeedYou } from '../../client/sidebar.ts'
+import { connectedHosts, dockHub, key, loadTickets, state, wsLabel } from '../../client/store.ts'
 import { reposIn } from '../../client/task-folder.ts'
 import { ticketChoices, resolveTicket, linkOf } from '../../client/tickets/workspace-ticket.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
+import { type Until } from '../../protocol.ts'
 import { sessionTicket, sessionTracker } from '../../trackers/shared.ts'
 import { type Tickets } from '../../trackers/tickets.ts'
 import { type ArtView } from '../hooks/use-art-view.ts'
@@ -22,10 +25,15 @@ import { type Nav } from '../hooks/use-nav.ts'
 import { type Scripts } from '../hooks/use-scripts.ts'
 import { type TicketOps } from '../hooks/use-tickets.ts'
 import { type WsOps } from '../hooks/use-ws-ops.ts'
+import { putOf, snoozeMenu } from '../items/away.ts'
 import { about } from '../items/helpers.ts'
 import { termsMenu } from '../items/terms.ts'
+import { place } from '../nav.ts'
 
-type WsActsModel = Pick<Nav, 'alsoOf' | 'at' | 'cur' | 'focusRef' | 'setPop' | 'later'>
+type WsActsModel = Pick<
+  Nav,
+  'alsoOf' | 'at' | 'cur' | 'focusRef' | 'setPop' | 'later' | 'pickChat' | 'pickWs' | 'setWsPick' | 'wsCur' | 'wsIds'
+>
   & Pick<ChatForm, 'openForm'>
   & Pick<
     Changes,
@@ -72,6 +80,11 @@ export function wsActs(m: WsActsModel) {
     openChecks,
     openForm,
     order,
+    pickChat,
+    pickWs,
+    setWsPick,
+    wsCur,
+    wsIds,
     refreshDevices,
     removeWs,
     restartHostd,
@@ -90,6 +103,38 @@ export function wsActs(m: WsActsModel) {
     turnStep,
   } = m
   const w = at?.w
+  // The chats put away (items/away.ts putOf). The next chat that waits takes the screen; with none, the list goes to the
+  // next live row, and the chat view stays.
+  const onRow = () => focusRef.current === 'ws' || alsoOf(focusRef.current) === 'ws'
+  const target = (away: boolean) => {
+    const p = putOf(at, cur, onRow())
+    return p && p.ss.every((s) => s.away) === away ? p : undefined
+  }
+  const put = (p: Put, until?: Until) => {
+    const i = wsIds.indexOf(wsCur ?? ''),
+      next = chatsNeedYou(state.hosts, p.host).find((x) => !p.ss.some((s) => s.id === x.s.id)),
+      row = [...wsIds.slice(i + 1), ...wsIds.slice(0, i).reverse()].find((id) => {
+        const x = place(id)
+        return x?.w && !x.w.archivedAt && !x.s?.away && !x.s?.archivedAt
+      }),
+      was = cur?.key
+    // at once, so that the shelf does not open for the row that leaves; a refusal goes back
+    if (next) pickChat(key(next.h.name, next.s.id))
+    else if (!onRow()) setWsPick(null)
+    else if (row) pickWs(row)
+    else setWsPick(wsIds.find((id) => id.startsWith('p:')) ?? null)
+    return putAway(call, p, until).then(
+      ({ said, undo }) => notify(said, 'info', { act: { label: t('toast.undo'), run: () => void run(undo()) } }),
+      (e: unknown) => {
+        if (was) pickChat(was)
+        throw e
+      },
+    )
+  }
+  const bringBack = () => {
+    const p = target(true)
+    return p ? void run(putBack(call, p).then(() => setWsPick(null))) : false
+  }
   // A new chat in a project (the app's New workspace screen): the places of a git one, or of a folder with repositories
   // in it (items/new-chat.ts); else the new-chat form in the project's folder at once (startChat makes its workspace if it has none).
   const chatIn = () => {
@@ -254,6 +299,15 @@ export function wsActs(m: WsActsModel) {
           : call(at.h.name, 'board.workspaceOff', { id: w!.id, off: !off }),
       )
     },
+    snooze: () => {
+      const p = target(false)
+      return p ? setPop(snoozeMenu(p, { put: (until) => run(put(p, until)), setPop })) : bringBack()
+    },
+    markDone: () => {
+      const p = target(false)
+      return p ? void run(put(p)) : bringBack()
+    },
+    bringBack,
     removeWs,
     restoreWs,
     restartHostd,

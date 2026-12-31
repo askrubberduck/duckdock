@@ -6,7 +6,8 @@ import { programWord, type Said, termLabel } from './look.ts'
 import { shellPane } from './spaces.ts'
 import { type Client, type Key, key, wsLabel } from './types.ts'
 
-export type Attention = 'approval' | 'question' | 'turn' | 'error' | 'message' // message: another chat's waits for Deliver
+// message: another chat's waits for Deliver; back: a snoozed chat is back at its term
+export type Attention = 'approval' | 'question' | 'turn' | 'error' | 'message' | 'back'
 
 // What the rules compare, copied: the mock changes its rows in place. An ask by its seq: once the newest is answered, an
 // older one shows again, and that is no new ask.
@@ -15,21 +16,26 @@ const markOf = (s: Session) => ({
   question: s.question?.seq ?? 0,
   asking: s.asking?.by === 'human',
   pending: s.pending ?? 0,
+  back: s.back ?? 0,
 })
 
 // A chat of the human's, a subchat among them. A factory chat (kind not chat) is the line's: Needs you covers the human's step.
 const yours = (s: Session) => s.kind === 'chat'
 
-// The notifications switch that a kind goes by: a question and a message by the approvals'.
-export const switchOf = (kind: Attention) => (kind === 'question' || kind === 'message' ? 'approval' : kind)
+// The notifications switch that a kind goes by: a question, a message and a chat back at its term by the approvals'.
+export const switchOf = (kind: Attention) =>
+  kind === 'question' || kind === 'message' || kind === 'back' ? 'approval' : kind
+// A snoozed chat says nothing till its term but what brings it back (protocol/away.ts backBy).
+const silent = (s: Session, kind: Attention) => s.away?.until !== undefined && (kind === 'turn' || kind === 'message')
 // A reply after the seen seq, or a message waiting for the human.
 export const unread = (s: Session | undefined, seen = 0) => !!s?.pending || (s?.replySeq ?? 0) > seen
 
-// fn: each thing that began in a chat's row. A snapshot (the first, a reconnect's) and a new chat are where it starts.
+// tell: each thing that began in a chat's row. A snapshot (the first, a reconnect's) and a new chat are where it starts.
 export function watchAttention(
   client: Pick<Client, 'hosts' | 'on'>,
-  fn: (host: string, s: Session, kind: Attention) => void,
+  tell: (host: string, s: Session, kind: Attention) => void,
 ) {
+  const fn: typeof tell = (host, s, kind) => void (silent(s, kind) || tell(host, s, kind))
   const marks = new Map<Key, ReturnType<typeof markOf>>(),
     rests = watchRest<Key>((k, s, to) => fn(k.slice(0, -s.id.length - 1), s, to))
   const start = (host?: string) => {
@@ -62,14 +68,16 @@ export function watchAttention(
     if (ownChat(s) && now.asking && !was.asking) fn(u.host, s, 'question')
     rests.see(k, s)
     if (now.pending > was.pending) fn(u.host, s, 'message')
+    if (now.back > was.back) fn(u.host, s, 'back')
   })
 }
 
 // What a chat waits for now, the most urgent first: what a push held for the human says once it goes.
 export function attentionOf(s: Session): Exclude<Attention, 'message'> | undefined {
+  if (s.away) return // a new ask brings it back first
   if (yours(s) && s.approval) return 'approval'
   if ((yours(s) && s.question) || (ownChat(s) && s.asking?.by === 'human')) return 'question'
-  return ownChat(s) ? restOf(s) : undefined
+  return s.back ? 'back' : ownChat(s) ? restOf(s) : undefined
 }
 
 // lang: other than the UI's (a push, per device). key: the chat that a click opens.

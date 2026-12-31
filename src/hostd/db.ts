@@ -12,6 +12,7 @@ import type {
   AgentId,
   AgentKind,
   AllowedFolder,
+  Away,
   DistTag,
   ChatKind,
   Child,
@@ -106,6 +107,8 @@ type SessionRow = {
   feed_off: number
   chat_archived_at: number | null
   chat_moved_to: string | null
+  away: string | null
+  back: number | null
   handle: string
   aliases: string
 }
@@ -225,7 +228,9 @@ export function openDb(home: string) {
       events_turns INTEGER NOT NULL DEFAULT 0,
       handle TEXT NOT NULL DEFAULT '',
       aliases TEXT NOT NULL DEFAULT '[]',
-      looked INTEGER NOT NULL DEFAULT 0
+      looked INTEGER NOT NULL DEFAULT 0,
+      away TEXT,
+      back INTEGER
     )
   `,
   )
@@ -389,6 +394,8 @@ export function openDb(home: string) {
       ...(o.options && { options: o.options }),
       ...(o.plan && { plan: true }),
       ...(o.keepWarm && { keepWarm: true }),
+      ...(r.away && { away: JSON.parse(r.away) as Away }),
+      ...(r.back != null && { back: r.back }),
       ...(o.box && { box: o.box }),
       ...(o.helper && { helper: o.helper }),
       ...(o.talk && { talk: true }),
@@ -615,9 +622,11 @@ export function openDb(home: string) {
     setAnswers: (id: SessionId, answers: Record<string, string>) =>
       db.query('UPDATE sessions SET answers = ? WHERE id = ?').run(JSON.stringify(answers), id),
     // session.archive (at) and session.restore (null). Neither leaves it moved: session.export marks that after.
-    // Archived, a chat waits for nothing more (alarms).
+    // Archived, a chat waits for nothing more (alarms), and it is not put away.
     setChatArchived(id: SessionId, at: number | null) {
-      db.query('UPDATE sessions SET chat_archived_at = ?, chat_moved_to = NULL WHERE id = ?').run(at, id)
+      db.query(
+        'UPDATE sessions SET chat_archived_at = ?, chat_moved_to = NULL, away = NULL, back = NULL WHERE id = ?',
+      ).run(at, id)
       if (at) db.query('DELETE FROM alarms WHERE session_id = ?').run(id)
     },
     setChatMovedTo: (id: SessionId, host: string) =>
@@ -715,6 +724,14 @@ export function openDb(home: string) {
         .query<QueuedDbRow, Bind>('SELECT * FROM queued_messages WHERE session_id = ? ORDER BY ord')
         .all(session)
         .map(toQueued),
+    // Session.away and .back; a chat has one of them at most.
+    setAway: (id: SessionId, away: Away | null, back: number | null = null) =>
+      db.query('UPDATE sessions SET away = ?, back = ? WHERE id = ?').run(away && JSON.stringify(away), back, id),
+    aways: () =>
+      db
+        .query<{ id: SessionId; away: string }, Bind>('SELECT id, away FROM sessions WHERE away IS NOT NULL')
+        .all()
+        .map((r) => [r.id, JSON.parse(r.away) as Away] as const),
     alarm(session: SessionId): AlarmRow | undefined {
       const r = db.query<{ json: string }, Bind>('SELECT json FROM alarms WHERE session_id = ?').get(session)
       return r ? (JSON.parse(r.json) as AlarmRow) : undefined

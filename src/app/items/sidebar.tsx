@@ -30,6 +30,7 @@ import {
   type Session,
   type Workspace,
 } from '../../protocol.ts'
+import type { AwayActs } from '../acts/away.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { LinkActs } from '../acts/links.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
@@ -80,6 +81,7 @@ export type SidebarMenuDeps = {
   archiveChat: ChatActs['archiveChat']
   restoreChat: ChatActs['restoreChat']
   prFor: (host: string, w: Workspace) => PullRequest | undefined
+  away: AwayActs
 }
 // A chat's row in a project of the chats layout (client/sidebar.ts chatRows).
 export type ChatRow = ReturnType<typeof chatRows>[number]
@@ -263,6 +265,7 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
           ]),
       ...(!isRemote && !w.archivedAt ? [ticketAction(false), ...(w.ticket ? [ticketAction(true)] : [])] : []),
       ...(move.length ? [{ label: t('menu.move'), hint: grp?.name, sub: move }] : []),
+      ...(w.archivedAt ? [] : deps.away.items(h, deps.away.ofWs(h, w))),
       ...(w.mode === 'folder'
         ? []
         : w.archivedAt
@@ -291,6 +294,7 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
       { label: t('menu.rename'), disabled: !h.connected, act: () => deps.setRenaming(`c${k}`) },
       feedItem(h, s.feedOff, 'chat', (off) => void run(deps.setFeed(h.name, { session: s.id }, off))),
       ...(to.length ? [{ label: t('menu.move'), sub: to }] : []),
+      ...deps.away.items(h, deps.away.ofChat(h, s)),
       { label: t('cmd.archiveChat'), disabled: !h.connected, act: () => deps.archiveChat(h, s) },
       ...(folder
         ? []

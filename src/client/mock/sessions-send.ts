@@ -24,7 +24,16 @@ import type { MockQueued, Queue } from './sessions-queue.ts'
 import type { Turns } from './sessions-turns.ts'
 import { notArchived } from './workspaces-core.ts'
 
-export function createSend(cx: Deps, mods: () => Ctx, c: Core, q: Queue, l: Limits, t: Turns, later: Later) {
+export function createSend(
+  cx: Deps,
+  mods: () => Ctx,
+  c: Core,
+  q: Queue,
+  l: Limits,
+  t: Turns,
+  later: Later,
+  wrote: (host: string, id: string) => void, // the human did: sessions-away.ts
+) {
   const { log, guesses, find, retitle } = c
   const { queues, pausedQueues, delivering, qOf, syncQueue, drain } = q
   const { clearLimit } = l
@@ -145,7 +154,7 @@ export function createSend(cx: Deps, mods: () => Ctx, c: Core, q: Queue, l: Limi
     push(host, s.id, { type: 'status', status: 'idle' })
   }
   const api = {
-    'session.send': (host, p) => (send(host, p), {}),
+    'session.send': (host, p) => (wrote(host, p.session), send(host, p), {}),
     'session.image': (host, p) => {
       const x = pics.get(`${find(host, p.session).s.id}/${p.id}`)
       if (!x) throw new Error(`no image ${p.id} in session ${p.session}`)

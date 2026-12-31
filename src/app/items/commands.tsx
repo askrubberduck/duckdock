@@ -62,9 +62,12 @@ type CommandItemsModel = {
   screens: boolean // the workspace's screen: its lab is on, and this is no paired device
   foreman: boolean // there is one to talk to
   botHosts: string[] // where a bot can be made, the current host first; none on a paired device
+  canAway: boolean // the open chat can be put away (protocol/away.ts canPutAway)
   canSplit: boolean // the focused group has another tab to keep (client/layout.ts split); never on a phone
 }
 type CommandItemsActions = {
+  snooze: () => void
+  markDone: () => void // done, or back when it is done already
   newBot: (host: string) => void
   openForeman: () => void
   setScreen: SetScreen
@@ -129,11 +132,14 @@ export const commandItems = (
     here,
     hereChats,
     screens,
+    canAway,
     canSplit,
     foreman,
     botHosts,
   }: CommandItemsModel,
   {
+    snooze,
+    markDone,
     newBot,
     openForeman,
     setScreen,
@@ -196,6 +202,15 @@ export const commandItems = (
       label: t('cmd.archive'),
       run: () => wsRow && archiveWs(wsRow.host, wsRow.ws),
       off: !wsRow || wsRow.ws.mode === 'folder' || !!wsRow.ws.archivedAt,
+    },
+    { id: 'snooze', key: 'L', label: t('away.snoozeCmd'), run: snooze, off: !canAway, keywords: 'later remind позже' },
+    {
+      id: 'done',
+      key: 'D',
+      label: t(cur?.session.away && cur.session.away.until === undefined ? 'away.backCmd' : 'away.doneCmd'),
+      run: markDone,
+      off: !canAway,
+      keywords: 'inbox put away разобрать',
     },
     {
       id: 'pin',
@@ -491,6 +506,8 @@ export const commandItems = (
 // These show in the chat or its columns: a page in place of them closes first.
 const IN_CHAT = new Set([
   'newChat',
+  'snooze',
+  'done',
   'native',
   'shell',
   'run',

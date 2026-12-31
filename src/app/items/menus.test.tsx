@@ -10,6 +10,7 @@ import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { FactoryItem, Result } from '../../protocol.ts'
 import { asProjectId, asWorkspaceId } from '../../protocol/ids.ts'
+import { awayActs } from '../acts/away.ts'
 import { setLinks } from '../shared-prefs.ts'
 import type { MenuItems } from '../ui/menu.tsx'
 import { chatMenu, type ChatMenuActions } from './chat.tsx'
@@ -50,6 +51,7 @@ test("a chat tab's menu: pin follows the chat's pin, rename and remove run their
     keepWarm: (x) => void did.push(['keepWarm', x]),
     review: (host) => void did.push(['review', host]),
     exportMd: (x) => void did.push(['exportMd', x]),
+    away,
   }
   const items = chatMenu({ remoteBusy: new Set() }, acts, r)
   expect(labels(items)).toContain(t('menu.unpin'))
@@ -68,47 +70,16 @@ test("a chat tab's menu: pin follows the chat's pin, rename and remove run their
 })
 
 // The sidebar menus' acts, each recorded in did.
-function sidebarDeps(did: unknown[][]): SidebarMenuDeps {
-  const rec =
-    (k: string) =>
-    (...a: unknown[]) =>
-      void did.push([k, ...a])
-  const run =
-    (k: string) =>
-    async (...a: unknown[]) =>
-      void did.push([k, ...a])
-  return {
-    setDialog: rec('setDialog'),
-    openEditor: run('openEditor'),
-    projectSettings: rec('projectSettings'),
-    newWsIn: run('newWsIn'),
-    removeProject: rec('removeProject'),
-    setRenaming: rec('setRenaming'),
-    addTo: rec('addTo'),
-    putWs: rec('putWs'),
-    orderProject: rec('orderProject'),
-    orderWs: rec('orderWs'),
-    newGroup: rec('newGroup'),
-    ungroup: rec('ungroup'),
-    editGroup: rec('editGroup'),
-    deleteGroup: rec('deleteGroup'),
-    archiveWs: run('archiveWs'),
-    restoreWs: run('restoreWs'),
-    editorItems: () => [],
-    showScreen: rec('showScreen'),
-    removeWs: run('removeWs'),
-    curHost: h.name,
-    newChatIn: rec('newChatIn'),
-    setLayout: run('setLayout'),
-    setFeed: run('setFeed'),
-    pinnedChat: () => false,
-    pinChat: rec('pinChat'),
-    remove: rec('remove'),
-    archiveChat: run('archiveChat'),
-    restoreChat: run('restoreChat'),
-    prFor: () => undefined,
-  }
-}
+const away = awayActs({ prFor: () => undefined } as never)
+const putAwayRows = [t('away.snooze'), t('away.done')]
+const sidebarDeps = (did: unknown[][] = []) =>
+  new Proxy(
+    { curHost: h.name, prFor: () => undefined, editorItems: () => [], pinnedChat: () => false, away } as Record<
+      string,
+      unknown
+    >,
+    { get: (o, k: string) => (k in o ? o[k] : async (...a: unknown[]) => void did.push([k, ...a])) },
+  ) as unknown as SidebarMenuDeps
 
 test('Move up and Move down put a project and a workspace past the next row; an end disables its own', () => {
   const p = { ...h.projects[0]!, layout: 'workspaces' as const },
@@ -272,12 +243,7 @@ test("a host's menu disables it: this Mac after a confirm, a remote host at once
 
 test("the chats layout: the project's menu starts with New chat, its Layout writes the copy's setting; a chat row's menu", () => {
   const did: unknown[][] = []
-  const deps = new Proxy(
-    { curHost: h.name, pinnedChat: () => false, prFor: () => undefined } as Record<string, unknown>,
-    {
-      get: (o, k: string) => (k in o ? o[k] : (...a: unknown[]) => (did.push([k, ...a]), Promise.resolve())),
-    },
-  ) as unknown as SidebarMenuDeps
+  const deps = sidebarDeps(did)
   const p = { ...h.projects.find((x) => x.git)!, layout: 'chats' as const }
   const g = { key: 'g', name: p.name, on: [{ h, p }] }
   const items = sidebarMenus(deps).groupMenu(g)
@@ -307,6 +273,7 @@ test("the chats layout: the project's menu starts with New chat, its Layout writ
     t('menu.pin'),
     t('menu.rename'),
     t('menu.feedOff.chat'),
+    ...putAwayRows,
     t('cmd.archiveChat'),
     null,
     ...(w.branch ? [t('menu.copyBranch')] : []),
@@ -343,6 +310,7 @@ test("the chats layout: the project's menu starts with New chat, its Layout writ
     t('menu.pin'),
     t('menu.rename'),
     t('menu.feedOff.chat'),
+    ...putAwayRows,
     t('cmd.archiveChat'),
   ])
 })
@@ -351,12 +319,7 @@ test("the chats layout: the project's menu starts with New chat, its Layout writ
 // archive; an archived worktree restores and has no pin or groups; no other host, no host moves.
 test("a workspace's menu: open in, rename, pin, move, archive, remove; by its mode and state", () => {
   const live = h.workspaces.find((x) => !x.archivedAt)!
-  const menu = (w: typeof live) =>
-    sidebarMenus(
-      new Proxy({ curHost: h.name, prFor: () => undefined, editorItems: () => [] } as Record<string, unknown>, {
-        get: (o, k: string) => (k in o ? o[k] : () => Promise.resolve()),
-      }) as unknown as SidebarMenuDeps,
-    ).wsMenu(h, w)
+  const menu = (w: typeof live) => sidebarMenus(sidebarDeps()).wsMenu(h, w)
   const cases: [string, typeof live, (string | null)[]][] = [
     [
       'worktree',
@@ -367,6 +330,7 @@ test("a workspace's menu: open in, rename, pin, move, archive, remove; by its mo
         t('menu.pin'),
         t('ticket.attach'),
         t('menu.move'),
+        ...putAwayRows,
         t('cmd.archive'),
         null,
         t('side.removeWs'),
@@ -382,6 +346,7 @@ test("a workspace's menu: open in, rename, pin, move, archive, remove; by its mo
         t('ticket.replace'),
         t('ticket.detach'),
         t('menu.move'),
+        ...putAwayRows,
         null,
         t('side.removeWs'),
       ],

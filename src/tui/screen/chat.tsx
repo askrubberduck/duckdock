@@ -2,6 +2,7 @@ import { type SyntaxStyle } from '@opentui/core'
 import { type ReactNode, Fragment } from 'react'
 
 import { steersNow } from '../../agents.ts'
+import { awayNote } from '../../client/away.ts'
 import { askTitle, botStatus, talkPlaceholder } from '../../client/bots/helpers.ts'
 import { boxDown, boxPickName, pickOf } from '../../client/box/box.ts'
 import { chipTag } from '../../client/chat/quotes.ts'
@@ -725,6 +726,7 @@ export function composerView(m: ComposerViewModel) {
         + (atts.length ? 1 : 0)
         + (lostHere.length ? 1 : 0)
         + (cur.session.parent && !(asking || questing) ? 1 : 0)
+        + (cur.session.away && !(asking || questing) ? 1 : 0)
         + (bot?.state?.ask && !(asking || questing) ? 1 : 0)
         + card.length
         + (todos ? 1 : 0)
@@ -850,6 +852,7 @@ export function composerView(m: ComposerViewModel) {
             </TextLine>
           )}
           {cur.session.parent && <TextLine fg={C.dim}>{cut(subLine(cur), aw)}</TextLine>}
+          {cur.session.away && <TextLine fg={C.dim}>{cut(`${awayNote(cur.session.away)} /back`, aw)}</TextLine>}
           {lostHere.length > 0 && (
             <TextLine fg={C.warn}>
               {cut(`⚠ ${t('lost.notice')}`, aw - 30)}

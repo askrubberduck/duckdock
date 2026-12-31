@@ -66,6 +66,7 @@ import { createRestore, restoreTrees, takeRestore } from '../archive/restore.ts'
 import { createAutoUpdate } from '../auto-update.ts'
 import { createAutomations } from '../automation/automation.ts'
 import { createAutomationDraft } from '../automation/draft.ts'
+import { createAway } from '../away.ts'
 import { createBlobs } from '../blob.ts'
 import { createOutbox } from '../board-store.ts'
 import { type BotChats, createBotChats } from '../bots/chats.ts'
@@ -108,6 +109,7 @@ import { createNotesLook } from '../notes/look.ts'
 import { createNotes, notesHandlers } from '../notes/notes.ts'
 import { createOnce, PRUNE_MS } from '../once.ts'
 import { startedByUs } from '../peer.ts'
+import { createPrChecks } from '../prs/checks.ts'
 import { createPrs } from '../prs/prs.ts'
 import { createRemote, type Remote } from '../remote-control.ts'
 import { createReview } from '../review.ts'
@@ -201,6 +203,7 @@ export async function startServer(
   let botLook: ReturnType<typeof createBotLook> | undefined // as remote
   let botTalk: BotTalk | undefined // as remote
   let notesAgent: ReturnType<typeof createNotesAgent> | undefined // as remote
+  let aways: ReturnType<typeof createAway> | undefined // as remote
   const broadcast: Broadcast = (method, params, clients) => {
     if (method === 'output' || method === 'pending' || method === 'live') {
       const id = (params as Notifications['output']).session
@@ -225,6 +228,7 @@ export async function startServer(
     if (method === 'session') {
       line?.onSession(params as Session)
       automations?.onSession(params as Session)
+      aways?.onSession(params as Session)
       botChats?.onSession(params as Session)
       botLook?.onSession(params as Session)
     }
@@ -621,15 +625,18 @@ export async function startServer(
 
   const prs = createPrs({ db, settings, sessions, failure })
   const life = lifetime(globalThis, mark)
+  const checks = createPrChecks({ pr: prs.look, redact })
   const alarms = createAlarms({
     db,
     sessions,
-    pr: prs.look,
+    checks,
     changed: (id) => void sessions.changed(id),
     redact,
     held,
   })
   life.every(limits.alarmTickMs, alarms.tick, { unref: true, name: 'timer alarms' })
+  const away = (aways = createAway({ db, sessions, checks }))
+  life.every(limits.alarmTickMs, away.tick, { unref: true, name: 'timer away' })
   const journal = createJournal({ db: db.raw, redact: (s) => settings.redact(s), redactStored: settings.redactStored }),
     offers = createOffers({ db, settings })
   const bots = (botChats = createBotChats({
@@ -1177,6 +1184,7 @@ export async function startServer(
       remote,
       trackers,
       alarms,
+      away,
       signedOut,
       checkModel,
       noteCommands,

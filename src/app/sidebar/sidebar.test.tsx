@@ -95,6 +95,7 @@ const render = (x = h, more?: Record<string, unknown>, at: { chatKey?: string; d
       pinned={[]}
       ugs={[]}
       isLive={() => true}
+      shelved={{ later: [], done: [] }}
       side={groups([x])}
       wsKey={null}
       projSel={null}

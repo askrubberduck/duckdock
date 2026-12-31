@@ -2,6 +2,7 @@
 // The main area under the bar: the banners, the chat or the new-chat composer, All changes, and the terminal tabs.
 import { useState, type ComponentProps, type JSX, type ReactNode } from 'react'
 
+import { awayNote } from '../../client/away.ts'
 import { botRows, helperAt } from '../../client/bots/helpers.ts'
 import { download } from '../../client/chat/attach.ts'
 import { atEnd } from '../../client/chat/quotes.ts'
@@ -28,6 +29,7 @@ import {
   needOf,
 } from '../../protocol.ts'
 import { sessionLink } from '../../trackers/shared.ts'
+import type { AwayActs } from '../acts/away.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { LinkActs } from '../acts/links.ts'
 import type { TermTab, TabActs } from '../acts/tabs.ts'
@@ -134,6 +136,7 @@ export type ChatBannersActions = {
   openBot: OpenBot
   restoreWs: WorkspaceActs['restoreWs']
   restoreChat: ChatActs['restoreChat']
+  backChat: AwayActs['back']
   showPanel: (x: PanelTab) => void
   chatLink: ChatActs['chatLink']
 }
@@ -252,7 +255,7 @@ export const windowBanners = (
 // A chat's own: archived, its lost draft, its kind line and pins. Over the chat in its pane.
 export const chatBanners = (
   { client, view, wsRow, cur, composing, draftFor, lane }: Omit<ChatBannersModel, 'hostDown'>,
-  { restoreChat, showPanel, chatLink, openBot }: Omit<ChatBannersActions, 'restoreWs'>,
+  { restoreChat, backChat, showPanel, chatLink, openBot }: Omit<ChatBannersActions, 'restoreWs'>,
 ) => (
   <>
     {cur?.session.archivedAt && !wsRow?.ws.archivedAt && (
@@ -269,6 +272,19 @@ export const chatBanners = (
           onClick={() => restoreChat(cur.host, cur.session)}
         >
           {t('side.restore')}
+        </button>
+      </div>
+    )}
+    {cur?.session.away && !composing && (
+      <div className="banner flat">
+        <span className="grow">{awayNote(cur.session.away)}</span>
+        <button
+          className="btn sm"
+          disabled={!cur.host.connected}
+          title={cur.host.connected ? undefined : t('chat.hostOffline', { host: cur.host.name })}
+          onClick={() => void backChat(cur.host.name, cur.session)}
+        >
+          {t('away.back')}
         </button>
       </div>
     )}

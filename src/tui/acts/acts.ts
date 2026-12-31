@@ -21,6 +21,7 @@ import { type Nav } from '../hooks/use-nav.ts'
 import { type Prompts } from '../hooks/use-prompts.ts'
 import { type Running } from '../hooks/use-running.ts'
 import { type TermPane } from '../hooks/use-term-pane.ts'
+import { putOf } from '../items/away.ts'
 import { hostItems, type Ver, type VerActs } from '../items/host.ts'
 import { helpItems } from '../items/palette.ts'
 import { subsOn } from '../items/subs.ts'
@@ -174,6 +175,7 @@ export function acts(m: ActsModel) {
 
   // Keys that do something here: no chat open, no chat verbs but new chat and import; a row's own by the row.
   const stack = w ? wsStack(at.h, w, st) : undefined
+  const put = putOf(at, cur, ctx === 'ws' || also === 'ws')
   const live = (b: Binding) =>
     !(w?.parent && TASK_ONLY.includes(b.id))
     && (cur
@@ -189,6 +191,8 @@ export function acts(m: ActsModel) {
     && (b.id !== 'usageLimit' || !!cur?.session.limit)
     && (b.id !== 'planMode' || (!!cur && !cur.session.talk && traitsOf(cur.session.agent).plan))
     && (b.id !== 'remote' || (!!cur && traitsOf(cur.session.agent).remote))
+    && (!['snooze', 'markDone', 'bringBack'].includes(b.id)
+      || (!!put && (b.id === 'bringBack') === put.ss.every((s) => s.away)))
     && (b.id === 'approvals'
       ? !!next()
       : b.id === 'changesTab' || b.id === 'scriptsTab'

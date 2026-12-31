@@ -209,7 +209,11 @@ export function useKeys(
         if (editable && (t as HTMLTextAreaElement).value) return // typing there: the text's own ⌥↑ / ⌥↓ (macOS paragraphs)
         const all = rows().filter(
           (x) =>
-            !x.session.archivedAt && !x.session.parent && !x.session.talk && (!cur || x.host.name === cur.host.name),
+            !x.session.archivedAt
+            && !x.session.away
+            && !x.session.parent
+            && !x.session.talk
+            && (!cur || x.host.name === cur.host.name),
         )
         if (!all.length) return
         const i = all.findIndex((x) => x.key === state.selected) + (e.key === 'ArrowUp' ? -1 : 1)

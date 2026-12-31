@@ -14,6 +14,7 @@ import {
   type liveKey,
   type chatsNeedYou,
   type Place,
+  type putAwayRows,
   placeOf,
   type UserGroup,
   type waitingOf,
@@ -44,6 +45,7 @@ import {
   type Workspace,
   type WorkspaceId,
 } from '../../protocol.ts'
+import type { AwayActs } from '../acts/away.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { WsClient } from '../app-types.ts'
 import { ChatHistory } from '../chat/history.tsx'
@@ -67,6 +69,7 @@ import { Chev, Icon } from '../ui/icons.tsx'
 import { type MenuItems } from '../ui/menu.tsx'
 import { IconButton, pastMiddle, Resizer, Stat } from '../ui/ui.tsx'
 import { SideArchive } from './archive.tsx'
+import { SideDone, SideSnoozed } from './away.tsx'
 import { FactoryMark } from './factory.tsx'
 import { HostSwitch } from './hosts.tsx'
 import { AutoEnd, type BotGroup, BotRows, Marks, pageRow, pressKeys, Rename, UnreadBadge } from './row.tsx'
@@ -113,6 +116,7 @@ export interface SideActions {
   pinChat: (k: string) => void
   archiveChat: (h: HostState, s: Session) => void
   restoreChat: (h: HostState, s: Session) => void
+  away: AwayActs // the chats put away: the snooze menu, Done, Bring back
   archivedChatMenu: (r: ArchivedRow & { s: Session }) => MenuItems
   archiveWs: (h: HostState, w: Workspace) => void
   restoreWs: (h: HostState, w: Workspace) => void
@@ -140,6 +144,7 @@ export function Sidebar({
   curHost,
   otherN,
   needs,
+  shelved,
   others,
   connecting,
   pinned,
@@ -160,6 +165,7 @@ export function Sidebar({
   curHost: string
   otherN: number
   needs: ReturnType<typeof chatsNeedYou>
+  shelved: ReturnType<typeof putAwayRows>
   others: Others
   connecting: boolean
   pinned: Placed[]
@@ -211,6 +217,7 @@ export function Sidebar({
     pinnedChat,
     pinChat,
     archiveChat,
+    away,
     newChat,
     archiveWs,
     prFor,
@@ -660,7 +667,7 @@ export function Sidebar({
             bots={bots}
           />
         )}
-        {needs.length + others.length > 0 && (
+        {needs.length + others.length + shelved.later.length > 0 && (
           <div className="rail-group">
             <div className="rail-lbl">
               {t('side.needsYou')}
@@ -678,6 +685,7 @@ export function Sidebar({
                   className="nav-it needs-row"
                   onClick={() => pickChat(h.name, s)}
                   {...pressKeys(() => pickChat(h.name, s))}
+                  {...menuOn(() => away.items(h, away.ofChat(h, s)))}
                   title={`${h.name} · ${p.name} · ${context || wsLabel(w)} · ${s.title || s.id}\n${why}`}
                 >
                   <span className="lead">
@@ -694,10 +702,37 @@ export function Sidebar({
                     </span>
                   </span>
                   <span className="meta">{ago(Date.now() - lastActive(h.name, s))}</span>
+                  {h.connected && (
+                    <span className="ws-acts">
+                      <IconButton
+                        icon="clock"
+                        label={`${t('away.snooze')} (${kbd('L')})`}
+                        onClick={(e) => (
+                          e.stopPropagation(),
+                          away.snooze(e.currentTarget.getBoundingClientRect(), away.ofChat(h, s))
+                        )}
+                      />
+                      <IconButton
+                        icon="check"
+                        label={`${t('away.done')} (${kbd('D')})`}
+                        onClick={(e) => (e.stopPropagation(), void away.put(away.ofChat(h, s)))}
+                      />
+                    </span>
+                  )}
                 </div>
               )
             })}
             {others.map(waitingLine)}
+            {needs.length + others.length === 0 && (
+              <div className="nav-it muted">
+                <span className="lead">{t('away.nobody')}</span>
+              </div>
+            )}
+            <SideSnoozed
+              rows={shelved.later}
+              chatKey={chatKey}
+              a={a}
+            />
           </div>
         )}
         {connecting && (
@@ -1011,6 +1046,11 @@ export function Sidebar({
               </div>
             )
           })}
+          <SideDone
+            rows={shelved.done}
+            chatKey={chatKey}
+            a={a}
+          />
           <SideArchive
             side={side}
             chatKey={chatKey}

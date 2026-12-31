@@ -67,6 +67,10 @@ export const KEYS: Binding[] = [
   { id: 'removeWs', ctx: ['ws'], keys: ['d'], label: 'tui.k.removeWs', footer: true },
   // A live chat's row's d, as the footer and ? say it: it archives (acts/acts.ts live: one of the two, by the row).
   { id: 'removeWs', ctx: ['ws'], keys: [], label: 'tui.k.archiveChat', footer: true, show: 'd' },
+  { id: 'snooze', ctx: ['ws'], keys: ['z'], label: 'tui.k.snooze', footer: true, desc: 'away.snoozeCmd' },
+  { id: 'markDone', ctx: ['ws'], keys: ['x'], label: 'tui.k.markDone', footer: true, desc: 'away.doneCmd' },
+  // On a chat put away z and x bring it back (acts/ws.ts), as the footer and ? say it.
+  { id: 'bringBack', ctx: ['ws'], keys: [], label: 'tui.k.bringBack', footer: true, show: 'z x', desc: 'away.backCmd' },
   { id: 'rename', ctx: ['ws'], keys: ['l'], label: 'tui.k.rename', footer: true, desc: 'tui.d.rename' },
   { id: 'info', ctx: ['ws'], keys: ['w'], label: 'tui.k.wsInfo', footer: true },
   { id: 'addProject', ctx: ['ws'], keys: ['a'], label: 'tui.k.addProject', footer: true },
@@ -228,6 +232,9 @@ export const SLASH: Record<string, string> = {
   new: 'newChat',
   rename: 'rename',
   remove: 'removeChat',
+  snooze: 'snooze',
+  done: 'markDone',
+  back: 'bringBack',
   native: 'native',
   shell: 'shell',
   'shell-new': 'shellNew',

@@ -14,6 +14,7 @@ import type { HostState } from '../../client/types.ts'
 import { split } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { Workspace, ProjectId, PullRequest } from '../../protocol.ts'
+import type { AwayActs } from '../acts/away.ts'
 import type { LinkActs } from '../acts/links.ts'
 import type { ToolActs } from '../acts/tools.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
@@ -32,6 +33,7 @@ import { MoveModal } from '../dialogs/move.tsx'
 import { OpenAsk, linkVia } from '../dialogs/open-ask.tsx'
 import { AllMatches, Decisions, Palette } from '../dialogs/palette.tsx'
 import { SignInDialog } from '../dialogs/sign-in.tsx'
+import { SnoozeDialog } from '../dialogs/snooze.tsx'
 import { Factory } from '../factory/factory.tsx'
 import type { Confirm } from '../files/changes.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
@@ -128,6 +130,7 @@ export type DialogsActions = {
   addHost: () => void
   feedback: (kind: Feedback) => void
   unpeek: () => void
+  putChats: AwayActs['put']
 }
 
 export const boards = (
@@ -333,6 +336,7 @@ export const dialogs = (
     addHost,
     feedback,
     unpeek,
+    putChats,
   }: DialogsActions,
 ) => (
   <>
@@ -461,6 +465,13 @@ export const dialogs = (
         danger={dialog.danger}
         act={() => run(dialog.act())}
         alt={dialog.alt && { label: dialog.alt.label, act: () => run(dialog.alt!.act()) }}
+        close={() => setDialog(null)}
+      />
+    )}
+    {dialog?.k === 'snooze' && (
+      <SnoozeDialog
+        put={dialog.put}
+        save={(until) => void putChats(dialog.put, until)}
         close={() => setDialog(null)}
       />
     )}
