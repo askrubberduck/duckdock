@@ -1,6 +1,6 @@
 // The pool's two rules: what counts as heavy, and where it runs.
 import { expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -35,43 +35,22 @@ test('only a known test, check or build is heavy', () => {
   }
   const want = {
     test: [
-      'bun test a.test.ts',
-      'bun run test:unit',
-      'npm run all',
-      'cargo test',
-      'go test ./...',
-      'uv run pytest -q',
-      'pytest -W error',
+      ...['bun test a.test.ts', 'bun run test:unit', 'npm run all', 'cargo test', 'go test ./...', 'uv run pytest -q'],
+      ...['pytest -W error', 'node --import tsx --test a.test.ts'],
     ],
     check: [
-      'bun run typecheck',
-      'npx tsc --noEmit',
-      'pnpm typecheck',
-      'npm run check:ci',
-      'pnpm exec eslint .',
+      ...['bun run typecheck', 'npx tsc --noEmit', 'pnpm typecheck', 'npm run check:ci', 'pnpm exec eslint .'],
       'ruff check',
     ],
     build: [
-      'npm run build',
-      'tsc',
-      'cargo build',
-      'npm run types',
-      'npm run unit',
-      'npm run test:e2e',
-      'pytest --junitxml=a.xml',
+      ...['npm run build', 'tsc', 'cargo build', 'npm run types', 'npm run unit', 'npm run test:e2e'],
+      ...['pytest --junitxml=a.xml', 'node --test --test-reporter-destination=a.xml'],
     ],
     null: [
       ...['bun run dev', 'bun run test:watch', 'npm run check:db', 'npm run build:site', 'npm run mixed', 'npm test'],
       ...['bun test --watch', 'npm ci', 'pnpm install', 'npm publish', 'cargo run', 'gradle test deploy', 'vitest'],
-      ...[
-        'npm run test:gen',
-        'npm run check:all',
-        'npm run lint:fix',
-        'npm run lint',
-        'npx eslint --fix .',
-        'bun test -u',
-        'biome check --write .',
-      ],
+      ...['npm run test:gen', 'npm run check:all', 'npm run lint:fix', 'npm run lint', 'npx eslint --fix .'],
+      ...['bun test -u', 'biome check --write .', 'node a.js --test', 'node --test --test-update-snapshots'],
     ],
   }
   for (const [cls, lines] of Object.entries(want))
@@ -175,4 +154,15 @@ test('only what the command line sets goes with a program', async () => {
   expect([all.KEY, all.AGENT_KEY]).toEqual(['token', 'b'])
   const sent = setNow(all, readFileSync(heavy.had, 'utf8'), all.DUCKDOCK_HAD!)
   expect([sent.CI, sent.KEY, sent.CONFIG, sent.AGENT_KEY]).toEqual(['1', undefined, undefined, undefined])
+
+  // The break: a command line that puts another dir in front of PATH passes the wrappers by, and so the pool's queue.
+  const front = join(at, 'front'),
+    line = `PATH='${front}':"$PATH"; bun test`
+  mkdirSync(front)
+  writeFileSync(join(front, 'bun'), '#!/bin/sh\necho past', { mode: 0o755 })
+  writeFileSync(join(heavy.dir, '../run'), '#!/bin/sh\necho wrapper')
+  const out = (sh: string, x: string, e: typeof env) => Bun.spawnSync([sh, '-c', x], { env: e }).stdout.toString()
+  expect(out(env.SHELL!, line, env)).toBe('wrapper\n')
+  for (const sh of ['bash', 'zsh'].filter((x) => Bun.which(x)))
+    expect(out(sh, `alias bun='bun x'\n. '${heavy.envFile}'\n${line}`, { PATH: base.PATH! }), sh).toBe('wrapper\n')
 })
