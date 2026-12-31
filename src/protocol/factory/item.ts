@@ -248,6 +248,10 @@ export type FactoryOffer = {
   | { kind: 'rule'; question: string; rule: string }
   | { kind: 'first'; key: string; title: string; waits: number; place: number }
 )
+// What hostd does to a task on the human's word in the talk, or on their button there: put a queued one first, or the
+// act of that name (ACTS) on its wait. Each has a way back, and none ends a task: a drop stays on the task's own card.
+export const TALK_DOES = ['first', 'requeue', 'stop', 'defer'] as const
+export type TalkDo = (typeof TALK_DOES)[number]
 // One question of the human's to the foreman about every line of the host, and its answer (factory.chat). ask, say: the human's
 // words and the model's, say untrusted, '' till ready. failed: no answer came. acts: steps that the human may press:
 // open a task that waits for them, or put a queued one first (factory.chat_do). did: the task that hostd put first, on
@@ -258,8 +262,8 @@ export interface FactoryLineTalk {
   ask: string
   say: string
   state: 'asked' | 'ready' | 'failed'
-  acts: { do: 'open' | 'first'; project: ProjectId; key: string; title: string }[]
-  did: { project: ProjectId; key: string; title: string; done: boolean } | null
+  acts: { do: 'open' | TalkDo; project: ProjectId; key: string; title: string }[]
+  did: { project: ProjectId; key: string; title: string; done: boolean; do?: Exclude<TalkDo, 'first'> } | null
   order: { project?: ProjectId; text: string; until?: number; state: 'open' | 'kept' | 'left' } | null
 }
 // A review round on the run's PR (factory.reviews): a GitHub review, oldest first, numbered from 1. reviewer: its

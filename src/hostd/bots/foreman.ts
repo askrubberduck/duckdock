@@ -2,10 +2,18 @@
 // offers, each a message with buttons. The talk itself is the factory's (factory/talk-line.ts): here is where it is shown.
 import type { Database } from 'bun:sqlite'
 
-import { trimDollars } from '../../client/look.ts'
+import { didKey, trimDollars } from '../../client/look.ts'
 import { langOf, type MsgKey } from '../../i18n/index.ts'
 import type { Inbound, Outbound, Place } from '../../messengers/port.ts'
-import { type BotKind, type FactoryLineTalk, isKind, type Params, type ProjectId, type Result } from '../../protocol.ts'
+import {
+  type BotKind,
+  type FactoryLineTalk,
+  isKind,
+  type Params,
+  type ProjectId,
+  type Result,
+  TALK_DOES,
+} from '../../protocol.ts'
 import { asProjectId } from '../../protocol/ids.ts'
 import { type Bind, table } from '../schema.ts'
 import { visible } from './asks.ts'
@@ -104,18 +112,16 @@ export function createBotForeman(o: {
     tell(r, 'say', {
       text:
         x?.state === 'ready'
-          ? [x.say, did && s(did.done ? 'factory.chat.did' : 'factory.chat.missed', { title: plain(did.title) })]
-              .filter(Boolean)
-              .join('\n\n')
+          ? [x.say, did && s(didKey(did), { title: plain(did.title) })].filter(Boolean).join('\n\n')
           : s('bot.noAnswer'),
       note: by(r),
     })
     for (const a of acts)
-      if (a.do === 'first')
-        step(r, a.project, `first:${a.project}:${a.key}`, {
-          text: `**${s('bot.first', { title: plain(a.title) })}**`,
+      if (a.do !== 'open')
+        step(r, a.project, `${a.do}:${a.project}:${a.key}`, {
+          text: `**${a.do === 'first' ? s('bot.first', { title: plain(a.title) }) : `${s(`factory.chat.${a.do}`, { title: plain(a.title) })}?`}**`,
           buttons: [
-            { id: 'yes', label: s('bot.firstYes'), look: 'yes' },
+            { id: 'yes', label: s(a.do === 'first' ? 'bot.firstYes' : 'bot.stepYes'), look: 'yes' },
             { id: 'no', label: s('bot.firstNo'), look: 'no' },
           ],
         })
@@ -165,7 +171,7 @@ export function createBotForeman(o: {
       if (!r) return
       const m = mail.body(kind, on.key),
         b = m?.buttons?.find((x) => x.id === button),
-        [, project, key] = /^first:([^:]+):(.+)$/.exec(what) ?? []
+        [, does, project, key] = /^(first|requeue|stop|defer):([^:]+):(.+)$/.exec(what) ?? []
       if (!m || !b || r.talk === null || (!key && what !== 'order')) return
       const { buttons: _, ...left } = m,
         end = (note: string) => tell(r, what, { ...left, note: [m.note, note].filter(Boolean).join('\n') })
@@ -174,9 +180,11 @@ export function createBotForeman(o: {
         yes = button === 'yes'
       try {
         if (yes || !key)
-          line.act({
+          await line.act({
             id: r.talk,
-            ...(key ? { do: 'first', project: asProjectId(project!), key } : { do: yes ? 'keep' : 'leave' }),
+            ...(key
+              ? { do: TALK_DOES.find((d) => d === does)!, project: asProjectId(project!), key }
+              : { do: yes ? 'keep' : 'leave' }),
           })
       } catch (e) {
         if (!isKind(e, 'stale')) throw e

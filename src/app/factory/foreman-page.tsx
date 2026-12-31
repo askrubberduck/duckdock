@@ -3,7 +3,7 @@
 // it, the field, and the panel about it (factory/foreman-about.tsx). The questions' forms are the Factory's (factory/factory.tsx).
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
-import { didLine, talkTime } from '../../client/bots/talk.ts'
+import { didLine, stepLabel, talkTime } from '../../client/bots/talk.ts'
 import { didText } from '../../client/factory/foreman-did.ts'
 import { type OffLine, offLine, offText } from '../../client/factory/foreman-feed.ts'
 import { type HostTalk, keepers, type TalkRow, talkRows, useLineTalk } from '../../client/factory/line-talk.ts'
@@ -373,10 +373,10 @@ function Line({
       {x.did && <p>{didLine(x.did)}</p>}
       {!!x.acts.length && (
         <div className="hrow gap-2 flex-wrap">
-          {x.acts.map((a) =>
-            button(t(a.do === 'open' ? 'factory.chat.open' : 'factory.chat.first', { title: a.title }), () =>
-              a.do === 'open' ? answer(a) : act({ do: 'first', project: a.project, key: a.key }),
-            ),
+          {x.acts.map(({ do: d, ...a }) =>
+            d === 'open'
+              ? button(t('factory.chat.open', { title: a.title }), () => answer({ do: d, ...a }))
+              : button(stepLabel({ do: d, title: a.title }), () => act({ do: d, project: a.project, key: a.key })),
           )}
         </div>
       )}

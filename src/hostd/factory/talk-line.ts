@@ -3,6 +3,8 @@
 // yes. A project whose foreman is off is not in it.
 import { Duration, isoDay } from '../../lib/time.ts'
 import {
+  ACTS,
+  actsOf,
   FOREMAN_USD,
   type FactoryLineTalk,
   HostError,
@@ -17,6 +19,9 @@ import {
   type Result,
   type SessionId,
   shelved,
+  TALK_DOES,
+  type TalkDo,
+  waitOf,
 } from '../../protocol.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { headOf } from './policy/causes.ts'
@@ -41,7 +46,7 @@ const NONE: Body = { acts: [], order: null, did: null, saw: [] }
 const bodyOf = (x: LineTalkRow): Body => (x.body ? (JSON.parse(x.body) as Body) : NONE) // this file's own
 
 export function createLineTalk(cx: Deps, mods: () => Ctx) {
-  const { config, db, halted, memory, sessions, settings, store } = cx
+  const { config, db, get, halted, memory, sessions, settings, store } = cx
   let flying: number | undefined // the question under way
 
   const lineIds = () =>
@@ -91,11 +96,31 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
         // cleaned whole, before a cut may leave a part of a secret
         waits: waitsSay(mods().cleaner(r)({ waits: i.waits, why: i.why, pr: i.pr, verdict: cx.verdictOf(r) })),
         human: !!needOf(i),
+        can: TALK_DOES.filter((d) => (d === 'first' ? queue.indexOf(r.key) > 0 : actsOf(i, Date.now()).includes(d))),
         blockedBy: r.blocked ? keysOf(r.blocked_by) : [],
         usd: i.costUsd,
       }
     })
   }
+
+  // The human's step on a task, by their word or their button. false: the task is not open to it now.
+  async function take(project: ProjectId, key: string, what: TalkDo): Promise<boolean> {
+    if (what === 'first') return mods().goFirst(project, key)
+    const r = get(project, key),
+      on = ACTS[what].on,
+      wait = r && on ? waitOf(mods().lightView(r), on)?.id : undefined
+    if (!r || !db.project(project)) return false
+    try {
+      await mods().act({ project, key, ...(wait && { wait }), act: { do: what } })
+      return true
+    } catch {
+      return false
+    }
+  }
+  const didOf = (a: { do: TalkDo; project: ProjectId; key: string; title: string }, done: boolean) => ({
+    ...{ project: a.project, key: a.key, title: a.title, done },
+    ...(a.do !== 'first' && { do: a.do }),
+  })
 
   const moneyOf = (project: ProjectId, cap: number | false | undefined, now: number) => {
     const usd = (n: number) => `$${n.toFixed(2)}`,
@@ -176,10 +201,10 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
     if (cx.down) return null
     const x = out && talkSays(out.text, asked, tasks, ids, here, Date.now(), clean, calm)
     if (!x) return null
-    const { first, say, ...rest } = x
-    // the human's order, on the queue as it is now: hostd says how it went, the model never
-    const done = !!first && mods().goFirst(first.project, first.key),
-      did = first && { project: first.project, key: first.key, title: first.title, done }
+    const { step, say, ...rest } = x
+    // the human's order, on the task as it is now: hostd says how it went, the model never
+    const did = step && didOf({ do: step.do, ...step.task }, await take(step.task.project, step.task.key, step.do))
+    if (cx.down) return null
     store.setLineTalk(id, { state: 'ready', say, body: JSON.stringify({ ...rest, did, saw: ids } satisfies Body) })
     return { say, did }
   }
@@ -229,7 +254,10 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
             session,
             id,
             x
-              ? { text: x.say, ...(x.did && { did: { title: x.did.title, done: x.did.done } }) }
+              ? {
+                  text: x.say,
+                  ...(x.did && { did: { title: x.did.title, done: x.did.done, ...(x.did.do && { do: x.did.do }) } }),
+                }
               : { text: 'the foreman did not answer', failed: true },
           )
       })
@@ -255,27 +283,28 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
         }
       },
       chat_ask: (p: Params<'factory.chat_ask'>): Result<'factory.chat_ask'> => lineAsk(p, { calm: false }),
-      chat_do(p: Params<'factory.chat_do'>): Result<'factory.chat_do'> {
+      async chat_do(p: Params<'factory.chat_do'>): Promise<Result<'factory.chat_do'>> {
         const here = (x: ProjectId) => !!db.project(x)
-        const put = (project: ProjectId, key: string) => {
-          if (!mods().goFirst(project, key)) throw new HostError('stale', `${key} is not queued now`)
+        const what = TALK_DOES.find((d) => d === p.do)
+        const put = async (project: ProjectId, key: string, d: TalkDo) => {
+          if (!(await take(project, key, d))) throw new HostError('stale', `${key} is not open to it now`)
         }
         if (p.id === undefined) {
-          if (p.do !== 'first' || !p.project || !p.key) throw new Error('a step without its answer is first alone')
-          put(p.project, p.key)
+          if (!what || !p.project || !p.key) throw new Error('a step without its answer names its task')
+          await put(p.project, p.key, what)
           return {}
         }
         const x = row(p.id),
           b = bodyOf(x)
-        if (p.do === 'first') {
-          const a = b.acts.find((y) => y.do === 'first' && y.project === p.project && y.key === p.key)
+        if (what) {
+          const a = b.acts.find((y) => y.do === what && y.project === p.project && y.key === p.key)
           if (!a) throw new HostError('stale', 'this step is done or has changed')
-          if (here(a.project)) put(a.project, a.key)
+          if (here(a.project)) await put(a.project, a.key, what)
           store.setLineTalk(x.id, {
             body: JSON.stringify({
               ...b,
               acts: b.acts.filter((y) => y !== a),
-              did: { project: a.project, key: a.key, title: a.title, done: true },
+              did: didOf({ ...a, do: what }, true),
             } satisfies Body),
           })
           return {}

@@ -7,7 +7,7 @@ import type { ChannelPick, McpTrouble, NativeAt } from './adapter.ts'
 import type { Alarm } from './alarm.ts'
 import type { AgentId } from './base.ts'
 import type { FactoryNote, PostAuthor, PostId } from './board.ts'
-import type { FactoryCriterion } from './factory/item.ts'
+import type { FactoryCriterion, TalkDo } from './factory/item.ts'
 import type { WaitOf } from './factory/waits.ts'
 import { agentSettingsOf } from './host.ts'
 import type { PoolWait } from './pool.ts'
@@ -612,7 +612,7 @@ export type AgentEvent =
       text: string
       task?: SessionId
       failed?: true
-      did?: { title: string; done: boolean }
+      did?: { title: string; done: boolean; do?: Exclude<TalkDo, 'first'> }
     }
   | { type: 'message_sent'; id: string; to: SessionId; toTitle: string; text: string } // text: as the receiver got it (redacted)
   | { type: 'message_resolved'; id: string; delivered: boolean }

@@ -116,7 +116,7 @@ export async function lineAct(
     // a step goes nowhere without its host: at home it would only look done
     const of = a.project ?? (a.do === 'keep' ? order?.project : undefined)
     if (of && !hostOf(of)) throw new HostError('stale', 'its host is away')
-    if (a.do === 'first' && at !== host) await call(at, 'factory.chat_do', a)
+    if (a.do !== 'keep' && a.do !== 'leave' && at !== host) await call(at, 'factory.chat_do', a)
     if (a.do === 'keep' && order) {
       const note = { kind: 'order' as const, text: order.text, ...(order.until && { until: order.until }) }
       const keep = async (h: string) => {

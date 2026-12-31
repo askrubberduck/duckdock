@@ -7,6 +7,7 @@ import type { PrefLang, OpenLinks, BrowserProfile, WayId } from '../lib/client-c
 import { bareHost } from '../lib/https-origin.ts'
 import { Duration, daysBetween } from '../lib/time.ts'
 import type {
+  TalkDo,
   AgentEvent,
   AgentAuth,
   AgentId,
@@ -889,3 +890,7 @@ export const namesHint = (helper: string | undefined, foreman: boolean, lang?: L
       : foreman
         ? t('bots.names.foreman', undefined, lang)
         : undefined
+
+// hostd's own word on a step that the human ordered from the foreman, by how it went. do: none, the task went first.
+export const didKey = ({ done, do: d }: { done: boolean; do?: Exclude<TalkDo, 'first'> }): MsgKey =>
+  done ? (d ? `factory.chat.did.${d}` : 'factory.chat.did') : d ? 'factory.chat.missed.act' : 'factory.chat.missed'
