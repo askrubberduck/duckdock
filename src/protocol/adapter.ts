@@ -2,6 +2,7 @@
 import type { ImageInput, ParamsOf } from '../schema/params/params.ts'
 import type { AgentKind } from './base.ts'
 import type { AgentUsage, LoginPolicy, UsageWindow } from './host.ts'
+import type { ProgramStatus } from './osc-status.ts'
 import type { AgentEvent, AgentPermission, ApprovalDecision, BgTask, ImageMime } from './session.ts'
 import type { LiveKind } from './turn.ts'
 import type { AgentOption, ContextUsage, ModelInfo, TurnUsage } from './usage.ts'
@@ -322,6 +323,13 @@ export interface AgentImport {
 // path its entry is for. env: a secret-looking name's value is its ${secret:NAME}, never the value.
 export type AgentMcp = { name: string; from: string; command: string; args?: string[]; env?: Record<string, string> }
 export type FoundMcp = AgentMcp & { agent: AgentKind } // mcp.found's
+
+// What an agent itself says of its sessions that run on the host: for one that sends a terminal in tmux no status of its
+// own (osc-status.ts). dir: the folder that changes as one does. pid: the session's process.
+export interface AgentLive {
+  dir: (env: Record<string, string | undefined>) => string
+  list: (o: { binary?: string }) => Promise<{ pid: number; status: ProgramStatus }[]>
+}
 
 // An agent's adapter module (src/adapters/<agent>.ts exports it as module, adapters/index.ts loads it lazily): its
 // chats, lists, usage and own stored sessions. fork: its own session forks at a turn; login: hostd runs its sign-in

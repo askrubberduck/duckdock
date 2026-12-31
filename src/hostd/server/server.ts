@@ -691,7 +691,10 @@ export async function startServer(
   life.every(PRUNE_MS, notes.sweep, { unref: true, name: 'timer notes' })
   const look = createNotesLook({ db, notes, sessions, settings, remembers })
   life.add(look.stop)
-  const terms = termsWatch(() => broadcast('terms', {}))
+  const terms = termsWatch(
+    () => broadcast('terms', {}),
+    () => db.settings('host').agents?.claude?.binary,
+  )
   life.add(terms.stop)
   life.every(limits.notesTickMs, () => void look.tick(), { unref: true, name: 'timer look back' })
   life.every(limits.botCardsTickMs, messengers.tick, { unref: true, name: 'timer bot cards' })

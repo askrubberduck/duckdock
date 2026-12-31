@@ -166,6 +166,11 @@ export const tmuxStatus = (name: string, v: string) => [
   '@dd_status',
   ...(v ? [v] : []),
 ]
+// Bytes to its program as the terminal's own answer (osc-status.ts PROGRAM_REPLY), not a human's typing.
+export const tmuxReply = (name: string, bytes: string) => [
+  ...[...TMUX, 'send-keys', '-t', `=${name}:`, '-H'],
+  ...[...bytes].map((c) => c.charCodeAt(0).toString(16)),
+]
 export const tmuxSaid = (name: string) => [...TMUX, 'display-message', '-p', '-t', `=${name}:`, '#{@dd_status}']
 // Ends once some terminal's reader says so (tell), at once if one did since the last wait; it fails with tmux's server.
 export const tmuxWait = (tell = false) => [...TMUX, 'wait-for', ...(tell ? ['-S'] : []), 'dd-said']

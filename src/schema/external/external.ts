@@ -48,6 +48,8 @@ export const claudeAskInput = obj({
     }),
   ),
 })
+// `claude agents --json`: its sessions that run; one that ended has no pid.
+export const claudeSessions = list(obj({ pid: n.nullish(), status: s.nullish(), waitingFor: s.nullish() }))
 // What canUseTool's options carry beyond the SDK's type (0.3.337): the kind of the CLI's reason to ask.
 export const claudeAskWhy = obj({ decisionReasonType: s.nullish() })
 // codex's PreToolUse hook's stdin (`duckdock hook`, mcp/mcp.ts hook).

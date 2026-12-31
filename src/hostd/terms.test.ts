@@ -16,14 +16,17 @@ import { fake } from '../adapters/fake.ts'
 import { nativeEnded } from '../client/agents/native.ts'
 import { hostdWire, openTerm } from '../client/terms.ts'
 import { nativeName, SHELL, termName, tmuxAttach, tmuxHas, tmuxNew, tmuxOpen, tmuxSaid } from '../lib/tmux.ts'
+import { PROGRAM_REPLY } from '../protocol.ts'
 import type { Project, Result, Session, SessionEvent, Workspace, HostTerm } from '../protocol.ts'
+import { setEnv } from '../test-hostd.ts'
 import { agent, cleanup, client, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
 import { inAgentTerm } from './peer.ts'
 import { startServer } from './server/server.ts'
 
 // Two words: tmux gives a single one to the login shell, which may stay in front of it (dash).
 const SHELL_CMD = ['sh', '-i']
-const was = process.env.TMUX_TMPDIR
+const was = process.env.TMUX_TMPDIR,
+  config = process.env.CLAUDE_CONFIG_DIR
 let tmp = '' // each test's own dir and tmux server; a socket path is short
 beforeEach(() => void (process.env.TMUX_TMPDIR = tmp = mkdtempSync('/tmp/dd-terms-')))
 const run = (argv: string[]) =>
@@ -33,6 +36,7 @@ afterEach(async () => {
   if (Bun.which('tmux')) run(['tmux', '-L', 'duckdock', 'kill-server'])
   rmSync(tmp, { recursive: true, force: true })
   await cleanup()
+  setEnv('CLAUDE_CONFIG_DIR', config)
   if (was === undefined) delete process.env.TMUX_TMPDIR
   else process.env.TMUX_TMPDIR = was
 })
@@ -170,16 +174,28 @@ test.skipIf(!Bun.which('tmux'))(
   "a terminal's program says its status (OSC 7501): it shows while it runs, and done stays after it",
   async () => {
     const dir = await repo()
+    const claude = join(tmp, 'claude')
+    mkdirSync(join(claude, 'sessions'), { recursive: true })
+    setEnv('CLAUDE_CONFIG_DIR', claude)
     const { call, notes } = await client((await start(dir)).path)
+    const binary = join(tmp, 'claude.sh')
+    writeFileSync(binary, `#!/bin/sh\n[ "$*" = 'agents --json' ] && cat ${tmp}/said\n`, { mode: 0o755 })
+    await call('settings.setHost', { patch: { agents: { claude: { binary } } } })
     const p = await call<Project>('project.add', { path: dir })
     const ws = await call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
     const name = termName(ws.id, 1)
     const list = async () => (await call<{ terms: HostTerm[] }>('host.terms', {})).terms[0]
     open(name, tmp, SHELL_CMD)
     await until(async () => !!(await list()), 5000, 'listed') // the list starts its reader
+    // a program that asks first gets the answer, as its input
+    const n = PROGRAM_REPLY.length,
+      reply = join(tmp, 'reply')
+    const asks = `stty raw -echo; printf '\\033]7501;?\\007'; dd bs=1 count=${n} of=${reply} 2>/dev/null; stty sane`
     const wait = (f: string) => `while [ ! -e ${f} ]; do sleep 0.05; done`
-    const cmd = `${wait('go')}; printf '\\033]7501;state=working\\007'; ${wait('end')}; printf '\\033]7501;state=done\\033\\\\'`
+    const cmd = `${asks}; ${wait('go')}; printf '\\033]7501;state=working\\007'; ${wait('end')}; printf '\\033]7501;state=done\\033\\\\'`
     expect(run(['tmux', '-L', 'duckdock', 'send-keys', '-t', `=${name}:`, cmd, 'Enter']).exitCode).toBe(0)
+    await until(() => existsSync(reply) && readFileSync(reply, 'latin1').length === n, 10_000, 'the answer')
+    expect(readFileSync(reply, 'latin1')).toBe(PROGRAM_REPLY)
     writeFileSync(join(tmp, 'go'), '')
     // one list: between two sleeps of its loop the shell itself is in front, so the next list may say it is not busy
     const working = await until(
@@ -195,6 +211,28 @@ test.skipIf(!Bun.which('tmux'))(
     await until(async () => !(await list())?.busy, 5000, 'at the prompt')
     expect(await list()).toMatchObject({ status: { state: 'done' }, call: { at: expect.any(Number) } })
     await until(async () => notes.some((x) => x.method === 'terms'), 5000, 'told again, by nobody asking')
+    // Claude Code sends none in tmux: `claude agents --json` says it, by the pid, as its folder of sessions changes
+    expect(run(['tmux', '-L', 'duckdock', 'send-keys', '-t', `=${name}:`, 'sleep 61', 'Enter']).exitCode).toBe(0)
+    await until(async () => (await list())?.name === 'sleep 61', 5000, 'it runs')
+    const pane = run(['tmux', '-L', 'duckdock', 'display-message', '-p', '-t', `=${name}:`, '#{pane_pid}'])
+    const pid = Number(run(['ps', '-o', 'tpgid=', '-p', pane.stdout.toString().trim()]).stdout.toString())
+    const says = async (x: { status: string; waitingFor?: string }, status: object) => {
+      notes.splice(0)
+      const all = [{ pid: 1, status: 'busy' }].concat({ pid, ...x })
+      writeFileSync(join(tmp, 'said'), JSON.stringify(all))
+      writeFileSync(join(claude, 'sessions', `${pid}.json`), JSON.stringify(x))
+      await until(async () => Bun.deepEquals((await list())?.status, status), 10_000, `it says ${JSON.stringify(x)}`)
+      await until(async () => notes.some((y) => y.method === 'terms'), 5000, 'told by nobody asking')
+    }
+    await says({ status: 'busy' }, { state: 'working' })
+    await says({ status: 'waiting', waitingFor: 'permission prompt' }, { state: 'blocked', kind: 'permission' })
+    await says({ status: 'idle' }, { state: 'done' })
+    await says({ status: 'busy' }, { state: 'working' })
+    // killed, it wrote no word: the next program has none of it
+    process.kill(pid, 'SIGKILL')
+    expect(run(['tmux', '-L', 'duckdock', 'send-keys', '-t', `=${name}:`, 'sleep 62', 'Enter']).exitCode).toBe(0)
+    await until(async () => (await list())?.name === 'sleep 62', 5000, 'the next runs')
+    expect((await list())?.status).toBeUndefined()
   },
   60_000,
 )

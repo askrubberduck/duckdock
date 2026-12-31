@@ -72,6 +72,7 @@ export const limits = {
   eofMs: 5000, // a gone program's stdout silent this long has ended (splice.ts)
   screenHumanMs: 30_000, // after the human's last input an agent may not act on a screen so long
   screenAgentMs: 10_000, // and the screen says so long after an agent's last act that it has it
+  termAgentsMs: 1000, // between two looks at what the agents in the terminals do (hostd/term-agents.ts)
   termEndMs: 3000, // how long an archive or a remove waits for a killed terminal's program to exit
 }
 // What one session.events reply carries at most (the newest events that fit, at least one), and one event: a quarter
