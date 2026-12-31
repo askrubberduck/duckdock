@@ -4610,7 +4610,7 @@ export const en = {
   'direct.refusedNote': 'It may have been revoked. For a new code: Settings › Remote access › Add a device.',
   'direct.code': 'Enter a code',
   'direct.day': 'Today’s traffic is used up',
-  'direct.dayNote': 'Access from anywhere: {gb} GB a day for a computer.',
+  'direct.dayNote': 'Access from anywhere has a limit: {gb} GB a day.',
   'direct.month': 'Access from anywhere is paused',
   'direct.monthNote': 'All computers together have used up this month’s traffic.',
   'direct.back': 'Back',

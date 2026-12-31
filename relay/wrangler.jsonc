@@ -14,6 +14,6 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Meter"] }],
   "ratelimits": [{ "name": "CALLS", "namespace_id": "7787", "simple": { "limit": 60, "period": 60 } }],
-  // DAY_GB: a machine's, MONTH_GB: all machines', NET_ROOMS: the machines of one network that get keys in a day
-  "vars": { "DAY_GB": "5", "MONTH_GB": "900", "NET_ROOMS": "5" },
+  // DAY_GB: a machine's, ALL_DAY_GB and MONTH_GB: all machines', NET_ROOMS: the machines of one network that get keys in a day
+  "vars": { "DAY_GB": "5", "ALL_DAY_GB": "60", "MONTH_GB": "900", "NET_ROOMS": "5" },
 }

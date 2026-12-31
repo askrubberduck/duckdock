@@ -11,7 +11,7 @@ import { callMac, proof, relayUrl, roomOf } from '../src/protocol/relay-wire.ts'
 import type { FromMachine, FromPhone, ToMachine, ToPhone } from '../src/schema/relay.ts'
 
 const GB = 1e9
-const traffic = { month: 0, day: {} as Record<string, number> },
+const traffic = { month: 0, allDay: 0, day: {} as Record<string, number> },
   revoked: string[] = [],
   given: { ttl: number; customIdentifier: string }[] = []
 const cloudflare = Bun.serve({
@@ -26,7 +26,17 @@ const cloudflare = Bun.serve({
         sum: { egressBytes },
       }))
       return Response.json({
-        data: { viewer: { accounts: [{ month: [{ sum: { egressBytes: traffic.month } }], day }] } },
+        data: {
+          viewer: {
+            accounts: [
+              {
+                month: [{ sum: { egressBytes: traffic.month } }],
+                allDay: [{ sum: { egressBytes: traffic.allDay } }],
+                day,
+              },
+            ],
+          },
+        },
         errors: null,
       })
     }
@@ -219,6 +229,9 @@ test('a limit takes the keys back and gives no more, till the traffic is under i
   expect(await at.next()).toMatchObject({ limit: { of: 'month' } })
   traffic.month = 0
   traffic.day = {}
+  traffic.allDay = 60 * GB // all machines' day
+  expect(await at.next()).toMatchObject({ limit: { of: 'day', gb: 60 } })
+  traffic.allDay = 0
   expect(await at.next()).toEqual({ op: 'in' })
   expect((await answered()).op).toBe('turn')
   at.close()

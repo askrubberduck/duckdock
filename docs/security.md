@@ -51,6 +51,7 @@ separate OS user or a sandbox limits that.
   proves its token with an HMAC of a random challenge. Both proofs name the service and the room, so another service
   cannot use them. The process that reads packets from the network asks the panel to check a proof. It never opens the
   devices' database. It sends packets only to public addresses, at most eight for each call (`src/serve/remote/relay.ts`).
+  All machines share a limit of traffic for a day. Once it is used up, the service connects nobody until midnight UTC.
 - **The static page.** Its CSP lets it open a WebSocket to any host, because the relay can be your own. A CSP does not
   limit WebRTC, so it is not the page's protection against data that leaves.
 
