@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { expect, jest, test } from 'bun:test'
 
 import {
   ACTIVITY,
@@ -14,6 +14,7 @@ import { until } from '../test-hostd.ts'
 import type { TicketList } from '../trackers/tickets.ts'
 import { tabbed } from './chat/children.ts'
 import { dismiss, notify, live, setNotices } from './notices.ts'
+import { followCall } from './running.ts'
 import { peekPrs, peekTickets } from './scope.ts'
 import {
   returnable,
@@ -48,7 +49,7 @@ import {
   type SeenStore,
   dockHub,
 } from './store.ts'
-import type { Client, ClientUpdate } from './types.ts'
+import { key, type Client, type ClientUpdate } from './types.ts'
 
 const marksOf1 = (host: string, sessions: Session[]) => marksOf([{ host, sessions }])
 
@@ -483,7 +484,6 @@ test("live events: appended in seq order, blocks grow at their end, output tails
     expect(text()).toBe('ing on and on.')
   }
   {
-    // a turn's end drops its calls' output tails, not a running ! shell's
     // An interrupted turn ends without its calls' results: their tails go with it, a late one too; a ! shell's stays.
     const { client, push, emit } = fake('ot', { l: [] })
     connect(client)
@@ -503,6 +503,32 @@ test("live events: appended in seq order, blocks grow at their end, output tails
     tail('d')
     emit('l', { type: 'turn_end', turn: 2 }, 7)
     expect(state.outputs.has('ot/l#d')).toBe(true)
+  }
+  {
+    // claude's running command is asked for its tail only while its chat is on screen (DD-256)
+    jest.useFakeTimers()
+    const { client, push, emit, sessions } = fake('of', { l: [] })
+    let asked = 0
+    client.call = (async (_h: string, m: string) =>
+      m === 'session.taskOutput' ? { text: `line ${++asked}` } : []) as Client['call']
+    sessions[0]!.agent = 'claude'
+    connect(client)
+    const k = key('of', asSessionId('l'))
+    const look = async (at: typeof k | null) => {
+      see(at)
+      jest.advanceTimersByTime(2000)
+      for (let i = 0; i < 9; i++) await Promise.resolve()
+      return `${asked} ${state.outputs.get(k + '#c')}`
+    }
+    await look(null)
+    emit('l', { type: 'tool_call', id: 'c', name: 'Bash', input: { command: 'make' }, kind: 'shell' }, 1)
+    followCall(k, 'c') // its timer goes with the fake ones
+    expect([await look(null), await look(k), await look(null)]).toEqual(['0 undefined', '1 line 1', '1 line 1'])
+    sessions[0]!.tasks = [{ id: 'b', kind: 'bash', description: 'make', tool: 'c', status: 'running', startedAt: 1 }]
+    push({ type: 'hosts' })
+    expect(await look(k)).toBe('1 ') // moved to the background
+    see(null)
+    jest.useRealTimers()
   }
   {
     // a call a running background task carries on keeps its output tail past its turn

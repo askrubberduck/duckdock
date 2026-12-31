@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The rows and row parts of the chat feed that hold no other item: shell, thinking, plan, question and handoff rows, the
 // omitted marker, and the contexts the feed's provider sets (delivery, open event). An item and a tool call: item.tsx.
-import { createContext, type CSSProperties, type ReactNode, useContext, useMemo } from 'react'
+import { createContext, type CSSProperties, type ReactNode, useContext, useEffect, useMemo } from 'react'
 
 import type { HandoffAt } from '../../client/chat/handoff.ts'
 import { liveLines, runEnd, type StepKind, thinkStep } from '../../client/chat/steps.ts'
@@ -10,6 +10,7 @@ import { type Item, type Ev, type Tool, lineAsk, openKey, rowKey, type OpenKey }
 import { type PendingSend, sendPct } from '../../client/domains/composer.ts'
 import { adviceLine, type Foreman } from '../../client/factory/foreman.ts'
 import { stepLook } from '../../client/look.ts'
+import { followCall } from '../../client/running.ts'
 import { liveBlocks, outputOf, type Key } from '../../client/store.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { type AgentId, type Session, type SessionEvent, type SessionStatus, SILENT } from '../../protocol.ts'
@@ -40,6 +41,7 @@ const LIVE = 10 // a running command's last output lines shown under its row
 // Subscribes to live:k, as LiveRows does, so a command tick does not rebuild the transcript.
 function LiveTail({ k, id }: { k: Key; id: string }) {
   useSlice(`live:${k}`)
+  useEffect(() => followCall(k, id), [k, id])
   const tail = outputOf(k, id)
   return tail ? <pre className="log live">{liveLines(tail, LIVE).join('\n')}</pre> : null
 }

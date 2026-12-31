@@ -20,6 +20,7 @@ import type {
   SessionEvent,
   SubagentStart,
 } from '../protocol.ts'
+import { taskFile } from './claude-agents.ts'
 import { mapClaudeMessage, planSoFar, rateLimitWindow } from './claude-events.ts'
 import { agentChat } from './claude-import.ts'
 import {
@@ -900,28 +901,21 @@ test("claude: a subagent's transcript reads as a short chat", async () => {
   ).toBe('hi')
 })
 
-test('claude background tasks: a task event per change once backgrounded, with the output file the CLI named', () => {
-  const cost: Parameters<typeof mapClaudeMessage>[1] = { total: 0 }
+// A foreground command's file is the CLI's own, undocumented: told only if it is where the CLI wrote it (DD-256).
+test("claude background tasks: a task event per change once backgrounded, with the output file the CLI named; a foreground command's file", async () => {
+  const tmp = await temp(),
+    fg = join(tmp, `claude-${process.getuid!()}/-dir/ses/tasks/fg.output`)
+  await Bun.write(fg, 'line 1')
+  const outFile = (session: string, task: string) => taskFile({ CLAUDE_CODE_TMPDIR: tmp }, session, task)
+  const cost: Parameters<typeof mapClaudeMessage>[1] = { total: 0, outFile }
   const now = Date.now
   Date.now = () => 5
+  const started = (task_id: string, tool_use_id: string | undefined, task_type: string, o: object) =>
+    ({ type: 'system', subtype: 'task_started', session_id: 'ses', task_id, tool_use_id, task_type, ...o }) as const
   const tasks = [
-    {
-      type: 'system',
-      subtype: 'task_started',
-      task_id: 'fg',
-      tool_use_id: 'toolu_f',
-      description: 'ls',
-      task_type: 'local_bash',
-    },
-    {
-      type: 'system',
-      subtype: 'task_started',
-      task_id: 'amb',
-      description: 'watch',
-      task_type: 'local_bash',
-      is_backgrounded: true,
-      ambient: true,
-    },
+    started('gone', 'toolu_g', 'local_bash', { description: 'its file moved' }),
+    started('fg', 'toolu_f', 'local_bash', { description: 'ls' }),
+    started('amb', undefined, 'local_bash', { description: 'watch', is_backgrounded: true, ambient: true }),
     {
       type: 'assistant',
       message: {
@@ -935,15 +929,7 @@ test('claude background tasks: a task event per change once backgrounded, with t
         ],
       },
     },
-    {
-      type: 'system',
-      subtype: 'task_started',
-      task_id: 'b1',
-      tool_use_id: 'toolu_b',
-      description: 'bun run dev',
-      task_type: 'local_bash',
-      is_backgrounded: true,
-    },
+    started('b1', 'toolu_b', 'local_bash', { description: 'bun run dev', is_backgrounded: true }),
     {
       type: 'user',
       message: {
@@ -976,15 +962,7 @@ test('claude background tasks: a task event per change once backgrounded, with t
       },
       tool_use_result: { status: 'async_launched', outputFile: '/tmp/a1.output' },
     },
-    {
-      type: 'system',
-      subtype: 'task_started',
-      task_id: 'a1',
-      tool_use_id: 'toolu_a',
-      description: 'Audit',
-      task_type: 'local_agent',
-      is_backgrounded: true,
-    },
+    started('a1', 'toolu_a', 'local_agent', { description: 'Audit', is_backgrounded: true }),
     { type: 'system', subtype: 'task_updated', task_id: 'fg', patch: { is_backgrounded: true } },
     { type: 'system', subtype: 'task_updated', task_id: 'b1', patch: { status: 'killed', end_time: 9 } },
     {
@@ -1002,15 +980,7 @@ test('claude background tasks: a task event per change once backgrounded, with t
       message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_m', content: 'launched' }] },
       tool_use_result: { status: 'async_launched', outputFile: '/etc/passwd' },
     },
-    {
-      type: 'system',
-      subtype: 'task_started',
-      task_id: 'm1',
-      tool_use_id: 'toolu_m',
-      description: 'mcp',
-      task_type: 'mcp_task',
-      is_backgrounded: true,
-    },
+    started('m1', 'toolu_m', 'mcp_task', { description: 'mcp', is_backgrounded: true }),
     {
       type: 'system',
       subtype: 'task_notification',
@@ -1021,7 +991,9 @@ test('claude background tasks: a task event per change once backgrounded, with t
       summary: 'done',
     },
   ]
-  const evs = tasks.flatMap((m) => mapClaudeMessage(m as any, cost)).filter((e) => e.type === 'task')
+  const all = tasks.flatMap((m) => mapClaudeMessage(m as any, cost)),
+    evs = all.filter((e) => e.type === 'task')
+  expect(all.filter((e) => e.type === 'output_file')).toEqual([{ type: 'output_file', id: 'toolu_f', path: fg }])
   Date.now = now
   const bash = { kind: 'bash', startedAt: 5, status: 'running' } as const,
     b1 = { id: 'b1', description: 'bun run dev', command: 'bun run dev --port 3000', tool: 'toolu_b' }

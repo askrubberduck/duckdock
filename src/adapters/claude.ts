@@ -55,7 +55,7 @@ import { claudeAskInput, claudeAskWhy, claudeSettingsEnv, subagentInput } from '
 import { claudeMcpConfig, claudeMcpjsonUse, claudeProjectMcp } from '../schema/external/plugin.ts'
 import { isObj } from '../schema/settings.ts'
 import { readConfig, stdioOf } from './agent-mcp.ts'
-import { savedCall, taskCalls } from './claude-agents.ts'
+import { savedCall, taskCalls, taskFile } from './claude-agents.ts'
 import { channel, configDir, MANAGED, setChannel, settingsOf } from './claude-channel.ts'
 import { mapClaudeMessage, windowOf } from './claude-events.ts'
 import { mustExe } from './claude-exe.ts'
@@ -850,6 +850,7 @@ export const claude: AdapterFactory = async (from) => {
   const cost: Parameters<typeof mapClaudeMessage>[1] = {
     total: opts.resume ? (opts.costUsd ?? 0) : 0,
     callOf: taskCalls((task) => (opts.resume && agentSessionId ? savedCall(home, agentSessionId, task) : undefined)),
+    outFile: (session, task) => taskFile({ ...process.env, ...opts.env }, session, task),
   }
   // The CLI names the session in its transcript (an ai-title from the first prompt, a custom-title from /rename), not
   // on the stream: read at the agent's messages until it has one, then at each turn's end. A resumed session's name is

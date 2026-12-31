@@ -66,6 +66,24 @@ const dropOutputs = (k: Key) => {
   for (const o of state.outputs.keys()) if (o.startsWith(`${k}#`)) state.outputs.delete(o)
 }
 
+// A running command's output so far, pushed (Notifications.output) or asked for (running.ts followCall).
+export function setOutput(k: Key, id: string, tail: string) {
+  // its end came first, or its turn's, unless a background task carries it on: no tail to show (newest first, as a
+  // codex id may come again in a later process)
+  const evs = state.events.get(k) ?? [],
+    at = evs.findLastIndex(
+      (e) =>
+        'id' in e
+        && e.id === id
+        && (e.type === 'tool_call' || e.type === 'shell' || e.type === 'tool_result' || e.type === 'shell_end'),
+    ),
+    last = evs[at]
+  if ((last?.type === 'tool_result' && !taskRuns(k, id)) || last?.type === 'shell_end') return
+  if (last?.type === 'tool_call' && !taskRuns(k, id) && evs.some((e, i) => i > at && e.type === 'turn_end')) return
+  // live:k, with a streamed block: the tail's lines redraw, the transcript does not.
+  return void (state.outputs.set(`${k}#${id}`, tail.replace(ANSI, '')), bump(`live:${k}`))
+}
+
 // The transcript on screen says which calls it shows (callsInView); its strip (runningOf) leaves their commands out.
 // row:k: the strip's composer re-reads its row. A change only: the transcript sets it on each render.
 export function setInView(k: Key, ids: ReadonlySet<string>) {
@@ -99,6 +117,7 @@ export function see(k: Key | null) {
   shown = k
   if (k && markSeen(k)) bump('tree')
 }
+export const onScreen = (k: Key) => k === shown || beside.has(k)
 
 // A terminal's call (attention.ts) that the human saw, on every client: k its pane, at its time.
 export function seeCall(k: string, at: number) {
@@ -819,21 +838,7 @@ export function connect(client: Client, seen?: SeenStore) {
     if (u.type === 'output') {
       const k = key(u.host, u.session)
       if (!subscribed.has(k)) return // another client's, as an event's
-      // its end came first, or its turn's, unless a background task carries it on: no tail to show (newest first, as a
-      // codex id may come again in a later process)
-      const evs = state.events.get(k) ?? [],
-        at = evs.findLastIndex(
-          (e) =>
-            'id' in e
-            && e.id === u.id
-            && (e.type === 'tool_call' || e.type === 'shell' || e.type === 'tool_result' || e.type === 'shell_end'),
-        ),
-        last = evs[at]
-      if ((last?.type === 'tool_result' && !taskRuns(k, u.id)) || last?.type === 'shell_end') return
-      if (last?.type === 'tool_call' && !taskRuns(k, u.id) && evs.some((e, i) => i > at && e.type === 'turn_end'))
-        return
-      // live:k, with a streamed block: the tail's lines redraw, the transcript does not.
-      return void (state.outputs.set(`${k}#${u.id}`, u.tail.replace(ANSI, '')), bump(`live:${k}`))
+      return setOutput(k, u.id, u.tail)
     }
     if (u.type === 'live') {
       const k = key(u.host, u.session)

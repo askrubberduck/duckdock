@@ -490,6 +490,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const rev = (was?.task.outputRev ?? 0) + Number(!!was && out !== was.out)
       if (rev) task.outputRev = rev
       ts.set(e.task.id, { task, out })
+      if (task.tool) l.files?.delete(task.tool) // its call moved to the background: the task's output now
       if (task.status !== 'running') mods().bgEnded(id)
       const ended = [...ts.values()].filter((x) => x.task.status !== 'running')
       for (const x of ended.slice(0, Math.max(0, ended.length - KEEP_TASKS))) ts.delete(x.task.id)
@@ -587,6 +588,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (q?.closed) return closedEarly(id, l, e, q.closed.allowed)
     }
     if (e.type === 'output') return liveOut(id, e.id, e.chunk, l.secrets)
+    if (e.type === 'output_file') return void (l.files ??= new Map()).set(e.id, e.path)
     if (e.type === 'delta') {
       if (settings.stream()) return liveText(id, l, e)
       // off: its block ends and stays ended, so a later on never shows it from its middle

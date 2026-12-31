@@ -138,6 +138,7 @@ export function mapClaudeMessage(
     stopped?: boolean // interrupt() asked: the turn's error_during_execution is that stop, no error
     at?: string // the turn's last main-thread transcript entry: an answer, or a tool's result after it (an interrupted turn's)
     said?: string // the turn's last main-thread text the model wrote
+    outFile?: (session: string, task: string) => string | undefined // a command's output file (claude-agents.ts taskFile)
   },
 ): AdapterEvent[] {
   const out: AdapterEvent[] = []
@@ -351,6 +352,9 @@ export function mapClaudeMessage(
       if (type) run.task.agentType = type
       runs.set(m.task_id, run)
       emit(run)
+      // a command its call waits for, told of once it has run about 2 s: the SDK sends none of its output till its end
+      const path = call && run.task.kind === 'bash' && !run.bg && cost.outFile?.(m.session_id, m.task_id)
+      if (path) out.push({ type: 'output_file', id: call, path })
     }
   } else if (m.type === 'system' && m.subtype === 'task_progress') {
     // Where the subagent's own tool calls come too (cost.nested), they say more than a tool's name; a summary still shows,

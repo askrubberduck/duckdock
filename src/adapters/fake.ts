@@ -68,6 +68,14 @@ export const fake: AdapterFactory = async ({
       await new Promise<unknown>((r) => questions.set(id, r))
       return emit({ type: 'turn_complete' })
     }
+    // "!callfile <file>": a command that writes its output to file runs till the turn is interrupted, then its result
+    if (text.startsWith('!callfile ')) {
+      emit({ type: 'tool_call', id, name: 'Bash', input: { command: 'make' }, kind: 'shell' })
+      emit({ type: 'output_file', id, path: text.slice(10) })
+      await new Promise<unknown>((r) => questions.set(id, r))
+      emit({ type: 'tool_result', id, output: 'made', isError: false })
+      return emit({ type: 'turn_complete' })
+    }
     if (text === '!exit') return emit({ type: 'exit', message: 'fake died' })
     // "!todos <json>": the agent's task list, these items
     if (text.startsWith('!todos ')) {

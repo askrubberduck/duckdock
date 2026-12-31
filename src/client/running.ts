@@ -2,9 +2,11 @@
 // and its workspace's running run scripts (by title, else id; script: the id). Newest first; scripts last, as hostd
 // gives no start time for them. Its children (subchats, subagents, checkers) are not here: chat/child-list.ts has them.
 // inView: the calls the transcript shows now (chat/transcript.ts callsInView); a command whose row shows there is not here.
+import { traitsOf } from '../agents.ts'
 import { tn, type MsgKey } from '../i18n/index.ts'
 import type { BgTask, Session } from '../protocol.ts'
-import { taskList } from './store.ts'
+import { current } from './events.ts'
+import { onScreen, rows, setOutput, state, taskList, taskRuns, type Key } from './store.ts'
 
 // text: its description; task: its background task; script: its id
 export interface RunLine {
@@ -92,7 +94,7 @@ export function tasksOf(s: Session, lines: RunLine[]) {
 // most SETTLE_READS times. The caller's effect reruns on the status, on outputRev (the agent moved the output file,
 // claude's task_notification) and on a reconnect, and its cleanup drops the late answers of the run it ends.
 const SETTLE_READS = 5
-export function pollTask(task: BgTask, read: () => Promise<string>, show: (text: string) => void) {
+export function pollTask(task: Pick<BgTask, 'status'>, read: () => Promise<string>, show: (text: string) => void) {
   const ended = task.status !== 'running'
   let live = true,
     reads = 0,
@@ -113,4 +115,22 @@ export function pollTask(task: BgTask, read: () => Promise<string>, show: (text:
   const timer = setInterval(tick, 2000)
   tick()
   return () => ((live = false), clearInterval(timer))
+}
+
+// A running command's row on screen (TUI, app), for an agent that sends no output of it (AgentTraits.callFile): its last
+// lines asked for every 2 s while the chat is seen, so hostd reads nothing for a chat nobody looks at. Refused till the
+// agent named the file, and by an older hostd: no lines then. Its cleanup ends it.
+export function followCall(k: Key | null | undefined, id: string) {
+  const r = rows().find((x) => x.key === k)
+  if (!k || !r || !traitsOf(r.session.agent).callFile) return
+  if (!state.events.get(k)?.some((e) => e.type === 'tool_call' && e.id === id && e.kind === 'shell')) return
+  return pollTask(
+    { status: 'running' },
+    async () => {
+      if (taskRuns(k, id)) setOutput(k, id, '') // moved to the background: the tasks show its output
+      if (!current || !onScreen(k) || taskRuns(k, id)) throw new Error('nothing to read')
+      return (await current.call(r.host.name, 'session.taskOutput', { session: r.session.id, task: id })).text
+    },
+    (text) => text && setOutput(k, id, text), // empty: the file went just before the result
+  )
 }

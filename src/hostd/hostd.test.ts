@@ -350,22 +350,6 @@ test('every cut hostd makes leaves no part of a secret: tool output, thinking, e
   c.close()
 }, 30_000) // four turns, a shell and a fork's first turn in a row: past the default 15 s under load (DD-182)
 
-test("background tasks: an output path in duckdock's own home is refused, also through a link", async () => {
-  const dir = await temp(),
-    home = await temp()
-  const server = await start(home)
-  const c = await client(server.path)
-  writeFileSync(join(home, 'secrets.json'), '{"K":{"value":"short-secret","updatedAt":1}}')
-  symlinkSync(join(home, 'secrets.json'), join(dir, 'link'))
-  const s = await chat(c, dir, 'folder')
-  for (const [i, out] of [join(home, 'secrets.json'), join(dir, 'link')].entries()) {
-    await c.call('session.send', { session: s.id, text: `!bg ${out}` })
-    await waitStatus(c, s.id, 'idle')
-    await expect(c.call('session.taskOutput', { session: s.id, task: `bg${i + 1}` })).rejects.toThrow(/own files/)
-  }
-  c.close()
-})
-
 test('background tasks: listed on the session, output tail capped, stop by id only', async () => {
   const dir = await temp()
   const server = await start(await temp())
@@ -411,28 +395,44 @@ test('background tasks: listed on the session, output tail capped, stop by id on
   c.close()
 })
 
-// An agent task's output is its transcript: the popup shows it as a chat, no JSON, no hook lines, still redacted.
-test("background tasks: an agent's output reads as its chat", async () => {
-  const dir = await temp()
-  const server = await start(await temp())
-  const c = await client(server.path)
-  const s = await chat(c, dir, 'folder')
+// An agent task's output is its transcript, a running call's (claude's, DD-256) a file till its result: all redacted.
+test("output files: duckdock's own are refused, also through a link; an agent's reads as its chat, a running call's as its last lines", async () => {
+  const [dir, home] = [await temp(), await temp()]
+  const c = await client((await start(home)).path)
   const K = 'Zq7w-agent-secret-0123456789'
   await c.call('secret.set', { name: 'K', value: K })
+  await c.call('secret.set', { name: 'M', value: 'ab\ncd\nmü-line-end' })
+  symlinkSync(join(home, 'secrets.json'), join(dir, 'link'))
+  const s = await chat(c, dir, 'folder')
+  const ask = (task: string) => c.call<{ text: string }>('session.taskOutput', { session: s.id, task })
   const out = join(dir, 'agent.jsonl')
   const fixture = readFileSync(join(import.meta.dir, '../adapters/fixtures/claude-subagent.jsonl'), 'utf8')
   writeFileSync(out, fixture.replace('runs every render.', `runs every render. ${K}`))
-  await c.call('session.send', { session: s.id, text: `!bgagent ${out}` })
-  await waitStatus(c, s.id, 'idle')
-  const r = await c.call<{ text: string }>('session.taskOutput', { session: s.id, task: 'bg1' })
-  expect(r.text.split('\n').slice(0, 4)).toEqual([
+  for (const text of [`!bg ${join(home, 'secrets.json')}`, `!bg ${join(dir, 'link')}`, `!bgagent ${out}`]) {
+    await c.call('session.send', { session: s.id, text })
+    await waitStatus(c, s.id, 'idle')
+  }
+  for (const task of ['bg1', 'bg2']) await expect(ask(task)).rejects.toThrow(/own files/)
+  const { text } = await ask('bg3')
+  expect(text.split('\n').slice(0, 4)).toEqual([
     '> Find why the app freezes on open',
     'Looking at the render loop.',
     '[Bash] grep -rn useEffect src/app',
     '[Read] src/app/main.tsx',
   ])
-  expect(r.text).toContain('runs every render. ${secret:K}')
-  expect([r.text.includes(K), r.text.includes('{"'), r.text.includes('hook')]).toEqual([false, false, false])
+  expect(text).toContain('runs every render. ${secret:K}')
+  expect([text.includes(K), text.includes('{"'), text.includes('hook')]).toEqual([false, false, false])
+  const live = join(dir, 'live')
+  await c.call('session.send', { session: s.id, text: `!callfile ${live}` })
+  await until(async () => (await ask('t4').catch(() => null))?.text === '') // named, not there: no error
+  writeFileSync(live, Buffer.from(`${'x\n'.repeat(20_000)}10%\r90%\n${K}\nkey ab\ncd\nmü`).subarray(0, -1)) // half of ü
+  expect((await ask('t4')).text).toBe(`${'x\n'.repeat(7)}90%\n\${secret:K}\nkey `) // the start of a secret waits
+  rmSync(live)
+  symlinkSync(join(home, 'secrets.json'), live)
+  await expect(ask('t4')).rejects.toThrow(/own files/)
+  await c.call('session.interrupt', { session: s.id })
+  await waitStatus(c, s.id, 'idle')
+  await expect(ask('t4')).rejects.toThrow(/no task/)
   c.close()
 })
 

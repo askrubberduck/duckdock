@@ -363,7 +363,10 @@ export function eventEntry({
             )}
           </box>
           {!end ? (
-            <Live tail={live} />
+            <Live
+              id={e.id}
+              tail={live}
+            />
           ) : (
             <Gutter
               g="  ⎿  "

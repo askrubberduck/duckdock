@@ -2,7 +2,7 @@
 // (RunAge, RunEndText, Live, LiveBlocks), the step marks and kinds. Entry (transcript/transcript.tsx) and the events use them.
 
 import { MouseButton, type SyntaxStyle } from '@opentui/core'
-import { type ReactNode } from 'react'
+import { type ReactNode, useEffect } from 'react'
 
 import type { ContextLine } from '../../client/chat/context.ts'
 import { type Note, noteArrow } from '../../client/chat/note.ts'
@@ -11,6 +11,7 @@ import { planHead } from '../../client/chat/tools.ts'
 import { spinFrame, useElapsed } from '../../client/clock.ts'
 import { chatNamed } from '../../client/hosts/rows.ts'
 import { stepLook } from '../../client/look.ts'
+import { followCall } from '../../client/running.ts'
 import { type liveBlocks, state } from '../../client/store.ts'
 import { fmtTime } from '../../client/time.ts'
 import { t, tn } from '../../i18n/index.ts'
@@ -213,8 +214,9 @@ export const RunEndText = ({ ms, ok, code }: { ms?: number; ok: boolean; code?: 
     </text>
   )
 // A running command's output so far (store.ts outputOf): its last lines.
-export const Live = ({ tail }: { tail?: string }) =>
-  tail ? (
+export function Live({ id, tail }: { id: string; tail?: string }) {
+  useEffect(() => followCall(state.selected, id), [id])
+  return tail ? (
     <Gutter
       g="  ⎿  "
       fg={C.dim}
@@ -222,6 +224,7 @@ export const Live = ({ tail }: { tail?: string }) =>
       <text fg={C.dim}>{liveLines(tail, LIVE).join('\n')}</text>
     </Gutter>
   ) : null
+}
 // The blocks the agent is still writing (store.ts liveBlocks): its thinking's latest line, its text with a cursor. sub:
 // a sub-agent's, under its open call's steps, each behind ⎿.
 export type LiveBlock = ReturnType<typeof liveBlocks>[number]
