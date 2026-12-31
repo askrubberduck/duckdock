@@ -69,16 +69,9 @@ test("turns the agent starts itself: hostd opens one, numbers it, ends it once; 
   m.emit({ type: 'turn_started' }) // one is open: nothing
   m.emit({ type: 'turn_complete' })
   await waitStatus(c, s.id, 'idle')
-  expect(turnsOf(await c.call('session.events', { session: s.id, since: 0 }))).toEqual([
-    'turn_start:1',
-    'a',
-    'turn_end:1',
-    'turn_start:2',
-    'b',
-    'turn_end:2',
-    'turn_start:3',
-    'turn_end:3',
-  ])
+  expect(turnsOf(await c.call('session.events', { session: s.id, since: 0 })).join(' ')).toBe(
+    'turn_start:1 a turn_end:1 turn_start:2 b turn_end:2 turn_start:3 turn_end:3',
+  )
   const guess = async () => (await c.call<Session[]>('session.list'))[0]!.suggestion
   expect(await guess()).toBe('run the tests')
   c.close()

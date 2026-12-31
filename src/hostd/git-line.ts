@@ -86,6 +86,22 @@ export function gitLine(command: string): GitLine | string {
   if (program === 'git' && ['fetch', 'pull'].includes(args[0]!)) argv.splice(2, 0, '--no-recurse-submodules')
   return { argv, reads }
 }
+// gh api and glab api reach every action by its address, which no command rule names. Whether argv may change something
+// there: each option but those that only read counts, for a field alone makes it a POST.
+const API_READS =
+  /^(-[iqtHp]|--(help|jq|paginate|include|slurp|template|header|cache|hostname|preview|silent|verbose|output)(=.*)?)$/i
+export function apiWrites([program, sub, ...args]: readonly string[]) {
+  if (program === 'git' || sub !== 'api') return false
+  const isGet = (i: number) =>
+    /^(-X|--method)(=?GET|\0GET)$/i.test(/^(-X|--method)$/.test(args[i]!) ? `${args[i]}\0${args[i + 1]}` : args[i]!)
+  // Only right after api: farther on it may be another option's value.
+  const get = args.length > 0 && isGet(0)
+  return args.some((w, i) => {
+    if (/^(-X|--method)/.test(w)) return !isGet(i)
+    if (get && /^(-[fF]|--(raw-)?field(=.*)?$)/.test(w)) return false // the fields of its address
+    return (w.startsWith('-') && !API_READS.test(w)) || /method-override/i.test(w)
+  })
+}
 // Whether a call of git_run, as the agent makes it, changes nothing.
 export function gitReads(input: unknown) {
   const line = gitLine(commandOf(input) ?? '')

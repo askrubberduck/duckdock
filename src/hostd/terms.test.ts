@@ -439,7 +439,8 @@ test.skipIf(!Bun.which('tmux'))(
     for (const text of ['touch no', "cat <<E\ndon't\nE\ntouch no", 'echo a;# ; touch no', '\x15touch no'])
       await expect(type(text)).rejects.toThrow('rule "touch no"')
     await as('send', { terminal, text: 'touch no', keys: ['C-d'] })
-    await expect(as('send', { terminal, keys: ['Enter'] })).rejects.toThrow('rule "touch no"')
+    await expect(as('send', { terminal, keys: ['C-S-m'] })).rejects.toThrow('rule "touch no"')
+    await expect(as('send', { terminal, keys: ['C-M-u', 'C-S-m'] })).rejects.toThrow('rule "touch no"')
     await as('send', { terminal, keys: ['C-c'] })
     const asks = async () =>
       (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).filter(
@@ -481,6 +482,9 @@ test.skipIf(!Bun.which('tmux'))(
     const own = await as<Result<'term.agent_open'>>('open', { name: 'Dev' })
     await type('exec sleep 60', own.id)
     await until(async () => (await listed(own.id)).busy, 10_000, 'it runs')
+    // the keys alone, as a 0.17 client sends them
+    run(['tmux', '-L', 'duckdock', 'send-keys', '-t', `=${termName(w.id, 2)}:`, '-l', 'x'])
+    expect((await listed(own.id)).mine).toBe(false)
     await may('off')
     await expect(type('x', own.id)).rejects.toMatchObject({ kind: 'refused' })
     expect(existsSync(join(w.dir, 'no'))).toBe(false)

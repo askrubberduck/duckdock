@@ -15,9 +15,16 @@ const KEYS: Record<string, string> = {
 const charOf = (c: string) =>
   c === '\r' ? '\n' : c === '\b' ? BACK : c < ' ' && !['\n', '\t', END, CLEAR].includes(c) ? MAYBE : c
 const PASTED = /\x1b\[20[01]~/g // the marks around a pasted text
+// Any order of the marks. Shift or Alt beside Ctrl leaves C-S-m and S-C-j Enter; what else such a key does, a shell says.
 const keyed = (k: string) => {
-  const plain = /^([CMS]-)+Enter$/.test(k) ? 'Enter' : k.replace(/^C-[A-Z]$/, (x) => x.toLowerCase().replace('c', 'C'))
-  return KEYS[plain] ?? (plain.length === 1 ? plain : MAYBE)
+  const [, marks = '', key = k] = /^((?:[CMS]-)+)(.+)$/.exec(k) ?? []
+  if (key === 'Enter') return '\n'
+  if (marks.includes('C')) {
+    const c = KEYS[`C-${key.toLowerCase()}`]
+    return c === '\n' || marks === 'C-' ? (c ?? MAYBE) : MAYBE
+  }
+  if (marks.includes('M')) return MAYBE
+  return KEYS[key] ?? (key.length === 1 ? key : MAYBE)
 }
 
 // By a terminal, the lines that may stand at its prompt, by what an agent typed since the last command: a program may

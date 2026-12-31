@@ -17,6 +17,7 @@ import {
   isOwn,
   FOREMAN_PAST_DAYS,
   MERGED,
+  sizeLines,
   sizeOf,
   HUMAN_BY,
 } from '../../protocol.ts'
@@ -61,7 +62,8 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
   async function sized(r: ItemRow, m: FactoryMerge, v: ForgePr) {
     const base = v.base || db.workspace(r.workspace!)?.baseBranch || 'main',
       sha = r.sha!,
-      x = await mods().sizeFacts(r, `${settings.remote(r.project)}/${base}`, sha),
+      { small, usual } = sizeLines(m),
+      x = await mods().sizeFacts(r, `${settings.remote(r.project)}/${base}`, sha, Math.max(small, usual)),
       size = sizeOf(x.binary ? Infinity : (x.lines ?? Infinity), m)
     if (r.signed === sha) return { size, wait: null }
     const by = r.bot && helpers.get(r.bot),

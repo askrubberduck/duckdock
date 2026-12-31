@@ -379,14 +379,11 @@ describe('a question', () => {
     await c.call('session.answer', { session: s.id, id: 't1', answers: [['red'], ['S', 'XL'], ['hunter2']] })
     await waitStatus(c, s.id, 'idle')
     const es = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
-    expect(types(es).filter((t) => t !== 'status')).toEqual([
-      'user',
-      'turn_start',
-      'question',
-      'answered',
-      'assistant_text',
-      'turn_end',
-    ])
+    expect(
+      types(es)
+        .filter((t) => t !== 'status')
+        .join(' '),
+    ).toBe('user turn_start question answered assistant_text turn_end')
     expect(es.find((e) => e.type === 'answered')).toMatchObject({ answers: [['red'], ['S', 'XL'], ['•••']] })
     expect(es.find((e) => e.type === 'assistant_text')).toMatchObject({ text: '[["red"],["S","XL"],["hunter2"]]' }) // the fake echoes what it got
     await expect(c.call('session.answer', { session: s.id, id: 't1', answers: null })).rejects.toThrow(
@@ -649,16 +646,9 @@ describe('an approval', () => {
     expect(existsSync(join(dir, 'fake.txt'))).toBe(false)
     await c.call('session.approve', { session: s.id, id: (req as any).id, decision: 'allow' })
     await waitStatus(c, s.id, 'idle')
-    expect(types(c.events(s.id))).toEqual([
-      'user',
-      'turn_start',
-      'assistant_text',
-      'tool_call',
-      'approval_request',
-      'approval_resolved',
-      'tool_result',
-      'turn_end',
-    ])
+    expect(types(c.events(s.id)).join(' ')).toBe(
+      'user turn_start assistant_text tool_call approval_request approval_resolved tool_result turn_end',
+    )
     expect((await c.call('workspace.diff', { id: s.workspace.id, sessionId: s.id })).stat).toEqual([
       { path: 'fake.txt', added: 1, removed: 0, revertable: false },
     ]) // untracked

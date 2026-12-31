@@ -4752,7 +4752,8 @@ export const en = {
   'factory.why.M5unlisted': 'M5: the changed paths could not be listed: your accept on {sha}',
   'factory.why.M6': 'M6: your accept on {sha}',
   'factory.why.M6big': 'M6: {lines} lines, more than {most}: your accept on {sha}',
-  'factory.why.M6binary': 'M6: a binary file is in it, so its size is unknown: your accept on {sha}',
+  'factory.why.M6binary':
+    'M6: a binary file, a submodule or a very long line is in it, so its size is unknown: your accept on {sha}',
   'factory.why.M6near': 'M6: a change next to it was undone lately: your accept on {sha}',
   'factory.why.M6deep': 'M6: a deep task: your accept on {sha}',
   'factory.why.M6rest': 'M6: the last merges of this size were undone. You merge until {till}: your accept on {sha}',
@@ -6224,7 +6225,7 @@ export const en = {
   'term.take': 'Take control',
   'term.driven': '{agent} controls the terminal: {chat}',
   'perm.termsHint':
-    'What a chat’s agent does in the terminals of its workspace. It types in those that it opened and in those that you gave it. The command rules above hold for what it types, in every mode. A chat whose commands run in a container gets its terminals inside it. For other chats, a command there runs on the host. Less access works at once. An open chat gets more after its agent restarts.',
+    'What a chat’s agent does in the terminals of its workspace. It types in those that it opened and in those that you gave it. It reads every terminal of its workspace. The command rules above hold for what it types, in every mode. A chat whose commands run in a container gets its terminals inside it. For other chats, a command there runs on the host. Less access works at once. An open chat gets more after its agent restarts.',
   'term.old': 'duckdock on {host} is older and cannot do this with a terminal. Update it.',
   'queue.tuiMove': 'J/K move',
   'queue.tuiResume': 'r resume',
