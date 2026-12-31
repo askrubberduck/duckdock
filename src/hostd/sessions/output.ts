@@ -196,7 +196,9 @@ export function createOutput(
         if (st.size > buf.length) while (i < 3 && i < n && (buf[i]! & 0xc0) === 0x80) i++
         const bytes = buf.subarray(i, n)
         // stream: a character a running call has half written is left out, else it would hide a secret's start (settledText)
-        const raw = x ? bytes.toString('utf8') : new TextDecoder().decode(bytes, { stream: true })
+        const raw = x
+          ? bytes.toString('utf8')
+          : new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes, { stream: true })
         if (agent) {
           const chat = (await import('../../adapters/claude-import.ts')).agentChat(raw)
           return {
