@@ -47,7 +47,7 @@ Run `bun run check` (format, lint, types) and the tests of the part that you edi
 |---|---|
 | `src/app/**`, `src/i18n/**` | `bun run test:ui` |
 | `src/tui/**` | `bun run test:tui` |
-| `src/hostd/**` | `bun run test:hostd` |
+| `src/hostd/**` | `bun test --timeout 15000 <files>`: the tests beside the changed file and those of the behaviour that you changed. CI runs all of `test:hostd` |
 | `src/protocol.ts`, `src/protocol/**`, `src/test-setup.ts`, a test harness, `package.json` | `bun test <the test files of what you changed>`. CI runs every zone |
 | Other files in `src/` | `bun test <the test files that import the module>` |
 | More than one of these parts | the command of each part |
