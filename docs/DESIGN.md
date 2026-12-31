@@ -564,6 +564,11 @@ the window is hidden, under Settings, and in a closed drawer.
 - The right column folds to a 42px strip of vertical tabs. A dock group folds to its tab row and keeps its terminals.
 - Pane groups split in rows or columns. To make a new group, drag a tab to a half of a group's body.
   Split on a terminal's tab starts a new terminal beside it.
+- The whole tab row takes a dragged tab (`rowDrop`). Over a tab, its close too, the tab goes before or after it. Past the
+  tabs it goes after the last one. The 2px line shows the place. With nothing to take, the row shows no line.
+- A terminal goes from the rail into the project's tabs and groups the same way, and from the dock into Terminals. Its
+  program runs on. A project takes only a terminal of its own host. For another one it shows no drop place. A row of several
+  terminals does not go into a project as one.
 - A space's page (Terminals) uses the same groups. Its top bar has the space's name, its hosts, Split right, Split
   down, the quick terminal and ⋯ of the picked terminal. The tab row is the project's: `+` stands right after the last
   tab. With several groups each group's row is a `.bar` and ends with Zoom. Zoom shows the group alone, and the top bar

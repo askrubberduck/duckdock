@@ -20,11 +20,13 @@ import {
   type Layout,
 } from '../../client/layout.ts'
 import { termRuns } from '../../client/look.ts'
+import type { Spot } from '../../client/spaces.ts'
 import { t } from '../../i18n/index.ts'
 import type { WorkspacePort } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
 import { areaOf, childOf, panelOf } from '../hooks/panes-area.ts'
 import type { Panes } from '../hooks/use-panes.ts'
+import type { Spaces } from '../hooks/use-spaces.ts'
 import { panelActs, panelHead, type PanelView } from '../panel/panel.tsx'
 import { mainBar, tabRow, type BarActions, type BarModel } from '../panes/bar.tsx'
 import { tabNote, type ChangesAndTermsActions, type ChangesAndTermsModel } from '../panes/chat.tsx'
@@ -38,7 +40,7 @@ import type { Docked } from './dock.tsx'
 import { paneBodies } from './pane-bodies.tsx'
 import { orderTab, paneMenuOf, termKey, titleOf } from './pane-menu.ts'
 import { sideStrip } from './side-strip.tsx'
-import { Drop, PaneHosts, Slot, SplitGuard, SplitView } from './split.tsx'
+import { Drop, PaneHosts, rowDrop, Slot, SplitGuard, SplitView } from './split.tsx'
 
 export type MainAreaModel = {
   client: WsClient
@@ -56,6 +58,8 @@ export type MainAreaModel = {
   ports: WorkspacePort[] // the workspace's listening ports (the dock's Ports tab)
   strip: boolean // the right column folded to its tab labels (usePanes strip)
   dragged: string | null // a tab's pane on its way to a group (usePanes)
+  // a sidebar terminal on its way here (useSpaces drag), one that this workspace can take
+  guest: (Pick<Spaces['drag'], 'over' | 'overTab'> & { put: (at: Spot) => void }) | undefined
   panel: PanelView | undefined // the panel's reads and tabs (panel/panel.tsx usePanel)
 }
 export type MainAreaActions = {
@@ -117,13 +121,14 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
     ...a.bar,
     paneMenu: menu,
     dragPane: a.panes.drag,
-    overTab: a.panes.overTab,
-    // a chat beside a chat: the shelf's chat order too
-    dropTab: (to, after) => {
-      if (m.dragged) orderTab(a, m.dragged, to, after)
-      a.panes.dropTab(to, after)
-    },
   }
+  const { guest } = m,
+    { over, overTab } = guest ?? a.panes
+  const drops = rowDrop(!!m.dragged || !!guest, overTab, (to, after) => {
+    if (guest) return guest.put({ to, after })
+    if (m.dragged) orderTab(a, m.dragged, to, after) // a chat beside a chat: the shelf's chat order too
+    a.panes.dropTab(to, after)
+  })
   // a group's dock terminals, panel and dock tabs and moved-out children, tabs after its own
   const termTabs = (g: Group) =>
     g.panes.flatMap((p): NonNullable<BarModel['terms']> => {
@@ -185,10 +190,14 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
           enter={() => (g === into && !m.l.focus) || a.panes.focus(g.active)} // the new chat there keeps no pane focused
         />
         {tabNote(x)}
-        {m.dragged && (
+        {(m.dragged || guest) && (
           <Drop
-            ok={(z) => a.panes.canDrop(g.active, z)}
-            drop={(z) => a.panes.dropAt(g.active, z)}
+            ok={(z) => (guest ? !!g.active : a.panes.canDrop(g.active, z))}
+            drop={(z) =>
+              guest
+                ? guest.put(z === 'centre' ? { to: g.active, after: true } : { to: g.active, side: z })
+                : a.panes.dropAt(g.active, z)
+            }
           />
         )}
       </div>
@@ -205,7 +214,10 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
         onFocusCapture={focus}
       >
         {/* split-panes.html: the group with the focus has its tab row on the page's ground, another on the chrome */}
-        <div className={g.panes.includes(m.l.side ?? m.l.focus) ? 'bar' : 'bar chrome'}>
+        <div
+          className={g.panes.includes(m.l.side ?? m.l.focus) ? 'bar' : 'bar chrome'}
+          {...drops}
+        >
           {fold(g)}
           {tabRow(
             {
@@ -219,7 +231,7 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
               terms: termTabs(g),
               add: add(g),
               order: g.panes,
-              over: a.panes.over,
+              over,
             },
             keep ? { ...barActs, setView: (p) => typeof p === 'string' && a.panes.show(p) } : barActs,
           )}
@@ -246,7 +258,8 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
             wsTabs: bar.rightOpen || m.strip ? gs[0]!.panes.flatMap((p) => tab.get(p) ?? []) : bar.wsTabs,
             terms: termTabs(gs[0]!),
             order: gs[0]!.panes,
-            over: a.panes.over,
+            over,
+            drops,
           },
           barActs,
           // the New workspace screen has no chat yet: no tab row with only a disabled +

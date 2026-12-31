@@ -458,8 +458,11 @@ function App({ client }: { client: WsClient }) {
     closeTab,
     patchTab,
     guest: panes.dragged ? dockTerm(panes.dragged) : undefined,
-    endDrag: () => panes.drag?.(null),
-    arrived: (host, ws, n) => (pickWs(host, ws.id), dock.take({ host, id: ws.id, dir: ws.dir }, n)),
+    guestDrag: panes,
+    arrived(host, ws, n, at) {
+      if (!at) pickWs(host, ws.id) // dropped at a place, it is on this workspace's page: its new chat's form stays
+      dock.take({ host, id: ws.id, dir: ws.dir }, n, at)
+    },
   })
   // A file or an artifact of the workspace (the panel's lists, a transcript card) in a main-area tab; a phone's drawer
   // hides the main area, so it closes.
@@ -1115,6 +1118,10 @@ function App({ client }: { client: WsClient }) {
     ports,
     strip: panes.strip,
     dragged: panes.dragged,
+    guest:
+      wsRow && !wsRow.ws.archivedAt && hostTerms.drag.canSend(wsRow.host.name)
+        ? { ...hostTerms.drag, put: (at) => hostTerms.drag.send(wsRow.ws, at) }
+        : undefined,
     panel: panelView,
   }
   const area = mainArea(mainAreaModel, mainAreaActs)
