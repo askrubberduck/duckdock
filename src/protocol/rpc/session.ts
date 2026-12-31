@@ -4,7 +4,6 @@ import type { SlashCommand, SubagentAnswer } from '../adapter.ts'
 import type { Alarm } from '../alarm.ts'
 import type { AgentKind } from '../base.ts'
 import type { Peer } from '../board.ts'
-import type { PullRequest } from '../pr.ts'
 import type { DiffStat, FileRef, ImageMime, ImageRef, MessageHit, Review, Session, SessionEvent } from '../session.ts'
 import type { SpawnBounds } from '../spawn.ts'
 import type { SessionStatus } from '../turn.ts'
@@ -179,9 +178,9 @@ export interface SessionMethods {
   // takes that turn's news: it comes no more as a message.
   'session.wait': SessionMethods['session.read'] & { waited: 'done' | 'timeout' | 'stopped' }
   // wake: hostd sends the chat a message once the checks of prs ended or minutes passed, whichever is first. It replaces
-  // the chat's last one; with neither, it only ends that. checks: those of prs now, null: none yet; end: that PR is
-  // open no more, so nothing of it is waited for. No alarm if that is so of all.
-  'session.wake': { alarm?: Alarm; checks: { pr: number; state: PullRequest['checks']; end?: 'merged' | 'closed' }[] }
+  // the chat's last one; with neither, it only ends that. now: a line for each PR, as the
+  // message has them. No alarm: none of prs is open.
+  'session.wake': { alarm?: Alarm; now: string[] }
   'session.read': {
     id: SessionId
     title: string
