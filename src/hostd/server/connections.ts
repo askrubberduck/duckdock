@@ -17,7 +17,7 @@ interface Conn {
   subs: Set<string>
   silence: Timer // ALIVE.deadMs without a byte from it: closed (a hung client); each chunk restarts it
   ours?: boolean // the client is a process this hostd started (peer.ts); asked once: a broadcast, or a method past AGENT_METHODS
-  load?: boolean // it asked for the load notification (host.load)
+  load?: 'shown' | 'idle' // it asked for the load notification (host.load); shown: a screen of its shows the load now
   here?: boolean // the human is at its computer (host.here)
   agent?: boolean // each method it called is an agent's (src/mcp/mcp.ts) or a machine's folders.join: it gets no broadcast
   forgot?: true // open when host.forget came: its vault.secrets is refused

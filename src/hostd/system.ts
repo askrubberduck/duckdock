@@ -6,6 +6,7 @@ import { cpus, freemem, hostname, networkInterfaces, release, totalmem, uptime }
 import { z } from 'zod'
 
 import { ttlCache } from '../lib/cache.ts'
+import { Duration } from '../lib/time.ts'
 import { runFile } from '../node/proc.ts'
 import {
   type HostDisk,
@@ -133,8 +134,12 @@ export function parseMounts(out: string, darwin: boolean): string[] {
   }
   return [...at.values()]
 }
+const mounted = ttlCache<Promise<string[]>>(Duration.Minute, 1) // a disk comes and goes rarely
 async function disks(): Promise<HostDisk[]> {
-  const mounts = parseMounts(await text('/proc/self/mounts', ['mount']), mac)
+  const mounts = await mounted.once('mounts', false, async () =>
+    parseMounts(await text('/proc/self/mounts', ['mount']), mac),
+  )
+  if (!mounts.length) mounted.delete('mounts') // a failed read
   const all = await Promise.all(
     mounts.map(async (mount) => {
       const s = await statfs(mount).catch(() => null)
