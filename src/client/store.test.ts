@@ -484,7 +484,6 @@ test("live events: appended in seq order, blocks grow at their end, output tails
     expect(text()).toBe('ing on and on.')
   }
   {
-    // a turn's end drops its calls' output tails, not a running ! shell's
     // An interrupted turn ends without its calls' results: their tails go with it, a late one too; a ! shell's stays.
     const { client, push, emit } = fake('ot', { l: [] })
     connect(client)
@@ -509,39 +508,26 @@ test("live events: appended in seq order, blocks grow at their end, output tails
     // claude's running command is asked for its tail only while its chat is on screen (DD-256)
     jest.useFakeTimers()
     const { client, push, emit, sessions } = fake('of', { l: [] })
-    const asked: string[] = []
-    const events = client.call
-    client.call = (async (h: string, m: string, p: any) =>
-      m === 'session.taskOutput'
-        ? (asked.push(p.task), { text: 'line 1' })
-        : events(h, m as 'session.events', p)) as Client['call']
+    let asked = 0
+    client.call = (async (_h: string, m: string) =>
+      m === 'session.taskOutput' ? { text: `line ${++asked}` } : []) as Client['call']
     sessions[0]!.agent = 'claude'
     connect(client)
-    const secs = async (n: number) => {
-      jest.advanceTimersByTime(n * 1000)
-      for (let i = 0; i < 9; i++) await Promise.resolve()
-    }
-    await secs(1)
     const k = key('of', asSessionId('l'))
-    emit('l', { type: 'turn_start', turn: 1 }, 1)
-    emit('l', { type: 'tool_call', id: 'c', name: 'Bash', input: { command: 'make' }, kind: 'shell' }, 2)
-    see(null)
-    const stop = followCall(k, 'c')
-    await secs(4)
-    expect(asked).toEqual([]) // nobody looks
-    see(k)
-    await secs(2)
-    expect([asked, state.outputs.get('of/l#c')]).toEqual([['c'], 'line 1'])
-    see(null)
-    await secs(4)
-    expect(asked).toEqual(['c'])
-    see(k)
+    const look = async (at: typeof k | null) => {
+      see(at)
+      jest.advanceTimersByTime(2000)
+      for (let i = 0; i < 9; i++) await Promise.resolve()
+      return `${asked} ${state.outputs.get(k + '#c')}`
+    }
+    await look(null)
+    emit('l', { type: 'tool_call', id: 'c', name: 'Bash', input: { command: 'make' }, kind: 'shell' }, 1)
+    followCall(k, 'c') // its timer goes with the fake ones
+    expect([await look(null), await look(k), await look(null)]).toEqual(['0 undefined', '1 line 1', '1 line 1'])
     sessions[0]!.tasks = [{ id: 'b', kind: 'bash', description: 'make', tool: 'c', status: 'running', startedAt: 1 }]
     push({ type: 'hosts' })
-    await secs(4)
-    expect([asked, state.outputs.get('of/l#c')]).toEqual([['c'], '']) // moved to the background
+    expect(await look(k)).toBe('1 ') // moved to the background
     see(null)
-    stop!()
     jest.useRealTimers()
   }
   {
