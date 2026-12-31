@@ -3,7 +3,7 @@
 // hosts' commands (an agent's login, an install) are rows of their own under them.
 import { useEffect, useRef, useState } from 'react'
 
-import { newId, type Op } from '../../client/journal.ts'
+import { applyShelf, newId, type Op } from '../../client/journal.ts'
 import {
   beside,
   groupOf,
@@ -19,7 +19,9 @@ import { termLabel } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import { endKey, pickTerm, readTerms, renameTerm, setDying, useHostsTerms } from '../../client/scope.ts'
 import {
+  allById,
   apart,
+  byId,
   ended,
   isShell,
   joined,
@@ -114,32 +116,42 @@ export function useSpaces({
     }
   const inLists = new Set(listed)
   for (const [pane, x] of Object.entries(own)) if (!inLists.has(pane)) known.set(pane, x)
+  // a pane by its id once its host gives one (byId); a terminal that ended here and is kept stays itself
+  const now = (pane: string) => (own[pane]?.ended ? pane : byId(pane, lists))
   // Known and not listed: its host is away; it is attached here, so it says itself how it ended (exit); or it is this
   // window's own word. Any other ended.
   for (const [pane, { host }] of known)
     if (inLists.has(pane)) continue
+    else if (now(pane) !== pane) (known.delete(pane), opened.delete(pane))
     else if (hosts.some((h) => h.name === host) && (!lists[host] || own[pane] || opened.has(pane))) listed.push(pane)
     else known.delete(pane)
   useEffect(() => {
     const read = (pane: string) => !!lists[shellHost(pane)]
     if ([...gone].some((p) => read(p) && !inLists.has(p)))
       setGone(new Set([...gone].filter((p) => !read(p) || inLists.has(p))))
-    const done = Object.keys(own).filter((p) => !own[p]!.ended && inLists.has(p))
+    const done = Object.keys(own).filter((p) => !own[p]!.ended && inLists.has(now(p)))
     if (done.length) setOwn((o) => Object.fromEntries(Object.entries(o).filter(([p]) => !done.includes(p))))
   }, [lists, own, gone])
 
   // The tab that a group shows is each window's own: the one focused last here, else the stored one.
   const recent = useRef<string[]>([]).current
+  recent.forEach((p, i) => (recent[i] = now(p)))
   const front = (l: Layout): Layout =>
     'panes' in l
       ? { ...l, active: recent.find((p) => l.panes.includes(p)) ?? l.active }
       : { ...l, kids: l.kids.map(front) }
-  const at = screen?.k === 'term' ? screen.pane : null
+  const at = screen?.k === 'term' ? now(screen.pane) : null
   if (at && isShell(at) && recent[0] !== at) recent.splice(0, recent.length, at, ...recent.filter((p) => p !== at))
   // a host turned off is away too: its terminals keep their places in the store
   const off = offHosts()
   const away = (host: string) => !lists[host] && (off.includes(host) || hosts.some((h) => h.name === host))
-  const spaces = shared.shelf().spaces
+  const renumbered = may ? allById(shared.shelf().spaces, lists) : []
+  const spaces = renumbered.reduce(applyShelf, shared.shelf()).spaces
+  useEffect(() => {
+    if (renumbered.length) shared.shelfOp(...renumbered)
+    if (at && screen?.k === 'term' && at !== screen.pane) setScreen({ k: 'term', pane: at })
+    if (quick && now(quick.pane) !== quick.pane) setQuick({ ...quick, pane: now(quick.pane) })
+  })
   const live = listed.filter((p) => !gone.has(p))
   const place = (panes: string[]) => (may ? rowsOf(spaces, panes, away) : [])
   const stored = place(live.filter((p) => p !== quick?.pane)).map((r) => ({ ...r, tree: front(r.tree) }))
@@ -221,8 +233,9 @@ export function useSpaces({
       const mine = Object.values(own).filter((y) => y.host === host)
       const taken = new Set([...r.terms.filter((y) => !y.workspace), ...mine.map((y) => y.row)].map((y) => y.n))
       x = { ...fresh, n: pickTerm(host, undefined, (n) => taken.has(n)) }
-      write(left(shared.shelf().spaces, shellPane(host, x), newId)) // the place of an ended one with this number
     }
+    // the place of an ended one with this number, stored before its host was updated
+    write(left(shared.shelf().spaces, shellPane(host, { n: x.n }), newId))
     const pane = shellPane(host, x)
     back(pane)
     ending.delete(pane)

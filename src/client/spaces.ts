@@ -3,7 +3,7 @@
 // what a change of them writes (journal.ts space.put, space.delete; the store is state.ts).
 import type { HostTerm } from '../protocol.ts'
 import type { Op } from './journal.ts'
-import { close, moveAt, open, panesOf, place, prune, type Layout, type Side } from './layout.ts'
+import { close, moveAt, open, panesOf, place, prune, rename, type Layout, type Side } from './layout.ts'
 import type { Said } from './look.ts'
 
 // name: the human's; '' shows its first terminal's.
@@ -15,6 +15,32 @@ export type SpaceRow = Space & { loose?: true }
 export const shellPane = (host: string, x: Pick<HostTerm, 'id' | 'n'>) => `shell:${host}/${x.id ?? `n${x.n}`}`
 export const isShell = (pane: string) => pane.startsWith('shell:')
 export const shellHost = (pane: string) => pane.slice('shell:'.length, pane.lastIndexOf('/'))
+
+// The hosts' own terminals as read; null: not read.
+type Lists = Record<string, HostTerm[] | null>
+// A hostd before 0.18.0 gives a terminal no id, so its pane has the number. Once its host is updated, the pane is that of
+// the terminal with this number.
+export function byId(pane: string, lists: Lists) {
+  const host = shellHost(pane),
+    n = /\/n(\d+)$/.exec(pane)?.[1]
+  const x = n && lists[host]?.find((y) => y.id !== undefined && y.n === Number(n))
+  return x ? shellPane(host, x) : pane
+}
+// The same for the panes of the spaces, once in the store. One that has its place by its id too keeps that place. A
+// number that no terminal has goes: the next one to get it is another.
+export function allById(spaces: Space[], lists: Lists): Op[] {
+  const placed = new Set(spaces.flatMap((s) => panesOf(s.tree)))
+  const updated = (host: string) => lists[host]?.some((x) => x.id !== undefined)
+  return spaces.flatMap((s): Op[] => {
+    const old = panesOf(s.tree).filter((p) => /\/n\d+$/.test(p) && updated(shellHost(p)))
+    if (!old.length) return []
+    const tree = old.reduce((l, p) => {
+      const to = byId(p, lists)
+      return placed.has(to) ? close(l, p) : rename(l, p, to)
+    }, s.tree)
+    return [panesOf(tree).length ? { t: 'space.put', id: s.id, name: s.name, tree } : { t: 'space.delete', id: s.id }]
+  })
+}
 
 // What a row says of its terminals: the state that asks for the human first.
 const URGENT = ['blocked', 'note', 'error', 'done', 'working']
