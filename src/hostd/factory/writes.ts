@@ -47,24 +47,31 @@ function checkWrite(op: FactoryWriteOp, a: TrackerArgs): FactoryWrite {
     throw new Error(`ticket_${op}: ${(e as Error).message}`)
   }
 }
-// A description without its Kind line and its criteria section, whitespace folded: what an edit's body part is.
-function restOf(body: string) {
-  const { lines, kindAt, at, end } = sectionsOf(body)
-  return lines
-    .filter((_, i) => i !== kindAt && (i < at || i >= end))
-    .join('\n')
-    .replace(/\s+/g, ' ')
-    .trim()
+// A description's criteria section, as written, and the rest without it and the Kind line, whitespace folded.
+function splitOf(body: string) {
+  const { lines, kindAt, at, end } = sectionsOf(body),
+    text = (own: boolean) =>
+      lines
+        .filter((_, i) => i !== kindAt && own === (i >= at && i < end))
+        .join('\n')
+        .replace(/\s+/g, ' ')
+        .trim()
+  return { section: text(true), rest: text(false) }
 }
-// What an edit changes of its ticket as read (was): its title, its description's Kind line, criteria, the rest.
+// What an edit changes of its ticket as read (was): its title, its description's Kind line, criteria, the rest. Any
+// change inside the criteria section is one of the criteria: an introduction and an item's next lines say what they
+// mean, so no rule lets it pass unnamed (the human, 2026-12-31).
 function partsOf(was: { title: string; body: string }, a: TrackerArgs): FactoryWritePart[] {
   const ps: FactoryWritePart[] = [],
     b = a.body
   if (a.title !== undefined && a.title !== was.title) ps.push('title')
   if (b === undefined || b === was.body) return ps
   if (kindOfBody(b) !== kindOfBody(was.body)) ps.push('kind')
-  if (JSON.stringify(acceptanceOf(b)) !== JSON.stringify(acceptanceOf(was.body))) ps.push('criteria')
-  if (restOf(b) !== restOf(was.body)) ps.push('body')
+  const x = splitOf(was.body),
+    y = splitOf(b)
+  if (x.section !== y.section || JSON.stringify(acceptanceOf(b)) !== JSON.stringify(acceptanceOf(was.body)))
+    ps.push('criteria')
+  if (x.rest !== y.rest) ps.push('body')
   return ps
 }
 // A write in a few words ("edit DD-74", "create Writer (+2)"), and a batch as the gate's text (its prompt): untrusted.

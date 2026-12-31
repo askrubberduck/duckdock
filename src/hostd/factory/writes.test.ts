@@ -181,7 +181,9 @@ describe("a line chat's tracker writes", () => {
     ]
     const { c, p, tk, reach, item, write, wrote } = await builder('hang', { writes: rules })
     await reach('ENG-1', 'build')
-    tk.put('ENG-5', 'Kind: code\n\n```\n## Acceptance criteria\n- an example\n```', { parent: 'ENG-1' }) // a subtask: its own too
+    const eng5 = (code: string, intro: string) =>
+      `Kind: code\n\n\`\`\`\n## Acceptance criteria\n- ${code}\n\`\`\`\n\n## Acceptance criteria\n${intro}:\n- a`
+    tk.put('ENG-5', eng5('an example', 'In the EU'), { parent: 'ENG-1' }) // a subtask: its own too
     expect(await write<unknown>('comment', { key: 'ENG-1', text: 'seen' })).toEqual({ id: 'c1' })
     expect(await write<unknown>('comment', { key: 'ENG-5', text: 'sub' })).toEqual({ id: 'c1' })
     expect(
@@ -192,13 +194,14 @@ describe("a line chat's tracker writes", () => {
       ['comment', 'ENG-5'],
       ['edit', 'ENG-1'],
     ])
-    const fenced = 'Kind: code\n\n```\n## Acceptance criteria\n- another\n```' // code is the text's
-    expect((await write('edit', { key: 'ENG-5', body: fenced })).why).toBe('no rule covers edit of body on ENG-5')
+    const why = async (body: string) => (await write('edit', { key: 'ENG-5', title: 'New', body })).why
+    expect(await why(eng5('another', 'In the EU'))).toBe('no rule covers edit of title, body on ENG-5') // code is text
+    expect(await why(eng5('an example', 'In the US'))).toBe('no rule covers edit of title, criteria on ENG-5')
     expect((await write('comment', { key: 'ENG-9', text: 'other' })).why).toBe(
       "no rule covers comment on ENG-9 (not ENG-1's own)",
     )
     expect((await write('move', { key: 'ENG-1', state: 'done' })).why).toBe('a move is never auto')
-    expect([(await item('FP-1')).writes!.length, wrote.length]).toEqual([3, 3])
+    expect([(await item('FP-1')).writes!.length, wrote.length]).toEqual([4, 3])
     const ds = await c.call<FactoryDecision[]>('factory.decisions', { project: p.id })
     expect(
       ds
