@@ -503,7 +503,7 @@ test.skipIf(!docker)(
   180_000,
 )
 
-// The breaks: a command that waits holds a place after its shell is gone, runs twice, or never runs.
+// The breaks: a command that waits keeps a place without its shell, runs twice or never; one in another folder never waits.
 test('the pool: with no place a command waits its turn, leaves the line with its shell, and goes on after its time', async () => {
   const was = { path: process.env.PATH, ms: limits.poolHomeMs },
     bin = await temp(),
@@ -517,9 +517,9 @@ test('the pool: with no place a command waits its turn, leaves the line with its
     const { server, w, chat } = await chats({ 'a.txt': '' }, { commands: { pytest: { cores: 1000 } } })
     await server.c.call('box.pool', { set: { by: 'client', hosts: [], away: [] } })
     const s = await chat()
-    const shell = (name: string) =>
+    const shell = (name: string, cwd = w.dir) =>
       Bun.spawn(['sh', '-c', `. '${join(server.home, 'hooks', `${s.id}.heavy/env.sh`)}'; W=${name} exec pytest -q`], {
-        ...{ cwd: w.dir, env: process.env, stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' },
+        ...{ cwd, env: process.env, stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' },
         detached: true, // an agent stops all that its shell began
       })
     const ran = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []),
@@ -535,7 +535,7 @@ test('the pool: with no place a command waits its turn, leaves the line with its
       )
     const one = shell('one')
     await until(() => ran().length === 1, 15_000, 'the first')
-    const two = shell('two')
+    const two = shell('two', bin)
     await waits(1)
     const seen = (await server.c.call<Session[]>('session.list')).find((x) => x.id === s.id)!
     expect(seen.poolWait).toMatchObject({ cmd: 'pytest -q', why: { k: 'cores', need: 1000 } })

@@ -51,8 +51,15 @@ const functions = (dir: string, names: string[]) => {
   }
   return names.length ? `unalias ${names.join(' ')} 2>/dev/null || :\neval ${quote(names.map(one).join('\n'))}` : ':'
 }
+// Before each command the wrappers go to the front of PATH again, so nohup, timeout and a shell in the shell find them
+// too. zsh looks once for a whole a && b: there the functions hold. dash has no such trap.
+const front = (dir: string) => `if [ -n "\${ZSH_VERSION-}\${BASH_VERSION-}" ]; then
+[ -z "\${BASH_VERSION-}" ] || set -T
+trap ${quote(`case $PATH in ${quote(dir)}:*) ;; *) PATH=${quote(dir)}:$PATH ;; esac`)} DEBUG
+fi`
 const first = (dir: string, names: string[]) => `${functions(dir, names)}
 export PATH=${quote(dir)}:"$PATH"
+${front(dir)}
 export DUCKDOCK_HAD="$(env | sed -n 's/^\\([A-Za-z_][A-Za-z0-9_]*\\)=.*/\\1/p')"`
 // The human's shell under its own name, for an agent that starts each command in a login shell (grok), whose files sort PATH
 // again: what it runs (-c) begins with the wrappers in front, and with the names that the shell has by then.
