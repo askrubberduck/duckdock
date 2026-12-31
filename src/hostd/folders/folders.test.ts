@@ -427,7 +427,8 @@ test('what the engine does not do, and a library that moves, change nothing', as
   expect(did().filter((x) => x.includes('create'))).toEqual([])
   fails('terminate', false)
   await t.run('~/hub ~/b')
-  await until(async () => (await t.state('box')) === 'synced', 10_000, 'the create to end') // a cut during it ends the pair
+  await until(async () => (await t.state('box')) === 'synced', 10_000, 'the new pair synced')
+  await t.passes() // the create may still run, and a cut during it ends the pair: the next pass waits for its end
 
   // a library that moves
   const move = { from: 'other', id: t.mac.id, move: '33333333-3333-4333-8333-333333333333' }
