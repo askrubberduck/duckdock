@@ -15,6 +15,7 @@ import type {
   AdapterStart,
   ApprovalDecision,
   BgTask,
+  DeniedCall,
   Session,
   SessionEvent,
   SubagentStart,
@@ -51,7 +52,7 @@ const edit = { oldStart: 1, newStart: 1, lines: [' one', ' two', '-three', '+THR
 
 const fixturePath = (n: string) => join(import.meta.dir, 'fixtures', n)
 
-const jsonl = async (f: string) =>
+const jsonl = async (f: string): Promise<any[]> =>
   (await Bun.file(f).text())
     .trim()
     .split('\n')
@@ -308,17 +309,13 @@ test('claude resume: an agent the transcript saved is cleared before the first m
     } finally {
       await a.stop()
     }
-    return (await Bun.file(log).text())
-      .trim()
-      .split('\n')
-      .map((l) => JSON.parse(l))
-      .flatMap((m) =>
-        m.type === 'user'
-          ? ['user']
-          : m.request?.subtype === 'apply_flag_settings'
-            ? [`flags ${JSON.stringify(m.request.settings)}`]
-            : [],
-      )
+    return (await jsonl(log)).flatMap((m) =>
+      m.type === 'user'
+        ? ['user']
+        : m.request?.subtype === 'apply_flag_settings'
+          ? [`flags ${JSON.stringify(m.request.settings)}`]
+          : [],
+    )
   }
   expect(await sent()).toEqual(['flags {"agent":null}', 'user'])
   expect(await sent({ agent: 'reviewer' })).toEqual(['user'])
@@ -355,13 +352,9 @@ test('claude plan: a plan chat starts in its work mode and enters plan before th
     } finally {
       await a.stop()
     }
-    const got = (await Bun.file(log).text())
-      .trim()
-      .split('\n')
-      .map((l) => JSON.parse(l))
-      .flatMap((m) =>
-        m.type === 'user' ? ['user'] : m.request?.subtype === 'set_permission_mode' ? [m.request.mode] : [],
-      )
+    const got = (await jsonl(log)).flatMap((m) =>
+      m.type === 'user' ? ['user'] : m.request?.subtype === 'set_permission_mode' ? [m.request.mode] : [],
+    )
     return [...got, end]
   }
   expect(await sent(true)).toEqual(['default', 'plan', 'user', 'turn_complete'])
@@ -430,8 +423,8 @@ test("claude subagent check: the hook asks with the model a start runs and denie
     supportedModels: async () => [{ value: 'default' }, { value: 'opus', resolvedModel: 'claude-opus-5-5' }],
   }
   const pre = claudeOptions(o, 'claude', new Map(), undefined, undefined, sdk).hooks!.PreToolUse![0]!.hooks[0]!
-  const at = (tool_name: string, tool_input: unknown) =>
-    pre(
+  const at = (tool_name: string, tool_input: unknown, hook = pre) =>
+    hook(
       {
         hook_event_name: 'PreToolUse',
         session_id: 's',
@@ -464,6 +457,12 @@ test("claude subagent check: the hook asks with the model a start runs and denie
     expect(await at('Agent', { prompt: 'look', ...i })).toEqual({ continue: true })
   expect(await at('Workflow', { script: 'x', model: 'opus' })).toEqual({ continue: true })
   expect(await at('Bash', { command: 'ls' })).toEqual({ continue: true })
+  const denied = { check: (c: DeniedCall) => (c.tool === 'Bash' ? 'no Bash' : undefined), lines: [] }
+  const no = claudeOptions({ ...o, permission: 'bypass', denied }, 'claude', new Map()).hooks!.PreToolUse![0]!.hooks[0]!
+  expect(await at('Bash', { command: 'ls' }, no)).toMatchObject({
+    hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: 'no Bash' },
+  })
+  expect(await at('Read', { file_path: 'a' }, no)).toEqual({ continue: true })
   const c1 = { call: 'c1', aliases: { opus: 'claude-opus-5-5' } },
     open = {
       open: true,

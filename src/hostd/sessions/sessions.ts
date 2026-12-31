@@ -26,6 +26,7 @@ import type {
   SessionId,
   StopReason,
   SubagentAnswer,
+  DeniedCall,
   SubagentStart,
   TicketBefore,
   UserOrigin,
@@ -262,6 +263,7 @@ export type Ctx = Deps & {
   // sessions/agent.ts: whether hostd checks the agent's own subagent starts (AdapterStart.subagent), and the check.
   subagentsChecked(s: Session): boolean
   subagentAsk(id: SessionId, x: SubagentStart): Promise<SubagentAnswer>
+  denied(id: SessionId, c: DeniedCall): string | undefined // sessions/turns.ts
   // sessions/board.ts: the project board.
   boardSettled(id: SessionId): void
   boardChat(s: Session, note: 'hatch' | 'gone'): void // sessions/turns.ts: a chat came or left, a quiet factory post

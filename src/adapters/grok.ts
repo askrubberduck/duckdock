@@ -40,7 +40,12 @@ import { limitReset } from './usage-limit.ts'
 // questions (requests beyond ACP), its usage and the project prompt in session/new's _meta.
 
 // --no-leader: its own process per chat, whatever the human's config says.
-const argv = (binary?: string) => [binary ?? 'grok', 'agent', '--no-leader', 'stdio']
+// denied: AdapterStart.denied's lines. grok runs a command that it holds for safe (touch) without a question, in each mode.
+const argv = (binary?: string, denied: string[] = []) => [
+  binary ?? 'grok',
+  ...denied.filter((l) => !/[*?()\\]/.test(l)).flatMap((l) => ['--deny', `Bash(${l})`, '--deny', `Bash(${l} *)`]),
+  ...['agent', '--no-leader', 'stdio'],
+]
 
 // An ask chat's asks go to the human. grok also reads ~/.claude/settings.json, and its defaultMode auto there has a model
 // of grok's own allow calls unasked; _meta, its CLI flags and GROK_CONFIG undo none of it (tried, 1.0.97). The marker says
@@ -211,7 +216,7 @@ export const grok: AdapterFactory = (opts: AdapterStart) => {
   return acpAdapter(opts, {
     name: 'grok',
     label: 'grok',
-    argv: (o) => argv(o.binary),
+    argv: (o) => argv(o.binary, o.denied?.lines),
     env: ASK_ENV,
     meta: (o) => (o.instructions ? { rules: o.instructions } : undefined),
     toolName: grokTool,

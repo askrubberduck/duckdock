@@ -300,6 +300,14 @@ export const claudeMcp = (ss: readonly { name: string; status: string; error?: s
     ...(x.error && { error: x.error }),
   }))
 
+// The PreToolUse hook's no to a call.
+const refusal = (why: string) => ({
+  hookSpecificOutput: {
+    hookEventName: 'PreToolUse' as const,
+    permissionDecision: 'deny' as const,
+    permissionDecisionReason: why,
+  },
+})
 const SHELL_TOOLS = ['Bash', 'PowerShell', 'Monitor'] // those that run a command (AdapterStart.noShell)
 // claude's tools that start its own subagents (Task: the Agent tool's older name).
 const SUBAGENT_TOOLS = new Set(['Agent', 'Task', 'Workflow'])
@@ -615,15 +623,15 @@ If it removes nothing, send it again in plain syntax that bash and zsh both read
               // A wider mode set on claude.ai goes back at once (claude-remote.ts); a call that comes before that waits
               // for its next try. A subagent's mode is its own type's.
               if (h.hook_event_name === 'PreToolUse' && !h.agent_id && remote.foreign(h.permission_mode))
-                return {
-                  hookSpecificOutput: {
-                    hookEventName: 'PreToolUse' as const,
-                    permissionDecision: 'deny' as const,
-                    permissionDecisionReason:
-                      "Not run: claude.ai changed this chat's permission mode, and duckdock set it back. Send the same call again.",
-                  },
-                }
+                return refusal(
+                  "Not run: claude.ai changed this chat's permission mode, and duckdock set it back. Send the same call again.",
+                )
               await opts.beforeTool()
+              const why =
+                h.hook_event_name === 'PreToolUse'
+                  ? opts.denied?.check({ id: h.tool_use_id, tool: h.tool_name, input: h.tool_input })
+                  : undefined
+              if (why) return refusal(why)
               // A subagent start, while hostd checks them (AdapterStart.subagent).
               const sub = opts.subagent,
                 at = h.hook_event_name === 'PreToolUse' && SUBAGENT_TOOLS.has(h.tool_name) ? h : undefined
@@ -632,14 +640,7 @@ If it removes nothing, send it again in plain syntax that bash and zsh both read
               const r = await subagentOf(at.tool_name, at.tool_input, at.tool_use_id, opts, sdk)
                 .then(sub.check)
                 .catch((): SubagentAnswer => ({}))
-              if (r.deny)
-                return {
-                  hookSpecificOutput: {
-                    hookEventName: 'PreToolUse' as const,
-                    permissionDecision: 'deny' as const,
-                    permissionDecisionReason: r.deny,
-                  },
-                }
+              if (r.deny) return refusal(r.deny)
               // hostd routed it (spawn.native duckdock): the same start on its model and effort, the agent told why
               if (!r.model && !r.effort) return { continue: true }
               return {

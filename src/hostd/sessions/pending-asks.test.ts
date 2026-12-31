@@ -6,6 +6,8 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { $ } from 'bun'
+
 import { fakeCalls } from '../../adapters/fake.ts'
 import { git } from '../../node/git.ts'
 import {
@@ -741,16 +743,10 @@ describe('the permission rules', () => {
       join(dir, '.duckdock', 'settings.toml'),
       '[permissions.rules.curl]\ndecision = "allow"\nprefix = [["curl"]]\n\n[permissions.rules.push]\ndecision = "ask"\nprefix = [["git"], ["push"]]\n\n[factory.foreman.levels]\nreview = "advise"\n',
     )
-    await c.call('settings.setHost', {
-      patch: {
-        permissions: {
-          rules: {
-            push: { decision: 'deny', prefix: [['git'], ['push']], why: 'Пушит человек' },
-            ls: { decision: 'allow', prefix: [['ls']] },
-          },
-        },
-      },
-    })
+    const push = { decision: 'deny', prefix: [['git'], ['push']], why: 'Пушит человек' },
+      ls = { decision: 'allow', prefix: [['ls']] },
+      agent = { decision: 'deny', tool: 'Agent' }
+    await c.call('settings.setHost', { patch: { permissions: { rules: { push, ls, agent } } } })
     const s = await chat(c, dir, 'folder', { permission: 'ask' })
     const project = s.workspace.projectId
     const hash = (await c.call<SettingsView>('settings.get', { project })).trust!.hash
@@ -785,6 +781,26 @@ describe('the permission rules', () => {
     ])
     expect((await waitStatus(c, s.id, 'needs-approval')).approval).toMatchObject({ id: 'c' })
     expect(es.filter((e) => e.type === 'approval_request').map((e) => e.id)).toContain('h')
+
+    // The break: a deny passed over in bypass, in process or by the hook that codex runs, or as the settings do not
+    // read; a patch refused for its text; the human not told.
+    const { check, hook, lines } = m.seen.starts[0]!.denied!
+    const bash = (command: string) => ({ id: command, tool: 'Bash', input: { command } })
+    const why = `denied by the human's rule "git push": Пушит человек`
+    expect(check(bash('git push'))).toBe(why) // one that the agent did not ask about
+    await c.call('session.configure', { session: s.id, permission: 'bypass' })
+    expect([check(bash('ls; sudo git push')), check(bash('curl x')), lines]).toEqual([why, undefined, ['git push']])
+    const hooked = async (command: string, tool_name = 'Bash', run = hook!) =>
+      $`echo ${JSON.stringify({ tool_name, tool_use_id: 'k', tool_input: { command } })} | sh -c ${run}`.text()
+    expect(await hooked('git push -f')).toContain(JSON.stringify(why))
+    expect([await hooked('curl x'), await hooked('*** Update File: a\n git push', 'apply_patch')]).toEqual(['', ''])
+    expect(await hooked('ls', 'Bash', `${hook}.gone`)).toContain('are not checked')
+    expect(await hooked('', 'spawn_agent')).toContain('rule \\"Agent\\"')
+    const log = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
+    expect(log.at(-1)).toMatchObject({ type: 'approval_resolved', id: 'k', by: 'rule', rule: 'Agent' })
+    await c.call('project.setTrust', { project, mode: 'trusted' })
+    writeFileSync(join(dir, '.duckdock', 'settings.toml'), 'broken')
+    expect(check(bash('ls'))).toContain('cannot be read')
     c.close()
   })
 })
@@ -810,7 +826,8 @@ describe("an auto chat's reviewer", () => {
     }
   })
 
-  test("the reviewer answers an auto chat's asks: allow and deny in the log with their risk, high and not asked to the human; three denies stop it till the human writes", async () => {
+  // an auto chat in its first turn, its reviewer on
+  const reviewed = async (rules = {}) => {
     const home = await temp(),
       m = manual(),
       c = await client((await start(home, m.factory)).path)
@@ -818,12 +835,17 @@ describe("an auto chat's reviewer", () => {
     await c.call('settings.setHost', {
       patch: {
         decision: { typesafe: { url: 'http://review.test/v1' } },
-        permissions: { review: { model: { agent: 'typesafe' } } },
+        permissions: { review: { model: { agent: 'typesafe' } }, rules },
       },
     })
     const s = await chat(c, await temp(), 'folder', { permission: 'auto' })
     await c.call('session.send', { session: s.id, text: 'go' })
     await until(() => m.seen.starts.length > 0, 5000, 'the agent')
+    return { home, m, c, s }
+  }
+
+  test("the reviewer answers an auto chat's asks: allow and deny in the log with their risk, high and not asked to the human; three denies stop it till the human writes", async () => {
+    const { home, m, c, s } = await reviewed()
     expect(m.seen.starts[0]).toMatchObject({ permission: 'ask' })
     const ask = (id: string, command: string) =>
       m.emit({ type: 'approval_request', id, tool: 'Bash', input: { command } })
@@ -868,19 +890,7 @@ describe("an auto chat's reviewer", () => {
 
   test("a review the turn's end overtook goes nowhere: no ask on an idle chat", async () => {
     slow = Promise.withResolvers<void>()
-    const home = await temp(),
-      m = manual(),
-      c = await client((await start(home, m.factory)).path)
-    await c.call('secret.set', { name: 'TYPESAFE_API_KEY', value: 'dk-test-key-1' })
-    await c.call('settings.setHost', {
-      patch: {
-        decision: { typesafe: { url: 'http://review.test/v1' } },
-        permissions: { review: { model: { agent: 'typesafe' } } },
-      },
-    })
-    const s = await chat(c, await temp(), 'folder', { permission: 'auto' })
-    await c.call('session.send', { session: s.id, text: 'go' })
-    await until(() => m.seen.starts.length > 0, 5000, 'the agent')
+    const { m, c, s } = await reviewed()
     m.emit({ type: 'approval_request', id: 'a', tool: 'Bash', input: { command: 'slow push' } })
     m.emit({ type: 'turn_complete' })
     await waitStatus(c, s.id, 'idle')
@@ -893,22 +903,7 @@ describe("an auto chat's reviewer", () => {
   })
 
   test("a rule's ask in an auto chat goes to the human: the reviewer gets no call", async () => {
-    const home = await temp(),
-      m = manual(),
-      c = await client((await start(home, m.factory)).path)
-    await c.call('secret.set', { name: 'TYPESAFE_API_KEY', value: 'dk-test-key-1' })
-    await c.call('settings.setHost', {
-      patch: {
-        decision: { typesafe: { url: 'http://review.test/v1' } },
-        permissions: {
-          review: { model: { agent: 'typesafe' } },
-          rules: { push: { decision: 'ask', prefix: [['push']] } },
-        },
-      },
-    })
-    const s = await chat(c, await temp(), 'folder', { permission: 'auto' })
-    await c.call('session.send', { session: s.id, text: 'go' })
-    await until(() => m.seen.starts.length > 0, 5000, 'the agent')
+    const { m, c, s } = await reviewed({ push: { decision: 'ask', prefix: [['push']] } })
     reviews = 0
     m.emit({ type: 'approval_request', id: 'a', tool: 'Bash', input: { command: 'push origin main' } })
     const a = (await waitStatus(c, s.id, 'needs-approval')).approval

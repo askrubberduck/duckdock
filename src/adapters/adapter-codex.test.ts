@@ -77,7 +77,7 @@ const rows = (es: AdapterEvent[]) => {
 
 const fixturePath = (n: string) => join(import.meta.dir, 'fixtures', n)
 
-const jsonl = async (f: string) =>
+const jsonl = async (f: string): Promise<any[]> =>
   (await Bun.file(f).text())
     .trim()
     .split('\n')
@@ -732,6 +732,10 @@ test("codex subagent check: the thread starts with its spawn_agent hook, trusted
   expect(on.evs.filter((e) => e.type === 'error')).toEqual([])
   const off = await run({}, join(dir, 'off'))
   expect(off.starts.map((p) => p.config?.hooks)).toEqual([undefined])
+  // the human's deny rules: each call goes to the hook, in bypass too
+  const all = await run({ denied: { hook, check: () => undefined, lines: [] } }, join(dir, 'all'))
+  expect(all.starts[1].config.hooks.PreToolUse[0].matcher).toBe('.*')
+  expect(all.evs.filter((e) => e.type === 'notice')).toEqual([])
 })
 
 test('codex: two steers that the turn ends before both reach codex in order, in the turn the first starts', async () => {
@@ -756,10 +760,7 @@ test('codex: /review starts a review; /skill sends the skill with the text', asy
     await done
     void a.send('/fix-it now')
     await until(async () => (await Bun.file(join(dir, 'log')).text()).includes('"turn/start"'))
-    const sent = (await Bun.file(join(dir, 'log')).text())
-      .trim()
-      .split('\n')
-      .map((l) => JSON.parse(l))
+    const sent = await jsonl(join(dir, 'log'))
     expect(sent.find((m) => m.method === 'review/start').params).toEqual({
       threadId: 'th-1',
       target: { type: 'baseBranch', branch: 'main' },
@@ -785,13 +786,7 @@ test('codex: a request not of its shape is answered with an error, and is one in
   try {
     void a.send('one')
     await done
-    const reply = await until(async () =>
-      (await Bun.file(join(dir, 'log')).text())
-        .trim()
-        .split('\n')
-        .map((l) => JSON.parse(l))
-        .find((r) => r.id === 'b1'),
-    )
+    const reply = await until(async () => (await jsonl(join(dir, 'log'))).find((r) => r.id === 'b1'))
     expect(reply).toEqual({
       id: 'b1',
       error: {
@@ -814,12 +809,7 @@ test('codex never: declined, and the same command asked again later is declined 
     { permission: 'ask' },
     { FAKE_CODEX_TURN: 'codex-never.jsonl', FAKE_CODEX_LOG: join(dir, 'log') },
   )
-  const replies = async () =>
-    (await Bun.file(join(dir, 'log')).text())
-      .trim()
-      .split('\n')
-      .map((l) => JSON.parse(l))
-      .filter((r) => r.id === 'n1')
+  const replies = async () => (await jsonl(join(dir, 'log'))).filter((r) => r.id === 'n1')
   try {
     void a.send('one')
     const ask = await until(() => log.find((e) => e.type === 'approval_request'))
@@ -863,12 +853,7 @@ test("codex: another server's form elicitation is a question, also in bypass; a 
     questions: schemaQuestions({}, 'Allow the user-owned MCP server to run tool "wipe"?'),
   })
   a.answer!(q.id, null)
-  const replies = async () =>
-    (await Bun.file(join(dir, 'log')).text())
-      .trim()
-      .split('\n')
-      .map((l) => JSON.parse(l))
-      .filter((r) => r.id === 'e1' || r.id === 'e2')
+  const replies = async () => (await jsonl(join(dir, 'log'))).filter((r) => r.id === 'e1' || r.id === 'e2')
   const got = await until(async () => {
     const r = await replies()
     return r.length === 2 && r
@@ -885,10 +870,7 @@ test("codex thread/resume keeps the chat's approval policy and sandbox", async (
   const dir = await temp()
   const { a } = await fakeCodex({ permission: 'ask', resume: 'th-1' }, { FAKE_CODEX_LOG: join(dir, 'log') })
   await a.stop()
-  const reqs = (await Bun.file(join(dir, 'log')).text())
-    .trim()
-    .split('\n')
-    .map((l) => JSON.parse(l))
+  const reqs = await jsonl(join(dir, 'log'))
   expect(reqs.find((r) => r.method === 'thread/resume').params).toMatchObject({
     threadId: 'th-1',
     approvalPolicy: 'untrusted',
@@ -1070,10 +1052,7 @@ test("codex shared: chats of one env share one app-server, each its own thread's
     expect(b.log).toEqual([]) // th-1's turn is a's alone
     await a.a.stop()
     await b.a.rename!('still here') // the process outlives a
-    const sent = (await Bun.file(out).text())
-      .trim()
-      .split('\n')
-      .map((l) => JSON.parse(l).method)
+    const sent = (await jsonl(out)).map((m) => m.method)
     expect(sent.filter((m) => m === 'initialize')).toHaveLength(1)
     expect(sent).toContain('thread/unsubscribe')
   } finally {
@@ -1108,10 +1087,7 @@ test("codex shared: a sub-agent's thread is its parent chat's, its ask too; a st
     expect(a.log.find((e) => e.type === 'approval_request')).toMatchObject({ type: 'approval_request' })
     expect(b.log).toEqual([])
     await a.a.stop()
-    const sent = (await Bun.file(out).text())
-      .trim()
-      .split('\n')
-      .map((l) => JSON.parse(l))
+    const sent = await jsonl(out)
     expect(sent.find((m) => m.id === 'k1')).toMatchObject({ result: { decision: 'decline' } })
     expect(sent.filter((m) => m.method === 'turn/interrupt').map((m) => m.params.threadId)).toContain('th-9')
   } finally {
@@ -1245,11 +1221,7 @@ test("an aside's fork attaches to its source (thread/fork attachToSource); a pla
     )
   expect(await forked(true)).toEqual({ resume: 'th-fork' })
   await forked()
-  const sent = (await Bun.file(log).text())
-    .trim()
-    .split('\n')
-    .map((l) => JSON.parse(l))
-    .filter((m) => m.method === 'thread/fork')
+  const sent = (await jsonl(log)).filter((m) => m.method === 'thread/fork')
   expect(sent.map((m) => m.params.attachToSource)).toEqual([true, undefined])
 })
 

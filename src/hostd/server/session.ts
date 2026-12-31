@@ -146,6 +146,7 @@ export function sessionHandlers({
     'session.read': sessions.read,
     'session.wait': sessions.wait,
     'session.subagent': sessions.subagent,
+    'session.denied': sessions.denied,
     'session.review': async (p) => {
       const id = sessions.peerCaller(p.token),
         s = db.get(id)!

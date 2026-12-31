@@ -31,6 +31,7 @@ import {
   type Account,
   type AdapterEvent,
   type AgentEvent,
+  type DeniedCall,
   type AgentId,
   type Params,
   type Session,
@@ -50,6 +51,7 @@ import {
 } from '../../protocol.ts'
 import { FORKED_EARLIER, forkedEarlier, handoffText, unfenced, writers } from '../../protocol/handoff.ts'
 import { MAX_SEND } from '../../schema/params/params.ts'
+import type { PermissionRule } from '../../schema/settings.ts'
 import { BOT_RID, isRunRid } from '../automation/chats.ts'
 import { chargeOf } from '../factory/policy/policy.ts'
 import { gitReads } from '../git-line.ts'
@@ -83,6 +85,8 @@ const KEEP_TASKS = 20
 
 // What an agent runs in its chat's container.
 const IN_BOX = new Set(['box_run', 'term_open', 'term_send'])
+// The rules on these hostd holds as it runs them, in every permission mode (server/term.ts, server/git-run.ts).
+const HOSTD_RULES = new Set(['term_send', 'git_run'])
 export function createTurns(cx: Deps, mods: () => Ctx) {
   const { db, home, event, settings, usage, mcp, must, redact, broadcast, tick, blobs } = cx
   const lives = new Map<SessionId, Live>()
@@ -396,6 +400,39 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     l.ending = q
   }
 
+  const ruled = (
+    id: SessionId,
+    e: AdapterEvent & { type: 'approval_request' },
+    r: PermissionRule,
+    d: 'allow' | 'deny',
+  ) => {
+    append(id, e)
+    append(id, {
+      type: 'approval_resolved',
+      id: e.id,
+      decision: d,
+      by: 'rule',
+      rule: ruleText(r),
+      ...(r.why && { message: r.why }),
+    })
+  }
+  // AdapterStart.denied: why a deny rule refuses a call that the agent did not ask about; the chat shows it as an ask's.
+  // In every permission mode: a chat set to ask in the middle of a turn may ask only from the next one (codex).
+  function denied(id: SessionId, { id: call, tool, input }: DeniedCall): string | undefined {
+    const s = db.get(id)
+    if (!s || HOSTD_RULES.has(bareToolName(tool) ?? '')) return
+    let rules: readonly PermissionRule[]
+    try {
+      rules = settings.commandRules(s.workspace.projectId)
+    } catch (e) {
+      return `Not run: the human's deny rules cannot be read. ${(e as Error).message}`
+    }
+    const v = decide(rules, tool, input)
+    if (v?.decision !== 'deny') return
+    ruled(id, { type: 'approval_request', id: call, tool, input }, v.rule, 'deny')
+    return denial(v.rule)
+  }
+
   // q: a queued ask's record (Live.queued), the agent's close of it with it
   function handle(id: SessionId, l: Live, e: AdapterEvent, q?: Queued): Promise<void> | void {
     if (l.instance) syncAgentId(id, l, l.instance)
@@ -493,21 +530,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const own = bareToolName(e.tool),
         rules = ours ? settings.commandRules(must(id).workspace.projectId) : []
       const v = own === 'term_send' ? termVerdict(rules, e.input) : decide(rules, e.tool, e.input)
-      // hostd itself refuses this call or asks the human, in every permission mode (server/term.ts, server/git-run.ts)
-      if ((own === 'term_send' || own === 'git_run') && v && v.decision !== 'allow')
+      if (HOSTD_RULES.has(own ?? '') && v && v.decision !== 'allow')
         return void l.adapter?.then((a) => a.approve(e.id, 'allow'))
       if (v && v.decision !== 'ask') {
-        const rule = ruleText(v.rule),
-          d = v.decision
-        append(id, e)
-        append(id, {
-          type: 'approval_resolved',
-          id: e.id,
-          decision: d,
-          by: 'rule',
-          rule,
-          ...(v.rule.why && { message: v.rule.why }),
-        })
+        const d = v.decision
+        ruled(id, e, v.rule, d)
         return void l.adapter?.then((a) => a.approve(e.id, d, d === 'deny' ? denial(v.rule) : undefined))
       }
       // Nothing to ask the human in a sandbox: what take writes is refused in a chat that asks (sessions/box.ts), and
@@ -1385,6 +1412,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     dropFiles,
     imageOf: (id: SessionId, image: string) => images.read(id, image),
     nativeRunning,
+    denied,
     holdSub,
     shellsOf,
     sweep,

@@ -100,7 +100,7 @@ for agents closes this.
 
 A chat runs in one of three modes (`src/protocol/session.ts`):
 
-- `bypass`: the agent asks nothing before it runs a tool. **This is the default.**
+- `bypass`: the agent asks nothing before it runs a tool. **This is the default.** Your deny rules still hold.
 - `ask`: the agent asks before it edits a file or runs a command on the host, unless a rule of yours answers.
   Reads pass. Most of duckdock's own tools pass too. Each agent's CLI decides what counts as a read.
 - `auto`: the agent asks as in `ask`. The host's reviewer model answers what your rules leave. The rest comes to you.
@@ -126,6 +126,16 @@ click "Log in", and the button's tip shows it.
 
 Permission rules are a convenience, not a sandbox (`src/lib/rules.ts`). A deny rule sees through `;`, `&&`, `|`, `sh -c`,
 `sudo` and `env`. It does not see through a script, an alias or `$(…)`.
+
+A deny rule holds in each mode. In `bypass`, only deny rules hold. A refused call asks nobody: the agent gets the
+reason, and the chat shows the rule.
+
+- Claude Code, Codex and opencode give duckdock their calls before these run, also those of their subagents
+  (`AdapterStart.denied` in `src/protocol/adapter.ts`). If the rules cannot be read, the call does not run.
+- Grok, Antigravity and an agent of your own give duckdock only the calls that they ask about, as in `ask`. An allow
+  rule in the agent's own settings goes first. Grok also gets your denied commands at its start and refuses them itself.
+- The factory and the reviews work in `bypass`, so a deny rule holds for them too.
+- An agent gets a changed deny rule at once or at its next start. A chat that waits for that start says so.
 
 ## Secrets
 

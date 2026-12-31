@@ -1937,7 +1937,7 @@ export const en = {
   'perm.flow.youNote': 'what the rules leave',
   'perm.rules': 'Rules',
   'perm.rulesNote':
-    'A rule answers the agent for you in "ask" and "auto" chats. When two rules match, the stricter one holds.',
+    'A rule answers the agent for you in "ask" and "auto" chats. In "bypass", only a deny holds. When two rules match, the stricter one holds.',
   'perm.d.allow': 'allow',
   'perm.d.ask': 'ask',
   'perm.d.deny': 'deny',

@@ -1948,7 +1948,8 @@ export const ru: Record<keyof typeof en, string> = {
   'perm.flow.you': 'Вы',
   'perm.flow.youNote': 'что не решили правила',
   'perm.rules': 'Правила',
-  'perm.rulesNote': 'Правило отвечает агенту за вас в чатах ask и auto. При двух совпадениях действует более строгое.',
+  'perm.rulesNote':
+    'Правило отвечает агенту за вас в чатах ask и auto. В bypass действуют только запреты. При двух совпадениях действует более строгое.',
   'perm.d.allow': 'разрешить',
   'perm.d.ask': 'спросить',
   'perm.d.deny': 'запретить',
