@@ -70,7 +70,7 @@ export function RunningStrip({
         <div className="hrow">
           <button
             type="button"
-            className={`btn ghost task-row${status === 'running' ? '' : ' ended'}`}
+            className={`btn ghost run-task${status === 'running' ? '' : ' ended'}`}
             aria-pressed={on}
             onClick={() => setSel(on ? undefined : x.id)}
           >
