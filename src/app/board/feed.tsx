@@ -1,20 +1,73 @@
 /** @jsxImportSource react */
-// What a project's feed (board/board.tsx) and the feed of all projects (board/all.tsx) share: the rows, the thread beside
-// them and the human's field.
-import { useState, type ReactNode, type RefObject } from 'react'
+// What a project's feed (board/board.tsx) and the feed of all projects (board/all.tsx) share: the state (useFeed), the
+// rows, the thread beside them and the human's field.
+import { useRef, useState, type ReactNode, type RefObject, type UIEvent } from 'react'
 
-import { foldQuiet, REPLIES_SHOWN, who, type Thread } from '../../client/board/board.ts'
+import { foldQuiet, pickedOf, REPLIES_SHOWN, threadOf, who, type Thread } from '../../client/board/board.ts'
 import type { MentionSrc } from '../../client/chat/complete.ts'
 import { run } from '../../client/notices.ts'
 import { clock } from '../../client/time.ts'
 import { t } from '../../i18n/index.ts'
-import { MAX_MESSAGE, type Post } from '../../protocol.ts'
+import { MAX_MESSAGE, type Post, type PostId } from '../../protocol.ts'
 import { useMentionList } from '../chat/mention-list.tsx'
 import { isMod, kbd, MAC } from '../keys.ts'
 import { Icon } from '../ui/icons.tsx'
 import { IconButton } from '../ui/ui.tsx'
 import { unsent } from '../unsent.ts'
 import { FoldRow, postRow, type PostDeps } from './post.tsx'
+
+// A feed's state: the post that the field answers, the thread beside the feed, the place in the stream.
+export function useFeed(posts: Post[]) {
+  const [reply, setReply] = useState<Post | null>(null)
+  const [open, setOpen] = useState<PostId | null>(null) // the thread beside the feed: its top post's id
+  const [jump, setJump] = useState<PostId | null>(null) // a waiting post the header count asked for
+  const feed = useRef<HTMLDivElement>(null),
+    box = useRef<HTMLTextAreaElement>(null),
+    answering = useRef<PostId | null>(null), // the post an option's pick is on its way to
+    stick = useRef(true) // the feed sits at its bottom: a new post keeps it there
+  const thread = open ? threadOf(posts, open) : undefined
+  const openThread = (p: Post | null) => {
+    const th = p && threadOf(posts, p.id)
+    ;(setOpen(th?.post.id ?? null), setReply(th?.post ?? null))
+  }
+  return {
+    reply,
+    thread,
+    openThread,
+    jump,
+    setJump,
+    feed,
+    box,
+    stick,
+    // the reply cancelled: back to the open thread's post, else the thread goes
+    unreply: () => (thread && reply?.id !== thread.post.id ? setReply(thread.post) : openThread(null)),
+    // the field's post sent: it answers the open thread again
+    sent: () => setReply(open ? (thread?.post ?? null) : null),
+    // Scrolls el to a post. False: the post is not in it, and its thread opens (a reply folded under it).
+    show(el: HTMLElement, id: PostId) {
+      const to = el.querySelector(`[data-post="${CSS.escape(id)}"]`)
+      if (to) return (to.scrollIntoView({ block: 'center' }), true)
+      const p = posts.find((x) => x.id === id)
+      if (p) openThread(p)
+      return false
+    },
+    onScroll(e: UIEvent<HTMLElement>) {
+      const el = e.currentTarget
+      stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
+    },
+    // What a post's row does the same in both feeds. post: the feed's own way to send.
+    deps: (post: (text: string, parent: Post) => Promise<unknown>) => ({
+      picked: (p: Post) => pickedOf(p, posts) ?? (answering.current === p.id ? '' : undefined),
+      reply: (p: Post) => (setReply(p), box.current?.focus()),
+      thread: openThread,
+      answer: (p: Post, label: string) => {
+        if (answering.current) return
+        answering.current = p.id
+        void run(post(label, p)).finally(() => (answering.current = null))
+      },
+    }),
+  }
+}
 
 // Each thread's post, then its last replies (the rest: a link to the thread). A post goes on from the thread above only
 // when that one has no replies and goesOn says so.

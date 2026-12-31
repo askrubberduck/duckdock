@@ -2,16 +2,14 @@
 // The feed of all projects (DD-239): every project's posts in time order, each with its project; the list's projects
 // each a filter; the human's post to one project, the open one's by default, a reply to its post's.
 // Agents stay in their project: this view only reads each board and posts to one.
-import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useState, type MouseEvent, type ReactNode } from 'react'
 
 import {
   feedScopes,
   feedAllView,
   muteLabel,
   pageKey,
-  pickedOf,
   scopeOf,
-  threadOf,
   threads,
   useNextWait,
   type FeedScope,
@@ -23,7 +21,7 @@ import { run } from '../../client/notices.ts'
 import { projectOrigin, state, ticketIdOf } from '../../client/store.ts'
 import { ticketIdIn } from '../../client/tickets/links.ts'
 import { t, tn } from '../../i18n/index.ts'
-import { liveIn, taggable, type Post, type PostId, type ProjectId } from '../../protocol.ts'
+import { liveIn, taggable, type Post, type ProjectId } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
 import { labelMenu, scopeMenu } from '../items/board.ts'
 import { prefsMarks } from '../prefs.ts'
@@ -31,7 +29,7 @@ import { copy } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { Menu, type MenuItems, MenuButton } from '../ui/menu.tsx'
 import { Empty, IconButton, TicketChip } from '../ui/ui.tsx'
-import { feedRows, threadPane, useFeedField } from './feed.tsx'
+import { feedRows, threadPane, useFeed, useFeedField } from './feed.tsx'
 import { type PostDeps } from './post.tsx'
 import { dot, ScopeSwitch, type FeedGo } from './side.tsx'
 
@@ -58,27 +56,15 @@ export function BoardAll({
   const { posts, where, home, loaded } = useFeedAll(client, scopes)
   const [v, setV] = useState<View>({})
   const [to, setTo] = useState(() => scopeOf(scopes, host, project)?.key ?? scopes[0]?.key ?? '')
-  const [reply, setReply] = useState<Post | null>(null)
-  const [open, setOpen] = useState<PostId | null>(null)
+  const { reply, thread, openThread, unreply, sent, jump, setJump, show, feed, box, stick, onScroll, deps } =
+    useFeed(posts)
   const [ctx, setCtx] = useState<{ at: { x: number; y: number }; items: MenuItems } | null>(null)
-  const [jump, setJump] = useState<PostId | null>(null)
   const nextWait = useNextWait()
-  const feed = useRef<HTMLDivElement>(null),
-    box = useRef<HTMLTextAreaElement>(null),
-    answering = useRef<PostId | null>(null),
-    stick = useRef(true)
 
   const hostOf = (s: { host: string }) => state.hosts.find((h) => h.name === s.host)
   const sessionsOf = (s: { host: string }) => hostOf(s)?.sessions ?? []
   const { shown, waiting, youIn, muted } = feedAllView(prefsMarks, scopes, { posts, where }, v.only)
   const feedThreads = threads(shown, { k: 'all' })
-  const thread = open ? threadOf(posts, open) : undefined
-  const openThread = (p: Post | null) => {
-    const th = p && threadOf(posts, p.id)
-    ;(setOpen(th?.post.id ?? null), setReply(th?.post ?? null))
-  }
-  // the reply cancelled: back to the open thread's post, else the thread goes
-  const unreply = () => (thread && reply?.id !== thread.post.id ? setReply(thread.post) : openThread(null))
   // where a post goes: the reply's post's own copy, else the project picked; target names its project
   const target = reply ? where.get(reply.id) : scopes.find((s) => s.key === to),
     dest = reply ? home.get(reply.id) : target
@@ -87,12 +73,7 @@ export function BoardAll({
   useLayoutEffect(() => {
     const el = feed.current
     if (el && jump) {
-      const to = el.querySelector(`[data-post="${CSS.escape(jump)}"]`)
-      if (to) to.scrollIntoView({ block: 'center' })
-      else {
-        const p = posts.find((x) => x.id === jump)
-        if (p) openThread(p)
-      }
+      show(el, jump)
       setJump(null)
       return
     }
@@ -116,6 +97,7 @@ export function BoardAll({
     const h = c && hostOf(c),
       ss = h?.sessions ?? []
     return {
+      ...deps(post),
       origin: c && projectOrigin(c.host, c.project),
       chats: c ? ss.filter((x) => liveIn(x, c.project)) : [],
       chat: (id) => ss.find((x) => x.id === id),
@@ -140,17 +122,9 @@ export function BoardAll({
           }
         />
       ),
-      picked: (p) => pickedOf(p, posts) ?? (answering.current === p.id ? '' : undefined),
-      reply: (p) => (setReply(p), box.current?.focus()),
-      thread: openThread,
       hide: (p) => c && void run(client.call(c.host, 'board.hide', { id: p.id, hidden: !p.hidden })),
       mute: (x) => c && void run(client.call(c.host, 'board.mute', { session: x.id, muted: !x.muted })),
       join: () => undefined,
-      answer: (p, label) => {
-        if (answering.current) return
-        answering.current = p.id
-        void run(post(label, p)).finally(() => (answering.current = null))
-      },
       where: () =>
         s && (
           <span className="badge line gap-1">
@@ -160,9 +134,9 @@ export function BoardAll({
         ),
     }
   }
-  const deps = new Map(scopes.flatMap((s) => s.on.map((c) => [`${c.host}/${c.project}`, depsOf(c, s)] as const)))
+  const byCopy = new Map(scopes.flatMap((s) => s.on.map((c) => [`${c.host}/${c.project}`, depsOf(c, s)] as const)))
   const dOf = (p: Post) =>
-    ((c) => (c && deps.get(`${c.host}/${c.project}`)) || depsOf(undefined, undefined))(home.get(p.id))
+    ((c) => (c && byCopy.get(`${c.host}/${c.project}`)) || depsOf(undefined, undefined))(home.get(p.id))
   // A post goes on from the one above only in the same project.
   const rows = feedRows(feedThreads, dOf, (p, above) => where.get(above.id) === where.get(p.id))
 
@@ -212,7 +186,7 @@ export function BoardAll({
       </MenuButton>
     ),
     off: !dest, // no copy to post to (its host gone): the text stays
-    send: (x) => post(x, reply).then(() => setReply(open ? (thread?.post ?? null) : null)),
+    send: (x) => post(x, reply).then(sent),
   })
 
   return (
@@ -302,10 +276,7 @@ export function BoardAll({
           <div
             className="feed-stream"
             ref={feed}
-            onScroll={(e) => {
-              const el = e.currentTarget
-              stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
-            }}
+            onScroll={onScroll}
           >
             {loaded && !rows.length && <Empty>{t('board.empty')}</Empty>}
             {rows}
