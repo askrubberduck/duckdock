@@ -40,7 +40,8 @@ export function waitsSay(i: Pick<FactoryItem, 'waits' | 'why' | 'verdict' | 'pr'
         go: () => `at the gate, no work done yet${why(i.why)}`,
         watch: (x) => `its chat looks stuck: ${x.note}`,
         blockers: () => 'waits for other tasks',
-        merge: (x) => `its merge waits${why(x.why)}${x.sign ? '; the human may accept it as it is' : ''}`,
+        merge: (x) =>
+          `its merge waits${why(x.why)}${x.sign && x.by === 'human' ? '; the human may accept it as it is' : ''}`,
         release: (x) => `its release waits${why(x.why)}`,
       },
       w,
@@ -63,7 +64,8 @@ export function waitsSay(i: Pick<FactoryItem, 'waits' | 'why' | 'verdict' | 'pr'
   )
 }
 
-// A task as the model reads it: by its number, never its key, so that no answer names a code.
+// A task as the model reads it: by its number, never its key. Its waits may hold a key or a code in hostd's words: the
+// question tells the model to name none.
 export type TalkTask = ForemanFacts['tasks'][number]
 export type TalkLine = ForemanFacts['lines'][number]
 export const TALK_SYSTEM =
@@ -134,7 +136,7 @@ export const talkAsk = (o: {
       o.before.map((x) => `Human: ${x.ask}\nYou: ${x.say}`),
     ),
     `The human says to you now:\n${o.ask}`,
-    '"say": the answer, at most 4 short sentences, in the language of the human, in plain words, active voice. Name a task by its title in quotes, never by its number, a key or an id. Name the project too if there are several. If the facts do not show the answer, say so. Never say that you did something or will do it: duckdock acts, and says so itself.',
+    '"say": the answer, at most 4 short sentences, in the language of the human, in plain words, active voice. Name a task by its title in quotes, never by its number, a key or an id. Give no ticket key, criterion id, commit hash or code of a check: say in plain words what it means. Name the project too if there are several. If the facts do not show the answer, say so. Never say that you did something or will do it: duckdock acts, and says so itself.',
     `"acts": at most ${ACTS} next steps that the human may press, only if they help with this very question: {"do": "open", "task": 1} opens a task that waits for the human; {"do": "first", "task": 1} puts a queued task first in the queue.`,
     '"first": the number of a queued task only if the human orders you, in the words above and not as a question, to put it first; else null.',
     `"remember": only if the words above are a standing order on how you run the work from now on: {"text": one short sentence that says it in the human's language, "until": "YYYY-MM-DD" if it ends on a day, else null, "project": the number of the project that it is for, null for every project}; else null. An order for one act now is none.`,

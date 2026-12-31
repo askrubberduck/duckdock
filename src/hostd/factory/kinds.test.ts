@@ -931,7 +931,7 @@ describe('causes', () => {
     const own = await l.c.call<Result<'factory.chat_facts'>>('factory.chat_facts', {}),
       [far, off, away] = [asProjectId('far'), asProjectId('off'), asProjectId('away')],
       tasks = [{ ...own.tasks[2]!, project: far, title: 'Far away', at: 1 }]
-    chats = (x) => JSON.stringify({ say: 'Ok.', first: Number(/held by.+T(\d+) "Far away"/s.exec((read = x))![1]) })
+    chats = (x) => JSON.stringify({ say: 'Ok.', first: Number(/stopped: .+T(\d+) "Far away"/s.exec((read = x))![1]) })
     const said = [far, off, away].map((x) => ({ ask: `asked ${x}`, say: '', ts: 1e14, saw: [x] })),
       also = { lines: [{ ...own.lines[0]!, id: far }], tasks, talk: said, away: [away] }
     expect(await ask('put it first', { also })).toMatchObject({ did: null, acts: [{ project: far }] })

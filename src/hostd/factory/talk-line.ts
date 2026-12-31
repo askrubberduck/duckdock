@@ -88,7 +88,8 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
         at: queue.indexOf(r.key),
         title: headOf(r),
         place: placeOf(r),
-        waits: waitsSay({ ...i, verdict: cx.verdictOf(r) ?? undefined }),
+        // cleaned whole, before a cut may leave a part of a secret
+        waits: waitsSay(mods().cleaner(r)({ waits: i.waits, why: i.why, pr: i.pr, verdict: cx.verdictOf(r) })),
         human: !!needOf(i),
         blockedBy: r.blocked ? keysOf(r.blocked_by) : [],
         usd: i.costUsd,
