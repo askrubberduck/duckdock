@@ -1,7 +1,8 @@
 // Permission rules (settings permissions.rules), in the style of codex's execpolicy: hostd answers an agent's
 // approval request by them, the clients test a command against them and write one. Zod- and node-free.
-// ponytail: a convenience, not a sandbox. A deny sees through ; && | sh -c sudo env /bin/…, not through scripts, aliases
-// or $(…): those fall to the human unless a tool rule (Bash) allows every line.
+// ponytail: a convenience, not a sandbox. A deny sees through ; && | ( ) { } $(…) if, sh -c, sudo, env, find -exec, /bin/…
+// and git's own options, not through scripts, aliases, variables, "$(…)" or another program's options before its
+// subcommand: those fall to the human unless a tool rule (Bash) allows every line.
 import type { PermissionRule } from '../schema/settings.ts'
 import { commands, SHELLS, words } from './shell-words.ts'
 
@@ -31,6 +32,14 @@ const WRAP: Record<string, string[]> = {
   xargs: ['-I', '-L', '-n', '-P', '-s', '-d', '-E'],
   timeout: ['-s', '-k'],
 }
+// The shell's own words before a command.
+const KEYWORDS = new Set(['{', '}', '!', 'if', 'then', 'elif', 'else', 'do', 'while', 'until', 'coproc'])
+// Programs with options of their own before the subcommand: those that take the next word.
+const GLOBAL: Record<string, string[]> = {
+  git: ['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--attr-source'],
+}
+// A shell's long options that take the next word.
+const SHELL_VALUE = new Set(['--rcfile', '--init-file', '--emulate'])
 // The human's account can write /usr/local/bin and /opt/homebrew/bin: a shell there is as trusted as git there.
 const SYSTEM_BIN = /^\/(usr\/(local\/)?)?bin\/\w+$|^\/opt\/homebrew\/bin\/\w+$/
 const base = (w: string) => w.slice(w.lastIndexOf('/') + 1) // /bin/rm is rm
@@ -38,14 +47,46 @@ const base = (w: string) => w.slice(w.lastIndexOf('/') + 1) // /bin/rm is rm
 const RUNS = new Set(['eval', 'source', '.'])
 const EXECS = new Set(['-exec', '-execdir', '-ok', '-okdir'])
 
-// One command's words as a rule reads them: leading NAME=value and wrappers (sudo, env…) cut, which makes the line
-// unsafe (no allow); a shell's -c line (/bin/zsh -lc '…', codex's) read as its own.
-function unwrap(ws: string[], out: { parts: string[][]; unsafe: boolean }) {
+// also: what a deny or an ask alone reads: a command without its program's own options (git -C x push as git push), a
+// shell whose line is read as its own.
+type Line = { parts: string[][]; also: string[][]; unsafe: boolean }
+
+// Where a shell's -c line stands in its words. plain: only groups of flags stand before it (zsh -lc '…', codex's).
+function shellLine(ws: string[]): { at: number; plain: boolean } | undefined {
+  const zsh = base(ws[0]!) === 'zsh'
+  let i = 1,
+    line = false,
+    plain = true
+  for (; /^[-+]./.test(ws[i] ?? ''); i++) {
+    const w = ws[i]!
+    plain &&= !line && /^-[a-z]+$/.test(w) && !w.includes('o')
+    if (w === '--') {
+      i++
+      break
+    }
+    if (w.startsWith('--')) i += SHELL_VALUE.has(w) ? 1 : 0
+    else {
+      // -o pipefail, -O extglob: a word each. zsh takes the rest of its own word: -oerrexit
+      const flags = zsh ? w.replace(/o.+/, '') : w
+      line ||= w[0] === '-' && flags.includes('c')
+      i += flags.replaceAll(zsh ? /[^o]/g : /[^oO]/g, '').length
+    }
+  }
+  return line && ws[i] !== undefined ? { at: i, plain } : undefined
+}
+
+// One command's words as a rule reads them: the shell's keywords, leading NAME=value and wrappers (sudo, env…) cut,
+// which makes the line unsafe (no allow); a shell's -c line (/bin/zsh -lc '…', codex's) and find's -exec read as their own.
+function unwrap(ws: string[], out: Line) {
   let i = 0
   for (; i < ws.length; i++) {
-    if (/^\w+=/.test(ws[i]!)) continue
-    const flags = WRAP[base(ws[i]!)]
-    if (!flags) break
+    if (/^\w+=/.test(ws[i]!) || KEYWORDS.has(ws[i]!)) continue
+    if (ws[i] === 'function') {
+      i++ // its name
+      continue
+    }
+    if (!Object.hasOwn(WRAP, base(ws[i]!))) break
+    const flags = WRAP[base(ws[i]!)]!
     const timeout = base(ws[i]!) === 'timeout'
     while (ws[i + 1]?.startsWith('-')) i += flags.includes(ws[i + 1]!) ? 2 : 1 // a wrapper's flags, a value after some
     if (timeout) i++ // its duration
@@ -53,22 +94,36 @@ function unwrap(ws: string[], out: { parts: string[][]; unsafe: boolean }) {
   if (i) out.unsafe = true
   const rest = ws.slice(i)
   if (!rest.length) return
-  // A shell's -c: its flag groups alone between (bash --rcfile x, bash ./x.sh -c… are no such line)
-  let c = SHELLS.has(base(rest[0]!)) ? 1 : 0
-  while (c && /^-[a-z]+$/.test(rest[c] ?? '') && !rest[c]!.includes('c')) c++
-  if (c && /^-[a-z]*c[a-z]*$/.test(rest[c] ?? '') && rest[c + 1] !== undefined) {
+  const program = base(rest[0]!)
+  const sh = SHELLS.has(program) ? shellLine(rest) : undefined
+  if (sh) {
     // read whole as its own line: codex runs every command so, a rule holds for what it runs. A shell by a path other
-    // than the system's (./zsh) may be any program: denies still read its line, nothing is allowed.
-    if (rest[0]!.includes('/') && !SYSTEM_BIN.test(rest[0]!)) out.unsafe = true
-    const inner = commands(rest[c + 1]!)
+    // than the system's (./zsh) may be any program, and other options may read a file: denies still read the line,
+    // nothing is allowed.
+    if (!sh.plain) out.also.push([program, ...rest.slice(1)]) // a rule for the shell itself
+    if (!sh.plain || (rest[0]!.includes('/') && !SYSTEM_BIN.test(rest[0]!))) out.unsafe = true
+    const inner = commands(rest[sh.at]!)
     if (!inner) return void (out.unsafe = true)
     out.unsafe ||= inner.unsafe
     for (const p of inner.parts) unwrap(p, out)
     return
   }
   // a path (/bin/rm, ./ls) is matched by its name for a deny, never allowed: ./ls may be any program
-  if (rest[0]!.includes('/') || RUNS.has(base(rest[0]!)) || rest.some((w) => EXECS.has(w))) out.unsafe = true
-  out.parts.push([base(rest[0]!), ...rest.slice(1)])
+  if (rest[0]!.includes('/') || RUNS.has(program)) out.unsafe = true
+  out.parts.push([program, ...rest.slice(1)])
+  const values = Object.hasOwn(GLOBAL, program) ? GLOBAL[program]! : []
+  let g = 1
+  while (values.length && rest[g]?.startsWith('-')) g += values.includes(rest[g]!) ? 2 : 1
+  if (g > 1) out.also.push([program, ...rest.slice(g)])
+  let run: string[] | undefined // the words after an -exec, till its ; or + or the next one
+  for (const w of [...rest, ';']) {
+    const exec = EXECS.has(w)
+    if (exec || w === ';' || w === '+') {
+      if (run) unwrap(run, out)
+      run = exec ? [] : undefined
+      out.unsafe ||= exec
+    } else run?.push(w)
+  }
 }
 // A request's command line: its command (claude, codex), or a shell ask's patterns (opencode's, one command each).
 export function commandOf(input: unknown): string | undefined {
@@ -79,7 +134,7 @@ export function commandOf(input: unknown): string | undefined {
 // The commands a line runs, as rules read them; unsafe: none may be allowed. null: no command.
 export function lineOf(cmd: string) {
   const c = commands(cmd)
-  const line = { parts: [] as string[][], unsafe: !c || c.unsafe }
+  const line: Line = { parts: [], also: [], unsafe: !c || c.unsafe }
   for (const p of c?.parts ?? []) unwrap(p, line)
   return line
 }
@@ -104,11 +159,12 @@ export function decide(rules: readonly PermissionRule[], tool: string, input: un
   if (cmd === undefined) return byTool
   const line = lineOf(cmd)
   const per = line.parts.map((ws) => hit(ws, false))
-  const deny = per.find((v) => v?.decision === 'deny')
+  const also = line.also.map((ws) => hit(ws, false)).filter((v) => v?.decision !== 'allow')
+  const deny = [...per, ...also].find((v) => v?.decision === 'deny')
   if (deny) return deny
   let v = per.every(Boolean) ? pick(per) : per.find((x) => x?.decision === 'ask')
   if (line.unsafe && v?.decision === 'allow') v = undefined
-  return pick([byTool, v])
+  return pick([byTool, v, ...also])
 }
 
 // A rule as one line: its tool, or its prefix with alternatives joined by | ("git push|push-all").

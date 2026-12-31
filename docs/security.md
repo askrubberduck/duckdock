@@ -124,8 +124,12 @@ Such an agent names its tools in free text, so no permission comes from that tex
 Such an agent also names the command that signs in to it. duckdock runs it in a terminal of that host only after you
 click "Log in", and the button's tip shows it.
 
-Permission rules are a convenience, not a sandbox (`src/lib/rules.ts`). A deny rule sees through `;`, `&&`, `|`, `sh -c`,
-`sudo` and `env`. It does not see through a script, an alias or `$(…)`.
+Permission rules are a convenience, not a sandbox (`src/lib/rules.ts`). A deny rule reads the text of a command:
+
+- It sees through `;`, `&&`, `|`, `( )`, `{ }`, `$(…)`, `if` and loops.
+- It sees through `sudo`, `env`, `find -exec`, a shell's `-c` line and git's options before the subcommand.
+- It does not see through a script, an alias, a variable or a substitution in double quotes. It does not read a
+  command on past a substitution. It does not know the options that another program takes before its subcommand.
 
 A deny rule holds in each mode. In `bypass`, only deny rules hold. A refused call asks nobody: the agent gets the
 reason, and the chat shows the rule.
