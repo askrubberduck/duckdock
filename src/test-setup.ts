@@ -95,6 +95,7 @@ Object.assign(limits, {
   boxAnswerMs: 1500,
   poolRoomMs: 20_000,
   poolExpireMs: 200,
+  botSiftMs: 0, // no test starts the real claude
   poolPatienceMs: 0, // a scenario sees both sides of the wait
   poolReadyMs: 3_600_000, // a test's host installs nothing
   boxRoomMs: 500,

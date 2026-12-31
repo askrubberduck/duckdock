@@ -152,6 +152,7 @@ export function createHelpers(o: {
     merges?: number
     stale?: { talk: SessionId; seq: number } // seq: the last event before the words that close the day
     fresh?: number
+    since?: number // from when its next look tells: the news of the looks before were not the bot's (sift.ts)
   }
   const state = (id: HelperId): Kept => {
     const r = db.query<{ body: string }, Bind>('SELECT body FROM helper_states WHERE helper = ?').get(id)
@@ -281,7 +282,7 @@ export function createHelpers(o: {
           kits: o.redactStored(o.kits()),
           state: Object.fromEntries(
             helpers.map((x) => {
-              const { looked: _, day: _d, merges: _m, stale: _s, fresh: _f, ...s } = state(x.id),
+              const { looked: _, day: _d, merges: _m, stale: _s, fresh: _f, since: _n, ...s } = state(x.id),
                 at = next(x)
               return [x.id, { ...s, ...(at !== undefined && { next: at }) }]
             }),

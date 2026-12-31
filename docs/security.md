@@ -480,6 +480,12 @@ An automation starts a chat or a command by itself. None starts until you turn i
 - When a talk in a chat that writes to the memory is quiet for 30 minutes, a model without tools looks back at it. Your
   words and the agent's replies go to Claude, with the notes. It may save up to three notes, and never a standing order.
   A note needs a quote that the talk has. A decision needs your own words, and so does a note that replaces one.
+- Before a bot looks at news of its projects, a small model of Claude without tools reads them, where Claude Code is
+  on. It gets the bot's instruction, its rules and its memory, and answers only whether the bot looks. Text of other
+  chats can make it say no. Then the news wait for the next look that goes: the first look of a day asks no such model.
+  An answer to the bot's word in the feed, a chat that it wrote to last, its own task, a reminder and an event that it
+  chose to hear always wake it. The call
+  counts in the bot's dollars of the day.
 - `chat_find` searches the chats of the same automation that had its memory, and no other chat. A known secret goes out
   of a note and of a found message.
 - Known limit: an agent can read a false statement on a page and save it as a fact or as

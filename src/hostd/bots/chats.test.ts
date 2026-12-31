@@ -1,7 +1,8 @@
 import { Database } from 'bun:sqlite'
-import { afterEach, expect, test } from 'bun:test'
+import { afterEach, expect, mock, test } from 'bun:test'
 import { join } from 'node:path'
 
+import * as oneshot from '../../adapters/claude-oneshot.ts'
 import { fake } from '../../adapters/fake.ts'
 import { limits } from '../../node/limits.ts'
 import type { ErrorKind, Project, Result, Session, SessionEvent, Workspace } from '../../protocol.ts'
@@ -10,11 +11,18 @@ import { asHelperId } from '../../protocol/ids.ts'
 import { act, cleanup, client, repo, start, temp, until, waitStatus } from '../hostd-harness.ts'
 
 const { botLookTickMs, botNudgeMs, botMorning, botInHandMs } = limits
-afterEach(async () => (Object.assign(limits, { botLookTickMs, botNudgeMs, botMorning, botInHandMs }), await cleanup()))
+const [real, cheap] = [{ ...oneshot }, { says: 'wake', asked: 0 }] // the model that reads a bot's news first
+afterEach(async () => {
+  void mock.module('../../adapters/claude-oneshot.ts', () => real)
+  Object.assign(limits, { botLookTickMs, botNudgeMs, botMorning, botInHandMs, botSiftMs: 0 })
+  await cleanup()
+})
 
 // Else a bot changes its own rights, works where it may not, sleeps through its projects, or talks of nothing.
 test('a bot agrees on its job, looks around by itself, works in tasks, answers a chat and is called in one', async () => {
-  Object.assign(limits, { botLookTickMs: 50, botNudgeMs: 0 })
+  Object.assign(limits, { botLookTickMs: 50, botNudgeMs: 0, botSiftMs: 1 })
+  const oneShot = async () => ({ text: `{"answer":"${cheap.says}","reason":"${cheap.asked++}"}`, usd: 0 })
+  void mock.module('../../adapters/claude-oneshot.ts', () => ({ ...real, oneShot }))
   const starts: { token: string; instructions: string; permission: string; disallowedTools?: string[] }[] = []
   const home = await temp()
   const s = await start(home, (o) => {
@@ -130,6 +138,15 @@ test('a bot agrees on its job, looks around by itself, works in tasks, answers a
   edit("UPDATE helper_states SET body = json_set(body, '$.looked', ?)", Date.now() - 16 * 60_000)
   const news = await until(async () => (await looks()).find((x) => /wrote there \d+ min ago[^]*pay by card/.test(x)))
   expect(news).not.toContain('secret plan')
+  // news that the cheap model finds not the bot's wake nobody, and the next look that goes tells them: else they are lost
+  edit("UPDATE helper_states SET body = json_set(body, '$.every', ?)", (cheap.says = 'skip').length - 4)
+  await c.call('session.send', { session: chat, text: 'left for later' })
+  await waitStatus(c, chat, 'idle')
+  const [quiet, asked, second] = [(await looks()).length, cheap.asked, await chatIn(project, 'more')]
+  expect((await until(() => cheap.asked > asked || null)) && (await looks()).length).toBe(quiet)
+  cheap.says = 'wake'
+  await c.call('session.send', { session: second, text: 'at last' })
+  await until(async () => (await looks()).some((x) => x.includes(second) && x.includes(chat)) || null)
 
   // a question in a chat makes it look at once; hostd holds its answers to what the human gave, and tells whose they are
   const asker = await chatIn(project, 'hello')
@@ -155,7 +172,7 @@ test('a bot agrees on its job, looks around by itself, works in tasks, answers a
   expect((await state()).may).toEqual(['answer', 'build'])
   // a new day: it closes the old one, starts afresh, and only then takes stock; else each look costs more than the last
   edit("UPDATE helper_states SET body = json_set(body, '$.day', ?)", (limits.botMorning = limits.botInHandMs = 0))
-  const fresh = /Your day ends[^]*"cleared"[^]*you told the human[^]*echo: watch the CI[^]*first look today/
+  const fresh = /Your day ends[^]*"cleared"[^]*you told the human[^]*echo: You looked[^]*first look today/
   await until(async () => fresh.test(JSON.stringify(await events(talk))) || null)
   await c.call('helper.set', { id, off: true })
   expect((await state()).next).toBeUndefined()

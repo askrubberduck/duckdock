@@ -84,6 +84,7 @@ import { createJournal } from '../bots/journal.ts'
 import { createBotLook } from '../bots/look.ts'
 import { createBotMail } from '../bots/mail.ts'
 import { createOffers } from '../bots/offers.ts'
+import { createSift } from '../bots/sift.ts'
 import { type BotTalk, createBotTalk } from '../bots/talk.ts'
 import { createBoxTerms } from '../box-terms.ts'
 import { appleThere } from '../box/apple.ts'
@@ -778,11 +779,17 @@ export async function startServer(
     ...{ did: journal.did, once: journal.once },
     line: { has: hasLine, put: (t) => line!.putBot(t), of: (id) => line!.ofBot(id), retry: (p) => line!.retryBot(p) },
   }))
+  const sift = createSift({
+    ...{ db, settings, notes: () => notes, rules: (x) => helpers.state(x.id) },
+    paid: (x, usd) => helpers.paid(x.id, usd),
+  })
+  life.add(sift.stop)
   const looks = (botLook = createBotLook({
     ...{ db, settings, sessions, helpers, chats: bots },
     items: () => line.list({}).items,
     changed: () => broadcast('bots', {}),
     did: journal.did,
+    sift: sift.wakes,
   }))
   const factories = () => db.projects().filter((p) => !!settings.effective(p.id).factory)
   const messengers = (botTalk = createBotTalk({
