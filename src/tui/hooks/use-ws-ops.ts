@@ -16,7 +16,7 @@ import { type Client } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { isKind, type Result, type Session, type Workspace } from '../../protocol.ts'
 import { forced } from '../items/pop.ts'
-import { SLASH } from '../keys.ts'
+import { slashId } from '../keys.ts'
 import { wsId } from '../nav.ts'
 import { wsStack } from '../panel/info.tsx'
 import { type synced } from '../synced.ts'
@@ -41,7 +41,7 @@ export function useWsOps(m: WsOpsModel) {
   function slashRun(name: string) {
     viaSlash.current = true
     try {
-      if (!offLab(name) && act()[SLASH[name]!]!() !== false) return true
+      if (!offLab(name) && act()[slashId(name)!]!() !== false) return true
     } finally {
       viaSlash.current = false
     }

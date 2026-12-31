@@ -17,7 +17,7 @@ import { helperId, MAX_SEND, P, agent, chars, filled, permission, rid, sessionId
 
 const TABLE = { error: 'a table' }
 // A uuid that the client mints: it names a folder too (<home>/auto/<id>).
-export const automationId = uuid('an automation id').brand<'AutomationId'>()
+export const automationId = uuid('a routine id').brand<'AutomationId'>()
 export type AutomationId = z.infer<typeof automationId>
 
 // tz: an IANA zone, the human's when they wrote it: hosts in other zones run it at the same moment.
@@ -134,18 +134,18 @@ export const automation = z
   )
   .refine((a) => !a.draft || !a.on, { error: 'a draft, which is off' })
   .refine((a) => !a.memory || (a.action.kind === 'chat' && !a.action.helper), {
-    error: 'a memory for an automation that starts a chat in no bot’s name',
+    error: 'a memory for a routine that starts a chat in no helper’s name',
   })
   .refine(
     ({ action: x, hosts: h }) => x.kind !== 'chat' || !x.helper || (h.kind === 'machines' && h.ids.length === 1),
-    { error: 'one host for a bot: it is on that host alone' },
+    { error: 'one host for a helper: it is on that host alone' },
   )
   .refine(
     (a) => {
       const execs = [a.check, a.action.kind === 'run' ? a.action.exec : undefined].filter((x) => !!x)
       return execs.every((x) => a.places.every((p) => p.kind !== ('command' in x ? 'repo' : 'own')))
     },
-    { error: "a repository runs its own scripts, and the automation's own folder a command" },
+    { error: "a repository runs its own scripts, and the routine's own folder a command" },
   )
   .refine(
     (a) => {

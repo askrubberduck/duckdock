@@ -176,15 +176,14 @@ export function automationEdits(read: () => Automation[], write: (all: Automatio
   const must = (id: AutomationId) => {
     const all = read(),
       a = all.find((x) => x.id === id)
-    if (!a) throw new HostError('absent', `no automation ${id}`)
+    if (!a) throw new HostError('absent', `no routine ${id}`)
     return { all, a }
   }
   return {
     put({ automation: a }: { automation: Automation }) {
       const all = read(),
         had = all.some((x) => x.id === a.id)
-      if (!had && all.length >= MAX_AUTOMATIONS)
-        throw new HostError('refused', `at most ${MAX_AUTOMATIONS} automations`)
+      if (!had && all.length >= MAX_AUTOMATIONS) throw new HostError('refused', `at most ${MAX_AUTOMATIONS} routines`)
       write(had ? all.map((x) => (x.id === a.id ? a : x)) : [...all, a])
       return {}
     },

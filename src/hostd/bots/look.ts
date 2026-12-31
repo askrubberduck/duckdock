@@ -386,7 +386,7 @@ export function createBotLook(o: {
   function chatOf(token: string, chat: SessionId) {
     const { s, x } = chats.caller(token),
       to = db.get(chat)
-    if (!s.talk) throw new HostError('refused', 'a bot speaks to chats from its own conversation')
+    if (!s.talk) throw new HostError('refused', 'a helper speaks to chats from its own conversation')
     if (!to || shelved(to) || !chats.projectsOf(x).some((p) => p.id === to.workspace.projectId))
       throw new HostError('absent', `no chat ${chat} in your projects`)
     if (to.kind !== 'chat' || to.helper) throw new HostError('refused', 'only to a chat of the human')
@@ -433,7 +433,7 @@ export function createBotLook(o: {
           to = chat && db.get(chat),
           now = Date.now(),
           at = now + after * Duration.Minute
-        if (!s.talk) throw new HostError('refused', 'a bot sets a reminder in its own conversation')
+        if (!s.talk) throw new HostError('refused', 'a helper sets a reminder in its own conversation')
         if (!hasJob(x) || helpers.state(x.id).off)
           throw new HostError('refused', 'you start nothing by yourself now: the human paused you, or you have no job')
         if (chat && (!to || shelved(to) || !chats.projectsOf(x).some((p) => p.id === to.workspace.projectId)))

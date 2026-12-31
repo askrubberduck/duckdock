@@ -706,11 +706,11 @@ const TOOLS = [
     apart: true,
     method: 'automation.agent_draft',
     description:
-      'Draft an automation: work that duckdock starts by itself on a schedule. Use it when the human asks for something regular or for later. The draft does nothing until the human turns it on in duckdock. You cannot turn it on, change a live one or run one.',
+      'Draft a routine: work that duckdock starts by itself on a schedule. Use it when the human asks for something regular or for later. The draft does nothing until the human turns it on in duckdock. You cannot turn it on, change a live one or run one.',
     args: PARAMS['automation.agent_draft'].omit(noToken),
     send: withToken,
     text: (r) =>
-      `${r.replaced ? 'Replaced the draft of that name.' : 'Saved as a draft.'} It does not run yet. Tell the human to look at it and turn it on in Automations.`,
+      `${r.replaced ? 'Replaced the draft of that name.' : 'Saved as a draft.'} It does not run yet. Tell the human to look at it and turn it on in Routines.`,
   }),
   // Only in a bot's chats (DUCKDOCK_MCP_BOT): hostd/bots/chats.ts.
   tool({
@@ -812,7 +812,7 @@ const TOOLS = [
     memory: 'write',
     method: 'notes.agent_save',
     description:
-      "Save a note that later chats of this automation or bot read. Only what a later run needs and cannot find in the code: what the human decided, how something outside the code is, and for a bot what it thinks and plans. Not this task's progress, nothing that holds for this run alone, no secret. A procedure goes to a skill with kit_save. Only the human gives a standing order: ask them to add it in duckdock.",
+      "Save a note that later chats of this routine or helper read. Only what a later run needs and cannot find in the code: what the human decided, how something outside the code is, and for a helper what it thinks and plans. Not this task's progress, nothing that holds for this run alone, no secret. A procedure goes to a skill with kit_save. Only the human gives a standing order: ask them to add it in duckdock.",
     args: PARAMS['notes.agent_save'].omit(noToken),
     send: withToken,
     text: (r) => `Saved as note #${r.id}.`,
@@ -832,7 +832,7 @@ const TOOLS = [
     for: 'chat',
     memory: 'read',
     method: 'notes.agent_find',
-    description: 'Search the messages of the chats of this automation or helper, this one too. It sees no other chat.',
+    description: 'Search the messages of the chats of this routine or helper, this one too. It sees no other chat.',
     args: PARAMS['notes.agent_find'].omit(noToken),
     send: withToken,
     text: (r) =>

@@ -231,7 +231,8 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
         const once = () => (first = p.once(now.run))
         if (live(now)) await reworkBy(now, undefined, p.name, once)
         else if (once()) requeueBy(now, p.name)
-        if (!first) throw new HostError('refused', `a bot sent ${now.key} back to work already: the human decides now`)
+        if (!first)
+          throw new HostError('refused', `a helper sent ${now.key} back to work already: the human decides now`)
         return { key: now.key, at: placeOf(must(now.project, now.key)) }
       },
       // The items going to PR now (the push wait), held in memory: server/server.ts factorySeen's gate.

@@ -15,9 +15,15 @@ const builtins = ({ btw, note }: Own): SlashCommand[] => [
   ...(btw ? [{ name: 'btw', description: t('cmd.btw'), argumentHint: t('btw.hint') }] : []),
 ]
 const BUILTIN = ['compact', 'btw']
-// A frontend's own command named as a lab shows only with that lab on; /labs only once typed whole.
-const LAB_CMDS: Lab[] = ['factory', 'board', 'bots']
-export const offLab = (name: string) => LAB_CMDS.some((l) => l === name && !labOn(l))
+// A frontend's own command of a lab shows only with that lab on; /labs only once typed whole.
+// The helpers' page has the factory's foreman too, so either lab opens it. bots is its former name.
+const LAB_CMDS = new Map<string, Lab[]>([
+  ['factory', ['factory']],
+  ['board', ['board']],
+  ['helpers', ['bots', 'factory']],
+  ['bots', ['bots', 'factory']],
+])
+export const offLab = (name: string) => LAB_CMDS.get(name)?.some(labOn) === false
 export const unlisted = (name: string, q: string) => (name === 'labs' && !labsTyped(q)) || offLab(name)
 
 // The menu for a "/" word (slashAt): duckdock's own first, then the agent's cmds. own: the composer is a chat's (a new

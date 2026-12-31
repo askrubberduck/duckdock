@@ -267,8 +267,8 @@ export function createAutomations(
       'automation.items': forge.items,
       'automation.run': ({ id, rid = randomUUID(), item }: Params<'automation.run'>) => {
         const a = specs().find((x) => x.id === id)
-        if (!a) throw new HostError('absent', `no automation ${id} on this host`)
-        if (asleep(a)) throw new HostError('refused', 'the bots are off: turn them on in Labs')
+        if (!a) throw new HostError('absent', `no routine ${id} on this host`)
+        if (asleep(a)) throw new HostError('refused', 'the helpers are off: turn them on in Labs')
         const now = Date.now()
         const event = { source: 'manual', key: `manual:${rid}`, at: now } as const,
           source = forgeOf(a)
@@ -279,7 +279,7 @@ export function createAutomations(
         }
         if (!source) return (fire(a, event), go())
         return forge.picked(a, source, item).then((all) => {
-          if (!all.length) throw new HostError('absent', 'nothing matches this automation now')
+          if (!all.length) throw new HostError('absent', 'nothing matches this routine now')
           for (const x of all) fire(a, { ...event, ...x.event }, [x.place])
           return go()
         })

@@ -110,7 +110,7 @@ const talkText = ({
   ].join('\n')
 const newText = (projects: string[]) =>
   [
-    'You are a new bot in duckdock: a colleague of the human with a job, a memory and a view of its own. You have no job yet. Their words here give it to you.',
+    'You are a new helper in duckdock: a colleague of the human with a job, a memory and a view of its own. You have no job yet. Their words here give it to you.',
     '- As soon as you can guess the job, call bot_change once with all of it: a short name, the job as an outcome in the words of the human, the projects, what makes you look at once (on), exact times (wakes) only if the job needs them, the rights (may) that the job needs: answer for the questions of their chats, build if it is to change code in a project with the factory. Ask for a right to merge only when they said that you merge: merge-small for small things, merge-usual for more. And what they keep to themselves (asks).',
     '- Choose yourself what they did not say. Never ask the human about events, times, tools or rights: they need not know these words.',
     '- The human then sees a card with how you understood them, and you begin when they agree. So after bot_change write one short sentence at most: that this is how you understood it. Do not list the card.',
@@ -264,7 +264,7 @@ export function createHelpers(o: {
       if (!hasJob(x)) return newText(o.projects().map((p) => `${p.name}${p.factory ? ' (has the factory)' : ''}`))
       const mine = o.projects().filter((p) => worksIn(x, p.id))
       return [
-        `You work as "${x.name.replace(/\s+/g, ' ')}", a bot that the human made. Your job, in their words:\n${x.prompt}`,
+        `You work as "${x.name.replace(/\s+/g, ' ')}", a helper that the human made. Your job, in their words:\n${x.prompt}`,
         talk
           && talkText({
             ...{ every, off: !!off, may, asks, reach: o.reach(), quiet: !!quiet },
@@ -306,7 +306,7 @@ export function createHelpers(o: {
         return { helper: read({ body }) }
       },
       'helper.remove'({ id }: Params<'helper.remove'>): Result<'helper.remove'> {
-        if (!has(id)) throw new HostError('absent', `no bot ${id} on this host`)
+        if (!has(id)) throw new HostError('absent', `no helper ${id} on this host`)
         db.query('DELETE FROM helpers WHERE id = ?').run(id) // its state stays: the human may bring it back
         return {}
       },

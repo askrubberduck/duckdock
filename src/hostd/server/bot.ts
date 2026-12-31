@@ -14,7 +14,7 @@ export function botHandlers({
   return {
     'bot.list': (): Result<'bot.list'> => ({ bots: mail.list() }),
     async 'bot.connect'({ kind, tokens, lang, helper }: Params<'bot.connect'>): Promise<Result<'bot.connect'>> {
-      if (helper && !known(helper)) throw new HostError('absent', `no bot ${helper} on this host`)
+      if (helper && !known(helper)) throw new HostError('absent', `no helper ${helper} on this host`)
       const was = mail.list().find((b) => b.kind === kind),
         bot = await mail.connect(kind, tokens, lang)
       if (was?.account && !bot.account) talk.drop(kind) // another account: what was said was to the last one

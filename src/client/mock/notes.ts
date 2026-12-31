@@ -31,7 +31,7 @@ export function createNotes(seed: Record<string, Note[]> = {}): NoteHandlers {
         was = old === undefined ? undefined : find(live(all), old),
         id = ++ids,
         note: Note = { ...draft, text: d.text.trim(), id, line: was?.line ?? id, by: 'human', at: Date.now() }
-      if (!noteKindsOf(owner).includes(d.kind)) throw new HostError('refused', `a ${d.kind} is a bot's own`)
+      if (!noteKindsOf(owner).includes(d.kind)) throw new HostError('refused', `a ${d.kind} is a helper's own`)
       if (d.until !== undefined && d.until <= Date.now()) throw new HostError('refused', 'the note ends in the past')
       const same = live(all).find(
         (x) =>

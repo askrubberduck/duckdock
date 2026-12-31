@@ -618,7 +618,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       },
     )
     try {
-      if (!db.has(p.talk.id) || shelved(must(p.talk.id))) throw new Error("the bot's conversation is gone")
+      if (!db.has(p.talk.id) || shelved(must(p.talk.id))) throw new Error("the helper's conversation is gone")
       queue(p.talk, must(s.id), p.text, { auto: 'task' })
     } catch (e) {
       await mods().api.remove({ session: s.id })
@@ -757,7 +757,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       if ((write || p.workspace === 'new') && !ownsTree(from)) throw new HostError('refused', NO_GIT)
       inBudget(b, from.id)
       if (from.helper && helpers.spent(from.helper))
-        throw new HostError('refused', 'this bot has spent its limit of the day')
+        throw new HostError('refused', 'this helper has spent its limit of the day')
       // Live ones and those still being made: checked and counted in one tick, so calls in parallel never pass the cap
       // together. The agent's own subagents that run count too, while hostd checks them (subagentWhy).
       if (runningFor(from) >= b.max)
@@ -783,7 +783,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
         if (c.child?.own)
           throw new HostError('refused', 'the human writes to this task now: session_read shows what it did')
         if (from.helper && helpers.stopped(from.helper, db.lastEvent(from.id, 'user')))
-          throw new HostError('refused', 'this bot has spent its limit of the day')
+          throw new HostError('refused', 'this helper has spent its limit of the day')
         queue(from, c, p.prompt.trim(), { auto: 'task' })
         broadcast('session', must(c.id))
         void pump(c.id)

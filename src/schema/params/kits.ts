@@ -91,7 +91,7 @@ export const KIT_PARAMS = {
     ...token,
     name: agentKit,
     folder: chars(1, 1000).describe(
-      "A folder relative to your workspace's root: kit.toml, skills/<name>/SKILL.md, agents/<name>.md, commands/<name>.md, bots/<name>.md (a bot's instruction, its shown name in the frontmatter's name; the human enables it), instructions.md, install.sh",
+      "A folder relative to your workspace's root: kit.toml, skills/<name>/SKILL.md, agents/<name>.md, commands/<name>.md, bots/<name>.md (a helper's instruction, its shown name in the frontmatter's name; the human enables it), instructions.md, install.sh",
     ),
     base: typed(
       (e) => z.string(e),

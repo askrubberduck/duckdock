@@ -30,9 +30,9 @@ app or web UI. A daemon (`hostd`) keeps sessions, logins and secrets on each hos
   they end first.
 - **Remote access.** An encrypted panel for a paired phone, at home or by VPN. Access from any network is a beta feature,
   off by default.
-- **Tools.** Built-in MCP server, per-repo MCP relay, host groups and kits, chat archive, automations and any agent over
+- **Tools.** Built-in MCP server, per-repo MCP relay, host groups and kits, chat archive, routines and any agent over
   ACP.
-- **Labs.** Off by default. The factory takes a ticket to a reviewed PR. Bots watch your projects, do tasks and talk with
+- **Labs.** Off by default. The factory takes a ticket to a reviewed PR. Helpers watch your projects, do tasks and talk with
   you, in Slack, Discord or Telegram too.
 
 ## Install

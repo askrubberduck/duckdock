@@ -82,10 +82,10 @@ does not ask again. After a day with no answer it reminds your phone once.
 When you add your own words to a choice, the foreman decides if they matter for other tasks too. If they do, it keeps
 them as your decision and shows them over its questions for a day. **Forget** there takes them out of its memory.
 
-Your bots can advise the foreman, once you turn **Bots** on in Labs. In a bot you pick the kinds of decision that it has an opinion on. The foreman
-asks at most three bots about one decision, once, before its own advice. The card shows who thinks what, and says when
-they do not agree. Where the foreman may act alone, it asks no bot. An opinion decides nothing. It costs the bot's dollars, and a bot with none left is not asked.
-Only a bot on Claude can advise.
+Your helpers can advise the foreman, once you turn **Helpers** on in Labs. In a helper you pick the kinds of decision that it has an opinion on. The foreman
+asks at most three helpers about one decision, once, before its own advice. The card shows who thinks what, and says when
+they do not agree. Where the foreman may act alone, it asks no helper. An opinion decides nothing. It costs the helper's dollars, and a helper with none left is not asked.
+Only a helper on Claude can advise.
 
 The foreman can learn facts from your scripts. In the project's settings, on the **Factory** tab, pick scripts from
 `[scripts.run]`. Each one runs in the project's checkout on the host before an advice. The foreman gets the last 2000
@@ -103,11 +103,11 @@ Nothing changes before your yes. A new proposal needs new messages or stops: tho
 not count again. `foreman.model = false` stops all of it.
 
 The foreman can bring its questions to your messenger. Open **About** on its page and turn on **Write to me
-in …**. A bot must have the messenger, with the approvals from it on. You answer with a button or in your own words.
+in …**. A helper must have the messenger, with the approvals from it on. You answer with a button or in your own words.
 
-The foreman has a page of its own, first in the group **Bots** of the sidebar. In the TUI it is the first row of `/bots`.
+The foreman has a page of its own, first in the group **Helpers** of the sidebar. In the TUI it is the first row of `/helpers`.
 One foreman leads the projects of all your connected hosts. Its questions, its tasks and your talk with it are there. It sees the tasks, the queue,
-what landed, the money and its own notes on every host. In a messenger it knows only the host that the bot is on. It has no tools, so it answers from these alone.
+what landed, the money and its own notes on every host. In a messenger it knows only the host that the helper is on. It has no tools, so it answers from these alone.
 
 In a chat, write `@` and the foreman's name to ask it there. It reads the end of that chat too.
 
@@ -136,7 +136,7 @@ If the line has an error, no new task starts. A task that runs keeps the steps t
 
 ## Who merges
 
-One rule of the project holds for the factory, the bots and the foreman. Set it in the project's settings, on the
+One rule of the project holds for the factory, the helpers and the foreman. Set it in the project's settings, on the
 **Factory** tab, or in `[factory.merge]`:
 
 | Key | What it does | Unset |
@@ -156,17 +156,17 @@ waits for you. So does a change that:
 If two merges of one size in a row were undone, you merge that size for a week. The settings show how many merges went
 without you in 30 days, and how many were undone.
 
-A [bot](#a-task-from-a-bot) merges nothing that this rule does not let through.
+A [helper](#a-task-from-a-helper) merges nothing that this rule does not let through.
 
-## A task from a bot
+## A task from a helper
 
-A bot with the right to build puts its own tasks on the line, with what must hold when they are done. You give the right
-on the bot's card.
+A helper with the right to build puts its own tasks on the line, with what must hold when they are done. You give the right
+on the helper's card.
 
 - A small or a usual task starts without your go. A big one waits for you.
-- One task of a bot works at a time. Its dollars count to the bot's day, and a bot with none left starts no task.
-- Its merge waits for you until you give the bot that right too. After eight small changes in a row that you merged as
-  they were, the bot asks for the right to merge small ones.
+- One task of a helper works at a time. Its dollars count to the helper's day, and a helper with none left starts no task.
+- Its merge waits for you until you give the helper that right too. After eight small changes in a row that you merged as
+  they were, the helper asks for the right to merge small ones.
 
 ## A command: `run`
 

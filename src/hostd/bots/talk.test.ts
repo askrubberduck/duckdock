@@ -138,7 +138,7 @@ test('one messenger has every bot’s conversation: each is signed, words go to 
     await slack.posted((p) => p.thread === at && /factory is off/.test(p.text))
     for (const id of [duck.id, editor]) await c2.call('helper.remove', { id })
     slack.say('anyone')
-    await slack.posted((p) => /no bots on this host/.test(p.text))
+    await slack.posted((p) => /no helpers on this host/.test(p.text))
   } finally {
     slack.stop()
   }

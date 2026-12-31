@@ -50,7 +50,7 @@ export function sessionHandlers({
     'session.configure': (p) => {
       // else a paired device, which may not change a bot, gives its conversation other rights
       if (db.get(p.session)?.talk)
-        throw new HostError('refused', "this chat's model and rights are the bot's: helper.put")
+        throw new HostError('refused', "this chat's model and rights are the helper's: helper.put")
       return sessions.configure(p, checkModel)
     },
     'session.rename': sessions.rename,

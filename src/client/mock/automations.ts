@@ -354,7 +354,7 @@ export function createAutomations(cx: Deps, mods: () => Ctx) {
     'automation.run': (host, p) => {
       const h = of(host),
         a = h.specs.find((x) => x.id === p.id)
-      if (!a) throw new HostError('absent', `no automation ${p.id} on this host`)
+      if (!a) throw new HostError('absent', `no routine ${p.id} on this host`)
       const at = Date.now(),
         key = `manual:${p.rid ?? crypto.randomUUID()}`
       if (h.runs.some((r) => r.automation === a.id && r.key === key)) return {}
@@ -380,7 +380,7 @@ export function createAutomations(cx: Deps, mods: () => Ctx) {
         h.runs.push(r)
         start(host, a, r)
       }
-      if (h.runs.length === had) throw new HostError('absent', 'nothing matches this automation now')
+      if (h.runs.length === had) throw new HostError('absent', 'nothing matches this routine now')
       changed(host)
       return {}
     },

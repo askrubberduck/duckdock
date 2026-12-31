@@ -29,23 +29,23 @@ runs inside hostd. Another agent starts it as a process (`duckdock mcp`) and tal
 | `factory_enqueue` | propose a ticket for the factory line; it waits for your go | yes |
 | `kit_list`, `kit_read` | read your kits | no |
 | `kit_save` | save a kit; it goes to no host until you approve it | yes |
-| `memory_save`, `memory_forget` | save, replace or drop a note for later chats; only in a chat of an automation with a memory, or of a bot | no |
-| `chat_find` | search the chats of that automation or bot | no |
+| `memory_save`, `memory_forget` | save, replace or drop a note for later chats; only in a chat of a routine with a memory, or of a helper | no |
+| `chat_find` | search the chats of that routine or helper | no |
 | `mcp_relay_list` | the MCP servers that the host runs for its chats | no |
 | `mcp_relay_put` | add, replace or remove such a server | always, in each mode |
 
-A bot's chats get these tools too, while Bots is on in Labs. They act within the rights and the projects that you gave the
-bot. [security.md](security.md) has the limits. The bot's conversation has no `session_start`, `session_options` or
-`automation_draft`: the bot works through its tasks.
+A helper's chats get these tools too, while Helpers is on in Labs. They act within the rights and the projects that you gave the
+helper. [security.md](security.md) has the limits. The helper's conversation has no `session_start`, `session_options` or
+`automation_draft`: the helper works through its tasks.
 
 | Tool | Does | Where |
 |---|---|---|
 | `bot_look` | the state, last words and open questions of your chats, and the tasks of the factory line | its conversation |
-| `bot_watch` | a reminder of the bot's own: it wakes after so many minutes, for a chat only if the chat did not move | its conversation |
+| `bot_watch` | a reminder of the helper's own: it wakes after so many minutes, for a chat only if the chat did not move | its conversation |
 | `bot_say` | a post in a project's feed that wakes a chat of yours | its conversation |
 | `bot_answer` | the answer to a chat's open question, with the right to answer | its conversation |
-| `bot_change` | when the bot looks and what it leaves to you; more rights, dollars or projects wait for your yes on a card | its conversation |
-| `bot_task` | a task: a chat of the bot in one of its projects | its conversation and its tasks |
+| `bot_change` | when the helper looks and what it leaves to you; more rights, dollars or projects wait for your yes on a card | its conversation |
+| `bot_task` | a task: a chat of the helper in one of its projects | its conversation and its tasks |
 | `bot_retry` | a stopped task of the factory back to work, with the right to build; once a task | its conversation and its tasks |
 | `bot_build` | a change of the code for the factory, with the right to build; a big one waits for you | its conversation and its tasks |
 

@@ -45,7 +45,7 @@ export function createRequests({
     if (member.hubbed() && !member.joined(s))
       throw new HostError(
         'hub',
-        "this host's kits, secrets, folders, automations and shared settings come from its hub; refused from another connection",
+        "this host's kits, secrets, folders, routines and shared settings come from its hub; refused from another connection",
       )
   }
   // What host.forget erased: a kit-sync pass under way then must not bring it back.

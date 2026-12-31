@@ -15,7 +15,7 @@ While it is on, your hosts are one [pool](#the-pool), and a new chat uses it.
 | Pool, sandbox         | a container on a host of the pool that has a place                     | the project's files and the package registries                                  |
 
 The menu offers another host by its name only if the chat uses it already.
-An automation can still name one.
+A routine can still name one.
 
 The agent, its keys and git stay on the chat's host. The commands that the agent runs with its `box_run` tool go to
 the container. In a sandbox the agent has no shell of its own on the host. It uses the `git_run` tool for `git`, `gh` and
@@ -53,9 +53,9 @@ making of an image does, and only for public base images and packages.
 - A command that asked for a closed site shows it in the chat. You can open the site for the project there.
 - A repository's `.duckdock/settings.toml` cannot change this. If a host has the internet of its sandboxes off, that wins.
 - If the other host does not answer, the command fails at once. duckdock does not run it on the chat's host.
-- Your choice of another host lets the chat's host run commands there. This ends when no chat and no automation uses that
+- Your choice of another host lets the chat's host run commands there. This ends when no chat and no routine uses that
   host.
-- An automation has the same choice for its command and for its new chat. It uses the pool only for a sandbox. A command
+- A routine has the same choice for its command and for its new chat. It uses the pool only for a sandbox. A command
   runs in a new container, which goes when the run ends.
 - A project names its image and its setup in its settings, under Scripts, or in `.duckdock/settings.toml`. This setup is
   not `[scripts.setup]`:
@@ -119,7 +119,7 @@ host where they end first.
   Neither is what one command changes past 100 MB. The agent is told that the sandbox is a new one. A
   command that ran at that moment does not run again.
 - To keep the pool's commands off a host, turn off **Give power to the pool** in Settings › Containers. The chats of that
-  host still use the other hosts. A host that you chose in a chat or in an automation still runs its commands there.
+  host still use the other hosts. A host that you chose in a chat or in a routine still runs its commands there.
 - To keep a project's commands on the chat's host, turn off **Pool** in the project's settings. A file in the repository
   cannot change this.
 - A host gets ready for the projects that ran tests, checks or builds in the last week, three at most: it makes an image

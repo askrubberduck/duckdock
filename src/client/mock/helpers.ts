@@ -103,7 +103,7 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
     x.projects ? { ...x, projects: x.projects.filter((id) => project(host, id)) } : x
   const must = (host: string, id: HelperId) => {
     const x = of(host).find((y) => y.id === id)
-    if (!x) throw new HostError('absent', `no bot ${id} on this host`)
+    if (!x) throw new HostError('absent', `no helper ${id} on this host`)
     return read(host, x)
   }
   const changed = (host: string) => cx.emit({ type: 'bots', host })
@@ -167,7 +167,7 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
     [0, { type: 'status', status: 'idle' }],
   ]
   const noAgents = () => {
-    throw new HostError('refused', "only a bot's chat has this tool")
+    throw new HostError('refused', "only a helper's chat has this tool")
   }
   const later = (ms: number, run: () => void) => setTimeout(run, ms / mockLimits.speed)
 
@@ -209,7 +209,7 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
       return {}
     },
     'helper.new': (host, { helper }) => {
-      if (of(host).some((x) => x.id === helper.id)) throw new HostError('refused', 'this bot is here already')
+      if (of(host).some((x) => x.id === helper.id)) throw new HostError('refused', 'this helper is here already')
       put(host, helper)
       return talk(host, helper.id)
     },
@@ -217,7 +217,7 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
     'helper.decide': (host, { id, at, helper }) => {
       must(host, id)
       const { ask, ...was } = stateOf(id)
-      if (!ask || ask.at !== at) throw new HostError('stale', 'the bot asks for something else now')
+      if (!ask || ask.at !== at) throw new HostError('stale', 'the helper asks for something else now')
       if (helper && !ask.merged) put(host, helper)
       setState(host, id, helper ? { ...was, ...ask.rules } : was)
       cx.emit({ type: 'hosts', host })
@@ -238,7 +238,7 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
     'helper.call': (host, { id, session: to, text }) => {
       const x = must(host, id),
         { s: at } = mods().find(host, to)
-      if (!callsBots(at)) throw new HostError('refused', 'a bot is called in a chat of yours')
+      if (!callsBots(at)) throw new HostError('refused', 'a helper is called in a chat of yours')
       if (!hasJob(x) || !worksIn(x, at.workspace.projectId))
         throw new HostError('refused', `${x.name} does not work in this project`)
       const call = rid(),
@@ -424,7 +424,7 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
     // The one that a new chat in the project names.
     helperAt(host: string, id: HelperId, at: ProjectId): Helper {
       const x = of(host).find((y) => y.id === id)
-      if (!x || !worksIn(read(host, x), at)) throw new HostError('absent', 'this bot does not work here')
+      if (!x || !worksIn(read(host, x), at)) throw new HostError('absent', 'this helper does not work here')
       return x
     },
   }
