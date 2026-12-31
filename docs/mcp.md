@@ -2,8 +2,9 @@
 
 ## duckdock's MCP server
 
-Every chat that hostd starts gets a stdio MCP server named `duckdock` (`duckdock mcp`). It works beside your own MCP
-servers. It talks to hostd over `hostd.sock` with a token. The token is valid while that chat's agent runs.
+Every chat that hostd starts gets an MCP server named `duckdock`. It works beside your own MCP servers. For Claude Code it
+runs inside hostd. Another agent starts it as a process (`duckdock mcp`) and talks to it over stdio. It calls hostd over
+`hostd.sock` with a token. The token is valid while that chat's agent runs.
 
 "Asks" tells what happens in an `ask` chat. In a `bypass` chat, only `mcp_relay_put` asks.
 

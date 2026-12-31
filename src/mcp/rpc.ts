@@ -67,7 +67,7 @@ export function hostd(path: string) {
     })
     return c
   }
-  return async <M extends Method>(method: M, params: Params<M>): Promise<Result<M>> => {
+  const call = async <M extends Method>(method: M, params: Params<M>): Promise<Result<M>> => {
     const { x, pending } = await (s ??= open())
     const n = ++id
     return new Promise<Result<M>>((res, rej) => {
@@ -75,6 +75,13 @@ export function hostd(path: string) {
       x.write(rpcLine({ id: n, method, params }))
     })
   }
+  // A call still open is refused, as if hostd had gone.
+  const close = () =>
+    void s?.then(
+      ({ x }) => x.destroy(),
+      () => {},
+    )
+  return Object.assign(call, { close })
 }
 
 // hostd's own file (hostd/sessions/agent.ts): the chat's token and duckdock's home; ms, the hook's alone.

@@ -28,7 +28,7 @@ flowchart LR
     hostd["hostd"]
     db[("Database")]
     agent["Agent CLI"]
-    mcp["duckdock mcp<br/>one for each chat"]
+    mcp["MCP server<br/>one for each chat"]
   end
   app -- "WebSocket, token" --> serve
   phone -- "WebRTC or your HTTPS proxy" --> serve
@@ -46,6 +46,7 @@ flowchart LR
   turn it on.
 - The host `local` is your own machine. It has the same `hostd`.
 - An agent reaches duckdock through its MCP server. hostd gives it fewer methods than it gives you.
+- For Claude Code that server runs inside hostd. Each other agent starts it as a process, `duckdock mcp`.
 
 ## Links between hosts
 
