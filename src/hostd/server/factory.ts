@@ -2,7 +2,7 @@ import type { Db } from '../db.ts'
 import type { createFactory } from '../factory/factory.ts'
 import type { createReview } from '../review.ts'
 import type { Sessions } from '../sessions/sessions.ts'
-import type { Handlers } from './server.ts'
+import type { Handlers } from './requests.ts'
 
 type FactoryDeps = {
   db: Db

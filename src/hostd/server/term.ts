@@ -17,7 +17,8 @@ import { boxTermOf, type createBoxTerms } from '../box-terms.ts'
 import type { End } from '../splice.ts'
 import { termForget, termStarts, termTyped, termVerdict } from '../term-rules.ts'
 import { hostTerms, termGive, termOpen, termRename, termText, termType } from '../terms.ts'
-import type { Handlers, Sock } from './server.ts'
+import type { Sock } from './connections.ts'
+import type { Handlers } from './requests.ts'
 
 const TEXT_MAX = 40_000, // characters of one answer: about 10k tokens
   OWN_MAX = 8, // terminals one chat keeps open

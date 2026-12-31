@@ -36,7 +36,8 @@ import { hostTerms, termEnd, termKill, termMove, termOpen, termProcess, termRena
 import { issuesApi } from '../trackers/issues-api.ts'
 import type { createScanner } from '../usage/scan.ts'
 import { usageByBranch, usageReport } from '../usage/usage.ts'
-import type { Handlers, Sock } from './server.ts'
+import type { Sock } from './connections.ts'
+import type { Handlers } from './requests.ts'
 
 type Catalog = ReturnType<typeof createAgentCatalog>
 type HostDeps = Pick<

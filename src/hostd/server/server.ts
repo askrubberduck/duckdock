@@ -1,11 +1,9 @@
-// hostd's server: the socket, its connections, and the dispatch that parses a method's params and calls its handler.
-// Start at startServer: it builds each domain and joins their handlers. A domain's handlers are in its own file here
-// (server/<domain>.ts), and the domain itself is in hostd/<domain>.
+// hostd's server. Start at startServer: it builds each domain and joins their handlers. connections.ts holds the socket
+// and its connections, requests.ts parses a method's params and calls its handler. A domain's handlers are in its own
+// file here (server/<domain>.ts), and the domain itself is in hostd/<domain>.
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, unlinkSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
-
-import type { Socket } from 'bun'
 
 import { adapterOf, loginOf, modules, moduleOf } from '../../adapters/index.ts'
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
@@ -37,33 +35,23 @@ import {
   type ListCommands,
   type ListModels,
   type ListUsage,
-  type Method,
   type Notifications,
-  type Params,
-  type Result,
-  type RpcRequest,
   type Session,
   type SessionId,
   type SessionEvent,
   isAcpId,
-  isAgentMethod,
   LOAD_EVERY_MS,
   agentOn,
   type AcpId,
   type AgentChannel,
-  ONCE,
   type HelperId,
   HostError,
   type NoteOwner,
-  hubPlaced,
   secretRef,
   type Workspace,
   type ProjectId,
   type Tool,
 } from '../../protocol.ts'
-import { fitLibrary } from '../../schema/before-0.18.ts'
-import { PARAMS } from '../../schema/params/params.ts'
-import { parse } from '../../schema/settings.ts'
 import { resolveAccount } from '../agents/accounts.ts'
 import { createAcpRegistry } from '../agents/acp-registry.ts'
 import { authProbe } from '../agents/auth-probe.ts'
@@ -126,12 +114,10 @@ import { createIosScreens } from '../screens/ios.ts'
 import { createScreens, devicesOf } from '../screens/screens.ts'
 import { createWebScreens } from '../screens/web.ts'
 import { createScripts } from '../scripts.ts'
-import { BOARD_TOOLS } from '../sessions/board.ts'
 import { createCheckpoints } from '../sessions/checkpoints.ts'
 import { createSessions } from '../sessions/sessions.ts'
 import { type Broadcast, createSettings } from '../settings/settings.ts'
 import { createVault } from '../settings/vault.ts'
-import type { End } from '../splice.ts'
 import { sampleHist } from '../system.ts'
 import { termsWatch } from '../terms.ts'
 import { issuesApi } from '../trackers/issues-api.ts'
@@ -139,43 +125,21 @@ import { createTrackers } from '../trackers/trackers.ts'
 import { createScanner } from '../usage/scan.ts'
 import { settlePending } from '../usage/usage.ts'
 import { botHandlers } from './bot.ts'
+import { createConnections, type Sock } from './connections.ts'
 import { factoryHandlers } from './factory.ts'
 import { folderHandlers } from './folders.ts'
 import { gitHandlers } from './git-run.ts'
 import { hostHandlers } from './host.ts'
 import { boardHandlers, hubHandlers } from './hub.ts'
 import { kitsHandlers } from './kits.ts'
+import { createRequests, type Handlers } from './requests.ts'
 import { screenHandlers } from './screen.ts'
 import { sessionHandlers } from './session.ts'
 import { termHandlers } from './term.ts'
 import { workspaceHandlers } from './workspace.ts'
 
-interface Conn {
-  dec: TextDecoder
-  buf: string
-  out: Uint8Array[] // unsent messages, flushed on drain
-  outBytes: number
-  subs: Set<string>
-  silence: Timer // ALIVE.deadMs without a byte from it: closed (a hung client); each chunk restarts it
-  ours?: boolean // the client is a process this hostd started (peer.ts); asked once: a broadcast, or a method past AGENT_METHODS
-  load?: boolean // it asked for the load notification (host.load)
-  here?: boolean // the human is at its computer (host.here)
-  agent?: boolean // each method it called is an agent's (src/mcp/mcp.ts) or a machine's folders.join: it gets no broadcast
-  forgot?: true // open when host.forget came: its vault.secrets is refused
-  raw?: { push(b: Uint8Array): void; close(): void } // a raw stream's (term.attach, folders.pipe, box.join, screen.attach): its bytes are no RPC
-  wake?: (closed?: boolean) => void // raw's write, waiting for the queue to fall: each flush and the close call it
-}
-const RAW_QUEUE = 1 << 20 // a raw connection's queue, each way, past which its writer waits
-export type Sock = Socket<Conn>
-// Bun's socket has its file descriptor at run time, but its types leave it out: ours() asks the kernel for its peer.
-declare module 'bun' {
-  interface Socket<Data> {
-    readonly fd: number
-  }
-}
 // A handler called inside hostd, with no connection: only for the ones that read none (kits, blobs, host.status).
 const NO_SOCK = null as never
-export type Handlers = { [M in Method]: (p: Params<M>, s: Sock) => Result<M> | Promise<Result<M>> }
 
 const FACTORY_FULL_MS = 30_000 // factorySeen's backstop: a full pass this often, its inputs still or not
 // Starts hostd on <home>/hostd.sock. Returns null when another hostd holds <home>/hostd.lock: it runs, or starts.
@@ -201,134 +165,18 @@ export async function startServer(
   rmSync(tmp, { recursive: true, force: true })
   mkdirSync(tmp, { mode: 0o700 })
 
-  const conns = new Set<Sock>()
-  const flush = (s: Sock) => {
-    const d = s.data
-    while (d.out.length) {
-      const c = d.out[0]!
-      const n = Math.max(s.write(c), 0)
-      d.outBytes -= n
-      if (n < c.length) {
-        d.out[0] = c.subarray(n)
-        break
-      }
-      d.out.shift()
-    }
-    d.wake?.()
-  }
-  const encode = (msg: unknown) => new TextEncoder().encode(JSON.stringify(msg) + '\n')
-  const write = (s: Sock, line: Uint8Array) => {
-    s.data.out.push(line)
-    s.data.outBytes += line.length
-    flush(s)
-    if (s.data.outBytes > limits.outBytes) drop(s)
-  }
-  // A notification to many: encoded once, the same bytes to each (flush only takes views of them).
-  // ponytail: a notification over limits.outBytes is only logged here and in send; params schemas bound every known
-  // source (board text, tracker args, mcp.relay params). A "dropped a" line in hostd.log means a new one: then add a
-  // `dropped {method, ids}` notification so the client reads the lost state again.
-  const notify = (to: (s: Sock) => boolean, msg: { method: string; params: unknown }) => {
-    let line: Uint8Array | undefined
-    for (const s of conns) {
-      if (!to(s)) continue
-      line ??= encode(msg)
-      if (line.length > limits.outBytes)
-        return console.warn(`duckdock hostd: dropped a ${line.length >> 20} MB ${msg.method} notification`)
-      write(s, line)
-    }
-  }
-  const send = (s: Sock, msg: unknown) => {
-    if (!conns.has(s)) return
-    let line = encode(msg)
-    // One message over the cap would cut the connection again on every retry: an answer becomes an error saying
-    // so, a notification is dropped (never an event: those come fitted, see fit).
-    if (line.length > limits.outBytes) {
-      const id = (msg as { id?: unknown }).id
-      if (id === undefined)
-        return console.warn(
-          `duckdock hostd: dropped a ${line.length >> 20} MB ${(msg as { method?: string }).method} notification`,
-        )
-      line = encode({
-        id,
-        error: {
-          code: -32000,
-          message: `answer too large (${line.length >> 20} MB); ask for less (session.events takes limit)`,
-        },
-      })
-    }
-    write(s, line)
-  }
-  // Whether the human is at a computer of some connection (host.here); a change is told to all.
-  let here = false
-  const presence = () => {
-    const now = [...conns].some((c) => c.data.here)
-    if (now !== here) broadcast('here', { here: (here = now) })
-    return { here }
-  }
-  // A connection gone, or closed by hostd: its offers and asks end now, not at Bun's close after terminate().
-  const gone = (s: Sock) => {
-    clearTimeout(s.data.silence)
-    conns.delete(s)
-    trackers.closed(s)
-    relay.closed(s)
-    member.closed(s)
-    folders.closed(s)
-    sessions.heavyClosed(s)
-    presence()
-  }
-  const drop = (s: Sock) => (gone(s), s.terminate())
-  // s as one end of a raw stream. Once its answer is written (answered), no RPC, ping or broadcast comes any more. A
-  // client that does not keep up makes the stream wait, so tmux pauses its terminal; a stream that does not, s.
-  // Its call may have waited: a connection that closed meanwhile, is raw already or sent more before the answer is no
-  // stream, and its other end ends at once.
-  const raw = (s: Sock): End => {
-    if (!conns.has(s) || s.data.raw || s.data.buf) {
-      drop(s)
-      return { read: (async function* () {})(), write: () => undefined, end() {}, kill() {} }
-    }
-    // resolves once the queue is at most max bytes, or the connection is closed
-    const below = (max: number) =>
-      new Promise<void>((r) => {
-        const d = s.data
-        d.wake = (closed) => void ((closed || d.outBytes <= max) && ((d.wake = undefined), r()))
-        d.wake(s.readyState <= 0)
-      })
-    const read = new ReadableStream<Uint8Array>(
-      {
-        start: (c) =>
-          void (s.data.raw = {
-            push: (b) => {
-              c.enqueue(b)
-              if (c.desiredSize! <= 0) s.pause()
-            },
-            close: () => c.close(),
-          }),
-        pull: () => void s.resume(),
-        cancel: () => void (s.data.raw = { push() {}, close() {} }),
-      },
-      new ByteLengthQueuingStrategy({ highWaterMark: RAW_QUEUE }),
-    )
-    return {
-      read,
-      write(b) {
-        if (s.readyState <= 0) return
-        s.data.out.push(b)
-        s.data.outBytes += b.length
-        flush(s)
-        if (s.data.outBytes > RAW_QUEUE) return below(RAW_QUEUE)
-      },
-      // Only this half closes, then the peer once it has read all. A full close loses the last bytes of a peer that is a
-      // Bun process and does not keep up: its paused socket sees the close before them, as a reset.
-      end: async () => {
-        await below(0)
-        if (s.readyState <= 0) return
-        const closed = new Promise<void>((r) => (s.data.wake = (gone) => void (gone && r())))
-        s.shutdown()
-        await within(closed, ALIVE.deadMs, () => {})
-      },
-      kill: () => s.terminate(),
-    }
-  }
+  const connections = createConnections({
+    ours,
+    closed(s) {
+      trackers.closed(s)
+      relay.closed(s)
+      member.closed(s)
+      folders.closed(s)
+      sessions.heavyClosed(s)
+    },
+    here: (on) => broadcast('here', { here: on }),
+  })
+  const { conns, notify, send, presence, drop, raw } = connections
 
   const restored = takeRestore(home) // before the DB opens: a restore's state.db in place
   let trees: Promise<void> | undefined // a restored start's restoreTrees, while it runs
@@ -358,7 +206,7 @@ export async function startServer(
     }
     // an agent's MCP server reads only its answers and ping (src/mcp/mcp.ts); nor does a process this hostd started hear
     // of the host, whatever it called
-    notify((s) => !s.data.agent && !(s.data.ours ??= ours(s.fd)), { method, params })
+    notify((s) => !s.data.agent && !connections.ours(s), { method, params })
     // the groups, this host's own one, the members, or its own hub
     if (method === 'kits' || method === 'hub' || method === 'member') folderSync?.push()
     if (clients) return
@@ -1411,145 +1259,26 @@ export async function startServer(
   }
   hub.start() // it places its kits here through handlers
 
-  // A hub's member takes kits, the vault, the shared settings, its automations and its open folders from its hub alone: another client's
-  // would fight it.
-  const fromHub = (_: unknown, s: Sock) => {
-    if (member.hubbed() && !member.joined(s))
-      throw new HostError(
-        'hub',
-        "this host's kits, secrets, folders, automations and shared settings come from its hub; refused from another connection",
-      )
-  }
-  // What host.forget erased: a kit-sync pass under way then must not bring it back.
-  const toKept = (p: unknown, s: Sock) => {
-    fromHub(p, s)
-    if (s.data.forgot) throw new HostError('hub', 'this host was removed; connect again')
-  }
-  // A method's check before its rid is looked up, so an old hub's retry is refused too. hubPlaced's calls go to
-  // member.check (hub/member.ts) first.
-  const before: Partial<Record<Method, (p: never, s: Sock) => void>> = {
-    'kit.apply': fromHub,
-    'kit.drop': fromHub,
-    'vault.put': fromHub,
-    'vault.drop': fromHub,
-    'vault.secrets': toKept,
-    'settings.dock': fromHub,
-    'settings.labs': fromHub,
-    'settings.group': fromHub,
-    'folders.allow': fromHub,
-    'automation.sync': toKept,
-  }
-
-  function handle(s: Sock, line: string) {
-    let req: RpcRequest
-    try {
-      req = JSON.parse(line)
-    } catch {
-      return send(s, { id: 0, error: { code: -32700, message: 'parse error' } })
-    }
-    // Every stored secret redacted: a message may quote the caller's params or a tool's output.
-    const fail = (e: unknown) =>
-      send(s, {
-        id: req.id,
-        error: {
-          code: -32000,
-          message: redact((e as Error)?.message ?? String(e)).trim(),
-          ...(e instanceof HostError && { kind: e.kind, ...(e.host && { host: e.host }) }),
-        },
-      })
-    const h = (
-      typeof req.method === 'string' && Object.hasOwn(handlers, req.method) ? handlers[req.method as Method] : undefined
-    ) as ((p: unknown, s: Sock) => unknown) | undefined
-    if (!h)
-      return send(s, {
-        id: req.id,
-        error: { code: -32601, message: redact(`unknown method ${req.method}`), kind: 'unknown_method' },
-      })
-    if (req.method !== 'pong') {
-      mark(`rpc ${req.method}`)
-      s.data.agent = (isAgentMethod(req.method) || req.method === 'folders.join') && (s.data.agent ?? true)
-    }
-    // pong: anyone's, an agent's MCP server too; it does nothing.
-    if (req.method !== 'pong' && !isAgentMethod(req.method) && (s.data.ours ??= ours(s.fd))) {
-      return send(s, {
-        id: req.id,
-        error: {
-          code: -32000,
-          message: `${req.method} is the human's: refused to a process this hostd started (an agent, its shell or a script) or one it could not tell`,
-        },
-      })
-    }
-    try {
-      if (req.method === 'automation.sync') fitLibrary(req.params) // before 0.18.0: the hub's list may hold a bot
-      const p = parse(PARAMS[req.method as Method], req.params ?? {}, ''),
-        rid = 'rid' in p && ONCE.includes(req.method as Method) ? p.rid : undefined
-      if (hubPlaced(req.method, p)) member.check(p, s)
-      ;(before[req.method as Method] as ((p: unknown, s: Sock) => void) | undefined)?.(p, s)
-      const r = rid ? once('act' in p ? `${req.method}:${p.act.do}` : req.method, rid, () => h(p, s)) : h(p, s)
-      const seen0 =
-        req.method.startsWith('factory.') && req.method !== 'factory.list' && req.method !== 'factory.counts'
-          ? () => factorySeen(true)
-          : () => {}
-      // A line chat's factory_* call, once it succeeded, goes on its project's board too.
-      const tool = BOARD_TOOLS.has(req.method as Method) && 'token' in p ? p : null
-      const seen = tool ? () => (seen0(), sessions.boardTool(tool.token, req.method, tool)) : seen0
-      // Results are not redacted wholesale: what holds agent output was redacted where it was stored, and file
-      // contents and diffs (workspace.read…) are the user's own files on their own host, open to the shell anyway.
-      // Sync results go out immediately so no notification can overtake the response.
-      const answered = (result: unknown) => {
-        send(s, { id: req.id, result })
-        if (s.data.raw) gone(s)
-        seen()
-      }
-      if (r instanceof Promise) r.then(answered, fail)
-      else answered(r)
-    } catch (e) {
-      fail(e)
-    }
-  }
-
-  const listener = Bun.listen<Conn>({
-    unix: path,
-    socket: {
-      open(s) {
-        const silence = setTimeout(() => drop(s), ALIVE.deadMs)
-        silence.unref()
-        s.data = { dec: new TextDecoder(), buf: '', out: [], outBytes: 0, subs: new Set(), silence }
-        conns.add(s)
-      },
-      data(s, chunk) {
-        if (s.data.raw) return s.data.raw.push(chunk)
-        s.data.silence.refresh()
-        const str = s.data.dec.decode(chunk, { stream: true })
-        if (s.data.buf.length + str.length > limits.inBytes && !str.includes('\n')) {
-          // No request is this long: the connection is broken (or hostile); it reconnects.
-          send(s, { id: 0, error: { code: -32600, message: `request over ${limits.inBytes >> 20} MB` } })
-          gone(s)
-          return void s.end()
-        }
-        if (!str.includes('\n')) return void (s.data.buf += str) // a big line (images) comes in many chunks: split once
-        const lines = (s.data.buf + str).split('\n')
-        s.data.buf = lines.pop()!
-        for (const [i, l] of lines.entries()) {
-          if (l.trim()) handle(s, l)
-          // a raw connection now: nothing may follow its request before the answer
-          if (s.data.raw) return void ((i < lines.length - 1 || s.data.buf) && drop(s))
-        }
-      },
-      drain: flush,
-      close: (s) => (gone(s), s.data.raw?.close(), s.data.wake?.(true)),
-    },
-  })
+  const stopListening = connections.listen(
+    path,
+    createRequests({
+      handlers,
+      member,
+      once,
+      redact,
+      send,
+      gone: connections.gone,
+      ours: connections.ours,
+      factorySeen,
+      boardTool: sessions.boardTool,
+    }),
+  )
 
   // One ordered add, last: these stop in this order, before the two polls (all at once, nothing runs between).
   life.add(() => {
     line!.stop()
     review!.stop()
-    listener.stop(true)
-    // Now, not after stopAll: no client connects to a hostd that winds down (a successor starts once the lock is free).
-    if (existsSync(path)) unlinkSync(path)
-    for (const s of conns) clearTimeout(s.data.silence)
-    conns.clear()
+    stopListening()
   })
 
   let stopped: Promise<void> | undefined

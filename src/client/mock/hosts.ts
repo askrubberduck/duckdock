@@ -189,7 +189,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     shared = new Map<string, Map<string, { at: number; sha: string }>>()
   const secretsOf = (host: string) => secrets.get(host) ?? secrets.set(host, new Map()).get(host)!
   const sharedOf = (host: string) => shared.get(host) ?? shared.set(host, new Map()).get(host)!
-  // As hostd's server/server.ts fromHub: the mock's client is no hub.
+  // As hostd's server/requests.ts fromHub: the mock's client is no hub.
   const fromHub = (host: string) => {
     if (hostSettings.get(host)?.hub?.name && !mods().hubMembers(host).length)
       throw new HostError('hub', "this host's kits, secrets, folders and shared settings come from its hub; refused")
@@ -955,7 +955,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       return {}
     },
     'settings.dock': (host, p) => {
-      const d = knownDock(parse(dockInput, p.dock, 'dock')).dock // hostd/server/server.ts dispatch's parse, then hostd's setDock
+      const d = knownDock(parse(dockInput, p.dock, 'dock')).dock // hostd/server/requests.ts's parse, then hostd's setDock
       fromHub(host)
       setDock(host, d)
       mods()

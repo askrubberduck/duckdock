@@ -3,7 +3,8 @@ import { planning } from '../../agents.ts'
 import { type DeviceAsk, HostError, type ScreenAgents, type Session } from '../../protocol.ts'
 import type { createScreens } from '../screens/screens.ts'
 import type { End } from '../splice.ts'
-import type { Handlers, Sock } from './server.ts'
+import type { Sock } from './connections.ts'
+import type { Handlers } from './requests.ts'
 
 export const screenHandlers = (o: {
   screens: ReturnType<typeof createScreens>
