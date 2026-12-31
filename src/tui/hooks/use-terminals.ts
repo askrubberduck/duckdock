@@ -1,6 +1,7 @@
+import { applyShelf, newId } from '../../client/journal.ts'
 import { run } from '../../client/notices.ts'
 import { readTerms, useHostsTerms, useTerms } from '../../client/scope.ts'
-import { rowsOf, shellPane } from '../../client/spaces.ts'
+import { allById, left, rowsOf, shellPane } from '../../client/spaces.ts'
 import { state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -42,7 +43,11 @@ export function useTerminals({
     beside = termsBy(ws ? { [ws.host]: theirs } : {})
   const terms = new Map([...own, ...beside])
   const model: TermsModel = {
-    rows: rowsOf(shared.shelf.spaces, [...own.keys()], (h) => !lists[h]),
+    rows: rowsOf(
+      allById(shared.shelf.spaces, lists).reduce(applyShelf, shared.shelf).spaces,
+      [...own.keys()],
+      (h) => !lists[h],
+    ),
     terms,
     ...(ws && { ws: { ...ws, panes: [...beside.keys()] } }),
     host,
@@ -72,8 +77,10 @@ export function useTerminals({
         try {
           const r = await call(h, 'term.open', { ...(dir && { dir }) })
           const row: HostTerm = { ...r, name: '', busy: false, at: Date.now() },
-            id = shellPane(h, row),
-            mates = place(id)
+            id = shellPane(h, row)
+          // the place of an ended one with this number, stored before its host was updated
+          shared.shelfOp(...left(shared.shelf.spaces, shellPane(h, { n: r.n }), newId))
+          const mates = place(id)
           if (!dropped()) acts.open(id, { host: h, row, label: '' }, mates)
         } catch (e) {
           if (!isKind(e, 'unknown_method')) throw e

@@ -4,10 +4,15 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, useState } from 'react'
 
+import type { Batch } from '../../client/journal.ts'
+import { panesOf } from '../../client/layout.ts'
 import { scope } from '../../client/scope.ts'
+import { NO_SHELF } from '../../client/sidebar.ts'
+import type { ClientUpdate } from '../../client/types.ts'
 import type { HostTerm } from '../../protocol.ts'
 import { HostError } from '../../protocol/rpc/rpc.ts'
 import type { Screen } from '../overlay.ts'
+import { shelf, startShared } from '../shared.ts'
 import { useSpaces, type Spaces } from './use-spaces.ts'
 
 test("a terminal's page stays while its host is away, while a busy program is asked about and till its attach says how it ended", async () => {
@@ -42,10 +47,27 @@ test("a terminal's page stays while its host is away, while a busy program is as
   const list = (terms: HostTerm[]) => scope.emit('hosts.terms', { host: 'a', terms })
   const link = (connected: boolean) =>
     scope.emit('hosts.snapshot', { host: { name: 'a', connected } as never, at: Date.now() })
+  const sent: Batch[] = []
+  const stored = ['n1', 'n2'].map((x) => `shell:a/${x}`) // n2 ended before the host's update
+  const spaces = [{ id: 's', name: '', tree: { panes: stored, active: stored[0]! } }]
+  void startShared({
+    on: (f: (u: ClientUpdate) => void) =>
+      f({
+        type: 'state',
+        state: 1,
+        dbId: 'd',
+        snapshot: { dbId: 'd', seen: {}, drafts: {}, lost: [], shelf: { ...NO_SHELF, spaces } },
+      }),
+    connected: () => true,
+    stateApply: (b) => (sent.push(b), new Promise(() => {})),
+  })
   await step(() => link(true))
-  await step(() => list([row]))
+  await step(() => list([{ ...row, id: undefined }])) // a hostd before 0.18.0
   const pane = 'shell:a/x'
-  expect(await step(() => m.acts.open(pane))).toBe(pane)
+  await step(() => (m.acts.open('shell:a/n1'), m.opened.add('shell:a/n1')))
+  expect(await step(() => list([row]))).toBe(pane) // the host updated: the same terminal, not one more
+  expect([m.rows.map((r) => r.id), sent.map((b) => b.ops.length)]).toEqual([['s'], [1]])
+  expect(shelf().spaces.map((x) => panesOf(x.tree))).toEqual([[pane]])
   m.opened.add(pane) // its page attached it
 
   expect(await step(() => up(['a', 'b']))).toBe(pane)

@@ -10,23 +10,18 @@ import { tabsOf } from './panes-area.ts'
 import { useDockPanel } from './use-dock-panel.ts'
 import { usePanes, type Panes } from './use-panes.ts'
 
+const layout = { phone: false, tablet: false, rightOpen: true, drawers: {} as never, setUnfold: () => {} }
+const late = { restore: () => null, leave: () => {} }
+const bare = { wsRow: undefined, tabs: [], wsTabs: [], tops: [], layout, late }
+
 // A subchat moved out on a workspace-less screen once landed in the shared '' layout, focused. Every later New workspace
 // screen then showed it in place of the place picker (layout/main-area.tsx composeIn): its pane focused, not none.
 test('the New workspace screen ignores a child pane kept in the shared layout, and writes none', async () => {
   const child = chatPane('local/sub1')
   await scope.emit('layouts.set', { '': { tree: { panes: [child], active: child }, focus: child } })
   let p: Panes | undefined
-  const layout = { phone: false, tablet: false, rightOpen: true, drawers: {} as never, setUnfold: () => {} }
   function Probe() {
-    p = usePanes({
-      wsKey: null,
-      wsRow: undefined,
-      tabs: [],
-      wsTabs: [],
-      tops: [],
-      layout,
-      late: { restore: () => null, leave: () => {} },
-    })
+    p = usePanes({ ...bare, wsKey: null })
     return <text>x</text>
   }
   const s = await testRender(<Probe />, { width: 10, height: 1 })
@@ -55,15 +50,7 @@ test("a phone's right pane shows the part asked for last, in its workspace only"
     const [id, set] = useState('w1')
     go = set
     const wsRow = { host: { name: 'local' }, ws: { id: asWorkspaceId(id), dir: '/src' } } as never
-    p = usePanes({
-      wsKey: `local/${id}`,
-      wsRow,
-      tabs: [],
-      wsTabs: [],
-      tops: [],
-      layout,
-      late: { restore: () => null, leave: none },
-    })
+    p = usePanes({ ...bare, wsKey: `local/${id}`, wsRow, layout })
     d = useDockPanel({
       client,
       wsRow,
@@ -110,18 +97,9 @@ test('⌘⇧[ and ⌘⇧] step the tabs as the row shows them', async () => {
   const panes = [a, 'dock:ports', 't1', b]
   await scope.emit('layouts.set', { 'local/w': { tree: { panes, active: b }, focus: b, chat: b } })
   let p!: Panes
-  const layout = { phone: false, tablet: false, rightOpen: true, drawers: {} as never, setUnfold: () => {} }
   const tab = { id: 1, title: ['tab.diff'] } as never
   function Probe() {
-    p = usePanes({
-      wsKey: 'local/w',
-      wsRow: undefined,
-      tabs: [tab],
-      wsTabs: [tab],
-      tops: [a, b],
-      layout,
-      late: { restore: () => null, leave: () => {} },
-    })
+    p = usePanes({ ...bare, wsKey: 'local/w', tabs: [tab], wsTabs: [tab], tops: [a, b] })
     return <text>x</text>
   }
   const s = await testRender(<Probe />, { width: 10, height: 1 })
