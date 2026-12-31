@@ -1,8 +1,16 @@
 import { isoDay } from '../../../lib/time.ts'
-import { type FactoryLineTalk, type ForemanFacts, type ProjectId, waitingOn } from '../../../protocol.ts'
+import {
+  type FactoryItem,
+  type FactoryLineTalk,
+  type ForemanFacts,
+  perKind,
+  type ProjectId,
+  waitingOn,
+  whyText,
+} from '../../../protocol.ts'
 import { lineAnswer } from '../../../schema/external/foreman.ts'
 import { endOfDay, line, parsed } from './causes.ts'
-import { data, gist } from './policy.ts'
+import { cut, data, gist } from './policy.ts'
 
 // The human's talk with the foreman about every line of the host: the question to its model and the answer checked. No I/O.
 
@@ -11,7 +19,49 @@ export const TALKED = 6, // of the talk before, read again
 const TASKS = 80,
   ACTS = 2,
   SAY = 1200,
-  ORDER = 300
+  ORDER = 300,
+  WAITS = 700, // a task's share of the question
+  PART = 240
+
+// What a task waits for and who holds it, with the reason that hostd holds: a kind alone cannot say why a merge or a
+// parked task stands. The agents' words in it are data, as the whole list is.
+export function waitsSay(i: Pick<FactoryItem, 'waits' | 'why' | 'verdict' | 'pr'>): string {
+  const why = (w: FactoryItem['why']) => (w ? `: ${whyText(w)}` : '')
+  const said = i.waits.map((w) => {
+    const text = perKind(
+      {
+        push: () => 'its pull request is on its way',
+        outage: () => 'its agent is out',
+        question: (x) => `its builder asks: ${x.text}`,
+        dispute: (x) => `its builder disputes a criterion: ${x.text}`,
+        approval: (x) => `its builder's chat asks: ${x.questions.map((q) => q.text).join(' ')}`,
+        step: (x) => `a result to accept, one of: ${x.outcomes.join(', ')}`,
+        hold: (x) => `stopped${why(x.why ?? i.why)}`,
+        go: () => `at the gate, no work done yet${why(i.why)}`,
+        watch: (x) => `its chat looks stuck: ${x.note}`,
+        blockers: () => 'waits for other tasks',
+        merge: (x) => `its merge waits${why(x.why)}${x.sign ? '; the human may accept it as it is' : ''}`,
+        release: (x) => `its release waits${why(x.why)}`,
+      },
+      w,
+    )
+    return `${cut(gist(text), PART)} (held by ${w.by === 'human' ? 'the human' : w.by})`
+  })
+  const v = i.verdict,
+    failed = v?.criteria.filter((c) => !c.pass).map((c) => c.text) ?? []
+  return cut(
+    [
+      ...said,
+      ...(v
+        ? [
+            `its last review, round ${v.round}, ${v.pass ? 'passed' : cut(gist(`failed on: ${failed.join('; ')}`), PART)}`,
+          ]
+        : []),
+      ...(i.pr ? ['it has a pull request'] : []),
+    ].join('; '),
+    WAITS,
+  )
+}
 
 // A task as the model reads it: by its number, never its key, so that no answer names a code.
 export type TalkTask = ForemanFacts['tasks'][number]
@@ -45,7 +95,7 @@ export const talkAsk = (o: {
       `T${n + 1} "${gist(x.title)}": ${x.place}`,
       x.at >= 0 && `number ${x.at + 1} of ${line.queued} in the queue`,
       x.human && 'waits for the human',
-      x.waits && gist(x.waits),
+      x.waits,
       on.length && `waits for ${on.join(' and ')}`,
       held && `${held} tasks wait for it`,
       `$${x.usd.toFixed(2)}`,

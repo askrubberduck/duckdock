@@ -914,7 +914,7 @@ describe('causes', () => {
     expect(await orders()).toEqual(['No releases.'])
     const twice = l.c.call('factory.chat_do', { id: did.id, do: 'keep' })
     expect(isKind(await twice.catch((e: Error) => e), 'stale')).toBe(true)
-
+    await act(l.c, l.p.id, 'ENG-1', { do: 'stop' })
     // one foreman of two projects, called in a chat of the second: the task of its own project moves, never its namesake
     const { id: project } = await l.c.call<Project>('project.add', { path: (await moveRig()).src })
     await l.c.call('settings.setLocal', { project, patch: { factory: { on: true, foreman: CAUSES } } })
@@ -931,7 +931,7 @@ describe('causes', () => {
     const own = await l.c.call<Result<'factory.chat_facts'>>('factory.chat_facts', {}),
       [far, off, away] = [asProjectId('far'), asProjectId('off'), asProjectId('away')],
       tasks = [{ ...own.tasks[2]!, project: far, title: 'Far away', at: 1 }]
-    chats = (x) => JSON.stringify({ say: 'Fine.', first: Number(/T(\d+) "Far away"/.exec((read = x))![1]) })
+    chats = (x) => JSON.stringify({ say: 'Ok.', first: Number(/held by.+T(\d+) "Far away"/s.exec((read = x))![1]) })
     const said = [far, off, away].map((x) => ({ ask: `asked ${x}`, say: '', ts: 1e14, saw: [x] })),
       also = { lines: [{ ...own.lines[0]!, id: far }], tasks, talk: said, away: [away] }
     expect(await ask('put it first', { also })).toMatchObject({ did: null, acts: [{ project: far }] })

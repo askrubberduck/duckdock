@@ -21,7 +21,16 @@ import {
 import type { Ctx, Deps } from './factory.ts'
 import { headOf } from './policy/causes.ts'
 import { foremanModel } from './policy/foreman.ts'
-import { inTurn, TALK_SYSTEM, talkAsk, TALKED, type TalkLine, type TalkTask, talkSays } from './policy/talk.ts'
+import {
+  inTurn,
+  TALK_SYSTEM,
+  talkAsk,
+  TALKED,
+  type TalkLine,
+  type TalkTask,
+  talkSays,
+  waitsSay,
+} from './policy/talk.ts'
 import { keysOf, type LineTalkRow } from './store/store.ts'
 
 const LANDED = 20,
@@ -79,7 +88,7 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
         at: queue.indexOf(r.key),
         title: headOf(r),
         place: placeOf(r),
-        waits: [...new Set(i.waits.map((w) => w.kind))].join(', '),
+        waits: waitsSay({ ...i, verdict: cx.verdictOf(r) ?? undefined }),
         human: !!needOf(i),
         blockedBy: r.blocked ? keysOf(r.blocked_by) : [],
         usd: i.costUsd,
