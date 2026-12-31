@@ -562,7 +562,7 @@ export const Entry = memo(
               >
                 {head}
               </box>
-              {shell && runs && (
+              {shell && runs && !bg && (
                 <Live
                   id={i.id}
                   tail={live}

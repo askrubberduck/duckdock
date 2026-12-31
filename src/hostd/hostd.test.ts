@@ -401,7 +401,7 @@ test("output files: duckdock's own are refused, also through a link; an agent's 
   const c = await client((await start(home)).path)
   const K = 'Zq7w-agent-secret-0123456789'
   await c.call('secret.set', { name: 'K', value: K })
-  await c.call('secret.set', { name: 'M', value: 'ab\ncd\nmulti-line-end' })
+  await c.call('secret.set', { name: 'M', value: 'ab\ncd\nmü-line-end' })
   symlinkSync(join(home, 'secrets.json'), join(dir, 'link'))
   const s = await chat(c, dir, 'folder')
   const ask = (task: string) => c.call<{ text: string }>('session.taskOutput', { session: s.id, task })
@@ -425,7 +425,7 @@ test("output files: duckdock's own are refused, also through a link; an agent's 
   const live = join(dir, 'live')
   await c.call('session.send', { session: s.id, text: `!callfile ${live}` })
   await until(async () => (await ask('t4').catch(() => null))?.text === '') // named, not there: no error
-  writeFileSync(live, `${'x\n'.repeat(20_000)}10%\r90%\n${K}\nkey ab\ncd\nmulti`)
+  writeFileSync(live, Buffer.from(`${'x\n'.repeat(20_000)}10%\r90%\n${K}\nkey ab\ncd\nmü`).subarray(0, -1)) // half of ü
   expect((await ask('t4')).text).toBe(`${'x\n'.repeat(7)}90%\n\${secret:K}\nkey `) // the start of a secret waits
   rmSync(live)
   symlinkSync(join(home, 'secrets.json'), live)

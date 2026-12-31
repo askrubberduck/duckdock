@@ -194,7 +194,9 @@ export function createOutput(
         // A cut tail may start mid-character: drop its continuation bytes.
         let i = 0
         if (st.size > buf.length) while (i < 3 && i < n && (buf[i]! & 0xc0) === 0x80) i++
-        const raw = buf.subarray(i, n).toString('utf8')
+        const bytes = buf.subarray(i, n)
+        // stream: a character a running call has half written is left out, else it would hide a secret's start (settledText)
+        const raw = x ? bytes.toString('utf8') : new TextDecoder().decode(bytes, { stream: true })
         if (agent) {
           const chat = (await import('../../adapters/claude-import.ts')).agentChat(raw)
           return {

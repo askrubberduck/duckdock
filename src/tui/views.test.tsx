@@ -461,7 +461,7 @@ test("a fold's steps, open or closed, get what the screen knows of each call by 
       <StepsLive.Provider
         value={{
           live: (id) => ({ a: 'out of a', b: 'out of b' })[id],
-          bg: (id) => ['a', 'b', 'ag'].includes(id), // background tasks carry them past the turn
+          bg: (id) => (open ? ['a', 'b', 'ag'] : ['b']).includes(id), // background tasks carry them past the turn
           sub: () => undefined,
           dump: (seq) => dumped.push(seq),
         }}
@@ -480,7 +480,8 @@ test("a fold's steps, open or closed, get what the screen knows of each call by 
   }
   const shut = await testRender(<E open={false} />, { width: 70, height: 30 })
   await act(async () => void (await shut.renderOnce()))
-  expect(shut.captureCharFrame()).toMatch(/make a[^]*out of a[^]*make b[^]*out of b/)
+  expect(shut.captureCharFrame()).toMatch(/make a[^]*out of a[^]*make b/)
+  expect(shut.captureCharFrame()).not.toContain('out of b') // the tasks show a background command's
   shut.renderer.destroy()
   const s = await testRender(<E open />, { width: 70, height: 30 })
   await act(async () => {

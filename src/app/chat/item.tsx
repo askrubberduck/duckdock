@@ -838,7 +838,8 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
   const at = useContext(ChatFiles)
   const input = x.call?.input ?? x.ask?.input
   const asking = !x.call && !!x.ask && !x.decision
-  const spin = callRuns(x.result, running, { asking, bg: !!k && taskRuns(k, x.id) })
+  const bg = !!k && taskRuns(k, x.id)
+  const spin = callRuns(x.result, running, { asking, bg })
   const s = useMemo(
     () => stepOf(callOf(x), x.result, x.call?.ts, compact ? undefined : spin),
     [x.call, x.ask, x.result, compact, spin],
@@ -861,7 +862,7 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
   const ch = s.change
   const cmd = str((input as { command?: unknown } | null)?.command)
   const shell = s.kind === 'shell',
-    live = liveOf(compact && !shell ? undefined : k, x.id, x.call?.ts, spin)
+    live = liveOf(compact && (!shell || bg) ? undefined : k, x.id, x.call?.ts, spin)
   const why = failReason(s.error, shell && x.result && s.ms !== undefined ? code : undefined)
   const decision = x.decision && ((x.ans && answeredBy(x.ans)) ?? t(`decision.${x.decision}`))
   const l = stepLook(s, spin, asking, bad)
