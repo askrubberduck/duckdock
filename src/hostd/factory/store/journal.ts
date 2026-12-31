@@ -329,14 +329,19 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
         .all(project, n)
         .reverse(),
 
-    // Its last n on a's task at other waits, of any run, oldest first: what it said, and what the human said or did.
+    // Its last n answers on a's task before the talk that a is of, of any run, oldest first: what it said, and what the
+    // human said or did. On a's own wait only up to the human's last act there: a clarify keeps the wait.
     adviceOfTask: (a: AdviceRow, n: number) =>
       raw
-        .query<Pick<AdviceRow, 'act' | 'reason' | 'say' | 'ask' | 'did'>, Bind>(`
-          SELECT act, reason, say, ask, did FROM factory_advice
-          WHERE project = ? AND key = ? AND id < ? AND wait <> ? AND state = 'ready'
+        .query<Pick<AdviceRow, 'run' | 'wait' | 'why' | 'act' | 'reason' | 'say' | 'ask' | 'did'>, Bind>(`
+          SELECT run, wait, why, act, reason, say, ask, did FROM factory_advice
+          WHERE project = ?1 AND key = ?2 AND id < ?3 AND state = 'ready'
+            AND (wait <> ?4 OR id <= coalesce((
+              SELECT max(d.id) FROM factory_advice d
+              WHERE d.project = ?1 AND d.key = ?2 AND d.wait = ?4 AND d.did IS NOT NULL
+            ), 0))
           ORDER BY id DESC
-          LIMIT ?
+          LIMIT ?5
         `)
         .all(a.project, a.key, a.id, a.wait, n)
         .reverse(),

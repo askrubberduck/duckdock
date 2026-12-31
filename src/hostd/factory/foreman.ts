@@ -65,6 +65,7 @@ import {
   mayRule,
   restsTill,
   ruledWent,
+  sameStops,
   stopText,
 } from './policy/foreman.ts'
 import { limitsOf, overWeek } from './policy/line.ts'
@@ -476,12 +477,13 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       leads,
       own,
       earlier: store.adviceTaken(r.project, EARLIER),
-      same: store.adviceOfTask(a, EARLIER).map((x) => ({
-        act: x.act,
-        said: clean((x.say && (JSON.parse(x.say) as NonNullable<Advice['say']>).question) || x.reason || ''),
-        ask: x.ask && clean(x.ask),
-        did: x.did,
-      })),
+      same: sameStops(
+        store.adviceOfTask(a, 4 * EARLIER).map((x) => ({
+          ...{ run: x.run, wait: x.wait, skip: !!x.why, act: x.act, did: x.did, ask: x.ask && clean(x.ask) },
+          said: clean((x.say && (JSON.parse(x.say) as NonNullable<Advice['say']>).question) || x.reason || ''),
+        })),
+        EARLIER,
+      ),
       talk: thread.flatMap((x) =>
         x.kind === 'foreman' && x.advice !== a.id ? [{ by: x.by, text: clean(x.text) }] : [],
       ),

@@ -1211,7 +1211,7 @@ describe('causes', () => {
     )
     await aTick()
     expect(await byForeman()).toHaveLength(3)
-    expect(bodies.findLast((x) => x.system.includes('foreman'))!.text).toContain('human said: No, keep it.')
+    expect(bodies.findLast((x) => x.system.includes('foreman'))!.text).toMatch(/came from\?; the human said: No, keep/)
   }, 60_000)
 
   // Else the foreman decides for the human with no word of theirs, puts real work off, or repeats a step without end.

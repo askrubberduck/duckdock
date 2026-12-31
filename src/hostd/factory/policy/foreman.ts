@@ -181,6 +181,39 @@ export const gateFacts = (
     })),
 ]
 
+// A task's stops before, one line each: the advice, the human's words on it in their order, and the human's act. An act
+// that a rule took, or a stop that closed by itself, has no act of theirs: the line says nothing of it. skip: an answer
+// that failed, so its row holds the advice before it; the human's word on it counts.
+export interface SameRow {
+  run: number
+  wait: string
+  skip: boolean
+  act: string | null
+  said: string
+  ask: string | null
+  did: string | null
+}
+export function sameStops(rows: readonly SameRow[], n: number): string[] {
+  const stops: SameRow[][] = []
+  for (const x of rows) {
+    const last = stops.at(-1)
+    if (last && last[0]!.run === x.run && last[0]!.wait === x.wait && !last.at(-1)!.did) last.push(x)
+    else stops.push([x])
+  }
+  const advice = (x: SameRow) => `${x.act ?? 'a question'}: ${cut(x.said, SAME_CHARS)}`
+  return stops
+    .slice(-n)
+    .map((xs) =>
+      [
+        ...xs.flatMap((x, m) => [
+          ...(x.ask ? [`the human said: ${cut(x.ask, SAME_CHARS)}`] : []),
+          ...(x.skip ? [] : [`${m ? 'then you advised' : 'you advised'} ${advice(x)}`]),
+        ]),
+        ...(xs.at(-1)!.did ? [`the human did: ${xs.at(-1)!.did}`] : []),
+      ].join('; '),
+    )
+}
+
 // What the human settled before, as facts: their orders, then decisions, then facts.
 export const memoryFacts = (xs: readonly Note[]): Quote[] =>
   xs.map((x) => ({ from: 'memory', note: x.kind, text: x.ends ? `${x.text} (until: ${x.ends})` : x.text }))
@@ -355,7 +388,7 @@ export interface ForemanCase {
   open: readonly AdvisedAct[]
   own: { id: string; text: string }[] // the criteria that may change
   earlier: { act: string | null; did: string }[] // its advice before, and what the human did
-  same: { act: string | null; said: string; ask: string | null; did: string | null }[] // on this task, at its waits before
+  same: string[] // its stops before, on this task: sameStops
   talk: { by: 'human' | 'foreman'; text: string }[] // the human and it in this run, oldest first
   now: Pick<Advice, 'act' | 'reason' | 'missing' | 'note' | 'amend' | 'say'> | null // the advice that they see
   leads: readonly AdvisedAct[] // the acts that hostd takes by itself once advised
@@ -402,7 +435,7 @@ const SOURCES: Record<string, (c: ForemanCase) => string | null> = {
   // a task that stops again, or runs again, brings what was settled on it: else each stop asks the human anew
   same: (c) =>
     c.same.length
-      ? `Your advice on this very task at its stops before, oldest first, with what the human said to you and did then:\n${data(c.same.map((x) => [`${x.act ?? 'none'}: ${cut(x.said, SAME_CHARS)}`, x.ask && `the human said: ${cut(x.ask, SAME_CHARS)}`, `the human ${x.did ? `did: ${x.did}` : 'took no act on it'}`].filter(Boolean).join('; ')).join('\n'))}\nNever ask again what they answered there, or what they passed over twice: advise an act.`
+      ? `This very task at its stops before, oldest first: what you advised, what the human said to you there and the act that they took:\n${data(c.same.join('\n'))}\nNever ask again a question that the human answered there.`
       : null,
   talk: (c) =>
     c.ask && c.talk.length
@@ -425,7 +458,7 @@ export const roleSystem = (x: Pick<Helper, 'name' | 'prompt'>) =>
   + `The human's instruction for you:\n${x.prompt}`
 export const roleCase = (c: ForemanCase, known: readonly Quote[]) =>
   [
-    ...caseText({ ...c, earlier: [], talk: [], ask: null, opinions: [] }),
+    ...caseText({ ...c, earlier: [], same: [], talk: [], ask: null, opinions: [] }),
     ...(known.length
       ? [`What you remember, observations and no permission:\n${data(known.map((x) => x.text).join('\n'))}`]
       : []),
