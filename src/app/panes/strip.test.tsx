@@ -72,7 +72,7 @@ test("the running line opens the tasks, no children; a row shows its command's o
   expect(html()).toContain('role="dialog"')
   expect(html()).toContain('dev server')
   expect(html()).not.toContain('Check handlers')
-  await press((e) => e.props.className === 'btn ghost task-row' && renderToStaticMarkup(e).includes('dev server'))
+  await press((e) => e.props.className === 'btn ghost run-task' && renderToStaticMarkup(e).includes('dev server'))
   await frame()
   expect(calls).toContain('session.taskOutput')
   expect(html()).toContain('$ bun run dev')
