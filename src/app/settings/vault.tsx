@@ -28,7 +28,7 @@ import {
   rowCan,
   sourceDown,
 } from '../../client/settings/env-list.ts'
-import { state } from '../../client/store.ts'
+import { connectedHosts, state } from '../../client/store.ts'
 import { dateText } from '../../client/time.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -58,7 +58,7 @@ export function EnvAll({
 }) {
   const vault = useVault(client)
   const [views, setViews] = useState<Record<string, HostEnv>>({})
-  const live = state.hosts.filter((h) => h.connected).map((h) => h.name)
+  const live = connectedHosts()
   // each host's view, and its kit.status for its group (useHostGroups)
   const loadViews = () =>
     live.forEach((host) => {

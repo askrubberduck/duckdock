@@ -5,7 +5,7 @@ import { defaultPlace, spots } from '../../client/new-ws.ts'
 import { notify, run } from '../../client/notices.ts'
 import { readDock } from '../../client/prefs.ts'
 import { labOn } from '../../client/scope.ts'
-import { dockHub, loadTickets, wsLabel } from '../../client/store.ts'
+import { connectedHosts, dockHub, loadTickets, wsLabel } from '../../client/store.ts'
 import { reposIn } from '../../client/task-folder.ts'
 import { ticketChoices, resolveTicket, linkOf } from '../../client/tickets/workspace-ticket.ts'
 import { type Client } from '../../client/types.ts'
@@ -24,7 +24,6 @@ import { type TicketOps } from '../hooks/use-tickets.ts'
 import { type WsOps } from '../hooks/use-ws-ops.ts'
 import { about } from '../items/helpers.ts'
 import { termsMenu } from '../items/terms.ts'
-import { connectedHosts } from '../nav.ts'
 
 type WsActsModel = Pick<Nav, 'alsoOf' | 'at' | 'cur' | 'focusRef' | 'setPop' | 'later'>
   & Pick<ChatForm, 'openForm'>

@@ -27,6 +27,9 @@ export const state = {
   target: null as Target | null, // a search hit being opened (reach)
   inView: new Map<Key, ReadonlySet<string>>(), // the calls a chat's transcript shows in its running turn (callsInView)
 }
+// The names of the hosts that a client is connected to now, in its order.
+export const connectedHosts = (hosts: readonly Pick<HostState, 'name' | 'connected'>[] = state.hosts) =>
+  hosts.filter((h) => h.connected).map((h) => h.name)
 // The projection: one array while the hosts' snapshots stay the same (a load tick moves the domain, not them), each with
 // its drop time (HostEntry.downSince) as one object for as long as both stay.
 let shownCut: { s: object | null; v: readonly HostState[] } = { s: null, v: [] }

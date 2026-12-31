@@ -84,11 +84,7 @@ export function listDirs(p: Params<'fs.list'>): Result<'fs.list'> {
 
 export function createProjects(cx: Deps, mods: () => Ctx) {
   const { db, settings, redact, broadcast } = cx
-  const mustProject = (id: ProjectId) => {
-    const p = db.project(id)
-    if (!p) throw new Error(`no project ${id}`)
-    return p
-  }
+  const { mustProject } = db
 
   const removingProjects = flights<{}>()
   const liveProject = (id: ProjectId) => {

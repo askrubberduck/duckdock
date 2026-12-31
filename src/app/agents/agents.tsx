@@ -18,7 +18,7 @@ import {
   readSettings,
   useDomainValue,
 } from '../../client/scope.ts'
-import { state } from '../../client/store.ts'
+import { connectedHosts, state } from '../../client/store.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { Updatable } from '../../install-cmd.ts'
@@ -298,7 +298,7 @@ export function AgentsPage({
   const acp = useDomainValue('hosts', acpAll)
   const agent = isAcpId(picked) && !acp.includes(picked) ? 'claude' : picked // removed from the last host
   const [adding, setAdding] = useState(false)
-  const ups = state.hosts.flatMap((o) => (o.connected ? [o.name] : []))
+  const ups = connectedHosts()
   useEffect(() => ups.forEach((n) => needSettings(client.call, n)), [ups.join()])
   useEffect(() => {
     if (!isAcpId(agent)) return

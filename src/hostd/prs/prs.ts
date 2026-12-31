@@ -43,8 +43,7 @@ export function createPrs(o: {
   const prGen = new Map<string, number>()
   const gen = (id: ProjectId) => prGen.get(id) ?? 0
   function prList(p: Params<'pr.list'>): Prs | Promise<Prs> {
-    const proj = db.project(p.project)
-    if (!proj) throw new Error(`no project ${p.project}`)
+    const proj = db.mustProject(p.project)
     const hit = prCache.peek(proj.id) // live by fetchedAt, against today's limits
     // one under way (a refresh) is newer than the cached one: join it
     if (hit && !p.refresh && !prRuns.has(proj.id) && Date.now() - hit.fetchedAt < limits.prsTtl)
@@ -110,8 +109,7 @@ export function createPrs(o: {
     }),
   })
   function prView(p: Params<'pr.view'>): View | Promise<View> {
-    const proj = db.project(p.project)
-    if (!proj) throw new Error(`no project ${p.project}`)
+    const proj = db.mustProject(p.project)
     const k = `${proj.id}#${p.number}`
     const hit = viewCache.peek(k) // live by fetchedAt, against today's limits
     if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.prsTtl) return rerunning(k, hit)
@@ -174,8 +172,7 @@ export function createPrs(o: {
     act: (x: ReturnType<typeof on>) => Promise<void>,
     stack?: boolean,
   ) {
-    const proj = db.project(p.project)
-    if (!proj) throw new Error(`no project ${p.project}`)
+    const proj = db.mustProject(p.project)
     can(proj.id, m)
     const h = settings.hostEnv()
     await act(on(proj, h.env)).catch((e) => Promise.reject(hidden(e, h.secrets)))
@@ -187,8 +184,7 @@ export function createPrs(o: {
   // pr.rerun: one check by its url (its startedAt from the view the client saw), else each run among the PR's failed
   // Actions checks, read fresh, once with --failed.
   async function prRerun(p: Params<'pr.rerun'>) {
-    const proj = db.project(p.project)
-    if (!proj) throw new Error(`no project ${p.project}`)
+    const proj = db.mustProject(p.project)
     can(proj.id, 'pr.rerun')
     const n = p.number,
       k = `${proj.id}#${n}`
@@ -212,8 +208,7 @@ export function createPrs(o: {
     return {}
   }
   async function prCheckLog(p: Params<'pr.checkLog'>) {
-    const proj = db.project(p.project)
-    if (!proj) throw new Error(`no project ${p.project}`)
+    const proj = db.mustProject(p.project)
     const h = settings.hostEnv()
     const { f, cx } = settings.forge(proj.id, proj.path, h.env)
     can(proj.id, 'pr.checkLog')

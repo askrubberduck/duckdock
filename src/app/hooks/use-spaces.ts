@@ -34,6 +34,7 @@ import {
   type SpaceRow,
   type Spot,
 } from '../../client/spaces.ts'
+import { connectedHosts } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { type HostTerm, isKind, type Workspace, type WorkspaceId } from '../../protocol.ts'
@@ -91,10 +92,7 @@ export function useSpaces({
   const may = terminals()
   // no longer allowed here (a paired device): its page goes
   useEffect(() => void (!may && leaveScreen((s) => s.k === 'term')), [may])
-  const lists = useHostsTerms(
-    hosts.filter((h) => h.connected).map((h) => h.name),
-    may,
-  )
+  const lists = useHostsTerms(connectedHosts(hosts), may)
   // This window's word over the lists: a terminal started here and not listed yet, or ended with an error and kept to be
   // read (its tab in its place); one that it ended, still listed.
   const [own, setOwn] = useState<Record<string, Known & { ended?: true }>>({})

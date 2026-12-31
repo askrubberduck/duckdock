@@ -27,6 +27,7 @@ import {
   type RuleDraft,
   type RuleRow,
 } from '../../client/settings/rules-edit.ts'
+import { connectedHosts } from '../../client/store.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { ruleText } from '../../lib/rules.ts'
@@ -77,10 +78,7 @@ export function usePermSummaries(client: Pick<Client, 'call'>, hosts: HostState[
   )
   const known = r.known
   const read = (host: string) => r.read(host).catch(() => {})
-  const up = hosts
-    .filter((h) => h.connected)
-    .map((h) => h.name)
-    .join(' ')
+  const up = connectedHosts(hosts).join(' ')
   useEffect(() => {
     if (!on) return
     const all = () =>

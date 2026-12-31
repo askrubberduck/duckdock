@@ -24,6 +24,7 @@ import {
 } from '../../client/agents/models.ts'
 import { agentName } from '../../client/look.ts'
 import { loadModels, needSettings, needStatus, peekModels, peekStatus, useUp } from '../../client/scope.ts'
+import { connectedHosts } from '../../client/store.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { MAX_SLOTS } from '../../lib/client-choices.ts'
@@ -405,7 +406,7 @@ export function Loadout({
   const [dnd, setDnd] = useState<{ from: number | Slot; over?: { i: number; gap: boolean } } | null>(null)
   const left = useRef(false) // the dragged slot's pointer is out of the slots row
   const [menu, setMenu] = useState<{ at: DOMRect; items: MenuItems } | null>(null)
-  const up = hosts.filter((h) => h.connected).map((h) => h.name)
+  const up = connectedHosts(hosts)
   const down = hosts.filter((h) => !h.connected).map((h) => h.name)
   const one = up.includes(only) ? only : '' // a host that dropped: all again
   const at = one ? [one] : up

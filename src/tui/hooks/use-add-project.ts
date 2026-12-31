@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 
 import { notify, run } from '../../client/notices.ts'
 import { addToHost, groups, matchOn } from '../../client/sidebar.ts'
-import { msg, state } from '../../client/store.ts'
+import { connectedHosts, msg, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import {
@@ -17,7 +17,7 @@ import {
 } from '../../protocol.ts'
 import { ADD_MODES, type Pop } from '../items/pop.ts'
 import { oneLine, pathParts } from '../keys.ts'
-import { connectedHosts, wsId } from '../nav.ts'
+import { wsId } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
 
 type AddProjectModel = Pick<Nav, 'focusOn' | 'pop' | 'popRef' | 'setPop' | 'setWsPick'> & { call: Client['call'] }

@@ -11,7 +11,7 @@ import { useScriptPorts } from '../client/ports/scripts.ts'
 import { readDock } from '../client/prefs.ts'
 import { useDomainValue, useHostReads, useListReads, usePorts } from '../client/scope.ts'
 import { openHit, type MsgRow } from '../client/search.ts'
-import { subscribeTo, versionOf, state, dockHub, key, type Slice } from '../client/store.ts'
+import { connectedHosts, subscribeTo, versionOf, state, dockHub, key, type Slice } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { useListsPoll } from '../client/use-lists-poll.ts'
 import { useMessageSearch } from '../client/use-search.ts'
@@ -70,7 +70,7 @@ import { sessionsOf } from './items/board.ts'
 import { metricsLines, metricsOf } from './items/factory-metrics.ts'
 import { factoryLayout, paint, screenOf } from './items/factory.ts'
 import { sideCols, footBorder, selAt } from './keys.ts'
-import { wsId, connectedHosts, findProject } from './nav.ts'
+import { wsId, findProject } from './nav.ts'
 import { pasteActs } from './paste.ts'
 import { popKeys } from './pop-keys.ts'
 import { chatsHead, composerView, transcriptView } from './screen/chat.tsx'
@@ -384,7 +384,7 @@ export function App({ deps }: { deps: AppDeps }) {
     call,
     client,
     open: nav.pop?.k === 'menu' && (nav.pop.kind === 'env' || nav.pop.kind === 'groups'),
-    hosts: state.hosts.filter((h) => h.connected).map((h) => h.name),
+    hosts: connectedHosts(),
   })
   const perms = usePermissions({
     call,
@@ -394,7 +394,7 @@ export function App({ deps }: { deps: AppDeps }) {
   })
   const hostKeep = useHostKeep({
     call,
-    hosts: state.hosts.filter((h) => h.connected).map((h) => h.name),
+    hosts: connectedHosts(),
     open: nav.pop?.k === 'menu' && nav.pop.kind === 'archive',
   })
   const tk = useTickets({

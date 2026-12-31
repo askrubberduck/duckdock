@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { decisionRow, journal } from '../../client/factory/decisions.ts'
 import { openHit, searchable, type MsgRow } from '../../client/search.ts'
-import { state } from '../../client/store.ts'
+import { connectedHosts, state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { useMessageSearch } from '../../client/use-search.ts'
 import { t } from '../../i18n/index.ts'
@@ -115,10 +115,7 @@ export function Decisions({ call, q, setQ }: Pick<Common, 'call' | 'q' | 'setQ'>
   const [rows, setRows] = useState<Awaited<ReturnType<typeof journal>>>()
   useEffect(() => {
     let live = true // closed before the hosts answered: no state set
-    void journal(
-      call,
-      state.hosts.filter((h) => h.connected).map((h) => h.name),
-    ).then((r) => live && setRows(r))
+    void journal(call, connectedHosts()).then((r) => live && setRows(r))
     return () => void (live = false)
   }, [call])
   const items = (rows ?? []).map((r) => {

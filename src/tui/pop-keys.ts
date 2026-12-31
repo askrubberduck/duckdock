@@ -3,6 +3,7 @@ import { type KeyEvent } from '@opentui/core'
 import { ANSI } from '../client/format.ts'
 import { installOf } from '../client/installs/installs.ts'
 import { run } from '../client/notices.ts'
+import { connectedHosts } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { type AddProject } from './hooks/use-add-project.ts'
@@ -18,7 +19,7 @@ import { boardOf } from './items/board.ts'
 import { nextView } from './items/factory.ts'
 import { NEW_WS_SRC, type Pop, type Item } from './items/pop.ts'
 import { latin, CONFIRM_DELAY, ESC_AGAIN, selAt, parentDir, pathParts } from './keys.ts'
-import { parentOf, connectedHosts, scrolls } from './nav.ts'
+import { parentOf, scrolls } from './nav.ts'
 
 const saving = new WeakSet<(v: string) => Promise<unknown>>() // a rename's save under way
 type PopKeysModel = Pick<Nav, 'cur' | 'docRef' | 'focusOn' | 'mode' | 'opener' | 'pickWs' | 'popRef' | 'setPop'>

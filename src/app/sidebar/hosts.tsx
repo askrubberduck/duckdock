@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { loadUpdates, needStatus } from '../../client/scope.ts'
-import { state } from '../../client/store.ts'
+import { connectedHosts, state } from '../../client/store.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { markCounts } from '../items/host.tsx'
@@ -61,7 +61,7 @@ export function HostSwitch({
     cut = all.indexOf(null),
     hosts = (cut < 0 ? all : all.slice(0, cut)).filter((x) => !!x && x.label.toLowerCase().includes(q.toLowerCase())),
     rest = cut < 0 ? [] : all.slice(cut + 1)
-  const up = state.hosts.filter((h) => h.connected).map((h) => h.name)
+  const up = connectedHosts()
   useEffect(() => {
     if (at) for (const h of up) void (loadUpdates({ call }, h), needStatus(call, h))
   }, [!!at, up.join(' ')])

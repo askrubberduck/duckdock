@@ -45,6 +45,7 @@ export { key, msg, wsLabel, type Key }
 export { allEvents, hasOlder, loadOlder, pinned, reach, release, turnSince } from './events.ts'
 export {
   state,
+  connectedHosts,
   outputOf,
   liveBlocks,
   type Slice,

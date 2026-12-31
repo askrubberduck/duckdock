@@ -28,7 +28,7 @@ import { defaultPick } from '../client/prs/prs.ts'
 import { keepHidden, peekStatus, useHostReads, useListReads, usePorts } from '../client/scope.ts'
 import { hostProjects } from '../client/sidebar.ts'
 import { isShell } from '../client/spaces.ts'
-import { key, marksOf, rows, waitingAfter, select, state, type Key } from '../client/store.ts'
+import { connectedHosts, key, marksOf, rows, waitingAfter, select, state, type Key } from '../client/store.ts'
 import { inTree, taskTrees, type TaskRepo } from '../client/task-folder.ts'
 import { ticketIdIn } from '../client/tickets/links.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -413,7 +413,7 @@ function App({ client }: { client: WsClient }) {
     layout,
   })
 
-  const hostNames = state.hosts.filter((h) => h.connected).map((h) => h.name)
+  const hostNames = connectedHosts()
 
   const { openEditor } = linkActs({ client })
   const { openTab, restoreTab, closeTab, openFile, pinTab, openPr, openChanges, openScreen, openEvent, patchTab } =

@@ -45,7 +45,7 @@ import { foremanIn } from '../factory/foremen.ts'
 import { othersFacts } from '../factory/line-talk.ts'
 import { agentName } from '../look.ts'
 import { labOn, peekModels, peekStatus, readHost, scope, useDomainValue } from '../scope.ts'
-import { lastActive, state } from '../store.ts'
+import { connectedHosts, lastActive, state } from '../store.ts'
 import { clock, fmtTime } from '../time.ts'
 import type { Client } from '../types.ts'
 
@@ -91,7 +91,7 @@ export function botRows(by = scope.read('hosts').by): HelperRow[] {
 // conversations).
 export function useHelpers(client: Pick<Client, 'call' | 'on'>, active = true) {
   const { call } = client,
-    live = state.hosts.filter((h) => h.connected).map((h) => h.name)
+    live = connectedHosts()
   // at midnight its dollars of the day are whole again
   const [day, setDay] = useState(() => new Date().toDateString())
   useEffect(() => {

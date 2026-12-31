@@ -9,7 +9,7 @@ import { notify, run } from '../../client/notices.ts'
 import { forgeName } from '../../client/prs/prs.ts'
 import { peekLists, peekPrs } from '../../client/scope.ts'
 import { groups, originOf, urgentChat, type Group } from '../../client/sidebar.ts'
-import { loadPrs, loadTickets, state, waits, wsLabel } from '../../client/store.ts'
+import { connectedHosts, loadPrs, loadTickets, state, waits, wsLabel } from '../../client/store.ts'
 import { setTrackers } from '../../client/tickets/links.ts'
 import type { HostState } from '../../client/types.ts'
 import {
@@ -78,7 +78,7 @@ export function Work({
   // A phone: one column at a time, picked by its chip; Needs you first.
   const phone = usePhone()
   const [col, setCol] = useState<Column>('needs')
-  const up = state.hosts.filter((h) => h.connected).map((h) => h.name)
+  const up = connectedHosts()
   const [, , reload] = useLoad(() => client.tickets.config().then(setTrackers), []) // another client's change too
   const { repos } = peekLists()
   // a host that fails usage.byBranch adds none: its items show no $

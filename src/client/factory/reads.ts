@@ -11,7 +11,7 @@ import { off } from '../domains/host.ts'
 import { groupList, kitSource } from '../kits/look.ts'
 import { useGroups, useHostGroups } from '../kits/reads.ts'
 import { readGroups, readHost, readKey, readKits, readSettings, scope, useDomainValue } from '../scope.ts'
-import { state } from '../store.ts'
+import { connectedHosts, state } from '../store.ts'
 import { FACTORY_FALLBACK_MS } from '../tickets/lane.ts'
 import type { Client } from '../types.ts'
 import { ownPolicy } from './keys.ts'
@@ -252,7 +252,7 @@ const onOf = (x: boolean | undefined): FacOn => (x === undefined ? 'auto' : x ? 
 // wip (factory.wip, its slots), read while on. A group's on and wip: its hosts' one value, else undefined (mixed); busy: its hosts' running items over total, their slots (undefined: a host without a cap). out: the hosts
 // whose on or wip is not their group's most common. null: the groups not read yet.
 export function useCapacity(client: Pick<Client, 'call' | 'on'>, on = true) {
-  const up = on ? state.hosts.filter((x) => x.connected).map((x) => x.name) : []
+  const up = on ? connectedHosts() : []
   useEffect(
     () => up.forEach((h) => void Promise.all([readSettings(client.call, h), readKits(client.call, h)]).catch(() => {})),
     [up.join()],
