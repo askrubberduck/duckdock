@@ -18,7 +18,7 @@ import {
   LOOK_MINUTES,
   LOOKED,
   SILENT,
-  talkPermission,
+  askingPermission,
   worksIn,
 } from '../../protocol.ts'
 import { asAutomationId, asHelperId, asProjectId } from '../../protocol/ids.ts'
@@ -119,7 +119,7 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
       s.title = helper.name
       for (const k of ['model', 'effort', 'fast'] as const) delete s[k]
       const { agent, model, effort, fast } = helper,
-        permission = talkPermission(helper.permission)
+        permission = askingPermission(helper.permission)
       Object.assign(s, { agent, permission, ...(model && { model }), ...(effort && { effort }), ...(fast && { fast }) })
       rowOf(host, s)
     }
@@ -139,7 +139,7 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
     if (!w) h.workspaces.push((w = workspace(rid(), p, null)))
     const s: Session = {
       ...session(rid(), x.agent, 'idle', x.name, w),
-      ...{ agentSessionId: null, helper: id, talk: true as const, permission: talkPermission(x.permission) },
+      ...{ agentSessionId: null, helper: id, talk: true as const, permission: askingPermission(x.permission) },
       ...(x.model && { model: x.model }),
     }
     h.sessions.push(s)
@@ -151,7 +151,7 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
   function bear(host: string, t: Session, x: Helper, at: Session['workspace'], title: string, readOnly?: true) {
     const s: Session = {
       ...session(rid(), x.agent, 'idle', titleOf(title), at),
-      ...{ helper: x.id, parent: t.id, permission: x.permission },
+      ...{ helper: x.id, parent: t.id, permission: askingPermission(x.permission) },
       ...(readOnly && { readOnly }),
     }
     cx.H(host).sessions.push(s)
@@ -175,6 +175,7 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
     'helper.list': (host) => ({
       bots: {},
       kits: seed.some((s) => s.host === host) ? KITS : [],
+      unpriced: [],
       today: Object.fromEntries(seed.flatMap((s) => (s.host === host ? [[s.x.id, s.today]] : []))),
       helpers: of(host)
         .map((x) => read(host, x))

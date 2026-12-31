@@ -5816,6 +5816,7 @@ export const ru: Record<keyof typeof en, string> = {
   'helper.looksNow': 'скоро осмотрится',
   'helper.looksAt': 'осмотрится в {time}',
   'helper.today': '{usd} из {max}',
+  'helper.unpriced': 'часть суммы — оценка: у хода нет цены',
   'helper.taskWorks': 'работает',
   'helper.taskWaits': 'ждёт вашего ответа',
   'helper.taskFailed': 'остановилась с ошибкой',

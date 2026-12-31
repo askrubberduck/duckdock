@@ -37,6 +37,7 @@ import {
   titleOf,
   worksIn,
   sandboxOf,
+  askingPermission,
 } from '../../protocol.ts'
 import { handoffText, transcript } from '../../protocol/handoff.ts'
 import { asSessionId } from '../../protocol/ids.ts'
@@ -582,7 +583,8 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     return { ...must(s.id), queued: b.mode !== 'on' }
   }
 
-  // A bot's task: a subchat of its talk, in the workspace that its caller made or picked, with the bot's own rights.
+  // A bot's task: a subchat of its talk, in the workspace that its caller made or picked, with the bot's own rights,
+  // but never without a question: a stranger's words can reach its prompt.
   // read: what it is for has someone else's words in it, so it changes no memory. call: it answers in that chat.
   async function bear(
     p: {
@@ -598,7 +600,8 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     },
     check?: Check,
   ): Promise<Session> {
-    const { agent, model, effort, fast, permission, id } = p.helper
+    const { agent, model, effort, fast, id } = p.helper,
+      permission = askingPermission(p.helper.permission)
     const s = await mods().api.create(
       { workspace: p.workspace, agent, model, effort, fast, permission, plan: false, helper: id, box: p.box },
       check,

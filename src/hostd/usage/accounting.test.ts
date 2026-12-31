@@ -7,7 +7,9 @@ import codexModels from '../../adapters/fixtures/codex-models.json'
 import { mapOpencodeEvent, newState } from '../../adapters/opencode-events.ts'
 import { addRequest, claudeAcc } from '../../adapters/turn-usage.ts'
 import { priceOf } from '../../lib/prices.ts'
+import { limits } from '../../node/limits.ts'
 import type { TurnUsage } from '../../protocol.ts'
+import { chargeOf } from '../factory/policy/policy.ts'
 import { enc, gen, ocBill, ocUser, stepAt } from './fixtures.ts'
 import { parseAgy, parseOpencode } from './scan.ts'
 
@@ -214,6 +216,13 @@ test.each<[string, () => number | null, number]>([
     8,
   ],
   ['a claude web search adds $0.01', () => priceOf('claude-opus-5-5', t(0, 0), undefined, { webSearches: 3 }), 0.03],
+  // else a bot or a task on such a model passes its limit
+  [
+    'a limit counts a model without a price at the top one',
+    () => chargeOf({ usage: [{ model: 'x', tokens: t(1e6, 0) }] }),
+    10,
+  ],
+  ['a limit counts a turn that reports nothing', () => chargeOf({}), limits.blindTurnUsd],
   ["a long request's 1-hour writes pay the long tier's 2× input ($0.50)", long1h, 0.2],
 ])('price: %s', (_, price, usd) => expect(price()!).toBeCloseTo(usd, 10))
 

@@ -23,6 +23,7 @@ import {
   mailOf,
   lookText,
   mayLines,
+  permissionOf,
   nameTaken,
   type Offer,
   offerNote,
@@ -203,7 +204,7 @@ function change({ host, x }: HelperRow, m: HelperModel, a: HelperActions) {
         label: t('common.permission'),
         act: () =>
           a.setPop({
-            ...{ k: 'choose', text: t(`helper.perm.${x.permission}`), at: a.clock(), up: p ?? undefined },
+            ...{ k: 'choose', text: t(`helper.perm.${permissionOf(host, x)}`), at: a.clock(), up: p ?? undefined },
             ...numbered(PERMISSIONS.map((k) => ({ label: t(`perm.${k}`), act: () => put({ permission: k }) }))),
           }),
       },
@@ -301,7 +302,7 @@ function sheet(r: HelperRow, m: HelperModel, a: HelperActions, text: (s: string,
         ]
       : []),
     heading(t('helper.may')),
-    ...mayLines(host, x, r.today).flatMap(fact),
+    ...mayLines(host, x, r).flatMap(fact),
     ...(mail
       ? [
           heading(t('helper.mail')),

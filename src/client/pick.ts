@@ -10,7 +10,7 @@ import {
   type SessionEvent,
 } from '../protocol.ts'
 import { otherAgent, type Slot } from './agents/models.ts'
-import { botRows, helperAt, putHelper } from './bots/helpers.ts'
+import { botRows, helperAt, permissionOf, putHelper } from './bots/helpers.ts'
 import type { Call } from './move.ts'
 import type { HostState } from './types.ts'
 
@@ -29,9 +29,11 @@ export async function configure(call: Call, host: string, s: Session, p: Choice)
 }
 
 // The rights that a chat's field shows. In a bot's conversation they are the bot's own, which a pick there changes and
-// its tasks take: the conversation itself never works without asking (talkPermission).
-export const permissionShown = (host: string, s: Session) =>
-  (s.talk && helperAt(botRows(), host, s.helper)?.x.permission) || s.permission
+// its tasks take.
+export function permissionShown(host: string, s: Session) {
+  const x = s.talk && helperAt(botRows(), host, s.helper)?.x
+  return x ? permissionOf(host, x) : s.permission
+}
 
 // Picking s in a chat (configure).
 const switchBy = (c: Pick<Session, 'agent'>, s: Slot) => ({

@@ -25,6 +25,7 @@ import type {
 } from '../../protocol.ts'
 import {
   actsAs,
+  askingPermission,
   BOTS,
   callsBots,
   defaultPermissionOf,
@@ -49,7 +50,7 @@ import { connectedHosts, lastActive, state } from '../store.ts'
 import { clock, fmtTime } from '../time.ts'
 import type { Client } from '../types.ts'
 
-// today: dollars that its chats cost since midnight. kit: the kit's file that it is from, as it is now. mail: the
+// today: dollars that its chats cost since midnight; unpriced: some of them had no price, counted at the top one. kit: the kit's file that it is from, as it is now. mail: the
 // messengers of its host. state: none from a host before 0.17.0, whose bots have no conversation. talk: its
 // conversation; tasks: the live ones, the oldest first.
 export type HelperRow = {
@@ -57,6 +58,7 @@ export type HelperRow = {
   up: boolean
   x: Helper
   today: number
+  unpriced?: boolean
   kit?: KitHelper
   mail: readonly Bot[]
   state?: HelperState
@@ -76,7 +78,7 @@ export function botRows(by = scope.read('hosts').by): HelperRow[] {
         const own = v!.state?.[x.id],
           talk = own?.talk && sessions.find((s) => s.id === own.talk)
         return {
-          ...{ host, up, x, today: v!.today[x.id] ?? 0 },
+          ...{ host, up, x, today: v!.today[x.id] ?? 0, unpriced: v!.unpriced?.includes(x.id) },
           kit: v!.kits.find((k) => isFrom(x, k)),
           mail: by[host]?.reads.bots?.v?.bots ?? [],
           state: own,
@@ -223,6 +225,9 @@ export const setAdvice = ({ kinds: _, ...x }: Helper, on: boolean): Helper => ({
   ...(on && { kinds: [...ADVICE_KINDS] }),
 })
 
+// The rights that a bot works with. before 0.18.1: a host's tasks took bypass as it is.
+export const permissionOf = (host: string, x: Pick<Helper, 'permission'>) =>
+  scope.read('hosts').by[host]?.reads.helpers?.v?.unpriced ? askingPermission(x.permission) : x.permission
 const usd = (n: number) => `$${n.toFixed(2).replace(/\.00$/, '')}`
 export const helperTask = (x: Pick<Helper, 'prompt'>) => (hasJob(x) ? x.prompt.trim().split('\n')[0]! : '')
 const whereText = (host: string, x: Pick<Helper, 'projects'>) =>
@@ -231,24 +236,27 @@ const whereText = (host: string, x: Pick<Helper, 'projects'>) =>
         .map((p) => p.name)
         .join(', ') || t('helper.nowhereShort')
     : t('helper.everywhere')
-export const spentText = ({ x, today }: Pick<HelperRow, 'x' | 'today'>) =>
-  x.maxUsd === undefined ? usd(today) : t('helper.today', { usd: usd(today), max: usd(x.maxUsd) })
-// What it may do, a line each: the panel's and the card's of a change.
-export function mayLines(host: string, x: Helper, today?: number): [label: string, value: string][] {
+export const spentText = ({ x, today, unpriced }: Pick<HelperRow, 'x' | 'today' | 'unpriced'>) =>
+  [
+    x.maxUsd === undefined ? usd(today) : t('helper.today', { usd: usd(today), max: usd(x.maxUsd) }),
+    unpriced && t('helper.unpriced'),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+// What it may do, a line each: the panel's, with what its day cost (r), and the card's of a change.
+export function mayLines(host: string, x: Helper, r?: HelperRow): [label: string, value: string][] {
   const slot = slotOf(x)
   return [
     [t('helper.where'), whereText(host, x)],
-    [t('helper.commands'), t(`helper.perm.${x.permission}`)],
+    [t('helper.commands'), t(`helper.perm.${permissionOf(host, x)}`)],
     [t('helper.model'), slot.model ? modelLabel(slot, peekModels(host, x.agent)?.models) : agentName(x.agent)],
     [
       t('helper.day'),
-      x.maxUsd === undefined
-        ? today
-          ? usd(today)
-          : t('helper.noMax')
-        : today === undefined
-          ? t('helper.max', { max: usd(x.maxUsd) })
-          : t('helper.today', { usd: usd(today), max: usd(x.maxUsd) }),
+      r && (r.today || x.maxUsd !== undefined)
+        ? spentText(r)
+        : x.maxUsd === undefined
+          ? t('helper.noMax')
+          : t('helper.max', { max: usd(x.maxUsd) }),
     ],
   ]
 }
@@ -309,7 +317,7 @@ export const askTitle = (ask: HelperAsk) =>
         : t('helper.changeAsk')
 // Where it works, and whether it asks about commands there.
 export const boundsText = (host: string, x: Helper) =>
-  `${x.projects ? whereText(host, x) : t('helper.f.all')} · ${t('helper.commands')}: ${t(`helper.perm.${x.permission}`)}`
+  `${x.projects ? whereText(host, x) : t('helper.f.all')} · ${t('helper.commands')}: ${t(`helper.perm.${permissionOf(host, x)}`)}`
 // The card of a new bot: its job, what it will do, what it asks about, and where, for how much and with which rights.
 export function firstCard({ host, state: s }: HelperRow, ask: HelperAsk) {
   const y = ask.helper,

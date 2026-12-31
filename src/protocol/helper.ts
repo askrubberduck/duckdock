@@ -107,9 +107,9 @@ export const LOOKED = 'You looked around by yourself.'
 // A bot's answer to news that needs no words: the clients and the messengers show nothing.
 export const SILENT = 'NOTHING_TO_SAY'
 export const isSilent = (text: string) => text.trim() === SILENT
-// The rights of a bot's conversation, which reads words of others and has the human's services: never without a
-// question. Its tasks have the bot's own.
-export const talkPermission = (p: Helper['permission']): Helper['permission'] => (p === 'bypass' ? 'auto' : p)
+// The rights of a bot's conversation and of its tasks: they read words of others and have the human's services, so they
+// never work without a question.
+export const askingPermission = (p: Helper['permission']): Helper['permission'] => (p === 'bypass' ? 'auto' : p)
 // None named: every project.
 export const worksIn = (x: Pick<Helper, 'projects'>, project: ProjectId) => x.projects?.includes(project) ?? true
 // Throws unless the host may keep x beside the others in all. here: the host has the project.

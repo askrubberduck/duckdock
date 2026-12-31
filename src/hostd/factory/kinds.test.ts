@@ -122,7 +122,7 @@ describe('a document kind', () => {
         token: i.token,
         criteria: ids(i.sends[round - 1]!).map((id) => ({ id, pass: pass || id !== 'c1', evidence: 'read it' })),
       })
-      i.emits.at(-1)!({ type: 'turn_complete' })
+      i.emits.at(-1)!({ type: 'turn_complete', costUsd: 0 })
       return i
     }
     // The repo mapped to Linear, synced here, the project trusted.
@@ -151,7 +151,7 @@ describe('a document kind', () => {
       token: i.token,
       criteria: ids(i.sends[0]!).map((id) => ({ id, pass: true, evidence: 'read it' })),
     })
-    i.emits.at(-1)!({ type: 'turn_complete' })
+    i.emits.at(-1)!({ type: 'turn_complete', costUsd: 0 })
     const d = await reach('ENG-1', 'accept')
     expect([d.kind, d.result]).toEqual(['research', DOC])
     expect((await c.call<WorkspaceStatus>('workspace.status', { id: d.workspace! })).ahead).toBe(0) // no commits
@@ -177,14 +177,8 @@ describe('a document kind', () => {
       reason: 'by the human',
     })
     const { log } = await c2.call<{ log: { key: string; to: string }[] }>('factory.list', {})
-    expect(log.filter((l) => l.key === 'ENG-1').map((l) => l.to)).toEqual([
-      'proposed',
-      'queued',
-      'build',
-      'review',
-      'accept',
-      'accepted',
-    ])
+    const went = log.filter((l) => l.key === 'ENG-1').map((l) => l.to)
+    expect(went.join(' ')).toBe('proposed queued build review accept accepted')
     expect(ghCalls().filter((l) => l.startsWith('pr '))).toEqual([])
     const [m] = await c2.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
     expect(m!.kinds).toEqual([{ kind: 'research', accepted: 1, rejected: 0, escaped: 0, usdPerAccepted: 0.5 }])
@@ -214,11 +208,7 @@ describe('a document kind', () => {
     expect((await item('ENG-1')).result).toBe(DOC)
     // the tool: listed in a document kind's builder chat alone
     const env = (t: string) => envs.find((e) => e.DUCKDOCK_MCP_TOKEN === t)!
-    expect([env(token).DUCKDOCK_MCP_DOC, env(code).DUCKDOCK_MCP_DOC, env(i).DUCKDOCK_MCP_DOC]).toEqual([
-      '1',
-      undefined,
-      undefined,
-    ])
+    expect([token, code, i].map((x) => env(x).DUCKDOCK_MCP_DOC)).toEqual(['1', undefined, undefined])
     const { listed } = await import('../../mcp/mcp.ts')
     const names = (reviewer = false, builder = false, doc = false) =>
       listed({ write: true, tickets: true, reviewer, builder, doc })
@@ -303,9 +293,8 @@ describe('a document kind', () => {
     // its own criteria, not the task's
     const own = acceptanceOf(r.prompt)
     expect([own.length > 0, own.some((x) => x.includes('the router no longer reads cookies'))]).toEqual([true, false])
-    expect((await l.list()).log.filter((x) => x.key === 'FP-2').map((x) => `${x.from} ${x.to} ${x.reason}`)).toEqual([
-      'null queued research for FP-1',
-    ])
+    const moves = (await l.list()).log.filter((x) => x.key === 'FP-2').map((x) => `${x.from} ${x.to} ${x.reason}`)
+    expect(moves).toEqual(['null queued research for FP-1'])
     expect(await gate('FP-1', 'go', { kind: 'code' })).toMatchObject({ state: 'queued', kind: 'code' }) // the human sets the kind
   }, 30_000)
 
@@ -492,7 +481,7 @@ describe('the route', () => {
       token: i.token,
       criteria: ids(i.sends[0]!).map((id) => ({ id, pass: true, evidence: 'read it' })),
     })
-    i.emits.at(-1)!({ type: 'turn_complete' })
+    i.emits.at(-1)!({ type: 'turn_complete', costUsd: 0 })
     expect(await reach('ENG-1', 'accept')).toMatchObject({ kind: 'security-review' })
     await act(c, p.id, 'ENG-1', { do: 'choose', outcome: 'accept' })
     const [m] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
@@ -754,7 +743,7 @@ describe('causes', () => {
       })),
       notes: '',
     })
-    i.emits.at(-1)!({ type: 'turn_complete' })
+    i.emits.at(-1)!({ type: 'turn_complete', costUsd: 0 })
   }
   const seen = async (l: Line) =>
     (await l.c.call<FactoryCauseSeen[]>('factory.causes', { project: l.p.id })).map((c) => [
@@ -811,10 +800,7 @@ describe('causes', () => {
       was: null,
       trail: { before: ['cause', 'cause'], after: null },
     })
-    expect(c.fails.map((f) => [f.key, f.title])).toEqual([
-      ['ENG-1', 'fix the login redirect'],
-      ['ENG-2', 'fix the logout'],
-    ])
+    expect(c.fails.map((f) => `${f.key} ${f.title}`)).toEqual(['ENG-1 fix the login redirect', 'ENG-2 fix the logout'])
     expect(JSON.stringify([c, bodies.map((b) => b.text), failures(l)])).not.toContain(SECRET)
     expect(await seen(l)).toEqual([['asks', null, 2]])
     // the yes is on the text that they read; the line halted, so the task stays where the yes put it

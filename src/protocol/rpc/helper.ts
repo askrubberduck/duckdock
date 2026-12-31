@@ -8,10 +8,12 @@ import type { Session } from '../session.ts'
 // memory: notes.*, with the owner kind helper.
 export interface HelperMethods {
   // by name; today: what its chats cost since midnight; kits: those that the kits here offer, enabled or not;
+  // unpriced: the bots whose day has a turn without a price, counted at the top one; absent before 0.18.1.
   // bots: before 0.17.0, the chats that were a talk in a messenger; now empty. state: absent from a host before 0.17.0
   'helper.list': {
     helpers: Helper[]
     today: Record<HelperId, number>
+    unpriced?: HelperId[]
     kits: KitHelper[]
     bots: Record<SessionId, BotKind>
     state?: Record<HelperId, HelperState>

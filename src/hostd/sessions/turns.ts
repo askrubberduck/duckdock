@@ -53,7 +53,7 @@ import { FORKED_EARLIER, forkedEarlier, handoffText, unfenced, writers } from '.
 import { MAX_SEND } from '../../schema/params/params.ts'
 import type { PermissionRule } from '../../schema/settings.ts'
 import { BOT_RID, isRunRid } from '../automation/chats.ts'
-import { chargeOf } from '../factory/policy/policy.ts'
+import { chargeOf, unpriced } from '../factory/policy/policy.ts'
 import { gitReads } from '../git-line.ts'
 import { termVerdict } from '../term-rules.ts'
 import { recordUsage, settleAccount } from '../usage/usage.ts'
@@ -702,6 +702,12 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const began = db.lastEvent(id, 'turn_start', before)?.seq ?? 0
     return db.events(id, began, undefined, before).findLast((e) => REPLY.has(e.type))?.type === 'error'
   }
+  // No model worked for it: its provider refused it. A limit counts nothing then (chargeOf).
+  const turnRefused = (id: SessionId) =>
+    (!!live(id).limitHit || turnFailed(id))
+    && !db
+      .events(id, db.lastEvent(id, 'turn_start')?.seq ?? 0)
+      .some((e) => e.type === 'assistant_text' || e.type === 'tool_call')
   async function endTurn(id: SessionId, completed?: Extract<AdapterEvent, { type: 'turn_complete' }>) {
     const { costUsd, model, usage: use, proposal, native } = completed ?? {}
     const l = live(id)
@@ -735,7 +741,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       rows,
     )
     const payer = s.helper ?? (s.parent && db.sessionOpts(s.parent).helper)
-    if (payer) cx.helpers.paid(payer, chargeOf({ costUsd, usage: use }))
+    const refused = costUsd === undefined && !use?.length && turnRefused(id),
+      cost = { costUsd: refused ? 0 : costUsd, usage: use }
+    if (payer) cx.helpers.paid(payer, chargeOf(cost), unpriced(cost))
     // Keep warm: a completed turn's cache lasts an hour if any of it was written so, else five minutes; none after a
     // turn cut short (a stop, an exit, a usage limit)
     l.warm =
@@ -779,7 +787,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     append(id, {
       type: 'turn_end',
       turn,
-      costUsd,
+      costUsd: refused ? 0 : costUsd,
       diffstat,
       model,
       ...(use?.length && { usage: use }),
