@@ -136,17 +136,17 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
   }
   // A working item whose builder chat the line owes an act: gone, or idle with a turn no trigger judged (a lost one,
   // R1; a restart's) or with no brief yet (a restart before its send). judgeNow acts once: its judged mark (I4).
-  const owed = (r: ItemRow) => {
+  const owed = (r: ItemRow, now: number) => {
     const s = chat(r)
     if (!s) return true
-    if (s.status !== 'idle' || mods().bgWaits(s.id)) return false
+    if (s.status !== 'idle' || mods().bgWaits(s.id, now)) return false
     const judged = bindings.of(r, 'builder')?.judged ?? 0,
       user = db.lastEvent(s.id, 'user')?.seq ?? 0
     return !user || bindings.lastTurn(s.id) > judged || user < judged // user < judged: a claim cut short
   }
   // An item at its build that nothing holds, nobody works on and the tick has no act for: no event is left to move it, so
   // it goes to the human. Its last message may still begin its turn.
-  const lost = (r: ItemRow) => {
+  const lost = (r: ItemRow, now: number) => {
     const s = chat(r)
     return (
       placeOf(r) === 'build'
@@ -154,8 +154,8 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
       && settled(s.status) // released: the human has it
       && !busy.has(`${r.project}\n${r.key}`)
       && !halted(r.project)
-      && !mods().bgWaits(s.id)
-      && Date.now() - (db.lastEvent(s.id, 'user')?.ts ?? 0) >= limits.factoryTurnMs
+      && !mods().bgWaits(s.id, now)
+      && now - (db.lastEvent(s.id, 'user')?.ts ?? 0) >= limits.factoryTurnMs
       && !mods().lightView(r).waits.length
     )
   }
@@ -176,13 +176,15 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     for (const r of items) {
       if (late(r)) continue
       mods().watch(r)
-      const act = tickOf(r, () => owed(r), Date.now())
+      // One now for both: a grace over between two reads of the clock is not owed yet and lost already.
+      const now = Date.now(),
+        act = tickOf(r, () => owed(r, now), now)
       if (act === 'step') void serial(r, () => step(r))
       else if (act === 'start') void mods().start(r)
       else if (act === 'judge') void serial(r, () => mods().judgeNow(r))
       else if (act === 'resume') void mods().resume(r)
       else if (act === 'file') void mods().file(r)
-      else if (lost(r)) hold(r, because('stuck', {}))
+      else if (lost(r, now)) hold(r, because('stuck', {}))
     }
     // after moves on with each pick, even one whose start bails (its provider out after all): the next project's turn.
     for (const r of picks(items, busy, canStart(), (p) => config(p)?.wip ?? 0, db.settings('host').factory?.wip, after))

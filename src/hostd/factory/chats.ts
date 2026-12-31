@@ -258,9 +258,9 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     },
     // Its background tasks run, or ended just now with no turn's end since: the turn that their end starts may still
     // show (claude says turn_started at the model's first answer).
-    bgWaits: (id: SessionId) => {
+    bgWaits: (id: SessionId, now: number) => {
       const since = quiet.get(id)
-      return !!since && since + limits.factoryTurnMs > Date.now() && (db.lastEvent(id, 'turn_end')?.ts ?? 0) <= since
+      return !!since && since + limits.factoryTurnMs > now && (db.lastEvent(id, 'turn_end')?.ts ?? 0) <= since
     },
     watch,
     workChat,
