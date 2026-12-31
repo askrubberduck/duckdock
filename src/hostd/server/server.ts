@@ -140,6 +140,7 @@ import { settlePending } from '../usage/usage.ts'
 import { botHandlers } from './bot.ts'
 import { factoryHandlers } from './factory.ts'
 import { folderHandlers } from './folders.ts'
+import { gitHandlers } from './git-run.ts'
 import { hostHandlers } from './host.ts'
 import { boardHandlers, hubHandlers } from './hub.ts'
 import { kitsHandlers } from './kits.ts'
@@ -1374,6 +1375,16 @@ export async function startServer(
       reads: (s) => readsOnly(db.sessionOpts(s.id)),
       clean: (s, x) => redact(x, sessions.liveSecrets(s.id) ?? {}),
       ask: (s, tool, input) => sessions.hostAsk(s.id, `mcp__duckdock__${tool}`, input),
+    }),
+    ...gitHandlers({
+      caller: (t) => db.get(sessions.chatCaller(t))!,
+      sandboxed: (s) => !!sessions.boxed(s)?.sandbox,
+      reads: (s) => readsOnly(db.sessionOpts(s.id)),
+      rules: (s) => settings.commandRules(s.workspace.projectId),
+      ask: (s, input) => sessions.hostAsk(s.id, 'mcp__duckdock__git_run', input),
+      parts: (s) => sessions.partsOf(s.workspace),
+      env: (s) => settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id)).env ?? {},
+      clean: (s, x) => redact(x, sessions.liveSecrets(s.id) ?? {}),
     }),
     ...termHandlers({
       agents: settings.termAgents,

@@ -61,6 +61,7 @@ const bad: Partial<Record<Method, [object, string]>> = {
   'heavy.start': [{ token, name: 'bun', args: [], cwd: 'x', env: {} }, 'cwd must be an absolute path'],
   'heavy.end': [{ token, id: 'x', code: 'x', ms: 1 }, 'code must be '],
   'box.run': [{ token, command: '' }, 'command must be 1 to 100000 characters'],
+  'git.run': [{ token, command: '' }, 'command must be 1 to 100000 characters'],
   'factory.propose': [{ token, title: 'a\nb', prompt: 'p' }, 'title must be one line of 1 to 200 characters'],
   'factory.result': [{ token, text: '' }, 'text must be 1 to 100000 characters'],
   'factory.already': [{ token, ref: '', evidence: 'x' }, 'ref must be 1 to'],

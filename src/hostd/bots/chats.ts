@@ -31,6 +31,7 @@ import {
   keepPick,
   LOOK_MINUTES,
   worksIn,
+  sandboxOf,
 } from '../../protocol.ts'
 import { asAutomationId } from '../../protocol/ids.ts'
 import { wakes } from '../../schema/params/helper.ts'
@@ -392,7 +393,10 @@ export function createBotChats(o: {
       const w = await placeIn(p, title)
       try {
         const helper = starts(s, x, p) // the worktree's setup took a while
-        const task = await sessions.bear({ talk: t, workspace: w.id, helper, title, text: prompt }, o.checkModel)
+        const task = await sessions.bear(
+          { talk: t, workspace: w.id, helper, title, text: prompt, ...sandboxOf(s.box) },
+          o.checkModel,
+        )
         o.did(x.id, 'task', task, '')
         return task
       } catch (e) {

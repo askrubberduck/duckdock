@@ -231,6 +231,7 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
             source={at.host.name}
             pick={m.box}
             set={a.setBox}
+            agent={pickSel.agent}
             projects={m.projects}
           />
         </>

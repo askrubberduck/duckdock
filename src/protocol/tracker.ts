@@ -31,6 +31,9 @@ export interface TicketBefore {
 }
 // A duckdock MCP tool's own name (ticket_edit) as each agent names it: claude mcp__duckdock__x, codex duckdock.x,
 // opencode duckdock_x; undefined: no duckdock tool.
+// What an agent in a sandbox has for a shell. hostd bounds them for a chat that only reads (hostd/sessions/box.ts,
+// hostd/server/git-run.ts).
+export const BOX_TOOLS = ['box_run', 'git_run'] as const
 export const bareToolName = (name: string) => /^(?:mcp__duckdock__|duckdock[._])(\w+)$/.exec(name)?.[1]
 export const canAutoAnswerApproval = (ask: { tool: string; input: unknown; human?: true; hidden?: number }) =>
   !ask.human && planOf(ask) === undefined && bareToolName(ask.tool) !== 'ticket_edit'

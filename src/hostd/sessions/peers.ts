@@ -36,6 +36,7 @@ import {
   shelved,
   titleOf,
   worksIn,
+  sandboxOf,
 } from '../../protocol.ts'
 import { handoffText, transcript } from '../../protocol/handoff.ts'
 import { asSessionId } from '../../protocol/ids.ts'
@@ -400,7 +401,9 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     ])
     return { out, author: { agent: from.agent, ...(ran && { model: ran }) } }
   }
-  const agentsOn = () => AGENTS.filter(settings.agentOn)
+  // The agents that from may start: in a sandbox, those that work in one (agents.ts boxCheck).
+  const agentsOn = (from: Session) =>
+    AGENTS.filter((a) => settings.agentOn(a) && (!db.sessionOpts(from.id).box?.sandbox || traitsOf(a).shellOff))
   const starting = new Map<string, number>() // caller -> its session.start calls under way
   // What a chat runs against its bounds' max: its subchats not archived, its session.start calls under way and, while
   // hostd checks them, its agent's own subagents that run (but: the start being checked).
@@ -540,6 +543,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
           ...(pick.model !== undefined && { model: pick.model }),
           ...(pick.effort !== undefined && { effort: pick.effort }),
           ...(pick.fast && { fast: true }),
+          ...sandboxOf(db.sessionOpts(from.id).box),
         },
         check,
         {
@@ -639,6 +643,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
             ...{ talk: p.talk, workspace: at.workspace.id, helper: x, title: at.title, readOnly: true },
             text: `The human called you in the chat above and wrote:\n\n${text}\n\nAnswer them: your last message goes into that chat as yours. You only read here. For work that changes files or takes long, start a task with bot_task and say so.\n\n${history}`,
             call: { chat: at.id, id },
+            ...sandboxOf(db.sessionOpts(at.id).box),
           },
           check,
         )
@@ -713,7 +718,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       const from = must(chatCaller(p.token))
       promptOf(p.prompt)
       const b = boundsOf(from),
-        on = agentsOn()
+        on = agentsOn(from)
       if ((p.history || p.as !== undefined) && !settings.nativeOn(from.workspace.projectId))
         throw new HostError('refused', LAB_OFF)
       const own = p.as === undefined ? undefined : ownAgent(from, p.as)
@@ -783,7 +788,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       const { model, effort, fast } = db.sessionOpts(c.id),
         pick = spawnPick(b, { agent: c.agent, model, effort, ...(fast && { fast }) })
       if (!pick || pick.model !== model || pick.effort !== effort || !settings.agentOn(c.agent))
-        throw new HostError('refused', `not one the human lets chats start: ${spawnText(b, agentsOn()) || 'none'}`)
+        throw new HostError('refused', `not one the human lets chats start: ${spawnText(b, agentsOn(from)) || 'none'}`)
       if (!c.readOnly && (!b.write || planning(from) || from.readOnly || c.permission !== from.permission))
         throw new HostError('refused', 'this chat may not drive a subchat that writes, or one with other rights')
       inBudget(b, from.id)
@@ -814,7 +819,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
         full = settings.spawnOf(from.workspace.projectId),
         rows = settings.tasksOf(from.workspace.projectId),
         runs = runsOf(from, gone),
-        on = agentsOn()
+        on = agentsOn(from)
       const agents = await Promise.all(
         on.map(async (agent) => ({
           agent,

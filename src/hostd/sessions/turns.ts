@@ -52,6 +52,7 @@ import { FORKED_EARLIER, forkedEarlier, handoffText, unfenced, writers } from '.
 import { MAX_SEND } from '../../schema/params/params.ts'
 import { BOT_RID, isRunRid } from '../automation/chats.ts'
 import { chargeOf } from '../factory/policy/policy.ts'
+import { gitReads } from '../git-line.ts'
 import { termVerdict } from '../term-rules.ts'
 import { recordUsage, settleAccount } from '../usage/usage.ts'
 import { createAgent } from './agent.ts'
@@ -489,11 +490,12 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       }
       if (q?.closed) return closedEarly(id, l, e, q.closed.allowed)
       const ours = canAutoAnswerApproval(e)
-      const typing = bareToolName(e.tool) === 'term_send',
+      const own = bareToolName(e.tool),
         rules = ours ? settings.commandRules(must(id).workspace.projectId) : []
-      const v = typing ? termVerdict(rules, e.input) : decide(rules, e.tool, e.input)
-      // hostd itself refuses this send or asks the human, in every permission mode (server/term.ts)
-      if (typing && v && v.decision !== 'allow') return void l.adapter?.then((a) => a.approve(e.id, 'allow'))
+      const v = own === 'term_send' ? termVerdict(rules, e.input) : decide(rules, e.tool, e.input)
+      // hostd itself refuses this call or asks the human, in every permission mode (server/term.ts, server/git-run.ts)
+      if ((own === 'term_send' || own === 'git_run') && v && v.decision !== 'allow')
+        return void l.adapter?.then((a) => a.approve(e.id, 'allow'))
       if (v && v.decision !== 'ask') {
         const rule = ruleText(v.rule),
           d = v.decision
@@ -508,8 +510,14 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         })
         return void l.adapter?.then((a) => a.approve(e.id, d, d === 'deny' ? denial(v.rule) : undefined))
       }
-      // Nothing to ask the human in a sandbox: what take writes is refused in a chat that asks (sessions/box.ts).
-      if (ours && !v && IN_BOX.has(bareToolName(e.tool) ?? '') && mods().boxFor(must(id))?.sandbox)
+      // Nothing to ask the human in a sandbox: what take writes is refused in a chat that asks (sessions/box.ts), and
+      // git_run only reads.
+      if (
+        ours
+        && !v
+        && (IN_BOX.has(own ?? '') || (own === 'git_run' && gitReads(e.input)))
+        && mods().boxFor(must(id))?.sandbox
+      )
         return void l.adapter?.then((a) => a.approve(e.id, 'allow'))
       // An auto chat's reviewer answers what no rule matched (sessions/approval-review.ts): a rule's ask is the human's. The ask
       // stays out of the log till it does, then its allow or deny goes there with the call, its ask (or none in time)
@@ -765,6 +773,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
           }
         })
     }
+    // awaited: a queued message waits for this end, so the next agent starts after this one stopped (Codex's shared
+    // server keeps a thread's old tools while it is subscribed)
+    await dropShell(id).catch(() => {}) // hostd stopping: the db gone
   }
 
   // Session.plan: as the agent leaves it, or an approved dead plan (deadApprove).
@@ -810,6 +821,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     warmChat,
     nameAgent,
     retrust,
+    dropShell,
     secretsNow,
     trustMoved,
     dropHook,

@@ -429,6 +429,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       return {}
     },
     'box.run': noAgents,
+    'git.run': noAgents,
     'pool.explain': (host, p) => ({
       cmd: p.command,
       heavy: true,

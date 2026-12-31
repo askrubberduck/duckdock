@@ -5,6 +5,7 @@ import { words } from '../lib/shell-words.ts'
 import { exitOf, quiet, runFile } from '../node/proc.ts'
 import {
   isV1,
+  BOX_TOOLS,
   MCP_UNASKED,
   NEEDS_V2,
   type Adapter,
@@ -65,14 +66,28 @@ interface OpencodeRule {
   resource: string
   effect: 'allow' | 'ask' | 'deny'
 }
-export function opencodeRules(p: PermissionMode, readOnly = false): OpencodeRule[] {
+// What of opencode's own runs no command on the host.
+const OWN_ACTIONS = [
+  ...['read', 'edit', 'glob', 'grep', 'external_directory', 'webfetch', 'websearch'],
+  ...['skill', 'question', 'todowrite', 'doom_loop'],
+]
+// noShell: the names of the MCP servers that the chat keeps (AdapterStart.noShell). The rest is denied, as it may run a
+// command on the host: the shell, a sub-agent (its own agent's rules hold for it), other servers' and plugins' tools.
+export function opencodeRules(p: PermissionMode, readOnly = false, noShell?: string[]): OpencodeRule[] {
   const r = (action: string, effect: OpencodeRule['effect']): OpencodeRule => ({ action, resource: '*', effect })
-  if (p === 'bypass' && !readOnly) return [r('*', 'allow')]
+  const all = p === 'bypass' && !readOnly,
+    other = all ? 'allow' : readOnly ? 'deny' : 'ask'
+  const base = noShell
+    ? [r('*', 'deny'), ...[...OWN_ACTIONS, ...['duckdock', ...noShell].map((n) => `${n}_*`)].map((x) => r(x, other))]
+    : [r('*', other)]
+  if (all) return base
+  // read-only without a shell: hostd bounds these for such a chat
+  const box = readOnly && noShell ? BOX_TOOLS : []
   // duckdock_<tool>: how opencode names the duckdock MCP server's tools as permission actions (every MCP call asks).
   // question: the question tool's own form is the ask.
   return [
-    r('*', readOnly ? 'deny' : 'ask'),
-    ...['read', 'glob', 'grep', 'skill', 'question', ...MCP_UNASKED.map((t) => `duckdock_${t}`)].map((x) =>
+    ...base,
+    ...['read', 'glob', 'grep', 'skill', 'question', ...[...MCP_UNASKED, ...box].map((t) => `duckdock_${t}`)].map((x) =>
       r(x, 'allow'),
     ),
     r('subagent', 'deny'),
@@ -490,7 +505,8 @@ async function start(from: AdapterStart): Promise<Adapter> {
   let stopped = false
   const st = newState()
   const pending = new Map<string, Extract<OcEvent, { type: 'permission.asked' }>['data']>() // permission id -> the permission request
-  const rules = () => opencodeRules(opts.permission, opts.readOnly)
+  const kept = opts.noShell ? Object.keys(opts.servers ?? {}) : undefined
+  const rules = () => opencodeRules(opts.permission, opts.readOnly, kept)
   // "always" and "never" answers, never sent to opencode (it would store them in the session's rules, kept past a stop
   // and seen by a native resume): this adapter answers matching asks "once" or "reject" itself, until it stops.
   const grants: Grant[] = []
@@ -549,8 +565,10 @@ async function start(from: AdapterStart): Promise<Adapter> {
       pending.set(q.id, q)
       const save = q.save?.length ? q.save : (q.resources ?? [])
       const always = save.length ? `${q.action} matching ${save.join(', ')} until this chat's agent stops` : undefined
-      // duckdock's ticket_edit and term_send: the call's own arguments (the permission carries none), for hostd's read
-      const args = /^duckdock_(ticket_edit|term_send)$/.test(q.action) ? st.inputs?.get(q.source?.id ?? '') : undefined
+      // duckdock's ticket_edit, term_send and git_run: the call's own arguments (the permission carries none), for hostd's read
+      const args = /^duckdock_(ticket_edit|term_send|git_run)$/.test(q.action)
+        ? st.inputs?.get(q.source?.id ?? '')
+        : undefined
       const prefix = q.action === 'shell' ? shellPrefix(q.save) : undefined
       return opts.emit({
         type: 'approval_request',
@@ -863,7 +881,7 @@ async function start(from: AdapterStart): Promise<Adapter> {
       }
       agent = next
       if (!c.permission || c.permission === opts.permission) return
-      const permissions = opencodeRules(c.permission, opts.readOnly)
+      const permissions = opencodeRules(c.permission, opts.readOnly, kept)
       await api('PATCH', `/api/session/${st.sid}`, { permissions })
       opts.permission = c.permission
     },

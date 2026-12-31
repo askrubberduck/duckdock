@@ -17,8 +17,15 @@ While it is on, your hosts are one [pool](#the-pool), and a new chat uses it.
 The menu offers another host by its name only if the chat uses it already.
 An automation can still name one.
 
-The agent, its keys and git stay on the chat's host. Only the commands that the agent runs with its `box_run` tool go to
-the container. Each agent has this tool. It gets the tool, or loses it, before its next turn. Claude Code and Codex wait
+The agent, its keys and git stay on the chat's host. The commands that the agent runs with its `box_run` tool go to
+the container. In a sandbox the agent has no shell of its own on the host. It uses the `git_run` tool for `git`, `gh` and
+`glab`, and the hooks of the repository do not run there. The MCP servers from the agent's own settings are off, because
+one of them can run commands on the host. The servers from duckdock's settings stay. Claude Code and opencode
+do not load the project's own settings and hooks. If you turn the sandbox on while the agent has background tasks, they end
+before its next turn. Claude Code, Codex and opencode work
+in a sandbox. duckdock cannot turn off the shell of the other agents, so it refuses them there.
+
+Each agent has the `box_run` tool. It gets the tool, or loses it, before its next turn. Claude Code and Codex wait
 for the command's end. The other agents get an answer within 40 seconds, and ask again while the command runs. Another host
 gives its processor, memory and disk. A command never uses the network of that host. Only the
 making of an image does, and only for public base images and packages.

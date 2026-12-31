@@ -77,6 +77,7 @@ export const AGENT_METHODS = [
   'artifact.reply',
   'url.ask',
   'box.run',
+  'git.run',
   'heavy.start',
   'heavy.end',
   'screen.look',

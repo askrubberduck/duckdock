@@ -107,6 +107,9 @@ export interface AgentTraits {
   adv: { base: string | null; keys: string[] }
   // Its credits are a balance (AgentUsage.credits), not used of a limit.
   balance: boolean
+  // It starts without its shell, and without what else of its own runs a command on the host (AdapterStart.noShell): only
+  // such an agent works in a sandbox.
+  shellOff: boolean
   // While its chat waits, hostd can renew the chat's prompt cache with a hidden one-shot request (AdapterFactory.warm).
   keepWarm: boolean
   // The human picks the context size where it compacts on its own (AgentSettings.compactAt).
@@ -178,6 +181,7 @@ export const AGENT_TRAITS = {
     setup: { rtk: '--auto-patch' },
     adv: { base: 'ANTHROPIC_BASE_URL', keys: ['ANTHROPIC_AUTH_TOKEN'] },
     balance: false,
+    shellOff: true,
     keepWarm: true,
     compactAt: true,
     compactNote: true,
@@ -237,6 +241,7 @@ export const AGENT_TRAITS = {
     setup: { rtk: '--codex' },
     adv: { base: 'OPENAI_BASE_URL', keys: ['OPENAI_API_KEY'] },
     balance: true,
+    shellOff: true,
     keepWarm: false,
     compactAt: false,
     compactNote: false,
@@ -291,6 +296,7 @@ export const AGENT_TRAITS = {
     setup: { rtk: '--auto-patch --opencode' },
     adv: { base: null, keys: [] }, // its provider keys are its sign-in
     balance: false,
+    shellOff: true,
     keepWarm: false,
     compactAt: false,
     compactNote: false,
@@ -345,6 +351,7 @@ export const AGENT_TRAITS = {
     setup: { rtk: '--auto-patch --agent antigravity' },
     adv: { base: null, keys: [] },
     balance: true,
+    shellOff: false,
     keepWarm: false,
     compactAt: false,
     compactNote: false,
@@ -394,6 +401,7 @@ export const AGENT_TRAITS = {
     setup: null, // rtk and codegraph have no target for it
     adv: { base: null, keys: [] },
     balance: false,
+    shellOff: false,
     keepWarm: false,
     compactAt: false,
     compactNote: false,
@@ -443,6 +451,7 @@ const ACP_TRAITS: AgentTraits = {
   setup: null,
   adv: { base: null, keys: [] },
   balance: false,
+  shellOff: false,
   keepWarm: false,
   compactAt: false,
   compactNote: false,
@@ -464,6 +473,14 @@ export const keepWarmCheck = (a: AgentId, p: { keepWarm?: boolean }) => {
 // auto: a chat of a host before 0.18.0 may name its hosts itself.
 type AnyBox = { host?: unknown; sandbox?: boolean; pool?: boolean; auto?: unknown }
 export const boxSet = (box: AnyBox | undefined) => !!(box?.host || box?.sandbox || box?.pool || box?.auto) // {}: as ever
+// A sandbox takes an agent that starts without a shell of its own (hostd and the mock).
+export const boxCheck = (a: AgentId, box: AnyBox | undefined) => {
+  if (box?.sandbox && !traitsOf(a).shellOff)
+    throw new HostError(
+      'refused',
+      `${a} does not work in a sandbox: duckdock cannot turn its own shell off, and that one runs on the host itself. Pick another agent, or turn the sandbox off`,
+    )
+}
 // A new chat's while its host is in a pool: only for a chat that the human starts without a choice.
 export const boxDefault = (pool: boolean | undefined): BoxChoice | undefined => (pool ? { pool: true } : undefined)
 

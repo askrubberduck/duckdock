@@ -64,12 +64,12 @@ type Mcp = {
     feed?: boolean,
     artifacts?: false | { copy?: string },
     subagents?: false | 'start' | 'wait',
-    box?: boolean,
+    box?: boolean | 'sandbox',
     screen?: false | ScreenAgents,
     memory?: false | 'read' | 'write',
     bot?: false | 'talk' | 'task',
     terms?: false | ScreenAgents,
-  ): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder; subagents: spawn.native's tools; box: box_run; screen: the screen_* tools; memory: memory_save, memory_forget (write) and chat_find; bot: bot_task, in a talk bot_change too; terms: the term_* tools
+  ): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder; subagents: spawn.native's tools; box: box_run, of a sandbox git_run too; screen: the screen_* tools; memory: memory_save, memory_forget (write) and chat_find; bot: bot_task, in a talk bot_change too; terms: the term_* tools
   drop(session: SessionId): void
   who(token: unknown): SessionId | undefined
   get?: ReturnType<typeof createTrackers>['get']
@@ -405,6 +405,7 @@ export function createSessions({
     dropFiles: (s: Session) => cx.dropFiles(s), // the prune's
     liveSecrets: (id: SessionId) => cx.liveSecrets(id), // the screen's tools
     boxed: (s: Session) => cx.boxed(s), // the terminals'
+    partsOf: (w: Workspace) => cx.partsOf(w), // git_run's
     boxTerm: (...a: Parameters<Ctx['boxTerm']>) => cx.boxTerm(...a),
     async stopAll() {
       cx.down = true

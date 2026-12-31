@@ -65,6 +65,9 @@ export const boxLimits = (s: BoxSettings | undefined, docker: { memory: number; 
 // what box_run brings.
 export const onPool = (b: BoxChoice | undefined) => !b?.sandbox && !!b?.pool
 
+// What a chat that another one starts takes of its choice: a sandbox, never less.
+export const sandboxOf = (b: BoxChoice | undefined) => (b?.sandbox ? { box: b } : {})
+
 // A container on this host. machine: the host whose chat it is for, none: this one's own. name: that host's word for it.
 // from: the host's name. project: the project and the workspace, as the human sees them there. at: its last use. disk:
 // bytes. build: it makes an image that the project's next sandboxes start with; idle: it is up with no command; stopped:

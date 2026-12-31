@@ -30,6 +30,9 @@ export interface BoxMethods {
   // The MCP server's box_run: a command in the container of the caller's workspace, where the human chose for the chat
   // (Session.box). A host that does not answer: kind disconnected, at once; one that goes away meanwhile: the same.
   'box.run': BoxRun
+  // The MCP server's git_run, in a chat whose commands run in a sandbox: one git, gh or glab command on the chat's host.
+  // code: null: its time was up.
+  'git.run': { code: number | null; output: string }
   // The wrapper of a heavy program in a chat of the pool (hostd/sessions/heavy.ts), before it runs. No id: not heavy, it runs as
   // ever. there: it ran on another host; out, err: files on this host with what it wrote, the wrapper's to delete. Kind
   // unknown: it began there and its end is not known, so it never runs again by itself. end: it ran here.

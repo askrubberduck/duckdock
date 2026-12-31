@@ -777,7 +777,7 @@ export const codex: AdapterFactory = async (from) => {
     // Without a trusted hook the chat still starts: its sub-agents then run outside the human's bounds (said below).
     const sub = opts.subagent
     const trust = sub && (await hookTrust(call, p.pid, sub.hook, opts.cwd).catch(() => undefined))
-    const config = codexConfig(opts, opts.readOnly ? await userServers(call, opts.cwd) : [])
+    const config = codexConfig(opts, opts.readOnly || opts.noShell ? await userServers(call, opts.cwd) : [])
     const settings = {
       model: opts.model ?? null,
       ...(tier && { serviceTier: tier }),

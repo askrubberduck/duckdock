@@ -16,6 +16,7 @@ export type Handoff = {
   session: SessionId
   plan: string
   title: string
+  sandbox?: true // the source's commands run in one: the new chat's too, unless the human picks another place
   waits?: { ask: string; seq: number }
   sent?: { params: Chat; typed: unknown[] }
 }
@@ -39,6 +40,7 @@ export const handoffOf = (host: string, s: Session, plan: string, ask?: { id: st
   session: s.id,
   plan,
   title: (s.title.trim() || s.id).slice(0, 100),
+  ...(s.box?.sandbox && { sandbox: true }),
   ...(ask && { waits: { ask: ask.id, seq: ask.seq } }),
 })
 
@@ -78,7 +80,7 @@ export async function startHandoff(
     !!at && (await call(h.host, 'session.list', {})).some((x) => x.id === h.session && x.planSeq === at.seq)
   if (at && !(await waits())) throw new HostError('stale', t('ap.handoffStale'))
   const away = host !== h.host,
-    sent = h.sent ?? { params, typed }
+    sent = h.sent ?? { params: { ...(h.sandbox && { box: { sandbox: true } }), ...params }, typed }
   const s = await call(host, 'session.create', {
     ...sent.params,
     rid: h.rid,
