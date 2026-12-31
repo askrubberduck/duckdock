@@ -1,8 +1,9 @@
+import { untilText } from '../../client/away.ts'
 import { rowless } from '../../client/chat/children.ts'
 import { hostLook, RELEASED_GLYPH, TRUST_LOOK } from '../../client/look.ts'
 import { prOf } from '../../client/prs/prs.ts'
 import { peekPrs } from '../../client/scope.ts'
-import { archivedRows, hostProjects, wsOrder } from '../../client/sidebar.ts'
+import { archivedRows, type AwayRow, hostProjects, putAwayRows, putAwayWs, wsOrder } from '../../client/sidebar.ts'
 import {
   changed,
   askOf,
@@ -73,28 +74,28 @@ function HostVer({ h }: { h: HostState }) {
   )
 }
 
-// Folded or opened by the human (enter), this run only: a project row (p:host/id) and a host's archive row (a:host/).
-// Unset: a project open (the keys walk every row; the app folds a quiet one), the archive folded.
+// Folded or opened by the human (enter), this run only: a project row (p:host/id) and a host's shelves, of its snoozed
+// chats (s:host/), done ones (d:host/) and archive (a:host/).
+// Unset: a project open (the keys walk every row; the app folds a quiet one), a shelf folded.
 const folds = new Map<string, boolean>()
 const rowOpen = (id: string) => folds.get(id) ?? id.startsWith('p:')
 const fold = (id: string, can = true) => (!can ? '  ' : rowOpen(id) ? '▾ ' : '▸ ')
 type ChatRow = ReturnType<typeof chatsIn>[number]
-// A row with something to fold: a project with a live workspace (the chats layout: a chat), a host's archive row with
-// an archived one.
+// A row with something to fold: a project with a live workspace (the chats layout: a chat), a host's shelf with a row.
 function foldable(id: string) {
   const i = id.lastIndexOf('/'),
     h = state.hosts.find((x) => x.name === id.slice(2, i))
   if (id.startsWith('a:')) return !!h && archivedOf(h).length > 0
+  if (id.startsWith('s:') || id.startsWith('d:')) return putAwayRows(h)[id[0] === 's' ? 'later' : 'done'].length > 0
   const p = id.startsWith('p:') ? h?.projects.find((x) => x.id === id.slice(i + 1)) : undefined
   if (!h || !p) return false
   return p.layout === 'chats'
     ? chatsIn(h, p).length > 0
-    : h.workspaces.some((w) => w.projectId === p.id && !w.archivedAt && !rowless(h, w))
+    : h.workspaces.some((w) => w.projectId === p.id && !w.archivedAt && !rowless(h, w) && !putAwayWs(h, w))
 }
 // false: nothing to fold there
 export const toggleRow = (id: string) => foldable(id) && (folds.set(id, !rowOpen(id)), changed(), true)
-// A workspace or chat picked or selected elsewhere (search, a ticket, a move) shows its row: its project or archive row
-// opens.
+// A workspace or chat picked or selected elsewhere (search, a ticket, a move) shows its row: its project or shelf opens.
 export function reveal(id: string) {
   const i = id.lastIndexOf('/'),
     host = id.slice(2, i),
@@ -108,13 +109,15 @@ export function reveal(id: string) {
   const archived = id.startsWith('w:') ? w?.archivedAt : s?.archivedAt && !w?.archivedAt
   // a task's repository: under its task's row
   const of = w?.parent ? h?.workspaces.find((x) => x.id === w.parent) : w
-  if (of) folds.set(archived ? `a:${host}/` : `p:${host}/${of.projectId}`, true)
+  const shelf = archived ? 'a' : s?.away && (s.away.until === undefined ? 'd' : 's')
+  if (of) folds.set(shelf ? `${shelf}:${host}/` : `p:${host}/${of.projectId}`, true)
 }
 // A host's archive row's rows (client/sidebar.ts archivedRows): its archived workspaces and chats, latest first.
 const archivedOf = (h: HostState) => archivedRows(h.projects.map((p) => ({ key: p.id, name: p.name, on: [{ h, p }] })))
 
 // Workspaces panel: host > project (p:host/id) > workspace (w:host/id), the main first, or in the chats layout its
-// chats (c:host/id); then the host's archived workspaces and chats under one row (a:host/). A filter keeps matching
+// chats (c:host/id); then the host's shelves: the chats put away, snoozed (s:host/) and done (d:host/), and the archived
+// workspaces and chats (a:host/). A filter keeps matching
 // workspaces (chats: by title and branch) and their project, every row open.
 // A workspace of subchats alone (rowless) has a row only while a filter matches it or it is the picked one (pick: its
 // row's id): a chat shows through its workspace's row. The picked task's repositories are rows under its own.
@@ -146,7 +149,11 @@ export function wsRows(q: string, pick?: string): Row[] {
         }
         const wss = h.workspaces
           .filter(
-            (w) => !w.archivedAt && !w.parent && hit(p, w) && (!!q || pick === wsId(h.name, w.id) || !rowless(h, w)),
+            (w) =>
+              !w.archivedAt
+              && !w.parent
+              && hit(p, w)
+              && (!!q || pick === wsId(h.name, w.id) || !(rowless(h, w) || putAwayWs(h, w))),
           )
           .sort(wsOrder)
         return { p, n: wss.length, rows: () => wss.flatMap((w) => [wsRow(h, p, w), ...repos(w)]) }
@@ -155,7 +162,12 @@ export function wsRows(q: string, pick?: string): Row[] {
     const archived = archivedOf(h).filter(({ p, w, s }) =>
       s ? !q || fuzzy(q, `${h.name} ${p.name} ${chatTitle(s)} ${w.branch ?? ''}`) : hit(p, w),
     )
-    if (q && !projects.length && !archived.length) return []
+    const away = putAwayRows(h),
+      hits = (xs: AwayRow[]) =>
+        xs.filter(({ p, w, s }) => !q || fuzzy(q, `${h.name} ${p.name} ${chatTitle(s)} ${w.branch ?? ''}`)),
+      later = hits(away.later),
+      done = hits(away.done)
+    if (q && !projects.length && !archived.length && !later.length && !done.length) return []
     const host: Row = {
       node: () => (
         <box
@@ -178,7 +190,35 @@ export function wsRows(q: string, pick?: string): Row[] {
         </box>
       ),
     }
-    const aid = `a:${h.name}/`
+    const chat = ({ p, w, s, away: x }: Pick<AwayRow, 'p' | 'w' | 's'> & Partial<Pick<AwayRow, 'away'>>) =>
+      chatRow({ h, p, w, s, key: key(h.name, s.id), folder: w.mode === 'folder' }, x)
+    // A shelf: its row, and under it, open, its own.
+    const shelf = (id: string, text: string, rows: Row[]): Row[] =>
+      rows.length
+        ? [
+            {
+              id,
+              node: (sel, f) => (
+                <box
+                  key={id}
+                  backgroundColor={bg(sel, f)}
+                  flexDirection="row"
+                  height={1}
+                  flexShrink={0}
+                >
+                  <text
+                    fg={C.dim}
+                    wrapMode="none"
+                  >
+                    {mark(sel)} {q ? '' : fold(id)}
+                    {text}
+                  </text>
+                </box>
+              ),
+            },
+            ...(q || rowOpen(id) ? rows : []),
+          ]
+        : []
     return [
       host,
       ...projects.flatMap(({ p, n, rows }): Row[] => {
@@ -217,35 +257,13 @@ export function wsRows(q: string, pick?: string): Row[] {
           ...(open ? rows() : []),
         ]
       }),
-      ...(archived.length
-        ? [
-            {
-              id: aid,
-              node: (sel: boolean, f: boolean) => (
-                <box
-                  key={aid}
-                  backgroundColor={bg(sel, f)}
-                  flexDirection="row"
-                  height={1}
-                  flexShrink={0}
-                >
-                  <text
-                    fg={C.dim}
-                    wrapMode="none"
-                  >
-                    {mark(sel)} {q ? '' : fold(aid)}
-                    {t('side.archived', { n: archived.length })}
-                  </text>
-                </box>
-              ),
-            },
-            ...(q || rowOpen(aid)
-              ? archived.map(({ p, w, s }) =>
-                  s ? chatRow({ h, p, w, s, key: key(h.name, s.id), folder: w.mode === 'folder' }) : wsRow(h, p, w),
-                )
-              : []),
-          ]
-        : []),
+      ...shelf(`s:${h.name}/`, t('away.laterN', { n: later.length }), later.map(chat)),
+      ...shelf(`d:${h.name}/`, t('away.doneN', { n: done.length }), done.map(chat)),
+      ...shelf(
+        `a:${h.name}/`,
+        t('side.archived', { n: archived.length }),
+        archived.map(({ p, w, s }) => (s ? chat({ p, w, s }) : wsRow(h, p, w))),
+      ),
     ]
   })
 }
@@ -263,7 +281,8 @@ const gear = (ss: Session[]) =>
 const chatTitle = (s: Session) => `${s.parent ? '↳ ' : ''}${s.title.replace(/\s+/g, ' ').trim() || s.id}` // a subchat under its parent
 // A chat's row (the chats layout): its mark, title (bold while unread), and at its end, dim, its workspace's branch
 // when that is not the project's folder, the PR, its age.
-function chatRow({ h, p, w, s, key: k, folder }: ChatRow): Row {
+// away: a chat put away, dim, a snoozed one's term in place of the age.
+function chatRow({ h, p, w, s, key: k, folder }: ChatRow, away?: AwayRow['away']): Row {
   const on = h.connected
   return {
     id: chatId(h.name, s.id),
@@ -282,7 +301,7 @@ function chatRow({ h, p, w, s, key: k, folder }: ChatRow): Row {
           flexShrink={0}
         >
           <MarkText
-            m={chatMark(h.name, s)}
+            m={chatMark(h.name, s) ?? (s.back ? 'back' : undefined)}
             ask={askOf(s)}
             on={on}
             none={s.status === 'released' ? RELEASED_GLYPH : ' '}
@@ -290,7 +309,7 @@ function chatRow({ h, p, w, s, key: k, folder }: ChatRow): Row {
             post=" "
           />
           <text
-            fg={on ? C.text : C.dim}
+            fg={on && !away ? C.text : C.dim}
             flexGrow={1}
             wrapMode="none"
           >
@@ -330,7 +349,7 @@ function chatRow({ h, p, w, s, key: k, folder }: ChatRow): Row {
             flexShrink={0}
           >
             {' '}
-            {ago(Date.now() - at)}
+            {away?.until !== undefined ? untilText(away.until) : ago(Date.now() - at)}
           </text>
         </box>
       )
@@ -383,7 +402,7 @@ function wsRow(h: HostState, p: Project, w: Workspace, repo?: TaskRepo): Row {
           flexShrink={0}
         >
           <MarkText
-            m={m}
+            m={m ?? (ss.some((s) => s.back) ? 'back' : undefined)}
             ask={ask}
             on={on}
             none={ss.length ? ' ' : '·'}

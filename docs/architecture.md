@@ -185,6 +185,9 @@ stateDiagram-v2
 
 You can release a chat to go on with it in the agent's own CLI. duckdock sends nothing to it until you take it back.
 
+You can put a chat away: snooze it until a time or an event, or mark it done. Its state does not change. hostd keeps the
+term and brings the chat back, so each client shows the same.
+
 ## The factory line
 
 The factory takes a ticket from your tracker to a merged PR. Before the line, a task waits for your go and then for a

@@ -12,6 +12,8 @@ import {
   liveKey,
   chatsNeedYou,
   prune,
+  putAwayRows,
+  putAwayWs,
   quiet,
   waitingOf,
   type Group,
@@ -48,7 +50,8 @@ export function useSidebar({
 }) {
   const here = wsRow && project ? { h: wsRow.host, p: project } : bare // the project ⌘⇧N adds to
   const side = groups(state.hosts, curHost),
-    needs = chatsNeedYou(state.hosts, curHost)
+    needs = chatsNeedYou(state.hosts, curHost),
+    away = putAwayRows(curH)
   const working = screen?.k === 'work',
     workN = workCards(state.hosts, peekLists().prs, peekLists().tickets).filter((c) => c.column === 'needs').length
   // Other hosts' asking or failed chats: the switcher's pill and a line per host in Needs you.
@@ -64,7 +67,7 @@ export function useSidebar({
   const wsAt = (k: string) => {
     const w = curH?.workspaces.find((x) => key(curHost, x.id) === k && !x.archivedAt),
       p = w && curH!.projects.find((x) => x.id === w.projectId)
-    return p ? [{ h: curH!, p, w: w! }] : []
+    return p && !putAwayWs(curH!, w!) ? [{ h: curH!, p, w: w! }] : []
   }
   const pinned = pins.flatMap(wsAt)
   const projWss = (g: Group) => groupWss(g).filter((x) => !x.w.archivedAt && !placed.has(key(x.h.name, x.w.id)))
@@ -117,6 +120,7 @@ export function useSidebar({
     here,
     side,
     needs,
+    away,
     working,
     workN,
     others,

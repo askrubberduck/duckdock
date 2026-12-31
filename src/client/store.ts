@@ -262,7 +262,7 @@ export function marksOf(on: readonly { host: string; sessions: readonly Session[
   }
 }
 const lastReply = (k: Key) => sessionOf(k)?.replySeq ?? 0
-const unreadOf = (k: Key, s?: Session) => unread(s, state.seen.get(k))
+const unreadOf = (k: Key, s?: Session) => !s?.away && unread(s, state.seen.get(k))
 export const isUnread = (k: Key) => unreadOf(k, sessionOf(k))
 // A factory builder's open question to the human (Session.asking, not answered yet) asks as
 // an approval does.
@@ -284,9 +284,10 @@ export function askOf(s: Session): Ask {
 // then on, alone (its message row and resolution go); one not taken yet shows as its pending row only.
 export const deliveredOf = (es: readonly SessionEvent[]) =>
   new Set(es.flatMap((e) => (e.type === 'message_resolved' && e.delivered ? [e.id] : [])))
-// A running subagent works for an idle chat: its mark is working, not bg (a dev server's); an error stays.
-const sessionMark = (s: Session, unread: boolean) =>
-  markOf(
+// A running subagent works for an idle chat: its mark is working, not bg (a dev server's); an error stays. One that the
+// human put away asks for nothing: it only shows that it works.
+const sessionMark = (s: Session, unread: boolean) => {
+  const m = markOf(
     waits(s)
       ? 'needs-approval'
       : s.status === 'idle' && s.tasks?.some((x) => x.kind === 'agent' && x.status === 'running')
@@ -295,6 +296,8 @@ const sessionMark = (s: Session, unread: boolean) =>
     unread,
     goesOn(s),
   )
+  return s.away && m !== 'working' && m !== 'bg' ? undefined : m
+}
 export const chatMark = (host: string, s: Session) => sessionMark(s, unreadOf(key(host, s.id), s))
 
 // A session row's fields that only the row's own views read: a change of these alone bumps row:k, not the tree (sync).
@@ -499,11 +502,13 @@ export function canInterrupt(k: Key, s: Pick<Session, 'status' | 'bg' | 'alarm'>
 export const canResume = (host: Pick<HostState, 'connected'>, s: Pick<Session, 'status' | 'limit'>) =>
   !!s.limit && host.connected && settled(s.status) && !s.limit.resuming
 // The chats waiting for the human (waits), in row order round from the one after from, from itself last (app ⌥⌘↓, TUI !),
-// less except. The count of "other chats waiting" is this list (app, TUI).
+// less except and those that the human put away. The count of "other chats waiting" is this list (app, TUI).
 export function waitingAfter(from: Key | null | undefined, except?: Key | null) {
   const all = rows(),
     i = all.findIndex((x) => x.key === from)
-  return [...all.slice(i + 1), ...all.slice(0, i + 1)].filter((x) => x.key !== except && waits(x.session))
+  return [...all.slice(i + 1), ...all.slice(0, i + 1)].filter(
+    (x) => x.key !== except && !x.session.away && waits(x.session),
+  )
 }
 // Unread non-archived chats, in row order round from the one after from, less except.
 export function unreadAfter(from: Key | null | undefined, except?: Key | null) {

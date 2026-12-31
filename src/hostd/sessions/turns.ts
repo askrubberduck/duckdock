@@ -1031,6 +1031,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   const api = {
     secrets: (id: SessionId) => lives.get(id)?.secrets ?? {}, // the chat's resolved ones, as its events are redacted with
     list: () => db.list().map(withTasks),
+    row: (id: SessionId) => withTasks(must(id)),
     // The live chat's account, as its adapter's start resolves it; none before its first start.
     account: (id: SessionId) => lives.get(id)?.account,
     onItem: (f: typeof itemOf) => void (itemOf = f),

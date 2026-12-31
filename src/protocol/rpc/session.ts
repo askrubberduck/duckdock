@@ -37,6 +37,10 @@ export interface SessionMethods {
   // out there, created by workspace.create and has no upstream or origin copy (a workspace.switch, or a user's or
   // agent's checkout or rename, wins). Name and dir stay; a workspace event carries the new branch.
   'session.rename': Session
+  // Puts chats away till a term (away.until), or done till they have news (no until); null brings them back. All of them
+  // or none: a factory chat, an archived one, a time that passed and a turn that is over are refused. The agent works on.
+  // The human's own message to such a chat brings it back too.
+  'session.away': {}
   // Resets the chat to its event seq (below lastSeq, not rewound away): the agent stops and its session and context
   // are dropped, and a rewound event marks what came after seq as rewound away; the next send carries the condensed
   // transcript up to seq (as a moved chat's). Files are never reverted. Refused while working, awaiting approval or released.

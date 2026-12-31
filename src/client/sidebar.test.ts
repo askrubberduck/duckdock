@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 
-import type { Project, Session, Workspace } from '../protocol.ts'
+import { backBy, type Project, type Session, type Until, type Workspace } from '../protocol.ts'
 import { asSessionId, asWorkspaceId } from '../protocol/ids.ts'
+import { attentionOf } from './attention.ts'
 import { subchatsOf, tabbed } from './chat/children.ts'
 import { hostState, project, session, workspace } from './factory/lane-fixture.ts'
 import { createMockClient } from './mock.ts'
@@ -20,6 +21,7 @@ import {
   place,
   placeOf,
   prune,
+  putAwayRows,
   rekey,
   type Shelf,
 } from './sidebar.ts'
@@ -256,6 +258,32 @@ test("an archived chat leaves the chat rows and Needs you for Archived: after it
   ])
   // the chats layout: its archived chats go to its history, its archived workspaces stay
   expect(archivedRows([g], () => true).map((r) => [r.w.id, r.s?.id])).toEqual([[old.id, undefined]])
+})
+
+test('a chat put away leaves the rows and its workspace for the shelf, asking or not; one back at its term is in Needs you', () => {
+  const p = proj('1', '/a/web')
+  const [w1, w2] = [ws('w1', p), ws('w2', p)]
+  const away = (until?: Until) => ({ away: { at: 1, seq: 0, ...(until && { until }) } })
+  const late = { ...chat(w1, 'needs-approval'), ...away(50) },
+    soon = { ...chat(w1, 'idle'), ...away(20) },
+    event = { ...chat(w1, 'working'), ...away('turn') },
+    done = { ...chat(w2, 'released'), ...away() },
+    back = { ...chat(w2, 'idle'), back: 5 }
+  const h = host('local', [p], [w1, w2], [late, soon, event, done, back])
+  const g = groups([h])[0]!
+  expect(groupWss(g).map((x) => x.w.id)).toEqual([w2.id]) // it has a chat left
+  expect(chatRows(g, [], `local/${done.id}`).map((x) => x.s.id)).toEqual([back.id])
+  expect(chatsNeedYou([h]).map((x) => [x.m, x.s.id])).toEqual([['back', back.id]])
+  const { later, done: over } = putAwayRows(h)
+  expect([later, over].map((xs) => xs.map((x) => x.s.id))).toEqual([[soon.id, late.id, event.id], [done.id]])
+  // chats layout: a subchat goes with its parent unless it asks; a chat that asked before is off the waiting list
+  const c = proj('2', '/a/api', { layout: 'chats', subchats: true }),
+    w = ws('w3', c),
+    kid = { ...chat(w, 'idle'), parent: 'top' as never },
+    asks = { ...chat(w, 'needs-approval'), parent: 'top' as never }
+  const top = { ...chat(w, 'released'), id: 'top' as never, ...away('turn') }
+  expect(chatRows(groups([host('box', [c], [w], [top, kid, asks])])[0]!).map((x) => x.s.id)).toEqual([asks.id])
+  expect([backBy(top, 1), attentionOf(late)]).toEqual(['term', undefined]) // released, its turn is over
 })
 
 // DD-227: a subchat has no tab and no row of its own; a project with subchats on lists each live one under its parent.

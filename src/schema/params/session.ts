@@ -2,7 +2,15 @@
 import { z } from 'zod'
 
 import { HANDLE } from '../../lib/ducks.ts'
-import { ALARM_CHECKS_MIN, ALARM_MAX_MIN, ALARM_NOTE, ALARM_PRS, MAX_WAIT_SEC, type Method } from '../../protocol.ts'
+import {
+  ALARM_CHECKS_MIN,
+  ALARM_MAX_MIN,
+  ALARM_NOTE,
+  ALARM_PRS,
+  AWAY_MAX,
+  MAX_WAIT_SEC,
+  type Method,
+} from '../../protocol.ts'
 import { bool, boxChoice, isStr, oneOf, rule, str, typed, upTo } from '../settings.ts'
 import {
   MAX_SEND,
@@ -69,6 +77,20 @@ export const SESSION_PARAMS = {
       .record(z.string(), orNull('a non-empty string', nonEmpty200), { error: 'a table of strings or nulls' })
       .refine((o) => Object.keys(o).every(nonEmpty200), { error: 'a table keyed by 1 to 200 characters' })
       .optional(),
+  }),
+  'session.away': P({
+    sessions: z
+      .array(sessionId)
+      .min(1, `must be 1 to ${AWAY_MAX} chats`)
+      .max(AWAY_MAX, `must be 1 to ${AWAY_MAX} chats`),
+    away: P({
+      until: z
+        .union([posInt, z.literal('turn'), P({ pr: posInt, ...project })], {
+          error: "a time, 'turn' or a pull request",
+        })
+        .optional(),
+    }).nullable(),
+    back: z.boolean().optional(), // with away null, the undo's: at its term again
   }),
   'session.rename': P({
     ...session,

@@ -47,6 +47,7 @@ test("Labs: the sidebar's Factory row hidden until its lab is on (serve's loadou
       pinned: [],
       ugs: [],
       isLive: () => true,
+      shelved: { later: [], done: [] },
       side: [],
       wsKey: null,
       projSel: null,

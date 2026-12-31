@@ -32,8 +32,9 @@ import { connectedHosts, key, marksOf, rows, waitingAfter, select, state, type K
 import { inTree, taskTrees, type TaskRepo } from '../client/task-folder.ts'
 import { ticketIdIn } from '../client/tickets/links.ts'
 import { t, tn } from '../i18n/index.ts'
-import { type PermissionMode, type Project, type ProjectId, type ProjectLayout } from '../protocol.ts'
+import { canPutAway, type PermissionMode, type Project, type ProjectId, type ProjectLayout } from '../protocol.ts'
 import type { Ticket } from '../trackers/shared.ts'
+import { awayActs } from './acts/away.ts'
 import { linkActs } from './acts/links.ts'
 import { prActs } from './acts/pr.ts'
 import { isHostTab, tabActs, type TermTab } from './acts/tabs.ts'
@@ -580,6 +581,7 @@ function App({ client }: { client: WsClient }) {
     here,
     side,
     needs,
+    away: shelved,
     working,
     workN,
     others,
@@ -658,6 +660,14 @@ function App({ client }: { client: WsClient }) {
   const localSt = noProjects && state.hosts.some((h) => h.name === 'local') ? peekStatus('local') : null // first launch: say when no agent is installed
   const behind = screen?.k === 'settings' // full screen: what it covers takes no focus, keys or clicks
   const { editorItems, fileMenu } = fileMenus({ wsRow: gitRow, ...git, openEditor })
+  const away = awayActs({
+    call,
+    shown: (screen && isPage(screen)) || composing ? undefined : cur,
+    pickChat,
+    prFor,
+    setCtx,
+    setDialog,
+  })
   const { groupMenu, userGroupMenu, wsMenu, chatRowMenu, archivedChatMenu } = sidebarMenus({
     ...workspace,
     setDialog,
@@ -689,6 +699,7 @@ function App({ client }: { client: WsClient }) {
     archiveChat,
     restoreChat,
     prFor,
+    away,
   })
   const chatMenuActs: ChatMenuActions = {
     setRenaming,
@@ -704,6 +715,7 @@ function App({ client }: { client: WsClient }) {
     keepWarm,
     review,
     exportMd,
+    away,
   }
   const chatTabMenu = (r: Row) => chatMenu({ remoteBusy }, chatMenuActs, r)
   const sideActions: SideActions = {
@@ -743,6 +755,7 @@ function App({ client }: { client: WsClient }) {
     pinChat: pinHere,
     archiveChat,
     restoreChat,
+    away,
     archivedChatMenu,
     archiveWs,
     restoreWs,
@@ -806,11 +819,23 @@ function App({ client }: { client: WsClient }) {
       here,
       hereChats,
       screens: screens(),
+      canAway: !!cur?.host.connected && !composing && canPutAway(cur.session),
       canSplit: panes.canSplit,
       foreman: foremen.rows.length > 0,
       botHosts: botLab && !isRemote ? bots.hosts.toSorted((a, b) => +(b === curHost) - +(a === curHost)) : [],
     },
     {
+      snooze: () =>
+        cur
+        && away.snooze(
+          document.querySelector('.main .crumb')?.getBoundingClientRect() ?? { x: 8, y: 48 }, // a phone has none
+          away.ofChat(cur.host, cur.session),
+        ),
+      markDone: () => {
+        if (!cur) return
+        const done = cur.session.away && cur.session.away.until === undefined
+        void (done ? away.back(cur.host.name, cur.session) : away.put(away.ofChat(cur.host, cur.session)))
+      },
       newBot,
       openForeman,
       setScreen,
@@ -945,6 +970,7 @@ function App({ client }: { client: WsClient }) {
     restoreWs,
     showPanel,
     openBot,
+    backChat: away.back,
     openEvent,
     endEdit: () => setReplyEdit(null),
     open: kids.open,
@@ -1215,6 +1241,7 @@ function App({ client }: { client: WsClient }) {
     addHost,
     feedback,
     unpeek,
+    putChats: away.put,
   }
   // The window's keys; a chat's own (y, n, a, retry) are the focused chat pane's.
   const closeActiveTab = () => {
@@ -1266,6 +1293,7 @@ function App({ client }: { client: WsClient }) {
           curHost={curHost}
           otherN={otherN}
           needs={needs}
+          shelved={shelved}
           others={others}
           connecting={connecting}
           pinned={pinned}

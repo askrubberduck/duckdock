@@ -137,7 +137,7 @@ test('router: the composer always types, at any speed: words, digits, [ ] ? and 
 
 test("router: a list's bound letters act while it has focus; one no verb takes opens the composer with it", () => {
   expect(typed('nadl', 'ws')).toEqual(['verb', 'verb', 'verb', 'verb'])
-  expect(typed('zoo', 'ws')).toEqual(['compose', 'input', 'input'])
+  expect(typed('hoo', 'ws')).toEqual(['compose', 'input', 'input'])
   expect(typed('[]bet ', 'changes')).toEqual(['verb', 'verb', 'verb', 'verb', 'verb', 'verb'])
   expect(typed('x', 'scripts')).toEqual(['compose'])
   for (const id of ['down', 'return', 'tab', 'ctrl+k', 'escape']) expect([id, key('ws', id)]).toEqual([id, 'verb'])
@@ -221,7 +221,7 @@ test("the main view showing a list: its own keys first, then that list's verbs, 
   const r = (ch: string, also?: Ctx) =>
     route({ escAt: 0, quitAt: 0 }, { focus: 'main', id: keyId(k(ch)), ch, text: false, working: false, now: 1, also })
   expect(['[', 'd', 'c', 'l'].map((ch) => r(ch, 'ws'))).toEqual(['verb', 'verb', 'verb', 'verb'])
-  expect([r('['), r('z', 'ws')]).toEqual(['compose', 'compose'])
+  expect([r('['), r('h', 'ws')]).toEqual(['compose', 'compose'])
 })
 
 test('composer history: up from the first line goes back, down from the last comes forward to the draft', () => {

@@ -2,7 +2,7 @@
 // host and project lookups on the store.
 import { type TextareaRenderable, type KeyBinding as TextareaKeyBinding } from '@opentui/core'
 
-import { chatRows } from '../client/sidebar.ts'
+import { chatRows, putAwayWs } from '../client/sidebar.ts'
 import { state } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -36,9 +36,15 @@ export function place(id: string | undefined) {
 }
 export const wsId = (host: string, id: string) => `w:${host}/${id}`
 export const chatId = (host: string, id: string) => `c:${host}/${id}`
-// A chat's row: its own in a project of the chats layout, else its workspace's.
-export const rowOf = (host: string, s: Session) =>
-  findProject(host, s.workspace.projectId)?.layout === 'chats' ? chatId(host, s.id) : wsId(host, s.workspace.id)
+// A chat's row: its own in a project of the chats layout, or put away with all of its workspace's (the shelf's), else
+// its workspace's.
+export const rowOf = (host: string, s: Session) => {
+  const h = state.hosts.find((x) => x.name === host),
+    own = s.away && h && putAwayWs(h, s.workspace)
+  return own || findProject(host, s.workspace.projectId)?.layout === 'chats'
+    ? chatId(host, s.id)
+    : wsId(host, s.workspace.id)
+}
 // A project of the chats layout on its host (each host lists its own copy): its chat rows, in panel order
 // (client/sidebar.ts chatRows).
 export const chatsIn = (h: HostState, p: Project) =>

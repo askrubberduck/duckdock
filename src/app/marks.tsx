@@ -23,7 +23,7 @@ export function MarkGlyph({
   ask = 'approval',
   label,
 }: {
-  m?: Mark
+  m?: Mark | 'back' // back: a snoozed chat is back at its term (Needs you alone)
   n?: number
   released?: boolean
   ring?: boolean
@@ -57,6 +57,13 @@ export function MarkGlyph({
         <span className="err">
           <Icon
             name="x"
+            size={12}
+          />
+        </span>
+      ) : m === 'back' ? (
+        <span className="accent">
+          <Icon
+            name="clock"
             size={12}
           />
         </span>

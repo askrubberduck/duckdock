@@ -2,7 +2,7 @@
 import { originKey, type Project, type Session, type Workspace } from '../protocol.ts'
 import { isSubchat, ofBot, parentOf, rowless, tabbed, withChecks } from './chat/children.ts'
 import type { Space } from './spaces.ts'
-import { chatMark, key, lastActive, MARKS } from './store.ts'
+import { chatMark, key, lastActive, type Mark, MARKS } from './store.ts'
 import type { Client, HostState } from './types.ts'
 
 // The projects of these hosts with origin's repo (project.match), by host; a host that fails has none.
@@ -67,7 +67,14 @@ export function groups(hosts: HostState[], only?: string | null): Group[] {
 export const wsOrder = (a: Workspace, b: Workspace) =>
   (a.rank ?? Infinity) - (b.rank ?? Infinity) || +(b.mode === 'folder') - +(a.mode === 'folder')
 
-// A group's workspaces from every host, in host order, each host's in wsOrder; groupWss: those with a row (rowless).
+// Every chat of a live workspace is put away (Session.away): the workspace leaves the lists with them. A child goes with
+// the chat it belongs to; one that asks shows in Needs you.
+export const putAwayWs = (h: Pick<HostState, 'sessions'>, w: Workspace) => {
+  const ss = w.archivedAt ? [] : h.sessions.filter((s) => s.workspace.id === w.id && !s.archivedAt && !parentOf(s))
+  return ss.length > 0 && ss.every((s) => s.away)
+}
+// A group's workspaces from every host, in host order, each host's in wsOrder; groupWss: those with a row (rowless,
+// putAwayWs).
 const allWss = (g: Group) =>
   g.on.flatMap(({ h, p }) =>
     h.workspaces
@@ -75,7 +82,7 @@ const allWss = (g: Group) =>
       .sort(wsOrder)
       .map((w) => ({ h, p, w })),
   )
-export const groupWss = (g: Group) => allWss(g).filter(({ h, w }) => !rowless(h, w))
+export const groupWss = (g: Group) => allWss(g).filter(({ h, w }) => !rowless(h, w) && !putAwayWs(h, w))
 
 // Quiet: nothing in the group but its folder workspaces, none of their chats marked (an archived one counts as nothing);
 // a group in the chats layout (groupLayout on host, the current one): none of its chats marked. The sidebar folds a
@@ -98,8 +105,8 @@ export const groupLayout = (g: Group, host: string | undefined) =>
 // A group's rows in the chats layout: every live chat of its live workspaces on every host, the pinned (pins:
 // Shelf.chatPins) first, then the latest active; a checker only while it is the open chat (open: its key), right after the chat it
 // checks, as in the tab bar. folder: the chat runs in its project's folder workspace (no branch label). A project with
-// subchats on (Project.subchats) lists each live subchat (not an aside) right after its parent, as a checker is.
-export function chatRows(g: Group, pins: string[] = [], open?: string | null, at = lastActive) {
+// subchats on (Project.subchats) lists each live subchat (not an aside) right after its parent, as a checker is. It goes with a parent put away, unless it asks.
+export function chatRows(g: Group, pins: string[] = [], open?: string | null, at = lastActive, mark = chatMark) {
   const rows = g.on.flatMap(({ h, p }) =>
     h.sessions.flatMap((s) => {
       const w = h.workspaces.find((x) => x.id === s.workspace.id) ?? s.workspace,
@@ -107,6 +114,8 @@ export function chatRows(g: Group, pins: string[] = [], open?: string | null, at
       return w.projectId === p.id
         && !w.archivedAt
         && !s.archivedAt
+        && !s.away
+        && !(isSubchat(s) && k !== open && !needs(mark(h.name, s)) && h.sessions.find((x) => x.id === s.parent)?.away)
         && (tabbed(s, k === open, pins.includes(k)) || (!!p.subchats && isSubchat(s) && !ofBot(h, s)))
         ? [{ h, p, w, s, key: k, folder: w.mode === 'folder' }]
         : []
@@ -147,19 +156,41 @@ export const archivedRows = (gs: Group[], chats: (g: Group) => boolean = () => f
     ])
     .sort((a, b) => b.at - a.at)
 
-// "Needs you": every chat asking or failed, in that order (MARKS'), latest activity first within; only: just that host's.
+// "Needs you": every chat asking or failed, in that order (MARKS'), latest activity first within, then those back at
+// their term (Session.back), the latest first; only: just that host's.
 // An unread reply is not a need: its workspace's row goes bold instead. A bot's asks show on its own row (bots/helpers.ts).
-const NEEDS = MARKS.filter((m) => m === 'input' || m === 'error')
+const needs = (m?: Mark) => m === 'input' || m === 'error'
+const NEEDS = MARKS.filter(needs)
 export function chatsNeedYou(hosts: HostState[], only?: string | null, mark = chatMark, at = lastActive) {
   const all = hosts
     .filter((h) => !only || h.name === only)
     .flatMap((h) => h.sessions.filter((s) => !ofBot(h, s)).map((s) => ({ h, s, m: mark(h.name, s), t: at(h.name, s) })))
-  return NEEDS.flatMap((m) => all.filter((x) => x.m === m).sort((a, b) => b.t - a.t)).flatMap(({ h, s, m }) => {
+  const asking = NEEDS.flatMap((m) => all.filter((x) => x.m === m).sort((a, b) => b.t - a.t)),
+    back = all.filter((x) => x.s.back && !asking.includes(x)).sort((a, b) => b.s.back! - a.s.back!)
+  return [...asking, ...back.map((x) => ({ ...x, m: 'back' as const }))].flatMap(({ h, s, m }) => {
     const w = h.workspaces.find((x) => x.id === s.workspace.id) ?? s.workspace,
       p = h.projects.find((x) => x.id === w.projectId)
     return p && !w.archivedAt && !s.archivedAt ? [{ h, p, w, s, m: m! }] : []
   })
 }
+
+// The chats that the human put away on the host: snoozed ones by their time, those that wait for an event after them;
+// done ones, the latest first. One in an archived workspace is in the archive.
+export function putAwayRows(h: HostState | undefined) {
+  const all = (h?.sessions ?? []).flatMap((s) => {
+    const w = h!.workspaces.find((x) => x.id === s.workspace.id) ?? s.workspace,
+      p = h!.projects.find((x) => x.id === w.projectId)
+    return s.away && p && !w.archivedAt && !s.archivedAt ? [{ h: h!, p, w, s, away: s.away }] : []
+  })
+  const at = ({ until }: (typeof all)[number]['away']) => (typeof until === 'number' ? until : Infinity)
+  return {
+    later: all
+      .filter((x) => x.away.until !== undefined)
+      .sort((a, b) => (at(a.away) === at(b.away) ? a.away.at - b.away.at : at(a.away) - at(b.away))),
+    done: all.filter((x) => x.away.until === undefined).sort((a, b) => b.away.at - a.away.at),
+  }
+}
+export type AwayRow = ReturnType<typeof putAwayRows>['later'][number]
 
 // A workspace's hover card's chat: its most urgent (MARKS' order), else its latest.
 export function urgentChat(host: string, ss: Session[]) {
@@ -170,7 +201,7 @@ export function urgentChat(host: string, ss: Session[]) {
   return [...ss].sort((a, b) => rank(a) - rank(b) || lastActive(host, b) - lastActive(host, a))[0]
 }
 
-// The host's asking or failed chats, asking first (chatsNeedYou's order): the switcher's counts; the first is the one to open.
+// The host's chats in Needs you, asking first (chatsNeedYou's order): the switcher's counts; the first is the one to open.
 export const waitingOf = (h: HostState, mark = chatMark, at = lastActive) => chatsNeedYou([h], null, mark, at)
 
 // The current host: the open workspace's (however it was opened, a restore too), else the pref's while configured, else local, else

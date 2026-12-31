@@ -108,7 +108,7 @@ export function MarkText({
   post = '',
   fg: over,
 }: {
-  m?: Mark
+  m?: Mark | 'back' // back: a snoozed chat is back at its term
   ask?: Ask
   on: boolean
   none?: string
@@ -116,7 +116,7 @@ export function MarkText({
   post?: string
   fg?: string
 }) {
-  const [g, fg] = m ? MARK(m, ask) : [none, C.dim]
+  const [g, fg] = m === 'back' ? ['◷', C.accent] : m ? MARK(m, ask) : [none, C.dim]
   return (
     <text
       fg={over ?? (on ? fg : C.dim)}

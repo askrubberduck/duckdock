@@ -156,7 +156,7 @@ export type ChatViewActions = Pick<
   'setScreen' | 'setDialog' | 'call' | 'settings' | 'mcpLogin' | 'login'
 >
   & Pick<ChatBodyActions, 'showChanges' | 'openFile' | 'addProject' | 'addHost'>
-  & Pick<ChatBannersActions, 'restoreWs' | 'showPanel' | 'openBot'> & {
+  & Pick<ChatBannersActions, 'restoreWs' | 'showPanel' | 'openBot' | 'backChat'> & {
     install: ToolActs['install']
     pickWs: WorkspaceActs['pickWs'] // the New workspace screen's live workspace
     openEvent: TabActs['openEvent']
@@ -298,7 +298,7 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
       chat: (view: string) =>
         chatBanners(
           { client: m.client, view, wsRow: m.wsRow, cur, composing: s.composing, draftFor: s.draftFor, lane: m.lane },
-          { restoreChat: acts.restoreChat, showPanel: a.showPanel, chatLink: acts.chatLink, openBot: a.openBot },
+          { ...a, restoreChat: acts.restoreChat, chatLink: acts.chatLink },
         ),
     },
   }

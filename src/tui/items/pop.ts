@@ -128,6 +128,7 @@ export type Pop = { up?: Pop } & (
         | 'archive'
         | 'terms' // /terminals: the spaces of the hosts' terminals
         | 'termsPick' // where one of them moves
+        | 'snooze' // z: until when
         | 'automations'
         | 'helpers'
         | 'groups'

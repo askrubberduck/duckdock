@@ -5,6 +5,7 @@ import type { Dispatch, SetStateAction } from 'react'
 import { traitsOf } from '../../agents.ts'
 import { canInterrupt } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
+import type { AwayActs } from '../acts/away.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { Row } from '../app-types.ts'
@@ -28,6 +29,7 @@ export type ChatMenuActions = {
   keepWarm: ChatActs['keepWarm']
   review: ChatActs['review']
   exportMd: ChatActs['exportMd']
+  away: AwayActs
 }
 
 // A chat tab's: what acts on this chat only (the workspace's are by the crumb).
@@ -47,6 +49,7 @@ export const chatMenu = (
     keepWarm,
     review,
     exportMd,
+    away,
   }: ChatMenuActions,
   r: Row,
 ): MenuItems => [
@@ -118,6 +121,7 @@ export const chatMenu = (
   { label: t(pinnedChat(r.key) ? 'menu.unpin' : 'menu.pin'), act: () => pinChat(r.key) },
   { label: t('menu.rename'), disabled: !r.host.connected, act: () => setRenaming(`c${r.key}`) },
   { label: t('menu.copyId'), act: () => copy(r.session.id) },
+  ...away.items(r.host, away.ofChat(r.host, r.session), true),
   null,
   { label: t('cmd.removeChat'), kbd: kbd('Backspace'), danger: true, act: () => remove(r) },
 ]

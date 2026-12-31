@@ -6,6 +6,7 @@ import { type AgentKind, HostError, type SessionEvent } from '../../protocol.ts'
 import type { TicketView } from '../../trackers/tickets.ts'
 import type { createAgentCatalog } from '../agents/catalog.ts'
 import type { createAlarms } from '../alarms.ts'
+import type { createAway } from '../away.ts'
 import type { Db } from '../db.ts'
 import type { createFactory } from '../factory/factory.ts'
 import type { Remote } from '../remote-control.ts'
@@ -24,6 +25,7 @@ type SessionDeps = Pick<ReturnType<typeof createAgentCatalog>, 'checkModel' | 'n
   remote: Remote
   trackers: ReturnType<typeof createTrackers<Sock>>
   alarms: ReturnType<typeof createAlarms>
+  away: ReturnType<typeof createAway>
   signedOut: () => Promise<AgentKind[]>
 }
 
@@ -37,6 +39,7 @@ export function sessionHandlers({
   remote,
   trackers,
   alarms,
+  away,
   signedOut,
   checkModel,
   noteCommands,
@@ -57,7 +60,8 @@ export function sessionHandlers({
     'session.import': sessions.import,
     'session.list': () => sessions.list(),
     // never a relay; the human's own send
-    'session.send': (p) => (sessions.boardHuman(p.session), sessions.send(p, { queue: true })),
+    'session.send': (p) => (sessions.boardHuman(p.session), away.back(p.session), sessions.send(p, { queue: true })),
+    'session.away': away.put,
     'session.queue': sessions.queue,
     'session.image': sessions.image,
     'session.file': sessions.file,

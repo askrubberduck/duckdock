@@ -5,6 +5,7 @@ import type { AskOption, ParamsOf, ProjectId, SessionId, WorkspaceId } from '../
 import type { BoxChoice, DockSettings, GateConfig, HostSettings } from '../schema/settings.ts'
 import type { ChannelPick, McpTrouble, NativeAt } from './adapter.ts'
 import type { Alarm } from './alarm.ts'
+import type { Away } from './away.ts'
 import type { AgentId } from './base.ts'
 import type { FactoryNote, PostAuthor, PostId } from './board.ts'
 import type { FactoryCriterion } from './factory/item.ts'
@@ -831,6 +832,10 @@ export interface Session {
   bg?: number
   // What wakes the chat after its turn (the agent's wake_me). hostd's restart keeps it; the human's Stop ends it.
   alarm?: Alarm
+  // The human put the chat away (session.away): off their lists till hostd brings it back (backBy). back: when a
+  // snoozed one came back at its term; gone with the human's next message, or once it is put away again.
+  away?: Away
+  back?: number
   // Waiting on the human, with what a hostd restart would not keep: a secret question (openAsks drops it), or another
   // tool call of the turn still running (a subagent's, say). Absent: none, or the wait survives a restart.
   restartCuts?: true

@@ -6,6 +6,7 @@ import type { AgentEvent, SessionEvent } from '../../protocol.ts'
 import type { Ctx, Deps, Seed } from './index.ts'
 import { demoPlays, h1stEvents, mockLimits, type Step } from './seed.ts'
 import { createAsks } from './sessions-asks.ts'
+import { createAway } from './sessions-away.ts'
 import { createBoard } from './sessions-board.ts'
 import { createCore, derive, type Later } from './sessions-core.ts'
 import { createLifecycle } from './sessions-lifecycle.ts'
@@ -38,7 +39,8 @@ export function createSessions(cx: Deps, mods: () => Ctx, seed: Seed) {
   const t = createTurns(cx, c)
   const l = createLimits(cx, mods, c, t, later)
   const q = createQueue(cx, c, t, later)
-  const s = createSend(cx, mods, c, q, l, t, later)
+  const away = createAway(cx, c)
+  const s = createSend(cx, mods, c, q, l, t, later, away.back)
   const { start } = s
   const { hitLimit, updateLimit } = l
   const { pauseQueue, drain } = q
@@ -94,6 +96,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, seed: Seed) {
     emit({ type: 'event', host, event: ev })
     if (e.type === 'turn_end' && host === 'local' && traitsOf(s.agent).usage === 'plan') mods().liveUsage(host, s.agent)
     emit(row(host, s))
+    away.look(host, s)
     if (e.type === 'status' && e.status === 'error') pauseQueue(host, s)
     if (e.type === 'status' && e.status === 'idle') drain(host, s)
   }
@@ -113,6 +116,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, seed: Seed) {
     ...createLifecycle(cx, mods, seed, c, b, q, l, t, s, later).api,
     ...b.api,
     ...s.api,
+    ...away.api,
     ...q.api,
     ...l.api,
     ...createTools(cx, c, q, t, s, later).api,

@@ -1052,9 +1052,16 @@ html.phone .quick-term {
 }
 
 .side .nav-it.needs-row {
+  position: relative;
   height: auto;
   padding-block: var(--sp-1);
   align-items: flex-start;
+}
+/* its two acts cover the age on the title's line */
+.needs-row .ws-acts {
+  bottom: auto;
+  height: 22px;
+  right: var(--sp-2);
 }
 .needs-row .lead {
   flex: 1;

@@ -17,6 +17,7 @@ import type {
   SubagentStart,
   Workspace,
 } from '../../protocol.ts'
+import { asProjectId } from '../../protocol/ids.ts'
 import type { SpawnSettings } from '../../schema/settings.ts'
 import {
   cleanup,
@@ -922,5 +923,51 @@ test('session.wake: the end of the checks wakes a chat once, over a restart; a s
     await wake(token, { minutes: 30 })
     await r.c.call(method, { session: me.id, ...o })
     expect((await r.row(me.id)).alarm).toBeUndefined()
+  }
+}, 30_000)
+
+test('session.away: over a restart its time and the end of the checks bring a chat back; a question does at once, a reply only a done one', async () => {
+  const r = await rig()
+  const ci = (conclusion: string) =>
+    gh({
+      view: {
+        7: prView('feat', 'main', {
+          statusCheckRollup: [
+            { __typename: 'CheckRun', name: 'test', conclusion, status: conclusion ? 'COMPLETED' : 'IN_PROGRESS' },
+          ],
+        }),
+      },
+    })
+  await ci('')
+  const put = (id: string, until?: unknown) =>
+    r.c.call('session.away', { sessions: [id], away: { ...(until !== undefined && { until }) } })
+  const back = (id: string) =>
+    until(async () => ((x) => (x.away ? null : x))(await r.row(id)), 10_000, `chat ${id} back`)
+  const [timed, checked, asks, done] = [await r.chat(), await r.chat(), await r.chat(), await r.chat()]
+  await put(timed.id, Date.now() + 30 * Duration.Minute)
+  await put(checked.id, { pr: 7, project: asProjectId(r.p.id) })
+  await put(asks.id, Date.now() + 30 * Duration.Minute)
+  await put(done.id)
+  r.end(asks.ag, 'a reply')
+  r.end(done.ag, 'a reply')
+  expect((await back(done.id)).back).toBeUndefined()
+  await waitStatus(r.c, asks.id, 'idle')
+  expect((await r.row(asks.id)).away).toBeDefined()
+  asks.ag.o.emit({ type: 'approval_request', id: 'a1', tool: 'Bash', input: { command: 'ls' } })
+  expect((await back(asks.id)).approval?.id).toBe('a1')
+  r.end(timed.ag)
+  r.end(checked.ag)
+  await waitStatus(r.c, timed.id, 'idle')
+  await waitStatus(r.c, checked.id, 'idle')
+  await r.again()
+  expect((await r.row(checked.id)).away?.until).toEqual({ pr: 7, project: asProjectId(r.p.id) })
+  await ci('SUCCESS')
+  expect((await back(checked.id)).back).toBeNumber()
+  expect((await r.row(timed.id)).away).toBeDefined()
+  setSystemTime(Date.now() + 31 * Duration.Minute)
+  try {
+    expect((await back(timed.id)).back).toBeNumber()
+  } finally {
+    setSystemTime()
   }
 }, 30_000)

@@ -1,6 +1,7 @@
 // What the app's screens and dialogs share with main.tsx: the two slots (hooks/use-overlay.ts) and their helpers.
 import type { MouseEvent } from 'react'
 
+import type { Put } from '../client/away.ts'
 import type { BoardFilter } from '../client/board/board.ts'
 import type { Moving } from '../client/hosts/move-project.ts'
 import type {
@@ -64,6 +65,7 @@ export type Dialog =
   | { k: 'usage' } // the chat's usage popover
   | { k: 'workspaceTicket'; host: string; ws: Workspace; origin?: string; detach: boolean }
   | { k: 'move'; host: string; what: Moving; to: string }
+  | { k: 'snooze'; put: Put } // a typed time for the chats put away (dialogs/snooze.tsx)
   | { k: 'signIn'; host: string; agent: AgentKind; device?: boolean } // a sign-in hostd runs (dialogs/sign-in.tsx)
 
 export type Overlay = Screen | Dialog

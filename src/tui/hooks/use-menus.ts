@@ -698,6 +698,7 @@ export function useMenus(d: {
     devicesPick: given,
     terms: () => termsItems(terms.model, terms.acts),
     termsPick: given,
+    snooze: given,
   }
   // Filtered by the menu's query; add, the board and the palette take it themselves.
   const menuItems = (m: Menu): Item[] => {

@@ -61,7 +61,7 @@ const rank = (c: Column) => COLUMNS.indexOf(c)
 // (uncommitted edits alone are not done) → needs you; else in progress. Archived: none.
 function wsColumn(w: WorkWs): Column | undefined {
   if (w.ws.archivedAt) return undefined
-  if (w.sessions.some((s) => waits(s) || s.status === 'error')) return 'needs'
+  if (w.sessions.some((s) => !s.away && (waits(s) || s.status === 'error'))) return 'needs'
   return !w.pr && (w.ws.diff?.ahead ?? 0) > 0 && w.sessions.every((s) => s.status === 'idle') ? 'needs' : 'progress'
 }
 

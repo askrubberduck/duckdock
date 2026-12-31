@@ -804,6 +804,12 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
   row of its own. Dropped on a workspace of its host, it goes to that workspace's dock. A dock's terminal dropped on
   the section comes here. The program runs on.
 - Needs you (`.needs-row`): two lines. The chat's title in 500, then the reason and the project in 12px muted.
+  On hover or focus, a clock (snooze) and a check (done) cover the age. On touch, they always show. A chat back at its
+  term stands last, with a clock in accent.
+- Snoozed (`Snoozed · n`): a fold under Needs you, open by default. A row is muted: the title, then the term in mono. On
+  hover: change the term, bring back. The group shows also when nobody waits.
+- Done (`Done · n`): a fold before Archived, closed by default. A row is muted: the title, then the project. On hover:
+  bring back. A workspace with all its chats put away has no row of its own.
 - Pinned workspaces and the human's groups come before the projects. A dragged row shows where it can drop.
 - Project: a 700 `--t-md` mono title with a chevron. Workspaces and chats indent under it.
 - Workspace row (`.nav-it.ws`): 28px. The mark hangs in the indent left of the name, so a state change never moves
@@ -1212,11 +1218,15 @@ carries its word as its title and its accessible name (`MarkGlyph`).
 | error | ✕ | err | an `x` icon in `--err` | "last turn failed" |
 | unread | ● | accent (TUI) | a `--fg` dot; the name in 600 | "new reply" |
 | released | ◌ | muted | a dashed ring; the name muted | |
+| back | `◷` (TUI) | accent | a clock in Needs you | "back on time" |
 
 A chat tab's title is muted when the chat is released or its host is offline. It is `--err` after an error and `--fg`
 when the chat is unread.
 
 An idle chat has no mark in the rail. Elsewhere it is a hollow ring.
+
+A chat put away has no unread mark, and no mark for an ask or an error that it had before. It keeps the marks of work.
+A new ask or a failed turn brings it back. A new reply brings back a done chat, but not a snoozed one.
 
 **Hosts** (`hostLook`): connected `.dot.ok`; hostd older than the client `.dot.warn`, "hostd outdated"; connecting
 `.dot.warn.pulse`; an error `.dot.err`, "disconnected". The rows and projects of an offline host are muted. Their
@@ -1299,6 +1309,10 @@ several terminals has its name as a heading. A row ends with the program's own w
 one to the space, name the terminal or its space, move it, or end it. The TUI shows one terminal at a time: `ctrl+]` goes
 back to the list, on the next terminal of the space.
 
+A host's list ends with its shelves, each folded: `Snoozed · n`, `Done · n`, `Archived · n`. In the list, `z` snoozes the
+selected row and `x` marks it done. On a chat put away, either key brings it back. `/snooze`, `/done` and `/back` do the
+same in the chat. The TUI has no Needs you group: a chat back at its term has `◷` in its row.
+
 `/run` (lab `boxes`) is the app's box chip as a menu: a host a row with ✓ on the chosen one, the sandbox as `[x]`, then
 what the choice means. While the choice is not the chat's own host without a sandbox, it leads the status line in
 `accent`, or in `warn` while that host is down. The host popup has the group "Containers": the limits, the containers
@@ -1309,6 +1323,7 @@ and the hosts whose chats run commands there. Stop, delete and end access ask fi
 - The rail's search and ⌘K open the palette (`>` filters actions, `#` PRs, `@` chats and workspaces). Outside a Mac, ⌘ is Ctrl and ⌥ is Alt.
 - ⌘1…9 picks a workspace. ⌥↑ and ⌥↓ switch visible chats on the current host. ⌘⇧[ and ⌘⇧] switch tabs in the focused group, ⌘W closes a non-chat tab, and ⌘[ / ⌘] move back and forward.
 - ⌘⌥↓ goes to the next approval and ⌘⌥↑ to the next unread chat. Esc goes back or leaves the composer for a pending decision. When the chat can be interrupted, Esc twice in the composer interrupts it. ↑ in an empty composer takes the newest queued message back, then recalls sent messages.
+- ⌘⇧L snoozes the open chat and ⌘⇧D marks it done.
 - An approval takes `y`, `n` and `a`. In Settings, ⌘F searches with ↑↓ and ⌘S saves. In All changes, ⌘F searches diffs.
 - Lists move with the arrow keys and show the target as `--hover` (`.is-hover`).
 - Hover actions (row actions, the tab close, post acts) also show on `:focus-within`.
