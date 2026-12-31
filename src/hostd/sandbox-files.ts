@@ -77,7 +77,7 @@ export function refusedFile(dir: string, tool: string, input: unknown, own: Agen
   // one file by its name, never the list of them: other chats' are there too
   const named = (d: string | undefined, to: string) => !!d && dirname(to) === real(d) && !/[*?[{]/.test(basename(to))
   for (const p of pathsIn(input, tool)) {
-    const path = resolve(dir, fromHome(p)), // an agent may read ~ as the home
+    const path = resolve(dir, fromHome(p.trim())), // an agent may read ~ as the home, and a tool drops outer spaces
       to = real(path)
     if (writes && [path, to].some((x) => x.split(sep).some(dotGit) || gits.some((d) => inside(d, x))))
       return `${p} is in a git folder`
