@@ -1,8 +1,16 @@
 import { isoDay } from '../../../lib/time.ts'
-import { type FactoryLineTalk, type ForemanFacts, type ProjectId, waitingOn } from '../../../protocol.ts'
+import {
+  type FactoryItem,
+  type FactoryLineTalk,
+  type ForemanFacts,
+  perKind,
+  type ProjectId,
+  waitingOn,
+  whyText,
+} from '../../../protocol.ts'
 import { lineAnswer } from '../../../schema/external/foreman.ts'
 import { endOfDay, line, parsed } from './causes.ts'
-import { data, gist } from './policy.ts'
+import { cut, data, gist } from './policy.ts'
 
 // The human's talk with the foreman about every line of the host: the question to its model and the answer checked. No I/O.
 
@@ -11,9 +19,53 @@ export const TALKED = 6, // of the talk before, read again
 const TASKS = 80,
   ACTS = 2,
   SAY = 1200,
-  ORDER = 300
+  ORDER = 300,
+  WAITS = 700, // a task's share of the question
+  PART = 240
 
-// A task as the model reads it: by its number, never its key, so that no answer names a code.
+// What a task waits for and who holds it, with the reason that hostd holds: a kind alone cannot say why a merge or a
+// parked task stands. The agents' words in it are data, as the whole list is.
+export function waitsSay(i: Pick<FactoryItem, 'waits' | 'why' | 'verdict' | 'pr'>): string {
+  const why = (w: FactoryItem['why']) => (w ? `: ${whyText(w)}` : '')
+  const said = i.waits.map((w) => {
+    const text = perKind(
+      {
+        push: () => 'its pull request is on its way',
+        outage: () => 'its agent is out',
+        question: (x) => `its builder asks: ${x.text}`,
+        dispute: (x) => `its builder disputes a criterion: ${x.text}`,
+        approval: (x) => `its builder's chat asks: ${x.questions.map((q) => q.text).join(' ')}`,
+        step: (x) => `a result to accept, one of: ${x.outcomes.join(', ')}`,
+        hold: (x) => `stopped${why(x.why ?? i.why)}`,
+        go: () => `at the gate, no work done yet${why(i.why)}`,
+        watch: (x) => `its chat looks stuck: ${x.note}`,
+        blockers: () => 'waits for other tasks',
+        merge: (x) =>
+          `its merge waits${why(x.why)}${x.sign && x.by === 'human' ? '; the human may accept it as it is' : ''}`,
+        release: (x) => `its release waits${why(x.why)}`,
+      },
+      w,
+    )
+    return `${cut(gist(text), PART)} (held by ${w.by === 'human' ? 'the human' : w.by})`
+  })
+  const v = i.verdict,
+    failed = v?.criteria.filter((c) => !c.pass).map((c) => c.text) ?? []
+  return cut(
+    [
+      ...said,
+      ...(v
+        ? [
+            `its last review, round ${v.round}, ${v.pass ? 'passed' : cut(gist(`failed on: ${failed.join('; ')}`), PART)}`,
+          ]
+        : []),
+      ...(i.pr ? ['it has a pull request'] : []),
+    ].join('; '),
+    WAITS,
+  )
+}
+
+// A task as the model reads it: by its number, never its key. Its waits may hold a key or a code in hostd's words: the
+// question tells the model to name none.
 export type TalkTask = ForemanFacts['tasks'][number]
 export type TalkLine = ForemanFacts['lines'][number]
 export const TALK_SYSTEM =
@@ -45,7 +97,7 @@ export const talkAsk = (o: {
       `T${n + 1} "${gist(x.title)}": ${x.place}`,
       x.at >= 0 && `number ${x.at + 1} of ${line.queued} in the queue`,
       x.human && 'waits for the human',
-      x.waits && gist(x.waits),
+      x.waits,
       on.length && `waits for ${on.join(' and ')}`,
       held && `${held} tasks wait for it`,
       `$${x.usd.toFixed(2)}`,
@@ -84,7 +136,7 @@ export const talkAsk = (o: {
       o.before.map((x) => `Human: ${x.ask}\nYou: ${x.say}`),
     ),
     `The human says to you now:\n${o.ask}`,
-    '"say": the answer, at most 4 short sentences, in the language of the human, in plain words, active voice. Name a task by its title in quotes, never by its number, a key or an id. Name the project too if there are several. If the facts do not show the answer, say so. Never say that you did something or will do it: duckdock acts, and says so itself.',
+    '"say": the answer, at most 4 short sentences, in the language of the human, in plain words, active voice. Name a task by its title in quotes, never by its number, a key or an id. Give no ticket key, criterion id, commit hash or code of a check: say in plain words what it means. Name the project too if there are several. If the facts do not show the answer, say so. Never say that you did something or will do it: duckdock acts, and says so itself.',
     `"acts": at most ${ACTS} next steps that the human may press, only if they help with this very question: {"do": "open", "task": 1} opens a task that waits for the human; {"do": "first", "task": 1} puts a queued task first in the queue.`,
     '"first": the number of a queued task only if the human orders you, in the words above and not as a question, to put it first; else null.',
     `"remember": only if the words above are a standing order on how you run the work from now on: {"text": one short sentence that says it in the human's language, "until": "YYYY-MM-DD" if it ends on a day, else null, "project": the number of the project that it is for, null for every project}; else null. An order for one act now is none.`,
