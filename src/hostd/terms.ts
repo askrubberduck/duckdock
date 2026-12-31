@@ -49,6 +49,7 @@ import {
 import { asSessionId } from '../protocol/ids.ts'
 import { boxTermOf } from './box-terms.ts'
 import type { End } from './splice.ts'
+import { agentSaid, termAgents } from './term-agents.ts'
 
 const run = (argv: string[]) => runFile(argv, { timeoutMs: 5000 })
 // Any other failure of tmux is one: a list read as empty would close every client's tabs.
@@ -56,14 +57,14 @@ const failed = (r: { code: number | null; stderr: string }) =>
   new Error(`tmux: ${r.stderr.trim() || `exit ${r.code ?? 'timeout'}`}`)
 
 // Each terminal's foreground group, by its own process (its shell): own: that group is its process's, so a shell is at
-// its prompt; else a program of the shell's is in front, a script too.
-async function inFront(pids: string[]): Promise<Map<string, { own: boolean; leader: string }>> {
+// its prompt; else a program of the shell's is in front, a script too. group: the process's own.
+async function inFront(pids: string[]): Promise<Map<string, { own: boolean; leader: string; group: string }>> {
   if (!pids.length) return new Map()
   const r = await run(['ps', '-o', 'pid=,pgid=,tpgid=', '-p', pids.join(',')])
   return new Map(
     r.stdout.split('\n').flatMap((l) => {
-      const [pid = '', pgid, leader = ''] = l.trim().split(/\s+/)
-      return pid ? [[pid, { own: pgid === leader, leader }] as const] : []
+      const [pid = '', group = '', leader = ''] = l.trim().split(/\s+/)
+      return pid ? [[pid, { own: group === leader, leader, group }] as const] : []
     }),
   )
 }
@@ -142,13 +143,15 @@ const readStatus = (session: string) =>
 
 // A program that ended without a last word leaves its status on the pane: once its shell stays at the prompt (between two
 // commands of a loop it is there for a moment), the pane and the reader forget it, or the next program would take it over.
+const forget = (session: string, rest: ProgramSaid = {}) =>
+  void run(tmuxStatus(session, saidText(rest))).then(() => readStatus(session))
 const idle = new Map<string, number>() // since, by terminal's id
 function stale(session: string, id: string, rest: ProgramSaid) {
   const since = idle.get(id) ?? Date.now()
   idle.set(id, since)
   if (Date.now() - since < 3000) return
   idle.delete(id)
-  void run(tmuxStatus(session, saidText(rest))).then(() => readStatus(session))
+  forget(session, rest)
 }
 
 // The terminals of these workspaces and the host's own.
@@ -169,9 +172,11 @@ async function termsOf(
   const args = await argsOf(leaders.filter((x) => Number(x) > 0))
   return rows
     .map(({ session, workspace, n, id, label, agent, dir, at, status, name }, i) => {
-      const { status: said, call } = readSaid(status),
+      const own = agentSaid(leaders[i]!),
+        { status: said, call } = own ?? readSaid(status),
         box = boxTermOf(id)?.box,
         shown = said && (busy[i] || outlives(said)) ? said : undefined // at the shell's prompt its program ended
+      if (own && status) forget(session) // what the pane heard before or beside the agent's own word
       if (said && !shown) stale(session, id, call?.note ? { call } : {})
       else idle.delete(id)
       return {
@@ -202,7 +207,12 @@ export async function hostTerms(workspaces: ReadonlySet<WorkspaceId>): Promise<R
 // told: some terminal's program said something new. One wait on tmux, from the first terminal on (watch) till tmux's
 // server ends with the last one. With no tmux to run, nothing is told.
 const TOLD_MS = 300 // a program that says a lot is told of at most this often
-export function termsWatch(told: () => void) {
+export function termsWatch(told: () => void, binary: () => string | undefined) {
+  const agents = termAgents({
+    front: inFront,
+    binary,
+    told,
+  })
   let child: Bun.Subprocess | undefined,
     waits = false,
     over = false
@@ -215,16 +225,18 @@ export function termsWatch(told: () => void) {
     }
   }
   return {
-    watch: () =>
+    watch: () => {
+      void agents.watch()
       void (
         waits
         || over
         || ((waits = true),
         wait()
-          .finally(() => (waits = false))
+          .finally(() => ((waits = false), agents.rest()))
           .catch(() => {}))
-      ),
-    stop: () => ((over = true), child?.kill()),
+      )
+    },
+    stop: () => ((over = true), child?.kill(), agents.stop()),
   }
 }
 

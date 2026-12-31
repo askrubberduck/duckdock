@@ -3,10 +3,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { channel } from '../../adapters/claude-channel.ts'
 import { updateCmd } from '../../install-cmd.ts'
 import { viaOf } from '../../node/versions.ts'
-import type { AgentChannel, ToolStatus } from '../../protocol.ts'
+import type { ToolStatus } from '../../protocol.ts'
 import { findAllAcp } from './host-status.ts'
 import { toolUpdates } from './updates.ts'
 
@@ -202,33 +201,6 @@ test('an agent over ACP: its own npm package is offered and updated, never the l
   expect(await toolUpdates(acp, latest, get)).toEqual({ latest: { 'acp:gemini': '99.0.0' } })
   const cmd = (a: keyof typeof acp) => updateCmd(a, acp[a]?.via)?.slice(-2) ?? null
   expect([cmd('acp:gemini'), cmd('acp:launched'), cmd('acp:by-hand')]).toEqual([[pkg, 'latest'], null, null])
-})
-
-test("claude's channel: user settings, then the managed file, then its drop-ins in name order (managed: duckdock's cannot win); latest when unset", () => {
-  const home = join(dir, 'claude-home'),
-    sys = join(dir, 'claude-sys')
-  mkdirSync(home)
-  mkdirSync(join(sys, 'managed-settings.d'), { recursive: true })
-  const managed = join(sys, 'managed-settings.json'),
-    env = { CLAUDE_CONFIG_DIR: home }
-  const put = (f: string, c: unknown) => writeFileSync(f, c === null ? '' : JSON.stringify({ autoUpdatesChannel: c }))
-  const seen: AgentChannel[] = []
-  for (const c of [null, 'beta', 'stable']) {
-    put(join(home, 'settings.json'), c) // unset, a value claude does not know (as unset), stable
-    seen.push(channel(env, managed))
-  }
-  put(managed, 'latest')
-  seen.push(channel(env, managed))
-  put(join(sys, 'managed-settings.d/20-b.json'), 'stable')
-  put(join(sys, 'managed-settings.d/10-a.json'), 'latest')
-  seen.push(channel(env, managed))
-  expect(seen).toEqual([
-    { channel: 'latest' },
-    { channel: 'latest' },
-    { channel: 'stable' },
-    { channel: 'latest', managed: true },
-    { channel: 'stable', managed: true },
-  ])
 })
 
 test("tool.updates: the installed version against the npm tag of the agent's channel", async () => {

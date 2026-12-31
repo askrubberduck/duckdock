@@ -1,6 +1,6 @@
 // The adapters by agent (AgentModule), each loaded at its first use.
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
-import type { AdapterFactory, AgentId, AgentKind, AgentLogin, AgentModule } from '../protocol.ts'
+import type { AdapterFactory, AgentId, AgentKind, AgentLive, AgentLogin, AgentModule } from '../protocol.ts'
 
 // Each agent's module, loaded lazily so hostd only pulls in the SDK of the agent it runs.
 export const modules: Record<AgentKind, () => Promise<AgentModule>> = {
@@ -10,6 +10,9 @@ export const modules: Record<AgentKind, () => Promise<AgentModule>> = {
   antigravity: async () => (await import('./antigravity.ts')).module,
   grok: async () => (await import('./grok.ts')).module,
 }
+
+// The one agent that sends a terminal in tmux no status. Apart from its module: this needs no SDK.
+export const claudeLive = async (): Promise<AgentLive> => (await import('./claude-live.ts')).live
 
 export const moduleOf = async (a: AgentId): Promise<AgentModule> =>
   isAgent(a) ? modules[a]() : (await import('./acp-generic.ts')).module

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { programSaid, programStatus, readSaid, saidText } from './osc-status.ts'
+import { PROGRAM_REPLY, programAsks, programSaid, programStatus, readSaid, saidText } from './osc-status.ts'
 
 const R = (body: string) => `\x1b]7501;${body}\x07`
 // The root record's report only, as the spec (rev 0.4) reads it; the escape never reaches the text.
@@ -16,12 +16,29 @@ test('OSC 7501: which reports set, clear or leave the status, and what text stay
     [R('state=clear:id=us-east'), undefined],
     [R('state=failed'), undefined],
     [R('?'), undefined], // a feature query
+    [
+      `\x1bPtmux;\x1b\x1b]7501;state=blocked:kind=auth\x1b\x1b\\\x1b\\`,
+      { state: 'blocked', kind: 'auth' },
+      '\x1bPtmux;\x1b\x1b\\',
+    ],
     [R('state=idle') + R('state=done'), { state: 'done' }], // the last wins
     [`a\x1b]7501;${'x'.repeat(5000)}`, undefined, `a\x1b]7501;${'x'.repeat(5000)}`], // too long: no report, text
   ]
   for (const [input, status, text = ''] of cases) {
     const r = programStatus()(input, true)
     expect([input.slice(0, 40), r.status, r.text] as unknown[]).toEqual([input.slice(0, 40), status, text])
+  }
+  // what gets the reply: a query, not the reply itself, which a tty may echo
+  const asked: [chunks: string[], asks: boolean][] = [
+    [[R('?')], true],
+    [['\x1b]75', '01;?\x1b', '\\'], true],
+    [['\x1bPtmux;\x1b\x1b]7501;?\x1b\x1b\\\x1b\\'], true],
+    [[PROGRAM_REPLY], false],
+    [[R('state=idle')], false],
+  ]
+  for (const [chunks, yes] of asked) {
+    const asks = programAsks()
+    expect([chunks, chunks.map(asks).some(Boolean)] as unknown[]).toEqual([chunks, yes])
   }
 })
 

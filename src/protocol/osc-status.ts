@@ -9,6 +9,10 @@ export type ProgramStatus = {
 }
 
 const OSC = '\x1b]7501;'
+// A program asks first whether the terminal knows the protocol; the reply is all that a terminal ever writes back. A
+// reply that a tty echoes is no query: it goes on after its '?'.
+const ASKS = /\x1b\]7501;\s*\?\s*(?:\x07|\x1b+\\)/
+export const PROGRAM_REPLY = `${OSC}?:states=${PROGRAM_STATES.join()}:kinds=${KINDS.join()}\x1b\\`
 const MAX = 4096 // a longer body is no report: its bytes pass as text
 
 // One report's body: its status, null for clear, undefined when it is none of the root's (a child's, a query, broken).
@@ -35,6 +39,10 @@ export const outlives = (s: ProgramStatus) => s.state !== 'working' && s.state !
 // or, note, by a notification of its own (OSC 9, 777).
 export type ProgramSaid = { status?: ProgramStatus; call?: { at: number; note?: true } }
 const calls = (s: ProgramStatus) => s.state !== 'working' && s.state !== 'idle'
+export const saidAt = (status: ProgramStatus, at: number): ProgramSaid => ({
+  status,
+  ...(calls(status) && { call: { at } }),
+})
 
 // It as one word (`blocked:auth@<at>`, a notification's `@<at>!`), as hostd keeps a terminal's on its tmux pane
 // (terms.ts), and back: what is no status or no call reads as none.
@@ -50,7 +58,7 @@ const GAP = 3000 // what a program says within it is one call: a ring in a loop,
 // A terminal's output, chunk by chunk, to what its program says from then on; undefined: nothing new.
 export function programSaid(was: ProgramSaid) {
   const osc = programStatus(),
-    noted = programNote()
+    noted = heard(NOTE)
   let told = 0 // its last report
   return (chunk: string, now: number): ProgramSaid | undefined => {
     let next = was
@@ -74,15 +82,16 @@ export function programSaid(was: ProgramSaid) {
 }
 // OSC 9 (iTerm2's) and 777 notify, in tmux's passthrough too. An OSC 9 with a number first is ConEmu's: progress and such.
 const NOTE = /\x1b\](?:9;(?!\d+;)|777;notify;)[^\x07\x1b]*(?:\x07|\x1b+\\)/
-// Whether a chunk of a stream ends a notification; one split across chunks counts at its end.
-function programNote() {
+export const programAsks = () => heard(ASKS)
+// Whether a chunk of a stream ends such an escape; one split across chunks counts at its end.
+function heard(re: RegExp) {
   let held = ''
   return (chunk: string) => {
     const s = held + chunk
     const at = s.lastIndexOf('\x1b]'),
       open = at >= 0 && s.length - at <= MAX && !/\x07|\x1b\\/.test(s.slice(at))
     held = open ? s.slice(at) : s.endsWith('\x1b') ? '\x1b' : ''
-    return NOTE.test(s)
+    return re.test(s)
   }
 }
 
@@ -106,8 +115,9 @@ export function programStatus() {
       }
       text += s.slice(0, at)
       const body = s.slice(at + OSC.length),
-        stop = body.search(/\x07|\x1b\\/)
-      if (stop < 0 || stop > MAX) {
+        st = /\x07|\x1b+\\/.exec(body), // in tmux's passthrough its ESC is doubled
+        stop = st?.index ?? -1
+      if (!st || stop > MAX) {
         if (!end && body.length <= MAX) {
           held = s.slice(at)
           break
@@ -118,7 +128,7 @@ export function programStatus() {
       }
       const r = report(body.slice(0, stop))
       if (r !== undefined) status = r
-      s = body.slice(stop + (body[stop] === '\x07' ? 1 : 2))
+      s = body.slice(stop + st[0].length)
     }
     return status === undefined ? { text } : { text, status }
   }

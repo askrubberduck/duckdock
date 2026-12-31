@@ -83,6 +83,7 @@ Object.assign(limits, {
   hubLeaveMs: 100,
   hubHandleMs: 500,
   prPollMs: 200,
+  termAgentsMs: 50,
   termEndMs: 1000,
   folderRetryMs: 50,
   folderPassMs: 300,
