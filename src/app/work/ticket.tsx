@@ -9,7 +9,7 @@ import { kindName, t } from '../../i18n/index.ts'
 import { otherRepo, readyRowOf, type Ticket, type TicketView } from '../../trackers/shared.ts'
 import type { WsClient } from '../app-types.ts'
 import { factRows } from '../fact-list.tsx'
-import { modEnter } from '../keys.ts'
+import { kbd, modEnter } from '../keys.ts'
 import { useLoad } from '../settings/kit.tsx'
 import { Select } from '../ui/menu.tsx'
 import { IconButton } from '../ui/ui.tsx'
@@ -269,7 +269,7 @@ export function TicketEdit({
           disabled={busy || !title.trim()}
           onClick={save}
         >
-          {t('ticket.save')} <kbd>⌘↵</kbd>
+          {t('ticket.save')} <kbd>{kbd('↵')}</kbd>
         </button>
       </div>
       {changed && (
