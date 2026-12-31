@@ -1,4 +1,4 @@
-// The foreman's advice on an item that stopped (hostd's factory/foreman.ts): a model without tools names one act and
+// The foreman's advice on an item that stopped (hostd's factory/foreman.ts): a model names one act and
 // why. The human's button acts, or hostd itself where a rule lets it (RULED). Free of zod and node imports: the app bundles it.
 import { Duration } from '../../lib/time.ts'
 import type { ProjectId } from '../../schema/params/params.ts'

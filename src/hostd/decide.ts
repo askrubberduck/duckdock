@@ -6,6 +6,7 @@ import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 
+import type { OneShotReads } from '../adapters/claude-oneshot.ts'
 import { priceOf } from '../lib/prices.ts'
 import { Duration } from '../lib/time.ts'
 import {
@@ -20,6 +21,7 @@ import {
 import { systemone, systemoneAnswer, systemoneModels, type Systemone } from '../schema/external/typesafe.ts'
 import { parse as check } from '../schema/settings.ts'
 import type { Db } from './db.ts'
+import { refusedFile } from './sandbox-files.ts'
 import type { Settings } from './settings/settings.ts'
 import { recordUsage } from './usage/usage.ts'
 
@@ -85,6 +87,8 @@ type BackendEnv = {
   cwd: string
   decision?: HostSettings['decision']
   used?: (model: string, tokens: { in: number; out: number }, usd: number | undefined) => void
+  // the folder whose files the model may read before it answers, in at most so many turns; its cwd is that folder
+  reads?: { dir: string; turns: number }
   timeoutMs?: number // a call's deadline, default 120 s
   signal?: AbortSignal // the caller's stop: it ends a call before its deadline
 }
@@ -125,6 +129,20 @@ export const gateEnv = (
     })
   },
 })
+// A search whose pattern leaves the folder by itself: refusedFile reads a call's paths, and a pattern is none.
+// Glob's pattern and Grep's glob name files; Grep's pattern is what it looks for, and names none.
+const outside = (tool: string, input: unknown) =>
+  Object.entries(input && typeof input === 'object' ? input : {}).some(
+    ([k, v]) =>
+      k === (tool === 'Glob' ? 'pattern' : 'glob') && typeof v === 'string' && /^\s*[/~]|(^|\/)\.\.(\/|$)/.test(v),
+  )
+    ? 'a pattern stays inside the folder'
+    : undefined
+// What a call that may read files is held to: its folder, by the rule of a sandbox chat's own file tools.
+export const readsOf = (dir: string, turns: number): OneShotReads => ({
+  turns,
+  refuse: (tool, input) => outside(tool, input) ?? refusedFile(dir, tool, input, { skills: [] }),
+})
 // claude only: free text (word) is not a decision provider's.
 export function backendOf(c: GateConfig, o: BackendEnv): Backend {
   if (c.agent !== 'claude') throw new Error(`model ${gateSpec(c)}: not claude`)
@@ -140,7 +158,8 @@ export function backendOf(c: GateConfig, o: BackendEnv): Backend {
         model,
         ...(c.effort && { effort: c.effort }),
         ...(c.fast && { fast: true }),
-        cwd: o.cwd,
+        cwd: o.reads?.dir ?? o.cwd,
+        ...(o.reads && { reads: readsOf(o.reads.dir, o.reads.turns) }),
         signal: deadline(o),
       })
     },

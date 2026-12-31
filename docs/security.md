@@ -71,6 +71,12 @@ send, approve, deliver, trust, merge. hostd refuses them.
   A text of a ticket or of a builder is not one. If your answer to a builder's question is kept, the question stays
   beside it in quotes. The model is told that those are not your words, and the next builder sees the two apart. The foreman cannot merge, release, accept work, change a criterion or
   its own rights. An agent cannot undo its acts for you.
+- For a task that stopped, the foreman's model may read the files of that task's folder, with file reads and searches
+  alone. duckdock refuses each read outside the folder. The model runs nothing and writes nothing. It reads no folder
+  for a ticket at the gate, and none in your talk with it. Its advice can quote a file. The advice shows on your
+  screens and in your messenger, and its note goes to the builder, who reads that folder already. A new text of a
+  criterion goes to the tracker and to the PR only by your act. duckdock hides only the secrets that it knows in the
+  advice.
 - A bot that you let advise the foreman reads the same case as the foreman, with your instruction and its own notes.
   It has no tools there, and hostd takes from it only one open act and a short reason. The foreman reads them as data.
   An opinion is never the proof that an act without you needs.

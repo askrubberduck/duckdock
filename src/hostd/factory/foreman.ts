@@ -1,6 +1,8 @@
-// The foreman: a model without tools that advises on an item that waits for the human: a ticket at the gate, a park, a builder's question, a
+// The foreman: a model that advises on an item that waits for the human: a ticket at the gate, a park, a builder's question, a
 // dispute. The human's button acts, or hostd itself where the human's level for the kind is
 // rule: only RULED's acts, only while its own facts allow it (mayRule). The model picks the act and words the note. An advice belongs to the wait it was asked on; a wait closed since shows it no more.
+import { existsSync } from 'node:fs'
+
 import { flights } from '../../lib/cache.ts'
 import { Duration, isoDay } from '../../lib/time.ts'
 import {
@@ -41,7 +43,8 @@ import { draftOf, kindOfBody, ticketOpen, type TicketView } from '../../trackers
 import { backendOf } from '../decide.ts'
 import type { Ctx, Deps } from './factory.ts'
 import {
-  FOREMAN_SYSTEM,
+  foremanSystem,
+  READ_TURNS,
   foremanModel,
   foremanCase,
   foremanFacts,
@@ -79,6 +82,7 @@ import { isDoc } from './store/rows.ts'
 import { adviceOf, askingOf, closing, disputeOf, keysOf, whyOf, type AdviceRow, type ItemRow } from './store/store.ts'
 import { clarifying, holdId } from './waits.ts'
 
+const READS_MS = 5 * Duration.Minute // a call that reads files takes several turns
 const EARLIER = 5,
   NEAR = 3 // the open tasks most like a ticket, read with their text
 
@@ -477,8 +481,10 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       leads,
       own,
       earlier: store.adviceTaken(r.project, EARLIER),
+      // none at the gate: an advice on a stop may hold what its model read in a file. The gate's words go to the tracker
+      // by the human's act alone, and this keeps the most of such text away from them
       same: sameStops(
-        store.adviceOfTask(a, 4 * EARLIER).map((x) => ({
+        (n.kind === 'go' ? [] : store.adviceOfTask(a, 4 * EARLIER)).map((x) => ({
           ...{ run: x.run, wait: x.wait, skip: !!x.why, act: x.act, did: x.did, ask: x.ask && clean(x.ask) },
           said: clean((x.say && (JSON.parse(x.say) as NonNullable<Advice['say']>).question) || x.reason || ''),
         })),
@@ -503,13 +509,20 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
     } else about.opinions = await roles.opinions(r, kind, about, clean, got, keep)
     if (cx.down || !waits(r, a.wait)) return // closed meanwhile; a halted line asks again once it runs
     const text = foremanCase(about)
-    const b = backendOf(model, mods().modelEnv(r.project, 'factory: foreman'))
+    // the task's own folder, where its builder works and reads already. Gone (archived): it answers from the facts alone.
+    // Never at the gate: there the ticket is all there is, its words go back to the tracker (clarify), and the
+    // project's own folder may hold what no ticket's author should get
+    const dir = n.kind !== 'go' && r.workspace && cx.db.workspace(r.workspace)?.dir,
+      reads = dir && existsSync(dir) ? { dir, turns: READ_TURNS } : undefined
+    const env = mods().modelEnv(r.project, 'factory: foreman')
     let usd = 0,
       bad = ''
     for (let tries = 0; tries < 2; tries++) {
-      const out = await b
-        .call(FOREMAN_SYSTEM, bad ? `${text}\n\nYour last answer was refused: ${bad}. Answer again.` : text, [])
-        .catch(() => null)
+      // the second try reads nothing: it must answer, and a first one that ran out of turns is not paid for twice
+      const may = !tries && reads
+      const out = await backendOf(model, { ...env, ...(may && { reads: may, timeoutMs: READS_MS }) })
+        .call(foremanSystem(!!may), bad ? `${text}\n\nYour last answer was refused: ${bad}. Answer again.` : text, [])
+        .catch((e: { usd?: number }) => ((usd += e?.usd ?? 0), null)) // out of turns has its cost too; a call past its time reports none
       if (cx.down) return
       usd += out?.usd ?? 0
       const said = out ? foremanSays(out.text, facts, open, own, clean, !!a.ask) : { bad: 'no answer' }

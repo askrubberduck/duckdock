@@ -2,6 +2,9 @@
 // ask(): typed questions, typesafe's one systemone call as its recorded fixture.
 // fetch faked; no model is called.
 import { afterEach, expect, test } from 'bun:test'
+import { mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import { oneShotOptions } from '../adapters/claude-oneshot.ts'
 import { TYPESAFE_CREDIT_USD, providerOf } from '../protocol.ts'
@@ -12,6 +15,7 @@ import {
   decide,
   loopAsker,
   parse,
+  readsOf,
   SYSTEMONE_SYSTEM,
   systemoneAnswers,
   systemonePort,
@@ -75,6 +79,49 @@ test('no backend gives the model a tool: claude one turn with tools [] and no se
   expect(o.permissionMode).toBeUndefined()
   for (const c of [{ agent: 'typesafe' }, { agent: 'typesafe', model: 'm' }] as const)
     expect(() => backendOf(c, env)).toThrow('not claude')
+})
+
+test('a backend that may read files: Read, Grep and Glob alone, in its turns, and nothing outside its folder', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'reads-'))
+  writeFileSync(join(dir, 'a.ts'), '')
+  symlinkSync('/etc', join(dir, 'out'))
+  const o = oneShotOptions({
+    ...{ system: 's', model: 'm', exe: '/bin/claude', cwd: dir, abortController: new AbortController() },
+    reads: readsOf(dir, 4),
+  })
+  expect(o).toMatchObject({
+    tools: ['Read', 'Grep', 'Glob'],
+    maxTurns: 4,
+    permissionMode: 'default',
+    verbatimPrompts: true,
+  })
+  const hook = o.hooks!.PreToolUse![0]!.hooks[0]!
+  const refused = async (tool_name: string, tool_input: object) => {
+    const said = await hook({ hook_event_name: 'PreToolUse', tool_name, tool_input } as never, undefined, {
+      signal: new AbortController().signal,
+    })
+    return 'hookSpecificOutput' in said && said.hookSpecificOutput?.hookEventName === 'PreToolUse'
+      ? said.hookSpecificOutput.permissionDecision === 'deny'
+      : false
+  }
+  const calls: [string, object, boolean][] = [
+    ['Read', { file_path: join(dir, 'a.ts') }, false],
+    ['Grep', { pattern: '/api/v1' }, false], // what it looks for names no file
+    ['Grep', { pattern: 'x', glob: '../*' }, true],
+    ['Glob', { pattern: 'src/**/*.ts' }, false],
+    ['Read', { file_path: '/etc/hosts' }, true],
+    ['Read', { file_path: '../x' }, true],
+    ['Read', { file_path: join(dir, 'out', 'hosts') }, true], // a link out of the folder
+    ['Grep', { pattern: 'x', path: '/etc' }, true],
+    ['Grep', { pattern: 'x', path: ' /etc' }, true], // the tool drops the space
+    ['Glob', { pattern: '/etc/*' }, true],
+    ['Glob', { pattern: '../*' }, true],
+    ['Write', { file_path: join(dir, 'b.ts'), content: '' }, true],
+    ['Bash', { command: 'cat /etc/hosts' }, true],
+  ]
+  for (const [tool, input, no] of calls) expect([tool, input, await refused(tool, input)]).toEqual([tool, input, no])
+  // what would ask a human has nobody to ask
+  expect(await o.canUseTool!('Read', {}, {} as never)).toMatchObject({ behavior: 'deny' })
 })
 
 test('typesafe: one POST of the state and all questions to the default url, as the recorded fixture; its answers typed, each with p; the key TYPESAFE_API_KEY', async () => {
