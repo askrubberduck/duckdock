@@ -20,10 +20,19 @@ const tasks = (a: string[]): HeavyClass | null => {
     ? null
     : (({ test: 'test', check: 'test', verify: 'test', build: 'build' } as const)[t[0]!] ?? null)
 }
+// Node's own runner: --test before the script's name, which else gets it as its own argument.
+const NODE_VALUE = ['-r', '--require', '--import', '--loader', '--experimental-loader', '-C', '--conditions']
+const nodeTest = (a: string[]): HeavyClass | null => {
+  const before = a.slice(0, Math.max(0, a.indexOf('--test')))
+  return a.includes('--test') && before.every((x, i) => x.startsWith('-') || NODE_VALUE.includes(before[i - 1] ?? ''))
+    ? 'test'
+    : null
+}
 const PROGRAMS: Record<string, (a: string[]) => HeavyClass | null> = {
   tsc: (a) => (has(a, '--noEmit') ? 'check' : 'build'),
   vitest: first({ run: 'test' }),
   jest: always('test'),
+  node: nodeTest,
   pytest: always('test'),
   oxlint: always('check'),
   eslint: always('check'),
@@ -45,13 +54,13 @@ const OUTSIDE =
   /\b(deploy|publish|release|push|migrat\w*|seed|docker|podman|kubectl|terraform|ssh|scp|rsync|gh|git|curl|wget|sudo|xcodebuild|dev|serve|start|watch|preview)\b|--watch/i
 // It changes the project's files: the clean run that changed none says nothing of the next one.
 const WRITES =
-  /(^|\s)(-u|-w|--?(fix|write|apply|update|unsafe|allow-dirty|snapshot-update|inline-snapshot)[\w-]*)(=|\s|$)/
+  /(^|\s)(-u|-w|--?(fix|write|apply|update|unsafe|allow-dirty|snapshot-update|inline-snapshot|test-update-snapshots)[\w-]*)(=|\s|$)/
 // A script's shell writes a file, or a formatter or a generator does.
 const WRITES_BODY =
   />(?!&|\s*\/dev\/null)|\btee\b|\b(codegen|generate)\b|\b(oxfmt|prettier|black|gofmt|rustfmt|(ruff|biome) format|cargo fmt)\b(?!.*(--check|--list-different|-l\b))/
 const WRITES_NAME = /[:._-](fix|write|update|format|fmt)\b/i
 const LEAVES =
-  /(^|\s)(-o|--?(cov|coverage|coverprofile|junit|outdir|outfile|output(?!-?format)|report(?!er\b|-unused)|reporter-outfile|cpuprofile|memprofile|html)[\w.-]*)(=|\s|$)/i
+  /(^|\s)(-o|--?(cov|coverage|coverprofile|junit|outdir|outfile|output(?!-?format)|report(?!er\b|-unused)|reporter-outfile|test-reporter-destination|cpuprofile|memprofile|html)[\w.-]*)(=|\s|$)/i
 const NAMED = /^(tests?|check|lint|type-?check|types|tsc|build|compile)(?=[:._-]|$)/
 const CLASS: Record<string, HeavyClass> = { test: 'test', tests: 'test', build: 'build', compile: 'build' }
 

@@ -27,6 +27,7 @@ set +f
 case "$n:$1" in
   bun:test|bun:run|bun:x|npm:t|npm:test|npm:run|npm:exec|go:test|go:vet|go:build|uv:run) ;;
   bun:*|npm:*|go:*|uv:*) exec "$r" "$@" ;;
+  node:*) case " $* " in *" --test "*) ;; *) exec "$r" "$@" ;; esac ;;
 esac
 [ -c /dev/stdin ] && [ -x ${exe} ] || exec "$r" "$@"
 ${ask} "$d" "$r" "$n" "$@" <&0 &
@@ -40,15 +41,26 @@ trap - TERM INT HUP
 exit $c
 `
 
-const first = (dir: string) => `export PATH=${quote(dir)}:"$PATH"
+// A command line may put another dir in front of PATH (a node of nvm's): a function of the shell wins over any PATH, and
+// its wrapper still finds the program by the PATH of that moment. An alias of that name would break the function's
+// definition, so it goes first.
+const functions = (dir: string, names: string[]) => {
+  const one = (n: string) => {
+    const w = quote(join(dir, n))
+    return `${n}() { if [ -x ${w} ]; then ${w} "$@"; else command ${n} "$@"; fi; }`
+  }
+  return names.length ? `unalias ${names.join(' ')} 2>/dev/null || :\neval ${quote(names.map(one).join('\n'))}` : ':'
+}
+const first = (dir: string, names: string[]) => `${functions(dir, names)}
+export PATH=${quote(dir)}:"$PATH"
 export DUCKDOCK_HAD="$(env | sed -n 's/^\\([A-Za-z_][A-Za-z0-9_]*\\)=.*/\\1/p')"`
 // The human's shell under its own name, for an agent that starts each command in a login shell (grok), whose files sort PATH
-// again: what it runs (-c) begins with the wrappers' dir in front, and with the names that the shell has by then.
-const shell = (exe: string, dir: string) => `#!/bin/sh
+// again: what it runs (-c) begins with the wrappers in front, and with the names that the shell has by then.
+const shell = (exe: string, begin: string) => `#!/bin/sh
 i=$# c=
 while [ $i -gt 0 ]; do
   x=$1 i=$((i-1)); shift
-  [ "$c" = 1 ] && c=2 x=${quote(`${first(dir)}; `)}$x
+  [ "$c" = 1 ] && c=2 x=${quote(`${begin}; `)}$x
   [ "$c" ] || case $x in --*) ;; -*c) c=1 ;; esac
   set -- "$@" "$x"
 done
@@ -80,13 +92,15 @@ export function makeShim(at: string, file: string, env: Record<string, string | 
     )
     .catch(() => {}) // the chat went meanwhile
   // a name that is not installed stays unknown to the shell
-  for (const n of HEAVY_NAMES) if (which(n, env.PATH)) symlinkSync(run, join(dir, n))
+  const names = HEAVY_NAMES.filter((n) => which(n, env.PATH)),
+    begin = first(dir, names)
+  for (const n of names) symlinkSync(run, join(dir, n))
   const more = env.CLAUDE_ENV_FILE // the human's own settings may name one
-  writeFileSync(envFile, `${more ? `. ${quote(more)}\n` : ''}${first(dir)}\n`, { mode: 0o600 })
+  writeFileSync(envFile, `${more ? `. ${quote(more)}\n` : ''}${begin}\n`, { mode: 0o600 })
   const own = env.SHELL
   if (!own || !SHELLS.includes(basename(own))) return { dir, envFile, had }
   const its = join(at, 'sh', basename(own))
   mkdirSync(join(at, 'sh'), { mode: 0o700 })
-  writeFileSync(its, shell(own, dir), { mode: 0o700 })
+  writeFileSync(its, shell(own, begin), { mode: 0o700 })
   return { dir, envFile, had, shell: its }
 }
