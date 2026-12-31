@@ -19,9 +19,10 @@ export function shownCommand(cmd: string): string {
     : cmd
 }
 
-// A command line as its commands: split at ; && || | & and newlines; a # comment runs to its line's end. unsafe: what a list of plain words cannot stand
-// for: $ expansion, `…`, ( ) { }, a redirection other than 2>&1 or >/dev/null. A rule allows no unsafe line
-// (lib/rules.ts); its words are still read, so a deny still sees them.
+// A command line as its commands: split at ; && || | & ( ) ` and newlines; a # comment runs to its line's end. unsafe:
+// what a list of plain words cannot stand for: $ expansion, `…`, ( ) { }, a redirection other than 2>&1 or >/dev/null.
+// A rule allows no unsafe line (lib/rules.ts); its words are still read, so a deny still sees them. A ` or the ( of <( ) stays as a word
+// of its own at the end of the command that it cuts, as the $ of $( does: the command is not whole.
 export const commands = (s: string) => scan(s, true)
 
 function scan(s: string, ops: boolean): { parts: string[][]; unsafe: boolean } | null {
@@ -29,6 +30,9 @@ function scan(s: string, ops: boolean): { parts: string[][]; unsafe: boolean } |
   let w: string | null = null,
     q = '',
     unsafe = false,
+    doc = '', // the end word of a heredoc whose text the shell leaves as it is: its body begins at the next line
+    text = 0, // where that body ends: a ( or ` before it runs nothing
+    list = false, // in NAME=( ), whose words run nothing
     gap = true // a token starts here, as in sh: at the start, after a blank or an operator (a # then comments)
   const end = () => void (w !== null && (parts.at(-1)!.push(w), (w = null)))
   const cut = () => (end(), parts.at(-1)!.length && parts.push([]))
@@ -44,14 +48,31 @@ function scan(s: string, ops: boolean): { parts: string[][]; unsafe: boolean } |
       else ((unsafe ||= ops && q === '"' && (c === '$' || c === '`')), (w = (w ?? '') + c))
     } else if (/\s/.test(c)) {
       gap = ' \t\n'.includes(c) // sh's blanks; another space (\v) ends our word, not sh's
-      if (ops && c === '\n') cut()
-      else end()
+      if (ops && c === '\n') {
+        cut()
+        if (doc) {
+          const n = s.slice(i).search(new RegExp(`\\n\\t*${doc}(\\n|$)`))
+          text = n < 0 ? 0 : i + n
+          doc = ''
+        }
+      } else end()
     } else if (c === "'" || c === '"') ((q = c), (w ??= ''))
     else if (ops && c === '#' && at) while (i + 1 < s.length && s[i + 1] !== '\n') i++ // a comment, as sh's
     else if (c === '\\' && s[i + 1] === '\n') ((gap = at), i++) // a line continued: nothing
     else if (c === '\\' && i + 1 < s.length) w = (w ?? '') + s[++i]
     else if (ops && (c === ';' || c === '|' || c === '&')) ((gap = true), cut(), s[i + 1] === c && i++)
-    else if (ops && (c === '>' || c === '<')) {
+    else if (ops && '()`'.includes(c) && i >= text) {
+      // no gap: after $(…) a # goes on with the word
+      unsafe = true
+      if (list ? c === ')' : c === '(' && /^\w+\+?=$/.test(w ?? '')) ((list = !list), (w = (w ?? '') + c))
+      else {
+        list = false
+        end()
+        if ((c === '`' || (c === '(' && /[<>]/.test(s[i - 1] ?? ''))) && parts.at(-1)!.length) w = c
+        cut()
+      }
+    } else if (ops && (c === '>' || c === '<')) {
+      if (s[i - 1] !== '<' && i >= text) doc = /^<<-?[ \t]*(['"\\])([\w-]+)/.exec(s.slice(i, i + 200))?.[2] ?? doc
       // 2>&1, >/dev/null: no file written; the fd's digit goes with them
       const m =
         c === '>' && (w === null || /^\d$/.test(w)) ? /^>(?:&\d|\s*\/dev\/null(?![^\s;&|]))/.exec(s.slice(i)) : null
