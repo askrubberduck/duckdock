@@ -10,7 +10,7 @@ import { clock } from '../../client/time.ts'
 import { t } from '../../i18n/index.ts'
 import { MAX_MESSAGE, type Post, type PostId } from '../../protocol.ts'
 import { useMentionList } from '../chat/mention-list.tsx'
-import { isMod, kbd, MAC } from '../keys.ts'
+import { kbd, modEnter } from '../keys.ts'
 import { Icon } from '../ui/icons.tsx'
 import { IconButton } from '../ui/ui.tsx'
 import { unsent } from '../unsent.ts'
@@ -186,7 +186,7 @@ export function useFeedField(o: {
           onChange={(e) => (setText(e.target.value), mention.setCaret(e.target.selectionStart))}
           onSelect={(e) => mention.setCaret(e.currentTarget.selectionStart)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && isMod(e, MAC, false)) return (e.preventDefault(), say())
+            if (modEnter(e)) return (e.preventDefault(), say())
             mention.onKey(e)
           }}
         />
