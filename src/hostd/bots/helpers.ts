@@ -29,6 +29,9 @@ import {
 import { type Bind, table } from '../schema.ts'
 import { byHand } from '../sessions/approval-review.ts'
 
+// Of its conversation, with or without a job.
+const LOOKS =
+  "With commands and services you only look here: commands that read, like gh and git, and the services of your agent's own settings. Change nothing with them: no file, no push, no merge, no word sent out in the name of the human. A change is the work of a task or of the factory. Your bot_ tools work here as their descriptions say."
 const listOf = (xs: readonly string[]) => xs.map((x) => `- ${x.replace(/\s+/g, ' ')}`).join('\n') || '- none'
 const TOOLS = [
   '- bot_look shows what goes on in your projects now, session_read reads one chat closer.',
@@ -38,7 +41,7 @@ const TOOLS = [
   '- A look shows what changed, never what stands still. For a chat that must not wait or work too long, and for anything that you must come back to, set a reminder with bot_watch. Never keep such times in your memory.',
   "- bot_say tells a chat of the human's something: a chat that stopped with an error goes on after it. The human sees it in the feed.",
   '- bot_change sets when you look, your exact times and what makes you look at once. More rights, dollars or projects, or another job, is a card that the human decides on.',
-  '- A service that the human connected on this computer works in your tasks, not here. If a task lacks one, ask for it with bot_change needs, and go on without it meanwhile.',
+  "- A service of your agent's own settings works here and in your tasks. One that the human connected in duckdock works only in the tasks of its projects. If you lack one, ask for it with bot_change needs, and go on without it meanwhile.",
 ]
 // How it changes the code: through the factory where the human gave it that and there is one, else in a task of its own.
 const fixText = (factories: string[], may: readonly HelperMay[] | undefined) => {
@@ -79,6 +82,7 @@ const talkText = ({
 }) =>
   [
     'This chat is your one conversation with the human. It has no project and no files.',
+    LOOKS,
     reach.length
       ? `${reach.join(', ')} is connected. Your answer goes where the human wrote: to words from duckdock it stays in duckdock. ${quiet ? 'They set you quiet: what you write by yourself stays in duckdock too.' : `The last message of a turn that you begin by yourself goes to ${reach.join(', ')} too.`}`
       : 'The human reads it in duckdock alone: no messenger is connected. Away from duckdock they see nothing of yours. Never say that you wrote to a messenger. If your job needs to reach them there, ask them once to connect one.',
@@ -112,6 +116,7 @@ const newText = (projects: string[]) =>
     '- When they correct you, call bot_change again with what changes.',
     '- If their words name no job, look with bot_look and propose one or two that the projects need, in a few lines. Send no list of questions.',
     '- Start nothing before they agree.',
+    LOOKS,
     `The projects of this host:\n${listOf(projects)}`,
   ].join('\n')
 

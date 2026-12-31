@@ -1134,6 +1134,7 @@ export async function startServer(
   life.every(2000, () => factorySeen(), { unref: true, name: 'timer factory list' })
   life.every(limits.usagePollMs, pollUsage, { unref: true, name: 'timer usage' })
   life.every(PRUNE_MS, () => (mail.sweep(), bots.sweep()), { unref: true, name: 'timer bots' })
+  bots.held()
   life.every(PRUNE_MS, prune.run, { unref: true, name: 'timer prune' }) // as at the start, on an idle host too
   // The load, sampled and sent while a connection asked for it (host.load): an agent's MCP or a hub's link does not.
   const loadTick = async () => {

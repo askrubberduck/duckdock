@@ -18,7 +18,9 @@ import {
 import { type Wait, waitOf } from './waits.ts'
 import type { When } from './when.ts'
 
-export const READ_DENIED_TOOLS = ['Bash', 'Edit', 'Write', 'NotebookEdit'] // claude's write tools, never a read-only chat's
+// claude's tools that write a file: never a bot's conversation's, which changes things in tasks.
+export const FILE_TOOLS = ['Edit', 'Write', 'NotebookEdit']
+export const READ_DENIED_TOOLS = ['Bash', ...FILE_TOOLS] // claude's write tools, never a read-only chat's
 export const MAX_GOAL = 4000,
   MAX_ASK = 4000,
   MAX_ASKS = 3,

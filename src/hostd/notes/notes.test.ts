@@ -233,8 +233,8 @@ test('work in a helper’s name has its instruction, memory and rights, till its
   await c.call('automation.sync', { automations: [a] })
   const run = () => runNow(c, a.id)
   expect((await run()).state).toBe('ok')
-  expect(starts.at(-1)!.permission).toBe('bypass')
-  expect(starts.at(-1)!.instructions).toContain('The dump is at noon')
+  const ran = starts.findLast((o) => !o.instructions?.includes('one conversation'))! // its conversation asks, in any mode
+  expect(ran).toMatchObject({ permission: 'bypass', instructions: expect.stringContaining('The dump is at noon') })
 
   // a chat that is removed gives no dollars back
   const today = async () => (await c.call<Result<'helper.list'>>('helper.list')).today[asHelperId(editor.id)]

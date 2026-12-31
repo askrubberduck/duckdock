@@ -19,6 +19,7 @@ import { quoted } from '../../lib/shell-words.ts'
 import { self } from '../../node/bridge.ts'
 import { mark } from '../../node/watchdog.ts'
 import {
+  FILE_TOOLS,
   READ_DENIED_TOOLS,
   HostError,
   HOOK_MS,
@@ -230,9 +231,11 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       const plain = (l.opts = {
         ...(heavy && { heavy }),
         ...(server && { mcp: server }),
-        // a bot's conversation does its work in tasks, which have the human's servers: each one read here costs each turn
-        ...(s.talk ? { ownTools: true } : servers && { servers }),
-        ...(readsOnly(o) && { disallowedTools: READ_DENIED_TOOLS, readOnly: true }),
+        ...(servers && { servers }),
+        // a bot's conversation looks and asks, with the human's services too; what changes a file is a task's work
+        ...(readsOnly(o)
+          ? { disallowedTools: READ_DENIED_TOOLS, readOnly: true }
+          : s.talk && { disallowedTools: FILE_TOOLS }),
         ...(shared && { shared: true }),
         cwd: s.workspace.dir,
         permission: agentPermission(s.permission),

@@ -11,7 +11,7 @@ import {
   modelsOf,
 } from '../../client/agents/models.ts'
 import { agentName } from '../../client/look.ts'
-import { configure } from '../../client/pick.ts'
+import { configure, permissionShown } from '../../client/pick.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { midTurn, PERMISSIONS } from '../../protocol.ts'
@@ -84,7 +84,7 @@ export function modelItems(
       : []),
     ...(!back && cur && !permissionFixed(cur.session)
       ? PERMISSIONS.map((p): Item => {
-          const on = cur.session.permission === p,
+          const on = permissionShown(host, cur.session) === p,
             late = midTurn(cur.session.status) && cur.session.permission === 'bypass'
           return {
             id: `permission/${p}`,

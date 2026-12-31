@@ -28,6 +28,11 @@ export async function configure(call: Call, host: string, s: Session, p: Choice)
   return putHelper(call, host, { ...next, ...kindsFor({ agent: next.agent, kinds }) })
 }
 
+// The rights that a chat's field shows. In a bot's conversation they are the bot's own, which a pick there changes and
+// its tasks take: the conversation itself never works without asking (talkPermission).
+export const permissionShown = (host: string, s: Session) =>
+  (s.talk && helperAt(botRows(), host, s.helper)?.x.permission) || s.permission
+
 // Picking s in a chat (configure).
 const switchBy = (c: Pick<Session, 'agent'>, s: Slot) => ({
   ...(s.agent !== c.agent && { agent: s.agent }),

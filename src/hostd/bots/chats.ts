@@ -23,6 +23,7 @@ import {
   type Session,
   type SessionId,
   takesWip,
+  talkPermission,
   settled,
   shelved,
   hasJob,
@@ -94,7 +95,8 @@ export function createBotChats(o: {
       mkdirSync(dir, { recursive: true, mode: 0o700 })
       const p = await sessions.projectAdd({ path: dir }),
         w = await sessions.folderWs(p.id)
-      const { agent, model, effort, fast, permission } = x
+      const { agent, model, effort, fast } = x,
+        permission = talkPermission(x.permission)
       const s = await sessions.create(
         { workspace: w.id, agent, model, effort, fast, permission, plan: false, helper: id },
         o.checkModel,
@@ -115,7 +117,8 @@ export function createBotChats(o: {
     const s = talkOf(id),
       x = helpers.get(id)
     if (!s || !x || (!settled(s.status) && s.agent !== x.agent)) return
-    const { agent, model = null, effort = null, fast = null, permission } = x,
+    const { agent, model = null, effort = null, fast = null } = x,
+      permission = talkPermission(x.permission),
       moved =
         s.agent !== agent
         || (s.model ?? null) !== model
@@ -430,8 +433,13 @@ export function createBotChats(o: {
     reached() {
       for (const x of helpers.all()) moved(x.id)
     },
+    // before 0.18.0: a conversation kept its bot's bypass. One restored from the archive does too.
+    held() {
+      for (const x of helpers.all()) if (talkOf(x.id)?.permission === 'bypass') fit(x.id)
+    },
     // The conversation of a removed bot goes away with a day's delay: the human may bring the bot back.
     sweep() {
+      this.held()
       for (const s of db.list())
         if (
           s.talk

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { fake } from '../../adapters/fake.ts'
 import { limits } from '../../node/limits.ts'
 import type { ErrorKind, Project, Result, Session, SessionEvent, Workspace } from '../../protocol.ts'
+import { FILE_TOOLS } from '../../protocol/factory/line.ts'
 import { asHelperId } from '../../protocol/ids.ts'
 import { cleanup, client, repo, start, temp, until, waitStatus } from '../hostd-harness.ts'
 
@@ -14,11 +15,11 @@ afterEach(async () => (Object.assign(limits, { botLookTickMs, botNudgeMs, botMor
 // Else a bot changes its own rights, works where it may not, sleeps through its projects, or talks of nothing.
 test('a bot agrees on its job, looks around by itself, works in tasks, answers a chat and is called in one', async () => {
   Object.assign(limits, { botLookTickMs: 50, botNudgeMs: 0 })
-  const starts: { token: string; instructions: string }[] = []
+  const starts: { token: string; instructions: string; permission: string; disallowedTools?: string[] }[] = []
   const home = await temp()
   const s = await start(home, (o) => {
-      starts.push({ token: o.mcp!.env.DUCKDOCK_MCP_TOKEN!, instructions: o.instructions ?? '' })
-      return fake(o)
+      starts.push({ ...o, token: o.mcp!.env.DUCKDOCK_MCP_TOKEN!, instructions: o.instructions ?? '' })
+      return fake({ ...o, permission: 'bypass' }) // the fake asks before each turn's write: what hostd gave is in starts
     }),
     c = await client(s.path),
     project = await c.call<Project>('project.add', { path: await repo() }),
@@ -63,6 +64,7 @@ test('a bot agrees on its job, looks around by itself, works in tasks, answers a
   await until(() => /pelican[^]*no messenger is connected/.test(starts.at(-1)!.instructions) || null)
   await waitStatus(c, talk, 'idle')
   const own = starts.at(-1)!.token
+  expect(starts.at(-1)).toMatchObject({ permission: 'ask', disallowedTools: FILE_TOOLS }) // else a stranger's words make its conversation write
   const chatIn = async (p: Project, text: string) => {
     const w = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
     const x = await c.call<Session>('session.create', { workspace: w.id, agent: 'claude', permission: 'bypass' })
