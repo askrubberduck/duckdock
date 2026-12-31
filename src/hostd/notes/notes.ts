@@ -129,7 +129,7 @@ export function createNotes(o: {
       db.transaction(() => {
         must(w)
         may(from.by, d)
-        if (!noteKindsOf(w).includes(d.kind)) throw new HostError('refused', `a ${d.kind} is a bot's own`)
+        if (!noteKindsOf(w).includes(d.kind)) throw new HostError('refused', `a ${d.kind} is a helper's own`)
         const text = o.redact(d.text.trim()),
           ends = d.ends?.trim() && o.redact(d.ends.trim()),
           xs = live(w)

@@ -72,9 +72,9 @@ export function createBotChats(o: {
 }) {
   const { db, sessions, helpers } = o
   const must = (id: HelperId) => {
-    if (!helpers.on()) throw new HostError('refused', 'the bots are off: turn them on in Labs')
+    if (!helpers.on()) throw new HostError('refused', 'the helpers are off: turn them on in Labs')
     const x = helpers.get(id)
-    if (!x) throw new HostError('absent', `no bot ${id} on this host`)
+    if (!x) throw new HostError('absent', `no helper ${id} on this host`)
     return x
   }
   const projects = () => db.projects().filter((p) => !o.settings.isAuto(p))
@@ -150,7 +150,7 @@ export function createBotChats(o: {
   const tasksOf = (s: SessionId) => db.subchats(s).filter((c) => !shelved(c))
   const room = (t: Session) => {
     if (tasksOf(t.id).filter((c) => midTurn(c.status)).length >= MAX_TASKS)
-      throw new HostError('refused', `${MAX_TASKS} tasks of this bot work already: wait for one to end`)
+      throw new HostError('refused', `${MAX_TASKS} tasks of this helper work already: wait for one to end`)
   }
   // A project's place for a task: a worktree of its own, or the folder of a project without git.
   async function placeIn(p: Row, label: string) {
@@ -162,7 +162,7 @@ export function createBotChats(o: {
   // The chat whose agent calls, which must be a bot's.
   const caller = (token: string) => {
     const s = db.get(sessions.chatCaller(token))
-    if (!s?.helper) throw new HostError('refused', "only a bot's chat has this tool")
+    if (!s?.helper) throw new HostError('refused', "only a helper's chat has this tool")
     return { s, x: must(s.helper) }
   }
   // The bot of the chat s starts work in p now, with the rights that it has there; else refused.
@@ -250,7 +250,7 @@ export function createBotChats(o: {
     },
     async 'helper.new'({ helper }: Params<'helper.new'>): Promise<Result<'helper.new'>> {
       if (!helpers.on()) must(helper.id)
-      if (helpers.has(helper.id)) throw new HostError('refused', 'this bot is here already')
+      if (helpers.has(helper.id)) throw new HostError('refused', 'this helper is here already')
       helpers.handlers['helper.put']({ helper })
       return talk(helper.id).catch((e: Error) => {
         helpers.handlers['helper.remove']({ id: helper.id }) // nobody saw it
@@ -261,10 +261,10 @@ export function createBotChats(o: {
     async 'helper.decide'({ id, at, helper, rules }: Params<'helper.decide'>): Promise<Result<'helper.decide'>> {
       must(id)
       const { ask, ...was } = helpers.state(id)
-      if (!ask || ask.at !== at) throw new HostError('stale', 'the bot asks for something else now')
+      if (!ask || ask.at !== at) throw new HostError('stale', 'the helper asks for something else now')
       if (!helper) helpers.setState(id, was)
       else {
-        if (helper.id !== id) throw new HostError('refused', 'another bot')
+        if (helper.id !== id) throw new HostError('refused', 'another helper')
         // A yes to merges is to that right alone: the human may have changed the bot since the card came.
         if (!ask.merged) helpers.handlers['helper.put']({ helper }) // first: it may refuse the name
         // one that had no job looks at once then (bots/look.ts), and begins
@@ -296,7 +296,7 @@ export function createBotChats(o: {
       const x = must(id),
         at = db.get(session)
       if (!at || shelved(at)) throw new HostError('absent', `no session ${session}`)
-      if (!callsBots(at)) throw new HostError('refused', 'a bot is called in a chat of yours')
+      if (!callsBots(at)) throw new HostError('refused', 'a helper is called in a chat of yours')
       const may = helpers.free(id, at.workspace.projectId)
       if (may === 'spent') throw new HostError('refused', `${x.name} has spent its limit of the day`)
       if (typeof may === 'string') throw new HostError('refused', `${x.name} does not work in this project`)
@@ -317,7 +317,7 @@ export function createBotChats(o: {
       ...p
     }: Params<'helper.agent_ask'>): Result<'helper.agent_ask'> {
       const { s, x } = caller(token)
-      if (!s.talk) throw new HostError('refused', 'a bot asks for a change in its own conversation')
+      if (!s.talk) throw new HostError('refused', 'a helper asks for a change in its own conversation')
       const all = projects(),
         { ask, ...was } = helpers.state(x.id),
         first = !hasJob(x)

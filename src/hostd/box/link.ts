@@ -15,7 +15,7 @@ import { createMux, type Mux } from './mux.ts'
 
 const MAX_WAIT_MS = 30_000 // between two tries to reach a source
 const REFUSED =
-  'this host does not run commands for that one: the human chooses it again, in the chat or in the automation'
+  'this host does not run commands for that one: the human chooses it again, in the chat or in the routine'
 const TOO_OLD = 'update duckdock there: its version runs no commands for another host'
 const bytes = (line: string) => new TextEncoder().encode(line)
 const hopLine = (h: BoxHop) => bytes(`${JSON.stringify(h)}\n`)

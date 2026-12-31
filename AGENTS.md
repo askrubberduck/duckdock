@@ -87,7 +87,7 @@ Open one level at a time, and stop when you have the answer:
 | `relay`             | the meeting service on Cloudflare, published by hand                    | `index.ts`, [docs/remote.md](docs/remote.md) |
 | `desktop`           | the app's native shell (Tauri) and its packages                         | [desktop/README.md](desktop/README.md) |
 
-Some names in the code differ from the screens. A bot is a `helper`. The project's feed is the `board`.
+Some names in the code differ from the screens. A routine is an `automation`. The project's feed is the `board`.
 
 To add a project setting, follow the list in `.agents/rules/settings.md`.
 

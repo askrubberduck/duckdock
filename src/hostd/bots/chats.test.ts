@@ -39,7 +39,7 @@ test('a bot agrees on its job, looks around by itself, works in tasks, answers a
     find = async (x: string) => (await c.call<Session[]>('session.list')).find((y) => y.id === x)!
   const no = (p: Promise<unknown>, kind: ErrorKind) => expect(p).rejects.toMatchObject({ kind })
   await c.call('helper.new', {
-    helper: { id, name: 'New bot', prompt: '-', agent: 'claude', permission: 'bypass', maxUsd: 5 },
+    helper: { id, name: 'New helper', prompt: '-', agent: 'claude', permission: 'bypass', maxUsd: 5 },
   })
   const talk = (await state()).talk!
   const looks = async () => (await events(talk)).flatMap((e) => (e.type === 'user' && e.own ? [e.text] : [])) // own: else the reviewer takes it for the human's word
@@ -63,7 +63,7 @@ test('a bot agrees on its job, looks around by itself, works in tasks, answers a
   expect([may, next]).toEqual([undefined, undefined])
   expect(ask).toMatchObject({ first: true, rules: { ...rules, may: ['answer'] } })
   const bot = async () => (await list()).helpers.find((x) => x.id === id)!
-  expect(await bot()).toMatchObject({ name: 'New bot', prompt: '-', maxUsd: 5 })
+  expect(await bot()).toMatchObject({ name: 'New helper', prompt: '-', maxUsd: 5 })
   await c.call('helper.decide', { id, at: ask!.at, helper: ask!.helper, rules: true })
   expect(await bot()).toMatchObject({ name: 'Watch', projects: [project.id], permission: 'bypass', maxUsd: 9 })
   expect(await state()).toMatchObject({ ...rules, may: ['answer'] })

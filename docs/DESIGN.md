@@ -796,7 +796,7 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 - Search: a mono 12px input that opens the palette, with a `›` prompt in `--accent-text`. The Projects section header
   has `+` to add a project.
 - Labels (`.rail-lbl`): mono 400 11/18 `--fg-muted`.
-- Work, Factory, Automations and Feed entries are `.nav-it` rows: `--h-md`, padding 0 `--sp-3`. `.on`: `--selected`,
+- Work, Factory, Routines and Feed entries are `.nav-it` rows: `--h-md`, padding 0 `--sp-3`. `.on`: `--selected`,
   600. Factory and Feed show only when they are on.
 - Terminals: a row is a space (`.nav-it.space`). A space of one terminal has one line: its name, then its state. A
   space of several has the `layers` icon and a second line: the count, then the hosts. The row shows one mark, the most
@@ -888,7 +888,7 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
   "Commands: <host>" with a processor glyph, or adds "Sandbox" with a box glyph. "Pool" goes with both. The Pool row is first and says how many cores and how much memory are free on how many hosts. A command's row names the host that ran a part of it.
   The menu says over the items that the host gives the processor, memory and disk, and that the chat stays where it
   is. It picks the pool or the chat's host, and the sandbox is a switch apart from it. The sandbox's hint says what the project opens to it, or why the sandbox is off: the chat's agent or the host cannot. Another host has a row only if the chat uses
-  it already. An automation's menu has all hosts. It spins while the choice is checked and is
+  it already. A routine's menu has all hosts. It spins while the choice is checked and is
   `--warn` when that host is down. A phone shows its glyph alone. A choice that failed leaves a `.strip-note.warn`
   with Retry.
 - A sandbox's command that asked for closed sites says how many beside its time. Its open row lists them
@@ -951,10 +951,10 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 The factory has four views: Floor, Board, Causes and Line. The foreman has its own page (7.16).
 
 - **Question** (`.fac-q`): an option (`.fac-opt`) is a framed row. The advised one has an `--accent` edge.
-- **Opinions** (`app/factory/views.tsx`): what the human's bots think, over the options. Of one mind with the foreman,
+- **Opinions** (`app/factory/views.tsx`): what the human's helpers think, over the options. Of one mind with the foreman,
   they are one muted line, and their words are under Why. If they differ from each other or from it, the line is in
   `--warn`, and each opinion is a quote with a 2px left border: `--warn` where it is not the foreman's act. A quote
-  names the bot and the option that it would take. An opinion that did not come says so. If they pick the same option
+  names the helper and the option that it would take. An opinion that did not come says so. If they pick the same option
   and its words matter (an answer, a new criterion), the card shows each opinion under a muted line and claims no
   agreement.
 - **Trail** (`.trail`): the last tasks that a review judged, a 9×20 mark each. The card's cause: an `--err` fill. Another
@@ -1047,7 +1047,7 @@ The factory has four views: Floor, Board, Causes and Line. The foreman has its o
 - A command that waits for a place adds the reason to the chat's turn line: "bun run check waits for a place: it needs 6
   cores, 5 free".
 - A feature in testing has a tag (`.lab-tag`): a dashed outline for an experiment, solid for a beta. Its switch is on its
-  own page. Labs has the Factory and the Bots.
+  own page. Labs has the Factory and the Helpers.
 - Trackers: a list of the trackers that are set, several of one kind too. A closed row shows the name, the kind with its
   site, and the state. The page checks each tracker as it opens and after a save. The form opens under the row, and its
   first field is the name. Add is a menu of the kinds. With none set, the page shows Add and one hint.
@@ -1061,13 +1061,13 @@ The factory has four views: Floor, Board, Causes and Line. The foreman has its o
   table. While new data loads, the old report has opacity 0.5.
 - Accounts: a page up to 46rem. One framed card an account (`.acc`), with its limits as meters (§7.1).
 
-### 7.14 Automations
+### 7.14 Routines
 
-- Two panes (`.au-body`): a 322px list and one automation (`.au-sheet`, up to 960px). Below 760px one pane shows at a
+- Two panes (`.au-body`): a 322px list and one routine (`.au-sheet`, up to 960px). Below 760px one pane shows at a
   time, with Back.
 - List: Need attention, Active, Off. A row has the state's dot, the name in 600, and when and in what it runs in muted.
   Its end says when it runs next or ran last, or the state's word when it needs the human or goes on. The search shows
-  from nine automations. Create is a menu: from scratch, then the templates. With no automations, the page is those same
+  from nine routines. Create is a menu: from scratch, then the templates. With no routines, the page is those same
   choices as buttons.
 - Head: the name, the On switch, Run now, then a menu with Edit and Delete. Under it one muted line says when, in what
   and on which hosts it runs, and its next time or when its repositories were last checked. Run now goes when the notice
@@ -1078,7 +1078,7 @@ The factory has four views: Floor, Board, Causes and Line. The foreman has its o
 - Runs (`.au-log`): one line an event, with what started it: a PR, an issue or a release is a link. An event with one run shows its host, project, result and
   chat at once. More runs open to a line for each host and project. A host without the project shows only if no other
   host has it. Events in a row with the same skip fold into one line with their count.
-- Remembers (`notes.tsx`), above the runs: the notes of one host, picked by a `Chip` if the automation has several. The
+- Remembers (`notes.tsx`), above the runs: the notes of one host, picked by a `Chip` if the routine has several. The
   instructions and the decisions show, the facts and the removed notes are folded. A note is its text, then one muted
   line with who left it, when, and until when it holds. That line's menu has Edit, Open chat and Remove, with no question:
   a toast restores the note. The form (`.mem-form`) opens in the note's place. A paired device only reads the notes.
@@ -1110,85 +1110,85 @@ The factory has four views: Floor, Board, Causes and Line. The foreman has its o
   - What to do starts with the action as a `Seg`. The task box is a chat composer's: the glyph or ⇧Tab turns plan mode
     on (off by default), and the model and permission chips are under the text. Where the
     commands run is the box chip (`BoxChip`), for a project only: a new chat has it beside them, a command under its
-    scripts. If the automation has several hosts, the menu's first row is "its own host". A muted line under it says what
-    the choice costs. The switch "Remember past runs" is on for a new automation. Without the lab `boxes`, a command's menu has the sandbox alone, and a new chat has no chip.
+    scripts. If the routine has several hosts, the menu's first row is "its own host". A muted line under it says what
+    the choice costs. The switch "Remember past runs" is on for a new routine. Without the lab `boxes`, a command's menu has the sandbox alone, and a new chat has no chip.
   - The foot (`.au-foot`) sticks to the dialog's bottom. It says what will happen, or which field is empty, beside the
     buttons.
 - Rail: one row after Factory, with no list under it. Its end is a `.badge-need` with how many need the human. If none
   does, it is a `.meta` with the time to the next run.
-- TUI (`/automations`): the same list in a popup, two lines a row. Enter opens one: its facts, its task whole and its
+- TUI (`/routines`): the same list in a popup, two lines a row. Enter opens one: its facts, its task whole and its
   runs, where enter opens a run's chat. `r` runs it, `o` turns it on or off, `d` deletes it after a question. A draft
   turns on only where its task shows. The TUI has no form. The notes of its first host are above the runs: `a` adds one,
   `e` changes, `d` removes, `u` restores, `m` turns the memory on or off.
 
-### 7.15 Bots
+### 7.15 Helpers
 
-- Bots are a lab: Labs has their switch. Off, there is no group in the sidebar, no page and no bot after `@`. In the
-  code a bot is a `helper`.
-- A bot is its one conversation. The sidebar has the group Bots under the pages (`BotRows`): a row has the name, its
+- Helpers are a lab: Labs has their switch. Off, there is no group in the sidebar, no page and no helper after `@`. In the
+  code its lab and its folder are `bots`.
+- A helper is its one conversation. The sidebar has the group Helpers under the pages (`BotRows`): a row has the name, its
   `.dot` when it works or waits for the human, and at the end the day of its last word, "works" or "limit spent". The
-  group's `+` makes a new one: a host's empty bot, or one of a kit. A kit's bot begins by itself.
-- The page (`app/bots/page.tsx`) is a chat pane without a chat's head. It has the name, a muted line of what the bot
+  group's `+` makes a new one: a host's empty helper, or one of a kit. A kit's helper begins by itself.
+- The page (`app/bots/page.tsx`) is a chat pane without a chat's head. It has the name, a muted line of what the helper
   does now or when it looks around next, and About. The composer is a chat's: files, the model, the permission, the context ring and the tasks chip.
-  A pick of the model or the permission changes the bot, whose next tasks take it too. It has no plan mode, sandbox or fork,
+  A pick of the model or the permission changes the helper, whose next tasks take it too. It has no plan mode, sandbox or fork,
   and on a paired device the model is absent and the permission is a label. A turn has the day (`.day-line`), the time
   and what started it, "looked by itself", "by schedule" or "by event". Its steps fold as a chat's, and its end has the turn's line. A saved
   note is the row "remembered …". A turn that needed no words does not show.
 - A task is one row in the conversation (`.task-row`): a `.dot`, its title, its project with how it went, its time. A
   click opens it beside the conversation (`BOT_SIDE`), over it on a phone, with Open as a chat, which goes to its
-  workspace. A click on a file or the changes of the task goes there too. There a line over the chat leads back to the bot.
+  workspace. A click on a file or the changes of the task goes there too. There a line over the chat leads back to the helper.
 - What waits for the human stays under the transcript as an `AskCard`: a task's question or approval with the task's
-  name and Open the task, and the change that the bot asks for. The answer goes to the task. While a task is open
+  name and Open the task, and the change that the helper asks for. The answer goes to the task. While a task is open
   beside, its question is there alone. A task's plan is read and
   answered in the task.
-- A new bot has no job. Its page says what the last week shows and offers three jobs (`.bot-idea`), More examples has the
-  rest. A click says the job for the human, and the composer takes other words. The answer is one card with the bot's
+- A new helper has no job. Its page says what the last week shows and offers three jobs (`.bot-idea`), More examples has the
+  rest. A click says the job for the human, and the composer takes other words. The answer is one card with the helper's
   name: its job, what it will do by itself (`check`), what it asks about (`messageSquare`), and a muted line with the
   projects, the rights and the dollars a day. Begin starts it, Change opens the form, and words in the composer correct the card.
   The human never picks events, tools or rights there.
 - Later the card "Allow the changes?" comes only for what the human alone gives: more rights, dollars or projects,
   another goal, or less that it asks about. It has the lines that differ, with Allow, Change the rights and Keep as it
   is. The card "May I merge small changes myself?" comes after eight small changes in a row that the human merged as
-  they were. It has one sentence and two answers. The card "Needs …" names a service that the bot's tasks lack and why: Connect opens the host's MCP Relay and
-  leaves the card, It is connected and Do without it tell the bot so.
+  they were. It has one sentence and two answers. The card "Needs …" names a service that the helper's tasks lack and why: Connect opens the host's MCP Relay and
+  leaves the card, It is connected and Do without it tell the helper so.
 - About (`app/bots/about.tsx`) is a panel at the right, over the page on a phone. In a window from 1200px it is open at
-  first once the bot has a job. It has what the bot does now, what it does by itself, what it asks about, what it
+  first once the helper has a job. It has what the helper does now, what it does by itself, what it asks about, what it
   remembers (three notes, then All), today's count of things done and dollars with the Journal, and the switch "Works by
   itself". The human changes the rest by words. Then come the messenger and, with the factory on, the switch "Advise the
   foreman". Stop, Start the talk anew and Remove are at the end. The form (`BotForm`) changes the name, the
   instruction, the model, the permission, the projects and the dollars a day. If a kit changed the instruction, the
   panel has Compare (a line diff) and Take the new one. On a paired device you
   can answer the tasks, Stop, and Start the talk anew. It changes nothing else.
-- The Journal is a dialog: each thing that the bot did by itself, its time, and Not like that, which says so in the
-  conversation. A chat's question that a bot answered says "answered by the bot …".
-- Remove asks. The toast after it brings the bot back with its memory.
-- `@` in a chat lists the bots and the foreman first, then the chats and the files. A message with a bot's name goes to that bot. Its
-  answer comes into the chat under its name with the muted word "bot". The chat's agent does not run.
-- An automation in a bot's name (made in 0.16) has a note in its form that says whose it is. A new one has no such choice.
-- Messengers (`app/bots/bots.tsx`) are on the panel, and optional. One connection serves all the bots of its host. The panel has
-  the switch "Write to me in …" of this bot, and a fold (`.bot-mail`) with the health, the account, the switches
+- The Journal is a dialog: each thing that the helper did by itself, its time, and Not like that, which says so in the
+  conversation. A chat's question that a helper answered says "answered by the helper …".
+- Remove asks. The toast after it brings the helper back with its memory.
+- `@` in a chat lists the helpers and the foreman first, then the chats and the files. A message with a helper's name goes to that helper. Its
+  answer comes into the chat under its name with the muted word "helper". The chat's agent does not run.
+- A routine in a helper's name (made in 0.16) has a note in its form that says whose it is. A new one has no such choice.
+- Messengers (`app/bots/bots.tsx`) are on the panel, and optional. One connection serves all the helpers of its host. The panel has
+  the switch "Write to me in …" of this helper, and a fold (`.bot-mail`) with the health, the account, the switches
   "Approvals from the messenger", and Disconnect. What it lacks is a
   `.au-notice.warn` with Continue or New token, and opens the fold.
 - Connect opens a dialog up to 600px with three steps (`.bot-step`): the app, its tokens, your account. A step that is
   done has a check, and a later one is muted. The code is in `--t-lg` mono. The dialog that takes new tokens has only
   that step.
-- In the messenger, each message of a bot begins with its name in bold, and a task's question names the task too. The
+- In the messenger, each message of a helper begins with its name in bold, and a task's question names the task too. The
   foreman's messages end with "Foreman · project" as a note. One message is one question. Once it is answered, its
   buttons go and the note says "You: …" with the time.
 - The foreman's card in the messenger is one question, the advice, at most two answers and "Why?". An answer that only
   duckdock takes is a line of the note. "Why?" sends the quotes and the opinions as their own message. A newer advice is
   a new card in the thread of the first one. The old one loses its buttons.
-- TUI (`/bots`): the list, two lines a row. Enter opens the conversation, `n` makes a bot, `o` is About. In the
-  conversation (`talk.tsx`) the head has the name and what the bot does. A task is a line with its glyph. A
+- TUI (`/helpers`): the list, two lines a row. Enter opens the conversation, `n` makes a helper, `o` is About. In the
+  conversation (`talk.tsx`) the head has the name and what the helper does. A task is a line with its glyph. A
   click or `/subs` opens it. The question or approval of the first task that waits takes the composer's place, under the task's
   name. `^o` is About, with the card of a change at its top. The projects, the model and the messengers change only in
   the app.
 
 ### 7.16 Foreman
 
-- One foreman leads all the projects of all the hosts. Its row is the first in the group Bots (`BotRows`), with the count
-  of what waits for the human on every host. The row shows with the factory on, the bots off too.
-- The page (`app/factory/foreman-page.tsx`) looks like a bot's. The conversation has the human's words and the answers, the tasks
+- One foreman leads all the projects of all the hosts. Its row is the first in the group Helpers (`BotRows`), with the count
+  of what waits for the human on every host. The row shows with the factory on, the helpers off too.
+- The page (`app/factory/foreman-page.tsx`) looks like a helper's. The conversation has the human's words and the answers, the tasks
   that go on or got done today (`.task-row`) and what the foreman did alone (`.fac-did`), each at its time.
 - With several projects, each row and card names its project. Two of one name get their host too (`projectName`).
 - What waits for the human is under the conversation, an `AskCard` each. One is open with its form, a click opens
@@ -1197,8 +1197,8 @@ The factory has four views: Floor, Board, Causes and Line. The foreman has its o
   A phone has no Remember for an order that another host keeps too: its line sends the human to the computer.
 - About (`app/factory/foreman-about.tsx`): what it does by itself in each project, what it remembers of each, its projects, model and
   dollars today, and the switch "Write to me in …" of each connected messenger, with its host if there are several.
-- `@` with the foreman's name in a chat of a project with a foreman asks it there, as it asks a bot.
-- TUI: the first row of `/bots`. Enter opens the page: the questions, what it did, what goes on. Its last row is the
+- `@` with the foreman's name in a chat of a project with a foreman asks it there, as it asks a helper.
+- TUI: the first row of `/helpers`. Enter opens the page: the questions, what it did, what goes on. Its last row is the
   talk. The levels, the notes and the messenger change only in the app.
 
 ## 8. Status language
@@ -1256,7 +1256,7 @@ check ◔ ok · review ◐ ok · hold ! warn · accept ▣ warn · accepted, app
 window, kept ✓ gh-done · escaped ↩ gh-danger · closed ✕ gh-danger · dropped – muted. A project's own step looks like
 the built-in place that it shares (`placeLook`).
 
-**Automations and their runs** (`AUTO_LOOK`): draft ◇ warn · waits for you ! accent · stopped, error ✕ err ·
+**Routines and their runs** (`AUTO_LOOK`): draft ◇ warn · waits for you ! accent · stopped, error ✕ err ·
 unknown ? warn · waits for the limit ◔ warn · running, starting ● ok · queued ○ muted · done ✓ ok · skipped – muted ·
 off, no runs ○ muted.
 

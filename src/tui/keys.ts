@@ -277,8 +277,8 @@ export const SLASH: Record<string, string> = {
   discard: 'discard',
   factory: 'factory',
   board: 'board',
-  automations: 'automations',
-  bots: 'helpers',
+  routines: 'automations',
+  helpers: 'helpers',
   labs: 'labs',
   accounts: 'accounts',
   devices: 'devices',
@@ -295,6 +295,11 @@ export const SLASH: Record<string, string> = {
   search: 'search',
   latest: 'bottom', // the transcript's (or the main view's) oldest loaded and newest
 }
+// Their former names: they run, and no list has them.
+const FORMER: Record<string, string> = { automations: 'automations', bots: 'helpers' }
+// The binding that a / command runs, by either name; undefined: not duckdock's own.
+export const slashId = (name: string) =>
+  Object.hasOwn(SLASH, name) ? SLASH[name] : Object.hasOwn(FORMER, name) ? FORMER[name] : undefined
 
 interface KeyLike {
   name: string

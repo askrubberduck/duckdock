@@ -43,7 +43,7 @@ export function kitSync(o: {
     const groups = await o.call(src, 'group.list', {})
     const group = groupOf(groups, st.group)
     // before the kits, whose installs take long: «Run now» right after a save runs what was saved
-    await automations(host, src, group).catch(refused(`automations on ${host}`, host))
+    await automations(host, src, group).catch(refused(`routines on ${host}`, host))
     // before the kits too: a kit's install.sh runs with its secrets. Its failure keeps no kit off
     await vault(host, src, group).catch(refused(`vault on ${host}`, host))
     for (const k of lib.kits) {

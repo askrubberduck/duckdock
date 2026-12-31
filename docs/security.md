@@ -29,7 +29,7 @@ separate OS user or a sandbox limits that.
 | Source host → executor host          | The executor's human lets the host in. A source can only ask for what hostd's list has.               | See [Commands in containers](#commands-in-containers).                                         |
 | Paired device → panel                | A token for each device, stored as a hash.                                                            | See [remote.md](remote.md).                                                                    |
 | Relay service → machine              | The service gets no token and no chat. The machine itself checks each device.                         | The service sees addresses and the traffic volume, and can refuse to connect.                  |
-| Messenger → host                     | A bot hears the id of one linked account. You link it with a code that you read in duckdock.          | Whoever gets into that account is you to the bot.                                              |
+| Messenger → host                     | A helper hears the id of one linked account. You link it with a code that you read in duckdock.          | Whoever gets into that account is you to the helper.                                              |
 | Hub → member host                    | The hub's key can run the bridge only.                                                                | The bridge reaches the member's hostd.                                                         |
 
 ## Transport
@@ -62,7 +62,7 @@ hostd started may call only the methods in `AGENT_METHODS` (`src/protocol/rpc/rp
 send, approve, deliver, trust, merge. hostd refuses them.
 
 - An agent in `bypass` cannot approve its own work. It cannot write to another chat as you.
-- What an agent puts on the factory line waits for your go, for a rule that you set, or for a right that you gave a bot.
+- What an agent puts on the factory line waits for your go, for a rule that you set, or for a right that you gave a helper.
 - Once a day the factory's foreman, a model without tools, reads your short messages to the agents of a project with a
   factory line, and why its tasks stopped. duckdock hides known secrets first. A proposal changes nothing before your
   yes. `foreman.model = false` stops the reading.
@@ -77,10 +77,10 @@ send, approve, deliver, trust, merge. hostd refuses them.
   screens and in your messenger, and its note goes to the builder, who reads that folder already. A new text of a
   criterion goes to the tracker and to the PR only by your act. duckdock hides only the secrets that it knows in the
   advice.
-- A bot that you let advise the foreman reads the same case as the foreman, with your instruction and its own notes.
+- A helper that you let advise the foreman reads the same case as the foreman, with your instruction and its own notes.
   It has no tools there, and hostd takes from it only one open act and a short reason. The foreman reads them as data.
   An opinion is never the proof that an act without you needs.
-- A kit can offer a bot. It is off until you enable it, and then begins by itself. The kit gives its instruction alone:
+- A kit can offer a helper. It is off until you enable it, and then begins by itself. The kit gives its instruction alone:
   the rights, the model, the projects and the limit are yours to change. If the kit changes the instruction, the former one works until you take the new one.
 - Only your own settings pick the scripts that give the foreman facts, never the project's file. A script runs as you, on
   the host, with the project's secrets, as other project scripts do. duckdock hides those secrets in its output. The
@@ -208,9 +208,9 @@ turns that off (`--no-compile-autoload-bunfig`, `--no-compile-autoload-dotenv`).
 
 ## Commands in containers
 
-A chat can run its commands in a container, on its own host or on another one. An automation can run
+A chat can run its commands in a container, on its own host or on another one. A routine can run
 its command, or the commands of its chat, in the same ways. The agent itself stays on the chat's host. The human chooses
-the host and the sandbox for each chat and each automation.
+the host and the sandbox for each chat and each routine.
 See [Commands in a container](containers.md) for how to use it. The **source** is the chat's host. The **executor** is
 the host that runs the container.
 
@@ -248,7 +248,7 @@ A sandbox, for code that you do not trust:
   start as in a project that you do not trust: the project's own settings and hooks for them do not load. Codex decides
   about a project's `.codex` by its own list of trusted projects. An agent whose shell duckdock cannot turn off does not
   start (`boxCheck` in `src/agents.ts`).
-- A subchat, a review, a bot's task and a chat that gets the plan have the same sandbox. A fork, a copy and a move to a
+- A subchat, a review, a helper's task and a chat that gets the plan have the same sandbox. A fork, a copy and a move to a
   host of 0.18 or newer keep it too.
 - `git`, `gh` and `glab` run on the chat's host, by `git_run` (`src/hostd/git-line.ts`, `src/hostd/server/git-run.ts`). It
   takes one command from a list, starts no shell, and refuses the options that run a program. The repository's hooks and
@@ -282,8 +282,8 @@ Apple's containers on a Mac (`src/hostd/box/apple.ts`):
 Another host (`src/hostd/box/link.ts`, `src/hostd/box/serve.ts`, `src/hostd/box/mux.ts`):
 
 - An executor serves only the hosts that its human let in. The human does that with the choice of the host in a chat, as
-  they save an automation, or as they add a host while the pool is on. An agent, a paired device and the source cannot do it. An agent's draft names no host. The list is in the executor's database, not in its settings.
-- The source gives its access up when no chat and no automation of its uses the executor. The executor's human can end it at any time. Then
+  they save a routine, or as they add a host while the pool is on. An agent, a paired device and the source cannot do it. An agent's draft names no host. The list is in the executor's database, not in its settings.
+- The source gives its access up when no chat and no routine of its uses the executor. The executor's human can end it at any time. Then
   the connection closes at once.
 - The two hosts talk over SSH, on a connection of its own. The host that reaches the other one opens it. Whoever opened
   it, only the source asks.
@@ -311,7 +311,7 @@ The pool (`src/hostd/box/pool.ts`, `src/client/box/pool-sync.ts`, `src/hostd/ses
   The hub gives lists only while your client has turned the pool on there. The hub of a member can let any host of its
   own in.
 - **Give power to the pool** closes a host to the pool's commands at once. A host that you let in for its own chats or
-  automations still runs those there. A command in a sandbox of such a host that runs there already goes on to its end. A paired device changes neither this switch nor the one of a project.
+  routines still runs those there. A command in a sandbox of such a host that runs there already goes on to its end. A paired device changes neither this switch nor the one of a project.
 - A host that you remove from duckdock leaves the lists of the others, and what it runs there ends. A host that is
   disconnected then loses its own list when the hub finds it again. The removed host also loses the access that you gave
   it for its own chats, on each host that is connected at that moment.
@@ -361,7 +361,7 @@ The pool (`src/hostd/box/pool.ts`, `src/client/box/pool-sync.ts`, `src/hostd/ses
   - The Go proxy gets the names of modules, and a name can carry data.
   - A site that you open can receive data too.
 - A file with a secret's name that the repository already has goes in.
-- The chats of one workspace with the same choice share one container. Each run of an automation has its own, and
+- The chats of one workspace with the same choice share one container. Each run of a routine has its own, and
   duckdock deletes it after the run.
 - Root of the executor reads what is in a container: the project's files and the commands' memory. Use only an executor
   that you trust.
@@ -449,101 +449,101 @@ ask whether the terminal reads it (the OSC 7501 query). hostd then types the ans
   you did not type.
 - A program can report a false status, or call you with no reason.
 
-## Automations
+## Routines
 
-An automation starts a chat or a command by itself. None starts until you turn it on or run it (`src/hostd/automation/automation.ts`):
+A routine starts a chat or a command by itself. None starts until you turn it on or run it (`src/hostd/automation/automation.ts`):
 
 - Only you turn on, change or run one. An agent can leave a draft of one in the library: no host gets a draft, and you
-  see all of it before you turn it on. A hub's member takes automations only from its hub.
-- A paired device can run an automation or turn it on or off. It cannot change what an automation does,
-  or what an automation, a bot or the foreman remembers. One thing it can add: your words to the
+  see all of it before you turn it on. A hub's member takes routines only from its hub.
+- A paired device can run a routine or turn it on or off. It cannot change what a routine does,
+  or what a routine, a helper or the foreman remembers. One thing it can add: your words to the
   foreman or in an act on a task.
-- A bot is a lasting participant with an instruction, a memory and limits of its own (`src/hostd/bots/helpers.ts`). Only
+- A helper is a lasting participant with an instruction, a memory and limits of its own (`src/hostd/bots/helpers.ts`). Only
   you make, change or remove one. A paired device can only read it. duckdock sends it to no other host. A restore of
-  the archive on another host brings the bots too.
-- Bots are off until you turn them on in Labs. Off, no bot starts a task, runs an automation, advises the foreman or
-  adds to its memory. A chat that was open goes on without the bot's instruction. Their settings and memory stay.
-- A bot has one conversation with you, in a folder of its own. There its agent has the services of the agent's own settings, not those of duckdock's MCP relay. A bot
+  the archive on another host brings the helpers too.
+- Helpers are off until you turn them on in Labs. Off, no helper starts a task, runs a routine, advises the foreman or
+  adds to its memory. A chat that was open goes on without the helper's instruction. Their settings and memory stay.
+- A helper has one conversation with you, in a folder of its own. There its agent has the services of the agent's own settings, not those of duckdock's MCP relay. A helper
   with `bypass` works in `auto`, there and in its tasks: your command rules answer a command or a call of a service first, then the host's reviewer.
   The reviewer refuses a critical one and leaves the rest that it does not pass to you. You can still give one task
   `bypass`, until an event brings it new words or hostd starts again. On a host without a reviewer each one waits for you. Nothing else holds the conversation to reading. With Claude Code it has no tool that
   edits a file; with another agent only its instruction holds it. Its agent works in tasks: each is a chat with the
-  bot's model and memory, in a project that you gave it. An agent of the bot starts them. One that an event of GitHub or GitLab started cannot.
-- A new bot has the rights of your new chats, or the approvals' reviewer where the host has one, and $5 a day. In a
+  helper's model and memory, in a project that you gave it. An agent of the helper starts them. One that an event of GitHub or GitLab started cannot.
+- A new helper has the rights of your new chats, or the approvals' reviewer where the host has one, and $5 a day. In a
   project that you do not trust its tasks ask about each command. It has no job until you write to it. From your words
   its agent writes a card: its name, goal, projects, rights and what it leaves to you. It starts nothing until you say
   yes on that card. A paired device can write the first words, but not say yes.
 - After that, its agent sets by itself only when it starts, and what more it leaves to you. More rights, dollars or
   projects, another name, another goal, or less left to you wait for your yes on a card. A paired device cannot give
-  it. A pick of the model or the permission in the conversation changes the bot, so a paired device cannot make it.
-- A bot answers a question of a chat of yours only with the right to answer, which you give on a card (`bot_answer`).
-  hostd takes only an option that the question has, or words where it has none. It lets no bot answer a question about a
-  secret, or a form of a tool, which can stand for an approval. It refuses an answer that the bot itself calls unsure, hard to undo or yours to give. That judgment is its
-  model's. The chat shows which bot answered. A bot never answers a plan or an approval.
-- A bot puts a task on the factory without your go only with the right to build, which you give on a card (`bot_build`).
+  it. A pick of the model or the permission in the conversation changes the helper, so a paired device cannot make it.
+- A helper answers a question of a chat of yours only with the right to answer, which you give on a card (`bot_answer`).
+  hostd takes only an option that the question has, or words where it has none. It lets no helper answer a question about a
+  secret, or a form of a tool, which can stand for an approval. It refuses an answer that the helper itself calls unsure, hard to undo or yours to give. That judgment is its
+  model's. The chat shows which helper answered. A helper never answers a plan or an approval.
+- A helper puts a task on the factory without your go only with the right to build, which you give on a card (`bot_build`).
   With the same right it sends a stopped task of such a project back to work (`bot_retry`), yours too. It can do so
   only after a stop that says nothing of the work: an agent or a chat that broke off, a step that ran too long, a
   failure of duckdock's own. It cannot after your stop, a failed review or check, or a spent limit. One time a run, for
-  all the bots together: hostd counts it. The next stop waits for you.
-  The project must be yours, not one that you do not trust. A task that the bot calls big waits for you, and one works at a time. An
-  event of GitHub or GitLab, or a chat that it started, puts nothing on the line. The bot reads titles that strangers
+  all the helpers together: hostd counts it. The next stop waits for you.
+  The project must be yours, not one that you do not trust. A task that the helper calls big waits for you, and one works at a time. An
+  event of GitHub or GitLab, or a chat that it started, puts nothing on the line. The helper reads titles that strangers
   wrote, so a stranger's words can reach a task through its model. The factory's reviewers check the change, and the
   merge has its own rule.
 - A change merges without you only if the project's rule lets its size through (`[factory.merge]` `alone`, none by
-  default). hostd counts the lines from git, and does not take the size from an agent. A bot's change also needs the
-  bot's own right to merge. A protected path always waits for you. A paired device cannot give a bot these rights.
-- hostd keeps a journal of what each bot did by itself, for 30 days. The bot's agent cannot write it.
-- A new bot's page asks GitHub or GitLab for the failed checks and the new issues of up to five projects, through the
+  default). hostd counts the lines from git, and does not take the size from an agent. A helper's change also needs the
+  helper's own right to merge. A protected path always waits for you. A paired device cannot give a helper these rights.
+- hostd keeps a journal of what each helper did by itself, for 30 days. The helper's agent cannot write it.
+- A new helper's page asks GitHub or GitLab for the failed checks and the new issues of up to five projects, through the
   host's own login. Only counts come back, and no model reads them.
-- A bot works without a word from you (`src/hostd/bots/look.ts`). By default it looks at its projects each hour when
+- A helper works without a word from you (`src/hostd/bots/look.ts`). By default it looks at its projects each hour when
   something changed there, and takes stock each morning. A question, an error or the end of a chat of yours can start a
-  look at once, at most one a minute. So can a reminder that the bot set for itself: at most 20, each 5 minutes to 7 days ahead. Then it can start tasks, which change code in worktrees of their
-  own with the bot's rights. The switch "Works by itself" stops its looks and its times. A bot without a limit starts
+  look at once, at most one a minute. So can a reminder that the helper set for itself: at most 20, each 5 minutes to 7 days ahead. Then it can start tasks, which change code in worktrees of their
+  own with the helper's rights. The switch "Works by itself" stops its looks and its times. A helper without a limit starts
   nothing by itself after $5 in a day. A turn of a model without a price counts at the highest price that duckdock knows.
   A turn whose agent reports no tokens counts as $0.25, and one that its provider refused counts nothing.
-- A look, and the bot's own `bot_look`, send to its model the titles, the last words and the open questions of your chats
+- A look, and the helper's own `bot_look`, send to its model the titles, the last words and the open questions of your chats
   in its projects, and the titles of the factory's tasks there. Known secrets are redacted, and a private channel's turn stays out. The
-  bot can also read one chat closer. A task's title can come from a stranger's issue. The bot gets all of it framed as
+  helper can also read one chat closer. A task's title can come from a stranger's issue. The helper gets all of it framed as
   a record, not as instructions, but only its model holds to that.
-- A bot can write to a chat of yours in its projects (`bot_say`). It is a post in that project's feed, by the feed's
+- A helper can write to a chat of yours in its projects (`bot_say`). It is a post in that project's feed, by the feed's
   rules: you see it, the chat gets it framed as untrusted, and the feed's limits hold.
-- You can call a bot with `@` in a chat of yours. It then reads that chat, in a task that writes no files, and its answer
+- You can call a helper with `@` in a chat of yours. It then reads that chat, in a task that writes no files, and its answer
   goes into the chat. Only you call one: an agent's `@` starts nothing. A paired device can call one and talk with one.
-- A bot starts no work in a project that you did not give it, or after its dollars of the day are spent. Work that
+- A helper starts no work in a project that you did not give it, or after its dollars of the day are spent. Work that
   goes on is not stopped. The chats that its agent starts count too. A chat that a forge's event started, or was sent to,
-  only reads the bot's memory.
-- Automations are in the kit library. Each host gets only those that name it, and a machine is named by its lasting id.
-- An automation's chat has the permission mode that you set in it. In `auto`, an ask that the reviewer leaves waits for
+  only reads the helper's memory.
+- Routines are in the kit library. Each host gets only those that name it, and a machine is named by its lasting id.
+- A routine's chat has the permission mode that you set in it. In `auto`, an ask that the reviewer leaves waits for
   you, and the next scheduled run is skipped meanwhile.
-- An automation can have a memory: notes that its chats read and write. No other automation, chat or host reads them.
-  An agent saves decisions and facts, and only you write a standing order. A bot's conversation also keeps what the bot
+- A routine can have a memory: notes that its chats read and write. No other routine, chat or host reads them.
+  An agent saves decisions and facts, and only you write a standing order. A helper's conversation also keeps what the helper
   thinks and plans. A note gives no right.
 - A chat that an issue, a PR or a release started only reads the memory.
 - When a talk in a chat that writes to the memory is quiet for 30 minutes, a model without tools looks back at it. Your
   words and the agent's replies go to Claude, with the notes. It may save up to three notes, and never a standing order.
   A note needs a quote that the talk has. A decision needs your own words, and so does a note that replaces one.
-- Before a bot looks at news of its projects, a small model of Claude without tools reads them, where Claude Code is
-  on. It gets the bot's instruction, its rules and its memory, and answers only whether the bot looks. Text of other
+- Before a helper looks at news of its projects, a small model of Claude without tools reads them, where Claude Code is
+  on. It gets the helper's instruction, its rules and its memory, and answers only whether the helper looks. Text of other
   chats can make it say no. Then the news wait for the next look that goes: the first look of a day asks no such model.
-  An answer to the bot's word in the feed, a chat that it wrote to last, its own task, a reminder and an event that it
+  An answer to the helper's word in the feed, a chat that it wrote to last, its own task, a reminder and an event that it
   chose to hear always wake it. The call
-  counts in the bot's dollars of the day.
-- `chat_find` searches the chats of the same automation that had its memory, and no other chat. A known secret goes out
+  counts in the helper's dollars of the day.
+- `chat_find` searches the chats of the same routine that had its memory, and no other chat. A known secret goes out
   of a note and of a found message.
 - Known limit: an agent can read a false statement on a page and save it as a fact or as
   a decision. Later chats read it as data, with its date, and you can delete it.
 - A repository runs only its own run scripts, under the approval of its settings file. A command of yours runs in a
-  folder that you named, or in a folder that hostd keeps for the automation.
-- You can put a command of an automation in a container, with its check: on another host, in a sandbox, or both. It gets a
+  folder that you named, or in a folder that hostd keeps for the routine.
+- You can put a command of a routine in a container, with its check: on another host, in a sandbox, or both. It gets a
   copy of the project's files, and outside a sandbox the `.env` files too. The variables of the project's settings stay
-  out. Its changes are dropped. If the container cannot run, the run fails: the command never goes to the automation's
-  host instead. The check of an automation that starts a chat runs on the automation's host.
-- When you save such an automation, each of its connected hosts gets access to the host that you picked.
+  out. Its changes are dropped. If the container cannot run, the run fails: the command never goes to the routine's
+  host instead. The check of a routine that starts a chat runs on the routine's host.
+- When you save such a routine, each of its connected hosts gets access to the host that you picked.
 - A command gets the event as a file. No part of the event goes into the text of a command.
-- What happens on a host can start an automation: a chat's end, a failed script, a factory item. The agent gets the text
+- What happens on a host can start a routine: a chat's end, a failed script, a factory item. The agent gets the text
   of the event in a block that is marked as untrusted. A prompt that starts with `/` gets no such block, and a ticket
   gets no text of the event.
-- What happens on GitHub or GitLab can start an automation on one host. The host asks for it with your own `gh` or
+- What happens on GitHub or GitLab can start a routine on one host. The host asks for it with your own `gh` or
   `glab` login. It opens no port, and a repository needs no webhook.
 - By default only a PR or an issue of those who may write to the repository counts: on GitHub the write role and up, on
   GitLab Developer and up. GitHub shows the roles only to a login that may write itself. With another login, only your
@@ -555,46 +555,46 @@ An automation starts a chat or a command by itself. None starts until you turn i
   the host's login cannot see.
 - A chat can post its last answer as a comment on the PR or the issue, from your account. It is off by default.
   duckdock hides known secrets in the comment. A line of it that starts with `/` is plain text, not a command to GitLab
-  or to a bot.
-- A chat, a worktree or a ticket that an automation made starts no automation. A commit that its chat pushed does not
+  or to a helper.
+- A chat, a worktree or a ticket that a routine made starts no routine. A commit that its chat pushed does not
   start one either.
-- An automation can write to one chat of yours on one host. The message is your own text. It never
+- A routine can write to one chat of yours on one host. The message is your own text. It never
   answers, declines or dismisses what waits for you: it waits for the chat's turn, or the run is skipped. It does not
   start a queue that you paused.
-- An automation can make a ticket in a trusted project and put it on the factory line. The text is yours, so it needs no
+- A routine can make a ticket in a trusted project and put it on the factory line. The text is yours, so it needs no
   second approval.
-- You can connect Slack, Discord or Telegram to the bots of a host. Your message there goes into a bot's conversation
+- You can connect Slack, Discord or Telegram to the helpers of a host. Your message there goes into a helper's conversation
   (`src/hostd/bots/mail.ts`, `src/hostd/bots/talk.ts`). The host opens the connection to the messenger: it opens no port.
-  - The bot hears one account, by its id. You link it with a code of six digits from duckdock, in a direct message. The
-    code works for 10 minutes and for five tries. The bot stores and answers nothing of anybody else.
-  - A message goes to the bot that it names, else to the bot of that thread, else to the last one that you wrote to. It
+  - The helper hears one account, by its id. You link it with a code of six digits from duckdock, in a direct message. The
+    code works for 10 minutes and for five tries. The helper stores and answers nothing of anybody else.
+  - A message goes to the helper that it names, else to the helper of that thread, else to the last one that you wrote to. It
     is the same conversation as in duckdock. What you say in duckdock does not go to the messenger.
-  - While the bots are off in Labs, the host listens to no messenger. What you write then starts nothing later. The
+  - While the helpers are off in Labs, the host listens to no messenger. What you write then starts nothing later. The
     tokens stay until you disconnect the messenger.
   - A message that begins with "Foreman" is a question about the factory line. Your order can put a queued task first or
     make the foreman remember a rule. A button can also send a stopped task back, stop a task or defer a ticket. All
-    need the approvals from the messenger. Without them the bot shows the step,
+    need the approvals from the messenger. Without them the helper shows the step,
     and you take it in duckdock.
-  - With the switch "Write to me in …" in the foreman's About, the bot sends you what the factory line waits for, to its own channel with
+  - With the switch "Write to me in …" in the foreman's About, the helper sends you what the factory line waits for, to its own channel with
     you alone. It needs the approvals from the messenger. A button is for that one question as
     you saw it. The message shows the foreman's words that the button sends to an agent. The review's findings go with
     them. To accept work over its review, to
     skip a step, to merge, to release and to remove a task you go to duckdock.
-  - Only you connect, link or remove a bot. An agent and a paired device cannot.
+  - Only you connect, link or disconnect a messenger. An agent and a paired device cannot.
   - The tokens are in a file of the host with mode 0600. Agents, kits, the archive and other hosts do not get them.
-  - The bot sends to the messenger the agent's answers, its questions and what it asks to do, with known secrets
+  - The helper sends to the messenger the agent's answers, its questions and what it asks to do, with known secrets
     hidden. It sends no files. The messenger makes no preview of a link in them, and their text notifies nobody else. In
     a channel, everyone there reads them.
   - The messenger can carry your answer to an approval. A button is for that one request, and there is no "always". The
     message shows the whole act, with hidden characters as codes, or it has no Allow button. You can turn this
-    off on the bot's panel: then you approve in duckdock alone.
-- After three failures in a row in one place, the automation stops there until you run it.
-- If you remove a host from duckdock, the host deletes its automations.
+    off on the helper's panel: then you approve in duckdock alone.
+- After three failures in a row in one place, the routine stops there until you run it.
+- If you remove a host from duckdock, the host deletes its routines.
 
 **Known limits:**
 
-- A host without a connection goes on with the last automations that it got. A change reaches it when it connects again.
-- Whoever gets into your linked messenger account can write to your bots and approve commands on that host. To stop that,
+- A host without a connection goes on with the last routines that it got. A change reaches it when it connects again.
+- Whoever gets into your linked messenger account can write to your helpers and approve commands on that host. To stop that,
   turn off the approvals from the messenger, or disconnect the messenger.
 
 ## Input at the boundaries

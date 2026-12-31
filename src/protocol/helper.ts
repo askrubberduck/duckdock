@@ -120,6 +120,6 @@ export function fitHelper(x: Helper, all: readonly Helper[], here: (id: ProjectI
   if (gone) throw new HostError('absent', `no project ${gone} on this host`)
   // a chat and a card name it: two of one name would hide who spoke
   if (others.some((y) => y.name.toLowerCase() === name.toLowerCase()))
-    throw new HostError('refused', `there is a bot named ${name} already`)
-  if (others.length >= MAX_HELPERS) throw new HostError('refused', `a host has at most ${MAX_HELPERS} bots`)
+    throw new HostError('refused', `there is a helper named ${name} already`)
+  if (others.length >= MAX_HELPERS) throw new HostError('refused', `a host has at most ${MAX_HELPERS} helpers`)
 }

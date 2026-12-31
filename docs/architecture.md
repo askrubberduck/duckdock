@@ -67,13 +67,13 @@ flowchart LR
   member -- "PRs" --> forge
   member -- "issues, with a token on the host" --> tracker
   client -- "issues, with no token on the host" --> tracker
-  member -- "the bots' conversations" --> messenger
+  member -- "the helpers' conversations" --> messenger
 ```
 
 - The hub gives each factory ticket to one member, so two hosts never build the same one.
 - The hub sends feed posts between the members of one project.
 - An agent on a host without the tracker's token asks through your client.
-- A host calls the messenger of its bots itself. The messenger never opens a connection to the host.
+- A host calls the messenger of its helpers itself. The messenger never opens a connection to the host.
 
 ## What is copied where
 
@@ -81,7 +81,7 @@ Each kind of data has one source. Synced folders are the exception: they go both
 
 ```mermaid
 flowchart LR
-  library["Library<br/>kits, vault, host groups, automations"]
+  library["Library<br/>kits, vault, host groups, routines"]
   dock["Settings for all hosts"]
   data["Chats and data of a host"]
   post["Feed post"]
@@ -191,7 +191,7 @@ term and brings the chat back, so each client shows the same.
 ## The factory line
 
 The factory takes a ticket from your tracker to a merged PR. Before the line, a task waits for your go and then for a
-free place. A small or a usual task of a bot needs no go, if you gave the bot that right. Each step ends with an outcome, and the outcome selects the next step. [factory.md](factory.md) tells what
+free place. A small or a usual task of a helper needs no go, if you gave the helper that right. Each step ends with an outcome, and the outcome selects the next step. [factory.md](factory.md) tells what
 each step does.
 
 This is the line for code, with a project's check and automatic merge both on:

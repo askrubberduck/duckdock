@@ -81,7 +81,7 @@ export function createNotesAgent(o: {
   function own(s: Session, owner: NoteOwner, kind?: Note['kind'], gone?: number) {
     const kinds = [kind, gone && notes.list(owner).notes.find((x) => x.id === gone)?.kind]
     if (!s.talk && OWN_KINDS.some((k) => kinds.includes(k)))
-      throw new HostError('refused', "a view or a plan is kept in the bot's own conversation: say it in your answer")
+      throw new HostError('refused', "a view or a plan is kept in the helper's own conversation: say it in your answer")
   }
   return {
     of: ((id) => {

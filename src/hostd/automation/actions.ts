@@ -223,7 +223,7 @@ export function createActions(o: ActionDeps & { store: AutomationStore; forge: F
           { bot } = a as Woken
         if (bot && o.helpers.spent(bot)) throw new Skip('spent')
         if (!s) throw new Skip('place')
-        if (s.kind !== 'chat') throw new Error('an automation writes only to a chat of yours')
+        if (s.kind !== 'chat') throw new Error('a routine writes only to a chat of yours')
         if (!sessions.free(session)) throw new Skip('waits')
         await begins(r, s.workspace.dir)
         // what an issue or a PR says is someone else's: from here on the chat changes no memory

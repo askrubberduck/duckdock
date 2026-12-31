@@ -45,7 +45,7 @@ import { t } from '../../i18n/index.ts'
 import { canSubchat, queueHolds, type SlashCommand } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { filePaths } from '../clip.ts'
-import { SLASH } from '../keys.ts'
+import { slashId } from '../keys.ts'
 import { isShell, unbang, COMPOSER_MAX, textRows } from '../nav.ts'
 import { type synced } from '../synced.ts'
 import { type Nav } from './use-nav.ts'
@@ -334,7 +334,7 @@ export function useComposer(m: ComposerModel) {
     if (filePaths(value)) return void attachPath(value, () => (drafts.current.delete(k), inputRef.current?.setText('')))
     // duckdock's own (/run without its chooser is the agent's): a binding's action, the draft gone (first: the action may open another chat).
     const name = value.trim().slice(1)
-    if (value.trim().startsWith('/') && Object.hasOwn(SLASH, name) && (name !== 'run' || boxesOn(cur.session))) {
+    if (value.trim().startsWith('/') && slashId(name) && (name !== 'run' || boxesOn(cur.session))) {
       drafts.current.delete(k)
       inputRef.current?.setText('')
       // refused: the text stays

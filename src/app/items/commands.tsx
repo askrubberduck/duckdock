@@ -427,7 +427,7 @@ export const commandItems = (
       id: 'automations',
       label: t('auto.title'),
       run: () => setScreen({ k: 'automations' }),
-      keywords: 'automations schedule cron автоматизации расписание',
+      keywords: 'routines automations schedule cron сценарии автоматизации расписание',
     },
     {
       id: 'foreman',

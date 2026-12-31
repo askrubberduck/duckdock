@@ -176,10 +176,10 @@ test('the card says how the helpers’ opinions stand to each other and to the f
   ]
   expect(said.map((v) => [v?.open, v?.head])).toEqual([
     [false, 'h0 and h1 agree with the foreman.'],
-    [true, 'The bots do not agree with each other'],
+    [true, 'The helpers do not agree with each other'],
     [true, 'h0 and h1 advise something else'],
     [false, 'h0 agrees with the foreman.'],
-    [true, 'What the bots think'],
+    [true, 'What the helpers think'],
     [true, 'The foreman picks nothing. h0 advises:'],
     [false, undefined],
   ])

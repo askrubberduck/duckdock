@@ -15,7 +15,7 @@ const owner = z.discriminatedUnion(
     z.strictObject({ kind: z.literal('foreman'), id: projectId }),
     z.strictObject({ kind: z.literal('helper'), id: helperId }),
   ],
-  { error: 'an automation, a foreman or a bot' },
+  { error: 'a routine, a foreman or a helper' },
 )
 export type NoteOwner = z.infer<typeof owner>
 const id = intRange(1, Number.MAX_SAFE_INTEGER)
@@ -44,7 +44,7 @@ export const NOTES_PARAMS = {
     kind: z
       .enum(['decision', 'fact', 'view', 'plan'], { error: 'decision, fact, view or plan' })
       .describe(
-        "decision: what the human decided, and why. fact: how something is. In a bot's own conversation alone: view, what you think and why; plan, what you do next",
+        "decision: what the human decided, and why. fact: how something is. In a helper's own conversation alone: view, what you think and why; plan, what you do next",
       ),
     text: chars(1, NOTE_CHARS).describe('One short statement that a later run understands without this chat'),
     here: bool.describe("true: it holds in this chat's project alone").optional(),

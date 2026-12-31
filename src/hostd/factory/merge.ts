@@ -71,7 +71,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     const wait = acceptWait({
       ...{ ...x, sha, rule: m, deep: r.class === 'deep' },
       // one that is paused, or gone, merges nothing
-      bot: r.bot && { name: by?.name ?? 'its bot', up: by ? helpers.merges(by.id) : 'none' },
+      bot: r.bot && { name: by?.name ?? 'its helper', up: by ? helpers.merges(by.id) : 'none' },
       rests:
         size === 'big'
           ? undefined

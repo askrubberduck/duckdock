@@ -41,7 +41,7 @@ export const helper = z
     },
     { error: 'a table' },
   )
-  .refine((x) => !x.kinds?.length || x.agent === 'claude', { error: 'claude, for a bot that advises the foreman' })
+  .refine((x) => !x.kinds?.length || x.agent === 'claude', { error: 'claude, for a helper that advises the foreman' })
 export type Helper = z.infer<typeof helper>
 
 // When a bot starts by itself, and what it does then. project: where a forge's event happens.
@@ -78,7 +78,7 @@ const wakeAsked = z
       author: z
         .enum(FORGE_AUTHORS)
         .exclude(['all'], { error: 'me or team' })
-        .describe("Whose; team if unset. Only the human's own automation hears everyone")
+        .describe("Whose; team if unset. Only the human's own routine hears everyone")
         .optional(),
       branch: chars(1, 250).describe("A pull request's base").optional(),
       label: chars(1, 250).optional(),
