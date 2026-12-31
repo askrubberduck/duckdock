@@ -378,26 +378,32 @@ html:not(.phone, .tablet) .side.rail {
     display: block;
   }
 }
-html:not(.phone, .tablet) .nav-it:is(.ws, .bot) {
+html:not(.phone, .tablet) .nav-it:is(.ws, .bot, .space) {
   min-height: 28px;
 }
 @media (prefers-contrast: more) {
-  .side .nav-it:is(.ws, .bot).on {
+  .side .nav-it:is(.ws, .bot, .space).on {
     outline: 1px solid var(--fg);
     outline-offset: -1px;
   }
 }
-.side .nav-it:is(.ws, .bot).on {
+.side .nav-it:is(.ws, .bot, .space).on {
   background: var(--row-selected);
   box-shadow: inset 2px 0 var(--accent);
 }
-.side .nav-it:is(.ws, .bot).on:not(.unread, .mk-input) {
+.side .nav-it:is(.ws, .bot, .space).on:not(.unread, .mk-input) {
   font-weight: 400;
 }
 .side .rail-lbl {
   font: 400 11px/18px var(--font-mono);
   color: var(--fg-muted);
-  padding-inline: var(--sp-4);
+  padding-inline: var(--sp-3);
+}
+/* a first-level row's icon, mark or chevron: one width, so the names of every section share a column */
+.side .nav-it:not(.indent) > .lead :is(.ic-slot, .glyph, .chev) {
+  flex: none;
+  justify-content: center;
+  width: 14px;
 }
 .side .drop-zone {
   min-height: 28px;

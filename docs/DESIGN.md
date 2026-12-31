@@ -795,7 +795,9 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
   card does. It updates all of them.
 - Search: a mono 12px input that opens the palette, with a `›` prompt in `--accent-text`. The Projects section header
   has `+` to add a project.
-- Labels (`.rail-lbl`): mono 400 11/18 `--fg-muted`.
+- Labels (`.rail-lbl`): mono 400 11/18 `--fg-muted`, in line with the rows' icons.
+- A first-level row (a page, a helper, a terminal, a project) starts with a 14px slot for its icon, mark or chevron. So
+  the names of all sections share one column. Workspaces and chats indent from it.
 - Work, Factory, Routines and Feed entries are `.nav-it` rows: `--h-md`, padding 0 `--sp-3`. `.on`: `--selected`,
   600. Factory and Feed show only when they are on.
 - Terminals: a row is a space (`.nav-it.space`). A space of one terminal has one line: its name, then its state. A
@@ -812,6 +814,7 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
   bring back. A workspace with all its chats put away has no row of its own.
 - Pinned workspaces and the human's groups come before the projects. A dragged row shows where it can drop.
 - Project: a 700 `--t-md` mono title with a chevron. Workspaces and chats indent under it.
+- Helper and terminal rows have the height and the selected look of a workspace row.
 - Workspace row (`.nav-it.ws`): 28px. The mark hangs in the indent left of the name, so a state change never moves
   the name. An idle row draws no mark. After the name: factory and todo marks, a host icon when on another host, setup
   and script state. The unread count and `.ws-end` come last. `.ws-end` has a ticket badge, a PR badge or a diff stat.
@@ -1126,8 +1129,8 @@ The factory has four views: Floor, Board, Causes and Line. The foreman has its o
 - Helpers are a lab: Labs has their switch. Off, there is no group in the sidebar, no page and no helper after `@`. In the
   code its lab and its folder are `bots`.
 - A helper is its one conversation. The sidebar has the group Helpers under the pages (`BotRows`): a row has the name, its
-  `.dot` when it works or waits for the human, and at the end the day of its last word, "works" or "limit spent". The
-  group's `+` makes a new one: a host's empty helper, or one of a kit. A kit's helper begins by itself.
+  mark when it works or waits for the human (none when idle), and at the end the day of its last word, "works" or
+  "limit spent". The group's `+` makes a new one: a host's empty helper, or one of a kit. A kit's helper begins by itself.
 - The page (`app/bots/page.tsx`) is a chat pane without a chat's head. It has the name, a muted line of what the helper
   does now or when it looks around next, and About. The composer is a chat's: files, the model, the permission, the context ring and the tasks chip.
   A pick of the model or the permission changes the helper, whose next tasks take it too. It has no plan mode, sandbox or fork,

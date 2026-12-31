@@ -178,7 +178,14 @@ export type BotGroup = {
 export function BotRows({ foreman, bots }: BotGroup) {
   const label = t('helper.new'),
     [first, ...more] = bots?.add ?? []
-  const row = (k: string, on: boolean, open: () => void, dot: string, name: string, end: ReactNode) => (
+  const row = (
+    k: string,
+    on: boolean,
+    open: () => void,
+    dot: ReturnType<typeof botDot>,
+    name: string,
+    end: ReactNode,
+  ) => (
     <div
       key={k}
       className={`nav-it bot${on ? ' on' : ''}`}
@@ -186,9 +193,16 @@ export function BotRows({ foreman, bots }: BotGroup) {
       {...pressKeys(open)}
     >
       <span className="lead">
-        <span className="ic-slot">
-          <span className={`dot ${dot}`} />
-        </span>
+        {dot === 'warn' ? (
+          <span className="glyph">
+            <span className="dot warn" />
+          </span>
+        ) : (
+          <MarkGlyph
+            m={dot ? 'working' : undefined}
+            ring={false}
+          />
+        )}
         <span className="trunc">{name}</span>
       </span>
       {end}

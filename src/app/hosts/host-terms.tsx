@@ -172,7 +172,7 @@ export function SideTerms({ m, menuOn }: { m: Spaces; menuOn: MenuOn }) {
         <button
           key={x.id}
           type="button"
-          className={`nav-it${m.on === `t${x.id}` ? ' on' : ''}`}
+          className={`nav-it space${m.on === `t${x.id}` ? ' on' : ''}`}
           onClick={() => m.openCmd(x.id)}
         >
           <span className="lead">
