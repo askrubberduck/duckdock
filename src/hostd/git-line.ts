@@ -32,12 +32,25 @@ const TAKES: Record<string, { reads: string[]; writes: string[] }> = {
     writes: ['mr', 'issue', 'ci', 'release', 'label', 'api'],
   },
 }
-// git's options with a program in their value, or a file to write. It takes any start of a long name.
-const RUNS = ['--exec', '--upload-pack', '--receive-pack', '--output', '--open-files-in-pager']
+// git's options with a program in their value, a file to write, or a way into a submodule, whose config names programs of
+// its own. It takes any start of a long name.
+const RUNS = [
+  ...['--exec', '--upload-pack', '--receive-pack', '--output', '--open-files-in-pager'],
+  ...['--recurse-submodules', '--submodule', '--no-quiet', '--autostash'],
+]
 const runs = (w: string) => {
+  if (/^--(recurse-submodules|submodule)=(no|check|log|short)$/.test(w)) return false
   const name = w.split('=')[0]!
   return name.length > 2 && RUNS.some((x) => x.startsWith(name))
 }
+// A merge strategy with a folder in its name is a file of the repository, which git runs.
+const strategy = ([command = '', ...args]: string[]) =>
+  args.find((w, i) => {
+    const [name = '', value = args[i + 1]] = w.split(/=(.*)/s)
+    if (name.length > 3 && '--strategy'.startsWith(name)) return value?.includes('/')
+    const short = ['rebase', 'pull'].includes(command) && /^-[^-XSC]*?s(.*)$/s.exec(w)
+    return short && (short[1] || args[i + 1])?.includes('/')
+  })
 
 type GitLine = { argv: string[]; reads: boolean }
 // What the line runs, or why it does not.
@@ -57,8 +70,20 @@ export function gitLine(command: string): GitLine | string {
   // A rule reads the words in their order: "gh pr -R x merge" would pass one for "gh pr merge".
   if (program !== 'git' && !['api', 'search'].includes(args[0]!) && args[1]?.startsWith('-'))
     return `the action goes right after ${program} ${args[0]}, before any option`
-  const bad = program === 'git' && (args.find(runs) ?? (args[0] === 'rebase' && args.find((w) => /^-[a-z]*x/.test(w))))
-  if (bad) return `it takes no ${bad}, which runs a program or writes a file here`
+  const bad =
+    program === 'git'
+    && (args.find(runs) ?? strategy(args) ?? (args[0] === 'rebase' && args.find((w) => /^-[a-z]*x/.test(w))))
+  if (bad) return `it takes no ${bad}, which runs a program, goes into a submodule or writes a file here`
+  // it goes into the submodules of the commit that it gets, which programsOf does not see yet
+  if (/^(pr|mr) (checkout|co)$/.test(args.slice(0, 2).join(' ')))
+    return `it runs no ${program} ${args[0]} ${args[1]}: use git fetch, then git checkout`
+  if (args[0] === 'stash' && args[1] === 'branch')
+    return 'it runs no git stash branch: use git checkout -b, then git stash pop'
+  if (args[0] === 'issue' && args[1] === 'develop' && args.some((w) => /^(-\w*c|--checkout)/.test(w)))
+    return 'it takes no --checkout: use git fetch, then git checkout'
+  if (program === 'git' && ['checkout', 'switch'].includes(args[0]!)) argv.splice(2, 0, '-q')
+  // so does a fetch
+  if (program === 'git' && ['fetch', 'pull'].includes(args[0]!)) argv.splice(2, 0, '--no-recurse-submodules')
   return { argv, reads }
 }
 // Whether a call of git_run, as the agent makes it, changes nothing.

@@ -373,15 +373,7 @@ describe("a reviewer's verdict", () => {
     end(i)
     const it = await reach('ENG-6', 'hold')
     expect([it.reason, it.attempts, it.verdict?.round]).toEqual(['review failed: c1', 1, 2])
-    expect((await list()).log.map((l) => l.to)).toEqual([
-      'proposed',
-      'queued',
-      'build',
-      'review',
-      'build',
-      'review',
-      'hold',
-    ])
+    expect((await list()).log.map((l) => l.to).join(' ')).toBe('proposed queued build review build review hold')
   }, 20_000)
 
   test("swap: the opinion row's next model over the code row's, in a new chat; none left, refused; the cap on rounds holds over both builders", async () => {
@@ -887,15 +879,7 @@ describe('the check script', () => {
     const done = await reach('ENG-1', 'hold')
     expect(done.reason).toBe('check failed: b: exit 3')
     expect(a.revs).toEqual([])
-    expect((await list()).log.map((l) => l.to)).toEqual([
-      'proposed',
-      'queued',
-      'build',
-      'check',
-      'build',
-      'check',
-      'hold',
-    ])
+    expect((await list()).log.map((l) => l.to).join(' ')).toBe('proposed queued build check build check hold')
   })
 
   test('a hostd restart while the check runs: the item stays at its check, which runs again, then its review, told the output', async () => {

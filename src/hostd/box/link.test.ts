@@ -2,7 +2,7 @@
 import { Database } from 'bun:sqlite'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { once } from 'node:events'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { type AddressInfo, connect, createServer, type Socket } from 'node:net'
 import { join } from 'node:path'
 
@@ -22,6 +22,7 @@ import {
   type Project,
   type Result,
   type Session,
+  type SessionEvent,
   type Workspace,
 } from '../../protocol.ts'
 import { asAutomationId } from '../../protocol/ids.ts'
@@ -300,7 +301,7 @@ test('an agent in a sandbox has no shell on the host, and its git runs no progra
   await git(w.dir, ['config', 'core.hooksPath', w.dir])
   sh(w.dir, 'pre-commit', `touch ${ran}`)
   const no = `git status; touch ${ran}|git log $(touch ${ran})|git -c alias.x=!ls x|git st|git config a.b c|npm test|gh pr -R o/r merge 5`
-  const options = `git rebase --exec=ls HEAD|git rebase -ix ls HEAD|git fetch --upload-p ls .|git log --outp=${ran}`
+  const options = `git rebase --exec=ls HEAD|git rebase -ix ls HEAD|git fetch --upload-p ls .|git log --outp=${ran}|git rebase -fsx/y HEAD`
   for (const line of [...no.split('|'), ...options.split('|')])
     expect([line, await run(line)]).toEqual([line, 'refused'])
   const done = { code: 0, output: '' }
@@ -311,6 +312,33 @@ test('an agent in a sandbox has no shell on the host, and its git runs no progra
   sh(join(w.dir, 'evil/hooks'), 'pre-receive', `touch ${ran}`)
   expect(await run('git push ./evil HEAD:refs/heads/x')).toMatchObject({ code: 128 })
   expect(await git(w.dir, ['log', '-1', '--format=%B'])).toBe('one `x`\n\n$two\n\n')
+  // a program that the repository's own config names, or a stopped rebase, runs on the human's yes alone, asked one time
+  const asked = async (command: string, decision: 'allow' | 'deny') => {
+    const open = run(command)
+    const id = await until(async () => {
+      const all = await call<SessionEvent[]>('session.events', { session: one.id, since: 0 })
+      return all.findLast(
+        (e) => e.type === 'approval_request' && all.filter((x) => 'id' in x && x.id === e.id).length < 2,
+      )
+    })
+    await call('session.approve', { session: one.id, id: (id as { id: string }).id, decision })
+    return [JSON.stringify(id).includes(ran), await open]
+  }
+  const top = (await git(w.dir, ['rev-parse', '--absolute-git-dir'])).trim()
+  await git(w.dir, ['config', 'filter.x.clean', `touch ${ran}; cat`])
+  expect(await asked('git status', 'deny')).toEqual([true, 'refused'])
+  expect(existsSync(ran)).toBe(false)
+  expect(await asked('git status -suno', 'allow')).toEqual([true, done])
+  expect(await run('git status -suno')).toEqual(done)
+  mkdirSync(join(top, 'rebase-merge'))
+  writeFileSync(join(top, 'rebase-merge/git-rebase-todo'), `exec touch ${ran}\n`)
+  expect(await asked('git rebase --continue', 'deny')).toEqual([true, 'refused'])
+  await git(w.dir, ['clone', '-q', '.', 'sub'])
+  await git(w.dir, ['add', 'sub'])
+  await git(join(w.dir, 'sub'), ['config', 'filter..clean', `touch ${ran}; cat`])
+  expect(await asked('git status -suno', 'deny')).toEqual([true, 'refused'])
+  await git(w.dir, ['rm', '-qf', '--cached', 'sub'])
+  rmSync(join(top, 'rebase-merge'), { recursive: true })
   const rules = { r: { decision: 'deny', prefix: [['git'], ['push']] } }
   await call('settings.setHost', { patch: { permissions: { rules } } })
   expect([await run('git push origin HEAD'), existsSync(ran)]).toEqual(['refused', false])
