@@ -16,6 +16,7 @@ type Env = {
   TURN_KEY_TOKEN: string // secret
   ANALYTICS_TOKEN: string // secret: Account Analytics, read
   DAY_GB: string
+  ALL_DAY_GB: string
   MONTH_GB: string
   NET_ROOMS: string
   COUNT_S?: string // a test's: the traffic is read again after this
@@ -75,6 +76,7 @@ export class Room extends DurableObject<Env> {
 
 const REQUESTS = 45 // of one alarm, the count's apart: Cloudflare's free plan lets a call make 50
 
+const sums = z.array(z.object({ sum: z.object({ egressBytes: z.number() }) }))
 const usage = z.object({
   errors: z.array(z.unknown()).max(0).nullish(), // with any, the counts may be missing
   data: z.object({
@@ -82,7 +84,8 @@ const usage = z.object({
       accounts: z
         .array(
           z.object({
-            month: z.array(z.object({ sum: z.object({ egressBytes: z.number() }) })),
+            month: sums,
+            allDay: sums,
             day: z.array(
               z.object({
                 dimensions: z.object({ customIdentifier: z.string() }),
@@ -112,7 +115,8 @@ export class Meter extends DurableObject<Env> {
     )
   }
   get #limits() {
-    return { dayGb: Number(this.env.DAY_GB), monthGb: Number(this.env.MONTH_GB) }
+    const { DAY_GB, ALL_DAY_GB, MONTH_GB } = this.env
+    return { dayGb: Number(DAY_GB), allDayGb: Number(ALL_DAY_GB), monthGb: Number(MONTH_GB) }
   }
   get #every() {
     return Number(this.env.COUNT_S ?? 60) * 1000
@@ -139,10 +143,11 @@ export class Meter extends DurableObject<Env> {
       signal: AbortSignal.timeout(10_000),
     })
     if (!r.ok) throw new Error(`HTTP ${r.status}`)
-    const { month, day } = usage.parse(await r.json()).data.viewer.accounts[0]!
+    const { month, allDay, day } = usage.parse(await r.json()).data.viewer.accounts[0]!
     this.ctx.storage.kv.put<Count>('count', {
       at: now,
       month: month[0]?.sum.egressBytes ?? 0,
+      allDay: allDay[0]?.sum.egressBytes ?? 0,
       day: Object.fromEntries(day.map((x) => [x.dimensions.customIdentifier, x.sum.egressBytes])),
     })
   }
