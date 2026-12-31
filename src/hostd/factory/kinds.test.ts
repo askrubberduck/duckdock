@@ -1041,6 +1041,7 @@ describe('causes', () => {
     await put('ENG-2')
     const j = await asked('ENG-2')
     expect(bodies.at(-1)!.text).toContain(`"${Q}" Yes`)
+    expect([bodies.at(-1)!.reads, bodies.at(-1)!.system.includes('no tools')]).toEqual([undefined, true]) // none at the gate
     // their own words: kept only when they answer
     says = () => ({ ...none, answer: 'To check the export.', settled: false, answers: [{ label: 'No' }] })
     await askForeman(call, 'local', j, 'Why do you ask?')
@@ -1371,6 +1372,11 @@ describe('causes', () => {
       quotes: [{ from: 'review', round: 1, id: 'c1' }],
     })
     expect(a.quotes[0]!.text).toStartWith('the redirect test fails, token ')
+    // it may read the stopped task's own folder, and is told so
+    const ws = (await l.item('ENG-1')).workspace,
+      { dir } = (await l.c.call<Workspace[]>('workspace.list', { project: l.p.id })).find((w) => w.id === ws)!
+    expect(asked()[0]).toMatchObject({ cwd: dir, reads: { turns: 10 } })
+    expect(asked()[0]!.system).toContain('Read, Grep and Glob')
     expect(
       JSON.stringify(a)
         + asked()

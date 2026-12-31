@@ -17,7 +17,10 @@ paths:
 
 - Two bad results in a row rest the foreman's rule for `RULE_REST.days`.
 - An advice form (`QuestionForm`) has at most two answers.
-- The foreman (the human, 2026-12-22) is a model without tools. It moves nothing: the human's button acts, or hostd by
+- The foreman's model reads the files of a stopped task's folder (the human, 2026-12-31): reads and searches alone,
+  bounded to that folder by hostd (`reads`, `src/hostd/decide.ts`). Never at the gate, where its words go back to the
+  tracker, and never in the talk. A file is no proof (`proves`). It has no other tool.
+- The foreman (the human, 2026-12-22) moves nothing: the human's button acts, or hostd by
   the level `rule`. It never advises on a write batch. hostd checks each answer and quotes the facts itself.
 - The foreman may advise to drop a task (the human, 2026-12-28), never to kill a ticket at the gate. A drop is never a
   rule's act, and each screen asks before it.
