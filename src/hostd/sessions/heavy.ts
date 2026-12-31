@@ -57,6 +57,15 @@ const commandRule = <R>(rules: Record<string, R> | undefined, cmd: string): R | 
   Object.entries(rules ?? {})
     .filter(([k]) => cmd === k || cmd.startsWith(`${k} `))
     .sort(([a], [b]) => b.length - a.length)[0]?.[1]
+// The top of the folder outside the workspace that a command runs in: a worktree of the same repository counts as the
+// workspace, so its commands share their times. Any other folder is known by its whole path.
+async function rootOf(ws: string, cwd: string) {
+  const [its, own] = await Promise.all(
+    [cwd, ws].map((d) => tryGit(d, ['rev-parse', '--path-format=absolute', '--git-common-dir', '--show-toplevel'])),
+  )
+  const [common, top] = its?.split('\n') ?? []
+  return top && common === own?.split('\n')[0] ? realpathSync(top) : '/'
+}
 const WARM_FROM_MS = 20_000 // a shorter command gains nothing on another host
 const crowdNow = () => Math.max(1, loadavg()[0]! / cpus().length)
 
@@ -217,22 +226,24 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
       async heavyStart(p: Params<'heavy.start'>, c: object): Promise<Result<'heavy.start'>> {
         const asked = Date.now()
         const s = cx.must(mods().caller(p.token)),
-          hosts = mods().boxPool(s)
-        if (!hosts) return {}
-        const root = realpathSync(mods().dirOf(mods().liveWs(s.workspace.id))),
+          pool = mods().boxPool(s)
+        if (!pool) return {}
+        const ws = realpathSync(mods().dirOf(mods().liveWs(s.workspace.id))),
           cwd = realpathSync(p.cwd),
+          outside = relative(ws, cwd).startsWith('..'),
+          root = outside ? await rootOf(ws, cwd) : ws,
           at = relative(root, cwd)
-        if (at.startsWith('..')) return {}
         const cls = heavyClass(p.name, p.args, scriptsAt(cwd, root))
         if (!cls || secretArgs(p.args)) return {}
-        const clean = (x: string) => cx.redact(x, mods().liveSecrets(s.id))
+        const hosts = outside ? [] : pool, // another host gets the workspace's files alone
+          clean = (x: string) => cx.redact(x, mods().liveSecrets(s.id))
         const line = clean([p.name, ...p.args].join(' ')),
           cmd = `${at && `${at}: `}${line}`.slice(0, 2000)
         const { runs, ctl } = connOf(c),
           id = crypto.randomUUID(),
           project = s.workspace.projectId,
           label = { project: s.workspace.name, cmd: line.slice(0, 200) },
-          outs = cls === 'build' ? await outsOf(project, line, cwd, at) : undefined
+          outs = cls === 'build' && !outside ? await outsOf(project, line, cwd, at) : undefined
         const off = new Set<string>()
         let until = 0, // the end of its wait for a place here, over all its tries: from the first one elsewhere
           taken = false
@@ -333,7 +344,8 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
         // The wrapper may have gone meanwhile: nobody else gives the place back.
         try {
           ctl.signal.throwIfAborted()
-          if ((cls !== 'build' || outs) && changesOf(log.rows(project, cmd)) !== 0) run.files = await files(s)
+          if (!outside && (cls !== 'build' || outs) && changesOf(log.rows(project, cmd)) !== 0)
+            run.files = await files(s)
           ctl.signal.throwIfAborted()
         } catch (e) {
           run.release()

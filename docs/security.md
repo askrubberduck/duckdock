@@ -317,6 +317,7 @@ The pool (`src/hostd/box/pool.ts`, `src/client/box/pool-sync.ts`, `src/hostd/ses
   permissions apply first, because the shell starts the wrapper.
 - The chat's host decides what may leave. It takes the class of the program from its own list, never from the wrapper.
   The wrapper has the token of its chat and no more.
+- A program in a folder outside the workspace waits for its turn too, but it never leaves the chat's host.
 - A sandbox of the pool can run on each host of the pool. Its code goes there, and no `.env` file. The files that a
   command changes come back to the chat's host as git objects in a folder of duckdock, never in the repository. duckdock reads
   no link, checks each name, runs no git filter on them and leaves out names that look secret. They never go into the workspace by themselves.

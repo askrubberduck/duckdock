@@ -157,12 +157,12 @@ test('only what the command line sets goes with a program', async () => {
 
   // The break: a command line that puts another dir in front of PATH passes the wrappers by, and so the pool's queue.
   const front = join(at, 'front'),
-    line = `PATH='${front}':"$PATH"; bun test`
+    line = `PATH='${front}':"$PATH"; bun test; sh -c 'bun test'`
   mkdirSync(front)
   writeFileSync(join(front, 'bun'), '#!/bin/sh\necho past', { mode: 0o755 })
   writeFileSync(join(heavy.dir, '../run'), '#!/bin/sh\necho wrapper')
   const out = (sh: string, x: string, e: typeof env) => Bun.spawnSync([sh, '-c', x], { env: e }).stdout.toString()
-  expect(out(env.SHELL!, line, env)).toBe('wrapper\n')
+  expect(out(env.SHELL!, line, env)).toStartWith('wrapper\n')
   for (const sh of ['bash', 'zsh'].filter((x) => Bun.which(x)))
-    expect(out(sh, `alias bun='bun x'\n. '${heavy.envFile}'\n${line}`, { PATH: base.PATH! }), sh).toBe('wrapper\n')
+    expect(out(sh, `alias bun=x\n. '${heavy.envFile}'\n${line}`, { PATH: base.PATH! }), sh).toBe('wrapper\nwrapper\n')
 })
