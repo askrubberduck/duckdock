@@ -858,10 +858,11 @@ test("spawn.tasks: the human's layers turn the matrix on for a project, a truste
 
 test('session.wake: the end of the checks wakes a chat once, over a restart; a subchat answers after its wait for a time; Stop and a rewind end one', async () => {
   const r = await rig()
-  const ci = (...checks: [string, string][]) =>
+  const ci = (o: object, ...checks: [string, string][]) =>
     gh({
       view: {
         7: prView('feat', 'main', {
+          ...o,
           statusCheckRollup: checks.map(([name, conclusion]) => ({
             __typename: 'CheckRun',
             ...{ name, conclusion, status: conclusion ? 'COMPLETED' : 'IN_PROGRESS' },
@@ -869,29 +870,34 @@ test('session.wake: the end of the checks wakes a chat once, over a restart; a s
         }),
       },
     })
-  await ci(['lint', 'SUCCESS'], ['test', ''])
+  await ci({}, ['lint', 'SUCCESS'], ['test', ''])
   const wake = (token: string, o: object) => r.c.call<Result<'session.wake'>>('session.wake', { token, ...o })
   const me = await r.chat()
   const none = await wake(me.token, { prs: [9] }).catch((e: Error) => e.message)
-  expect(none).toContain('the checks of #9 cannot be read')
-  expect((await wake(me.token, { prs: [7], note: 'merge it' })).checks).toEqual([{ pr: 7, state: 'pending' }])
+  expect(none).toContain('no wait is set.\n- #9: not read')
+  expect((await wake(me.token, { prs: [7], note: 'merge it' })).now).toEqual(['- #7: 1 still run; 1 passed'])
   r.end(me.ag)
   await waitStatus(r.c, me.id, 'idle')
   await r.again()
   expect((await r.row(me.id)).alarm?.prs).toEqual([7])
-  await ci(['lint', 'SUCCESS'], ['test', 'SUCCESS'])
+  await ci({}, ['lint', 'SUCCESS'], ['test', 'SUCCESS'])
   const woken = await until(() => r.agents.slice(1).find((a) => a.sends.length) ?? null, 10_000, 'the wake')
-  expect(woken.sends[0]).toContain('the checks ended.\n- #7: passed (2)\nYour note: merge it')
+  expect(woken.sends[0]).toContain('the checks ended.\n- #7: 2 passed\nYour note: merge it')
   expect((await r.row(me.id)).alarm).toBeUndefined()
   expect((await r.evs(me.id)).findLast((e) => e.type === 'user')).toMatchObject({ alarm: true, own: true })
   const token = woken.o.mcp!.env.DUCKDOCK_MCP_TOKEN!
-  await ci(['test', 'FAILURE'], ['e2e', ''])
+  await ci({}, ['test', 'FAILURE'], ['deploy', 'ACTION_REQUIRED'], ['e2e', ''])
   await wake(token, { prs: [7] })
   r.end(woken)
   await until(() => woken.sends[1] ?? null, 10_000, 'the failure')
-  expect(woken.sends[1]).toContain('- #7: failed: test; 1 still run')
+  expect(woken.sends[1]).toContain('- #7: failed: test; cancelled, or waits for an approval: deploy; 1 still run')
+  await ci({ mergeable: 'CONFLICTING' }, ['e2e', '']) // a check that may never end
+  await wake(token, { prs: [7] })
+  r.end(woken)
+  await until(() => woken.sends[2] ?? null, 10_000, 'the conflict')
+  expect(woken.sends[2]).toContain('conflicts with its base.\n- #7: 1 still run; it conflicts with its base')
   await gh({ view: { 7: prView('feat', 'main', { state: 'MERGED' }) } })
-  expect(await wake(token, { prs: [7] })).toEqual({ checks: [{ pr: 7, state: null, end: 'merged' }] })
+  expect(await wake(token, { prs: [7] })).toEqual({ now: ['- #7: merged'] })
   expect((await r.row(me.id)).alarm).toBeUndefined()
   // a subchat's answer is that of the turn after its wait, not of the turn that began it
   const n = r.agents.length,
@@ -908,8 +914,8 @@ test('session.wake: the end of the checks wakes a chat once, over a restart; a s
     setSystemTime()
   }
   r.end(kid, 'it is ready')
-  await until(() => woken.sends[2] ?? null, 10_000, 'the answer')
-  expect(woken.sends[2]).toContain('it is ready')
+  await until(() => woken.sends[3] ?? null, 10_000, 'the answer')
+  expect(woken.sends[3]).toContain('it is ready')
   r.end(woken)
   await waitStatus(r.c, me.id, 'idle')
   for (const [method, o] of [['session.interrupt'], ['session.rewind', { seq: 1 }]] as const) {

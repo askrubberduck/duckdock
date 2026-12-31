@@ -15,7 +15,7 @@ runs inside hostd. Another agent starts it as a process (`duckdock mcp`) and tal
 | `session_start` | a subchat of any agent that your settings allow; its answer comes back to the chat | only with Start set to Ask |
 | `session_send` | one more message to a subchat it started | only with Start set to Ask |
 | `session_stop`, `session_options` | stop a subchat it started; read the limits that you set for subchats | no |
-| `wake_me` | ends the wait inside a turn: the chat stops, and duckdock wakes it when the checks of its pull requests end, or after the minutes that it set. A merged or closed pull request is not waited for. It reads the state and the checks with the host's sign-in, and only for the chat's own repositories. Stop in the chat ends the wait | no |
+| `wake_me` | ends the wait inside a turn: the chat stops, and duckdock wakes it when the checks of its pull requests end, one fails or none starts, one of them conflicts with its base, or after the minutes that it set. A merged or closed pull request is not waited for. It reads the state and the checks with the host's sign-in, and only for the chat's own repositories. Stop in the chat ends the wait | no |
 | `review_request` | an independent review of the chat's work; `review_read` reads the verdict | yes |
 | `box_run` | a command in a container, where you chose for this chat; listed while a choice is set | yes, but not in a sandbox |
 | `git_run` | one `git`, `gh` or `glab` command on the chat's host, with no shell and no hooks of the repository; listed while the commands run in a sandbox | yes, but not for a command that only reads |
