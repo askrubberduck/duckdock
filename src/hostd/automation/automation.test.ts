@@ -11,11 +11,13 @@ import { agent, cleanup, client, killable, line, repo, start, temp, until } from
 afterEach(cleanup)
 
 type Client = Awaited<ReturnType<typeof client>>
+// Every hour, 20 minutes from now or n more: only slept makes one due, however long a test takes.
+const hourly = (n = 0) => `${(new Date().getUTCMinutes() + 20 + n) % 60} * * * *`
 const automation = (x: Partial<Automation>): Automation => ({
   id: asAutomationId(crypto.randomUUID()),
   name: 'Nightly',
   on: true,
-  sources: [{ kind: 'schedule', cron: '0 * * * *', tz: 'UTC' }],
+  sources: [{ kind: 'schedule', cron: hourly(), tz: 'UTC' }],
   hosts: { kind: 'all' },
   places: [{ kind: 'own' }],
   action: { kind: 'chat', agent: 'claude', permission: 'bypass', prompt: 'look around' },
@@ -152,7 +154,7 @@ test('a check decides, a command gets the event, a waiting chat holds the next o
   // Its next time passed: a schedule of its own minute each, as an event runs once in a place.
   let minute = 0
   const due = async (x: Partial<Automation>) => {
-    await sync({ ...x, sources: [{ kind: 'schedule', cron: `${minute++} * * * *`, tz: 'UTC' }] })
+    await sync({ ...x, sources: [{ kind: 'schedule', cron: hourly(minute++), tz: 'UTC' }] })
     slept(home, 3_600_000)
   }
   await due({ check: { command: 'exit 75' } })
