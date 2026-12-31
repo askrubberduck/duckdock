@@ -565,13 +565,18 @@ the window is hidden, under Settings, and in a closed drawer.
 - Pane groups split in rows or columns. To make a new group, drag a tab to a half of a group's body.
   Split on a terminal's tab starts a new terminal beside it.
 - A space's page (Terminals) uses the same groups. Its top bar has the space's name, its hosts, Split right, Split
-  down and the quick terminal. Each group has `+`, Zoom and ⋯ after its tabs. Zoom shows the group alone, and the top
-  bar then has Show all splits. A split starts a new terminal on the same host, in the same folder. A
-  tab of another host names it. A phone shows one group of all the tabs.
-- A terminal's tab and row have its program's own word (`Said`). Waits for you is `--warn`, an error `--err`, done
-  `--ok`, a notification `--accent`. The focus on the terminal clears a notification, done and an error. Waits for you
-  stays until the program goes on. While another terminal waits, the top bar has Go to waiting, a `.warn` button with
-  the `bell` icon.
+  down, the quick terminal and ⋯ of the picked terminal. The tab row is the project's: `+` stands right after the last
+  tab. With several groups each group's row is a `.bar` and ends with Zoom. Zoom shows the group alone, and the top bar
+  then has Show all splits. A split starts a new terminal on the same host, in the same folder. A tab of another host
+  names it. A phone shows one group of all the tabs.
+- A terminal's tab (`TermLabel`) has the terminal's icon, its program's state as a chat's mark (`MarkGlyph`), and its
+  name. Waits for you is the `input` mark, an error `error`, done and a notification the unread dot. With no state there
+  is no mark and no empty place. The word is the mark's title and accessible name. The tab sweeps while the program
+  works by its own status. A program with no status sweeps while it runs (`termRuns`).
+- A terminal's row in the rail and in the TUI has its program's own word (`Said`). Waits for you is `--warn`, an error
+  `--err`, done `--ok`, a notification `--accent`. The focus on the terminal clears a notification, done and an error.
+  Waits for you stays until the program goes on. While another terminal waits, the top bar has Go to waiting, a `.warn`
+  button with the `bell` icon.
 - The quick terminal (`.quick-term`) floats over any page: 90% wide, 45% high, `--shadow-dialog`, under a dialog. ⌃`
   shows and hides it, and its program runs on. On a phone it takes 60% of what the keyboard leaves. Keep makes it a row of Terminals.
 - Chat width is a setting (`data-chat-width`): narrow 780, medium 1100, or none.

@@ -3,7 +3,8 @@
 // group of all of them. Every terminal opened stays mounted while its host lists it, on whatever page.
 import { type ReactNode, useEffect, useRef } from 'react'
 
-import { type Group, groupOf, groups, isGroup, type Layout, panesOf } from '../../client/layout.ts'
+import { type Group, groupOf, isGroup, type Layout, panesOf } from '../../client/layout.ts'
+import { termRuns } from '../../client/look.ts'
 import { shellHost } from '../../client/spaces.ts'
 import { t } from '../../i18n/index.ts'
 import type { Spaces } from '../hooks/use-spaces.ts'
@@ -12,7 +13,7 @@ import { dragTab, Drop, dropBeside, PaneHosts, Slot, SplitView } from '../layout
 import type { MenuOn } from '../overlay.ts'
 import { termPane } from '../panes/registry.tsx'
 import { Rename } from '../sidebar/row.tsx'
-import { Said } from '../term/calls.tsx'
+import { TermLabel } from '../term/calls.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton } from '../ui/menu.tsx'
 import { Boundary, Empty, IconButton, Tab, Tabs } from '../ui/ui.tsx'
@@ -62,21 +63,28 @@ export function SpacePage({ m, nav, phone, menuOn }: { m: Spaces; nav?: ReactNod
         closeLabel={t('term.end')}
         {...menuOn(() => menu(pane))}
         {...(!phone && { ...dragTab(pane, drag.drag), ...drop.on })}
-        className={[drop.mark, x?.busy && !m.offline(pane) && 'run'].filter(Boolean).join(' ')}
+        className={[drop.mark, x && termRuns(x) && !m.offline(pane) && 'run'].filter(Boolean).join(' ')}
       >
-        <Icon
-          name="terminal"
-          size={14}
+        <TermLabel
+          name={m.nameOf(pane)}
+          said={m.said(pane)}
         />
-        {m.nameOf(pane)}
         {shellHost(pane) !== m.host && <span className="meta">{shellHost(pane)}</span>}
-        <Said
-          s={m.said(pane)}
-          className="meta"
-        />
       </Tab>
     )
   }
+  const tabs = (g: Group, className?: string) => (
+    <Tabs className={className}>
+      {g.panes.map((p) => tab(p, g))}
+      <IconButton
+        icon="plus"
+        label={t('dock.newTerm')}
+        disabled={m.offline(g.active)}
+        onClick={() => acts.tab(g.active)}
+      />
+    </Tabs>
+  )
+  const alone = !!tree && isGroup(tree)
   const group = (g: Group) => {
     const picked = !!on && g.panes.includes(on)
     return (
@@ -84,29 +92,18 @@ export function SpacePage({ m, nav, phone, menuOn }: { m: Spaces; nav?: ReactNod
         className="pane-group"
         data-on={picked || undefined}
       >
-        <div className={picked ? 'bar' : 'bar chrome'}>
-          <Tabs>{g.panes.map((p) => tab(p, g))}</Tabs>
-          <IconButton
-            icon="plus"
-            label={t('dock.newTerm')}
-            disabled={m.offline(g.active)}
-            onClick={() => acts.tab(g.active)}
-          />
-          {!phone && groups(row!.tree).length > 1 && (
+        {alone ? (
+          tabs(g, 'px-4')
+        ) : (
+          <div className={picked ? 'bar' : 'bar chrome'}>
+            {tabs(g)}
             <IconButton
-              icon={m.zoomed ? 'minimize' : 'maximize'}
-              label={t(m.zoomed ? 'space.unzoom' : 'space.zoom')}
+              icon="maximize"
+              label={t('space.zoom')}
               onClick={() => acts.zoom(g.active)}
             />
-          )}
-          <MenuButton
-            className="icon-btn"
-            label={t('menu.more')}
-            items={() => menu(g.active)}
-          >
-            <Icon name="more" />
-          </MenuButton>
-        </div>
+          </div>
+        )}
         <div className="pane-body">
           <Slot
             keys={g.panes.filter((p) => opened.has(p))}
@@ -187,6 +184,13 @@ export function SpacePage({ m, nav, phone, menuOn }: { m: Spaces; nav?: ReactNod
                   {t('space.next')}
                 </button>
               )}
+              <MenuButton
+                className="icon-btn"
+                label={t('menu.more')}
+                items={() => menu(on)}
+              >
+                <Icon name="more" />
+              </MenuButton>
               {!phone && (
                 <>
                   {m.zoomed && (

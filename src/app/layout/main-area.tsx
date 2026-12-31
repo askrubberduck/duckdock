@@ -19,6 +19,7 @@ import {
   type Group,
   type Layout,
 } from '../../client/layout.ts'
+import { termRuns } from '../../client/look.ts'
 import { t } from '../../i18n/index.ts'
 import type { WorkspacePort } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
@@ -131,20 +132,22 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
         dk = dockKind(p),
         c = childOf(p),
         y = c && !isTop(p) && childTab(c)
-      if (x)
+      if (x) {
+        const row = dock.rowOf(x)
         return dock.tabs.includes(p)
           ? [
               {
                 pane: p,
                 title: dock.nameOf(x),
-                said: saidOn(x.host, dock.rowOf(x)),
-                driver: driverOf(x.host, dock.rowOf(x)),
-                run: dock.rowOf(x)?.busy,
+                said: saidOn(x.host, row),
+                driver: driverOf(x.host, row),
+                run: row && termRuns(row),
                 close: () => dock.close(x),
                 rename: (v: string) => dock.rename(x, v),
               },
             ]
           : []
+      }
       if (k && m.panel) return [{ pane: p, title: m.panel.p[k].title, panel: true }]
       if (dk && dp && dock.tabs.includes(p)) return [{ pane: p, title: dp[dk].title, panel: true }]
       return y ? [{ pane: p, title: y.title, mark: y.mark, close: () => a.panes.drop(p) }] : []

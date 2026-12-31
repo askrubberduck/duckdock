@@ -1,19 +1,55 @@
 /** @jsxImportSource react */
-// What a terminal's program says to the human (client/attention.ts), as the app shows it: its word on the terminal's tab
-// and row, and when the human has seen it.
-import { useEffect, useRef } from 'react'
+// What a terminal's program says to the human (client/attention.ts), as the app shows it: its mark on the terminal's
+// tab, its word on its row, and when the human has seen it.
+import { type ReactNode, useEffect, useRef } from 'react'
 
 import { termSaid } from '../../client/attention.ts'
 import { PROGRAM_ROLE, programWord, type Said as Word } from '../../client/look.ts'
 import { shellPane } from '../../client/spaces.ts'
 import { seeCall, state } from '../../client/store.ts'
-import type { HostTerm } from '../../protocol.ts'
+import type { HostTerm, Session } from '../../protocol.ts'
+import { MarkGlyph } from '../marks.tsx'
 import { isPhone } from '../phone/phone.tsx'
+import { Icon } from '../ui/icons.tsx'
+import { DriverMark } from './driver.tsx'
 
 // A program's own word on its state in its role's colour, a script's or a terminal's; idle says nothing.
 export function Said({ s, lead = '', className = '' }: { s?: Word; lead?: string; className?: string }) {
   const word = programWord(s)
   return s && word ? <span className={`${className} ${PROGRAM_ROLE[s.state]}`.trim()}>{lead + word}</span> : null
+}
+// A terminal's tab: its icon, or the agent that types in it; its program's state as a chat's mark, none while it works
+// (the tab's sweep) or is idle; its name.
+const MARK = {
+  note: 'unread',
+  done: 'unread',
+  blocked: 'input',
+  error: 'error',
+  working: undefined,
+  idle: undefined,
+} as const
+export function TermLabel({ name, said, driver }: { name: ReactNode; said?: Word; driver?: Session }) {
+  const m = said && MARK[said.state]
+  return (
+    <>
+      {driver ? (
+        <DriverMark s={driver} />
+      ) : (
+        <Icon
+          name="terminal"
+          size={14}
+        />
+      )}
+      {m && (
+        <MarkGlyph
+          m={m}
+          ask={said.kind === 'question' ? 'question' : 'approval'}
+          label={programWord(said)}
+        />
+      )}
+      {name}
+    </>
+  )
 }
 export const saidOn = (host: string, row?: HostTerm) => row && termSaid(row, state.seen.get(shellPane(host, row)))
 

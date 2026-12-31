@@ -6,7 +6,7 @@ import { type DragEvent, type ReactNode, useState } from 'react'
 
 import { useTick } from '../../client/clock.ts'
 import { panesOf } from '../../client/layout.ts'
-import { programWord, type Said as Word } from '../../client/look.ts'
+import { programWord, type Said as Word, termRuns } from '../../client/look.ts'
 import { type SpaceRow, urgent } from '../../client/spaces.ts'
 import { ago } from '../../client/time.ts'
 import { t, tn } from '../../i18n/index.ts'
@@ -27,7 +27,7 @@ import { SpacePage } from './space-page.tsx'
 
 // A terminal's row's end: its program's own word, else that it runs, else how long ago it printed.
 function Meta({ row, said }: { row?: HostTerm; said?: Word }) {
-  useTick(!!row && !row.busy, true)
+  useTick(!!row && !termRuns(row), true)
   if (!row) return null
   if (programWord(said))
     return (
@@ -36,7 +36,7 @@ function Meta({ row, said }: { row?: HostTerm; said?: Word }) {
         className="meta"
       />
     )
-  return <span className="meta">{row.busy ? t('dock.busy') : ago(Date.now() - row.at)}</span>
+  return <span className="meta">{termRuns(row) ? t('dock.busy') : ago(Date.now() - row.at)}</span>
 }
 
 // Where on a row the pointer drags: its upper or lower quarter, between it and the next; else on it.

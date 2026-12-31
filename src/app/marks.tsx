@@ -14,19 +14,21 @@ export const hostSt = (h: HostState) => {
 }
 // A chat's mark (store.ts markOf), or the most urgent of a workspace's, project's or host's chats with n of them
 // unread; none: idle, a faint ring (a released chat's dashed one). ring false: idle draws an empty slot (the sidebar's
-// rows, so their names line up). ask: what an input mark waits for (store.ts askOf); absent: an approval.
+// rows, so their names line up). ask: what an input mark waits for (store.ts askOf); absent: an approval. label: other words for it.
 export function MarkGlyph({
   m,
   n = 0,
   released,
   ring = true,
   ask = 'approval',
+  label,
 }: {
   m?: Mark
   n?: number
   released?: boolean
   ring?: boolean
   ask?: Ask
+  label?: string
 }) {
   if (!m && !released && !ring) return <span className="glyph" />
 
@@ -39,7 +41,7 @@ export function MarkGlyph({
         <span className={`dot ${released ? 'released' : 'hollow idle'}`} />
       </span>
     )
-  const tip = m === 'unread' && n > 1 ? tn('mark.unreadN', n) : t(`mark.${m}`)
+  const tip = label ?? (m === 'unread' && n > 1 ? tn('mark.unreadN', n) : t(`mark.${m}`))
   return (
     <span
       className="glyph"
