@@ -419,6 +419,21 @@ An agent's own commands run in its own shell. The `term_*` tools let it use the 
 - A process in a terminal that an agent once had counts as an agent's for hostd, after you take the terminal back too. So
   run `duckdock` itself in another terminal.
 
+## What a program in a terminal can cause
+
+hostd reads the output of the programs in duckdock's terminals for their status (`src/hostd/term-status.ts`). A program can
+ask whether the terminal reads it (the OSC 7501 query). hostd then types the answer into that terminal:
+
+- The answer is one fixed text. Nothing from the program's output goes into it.
+- It has no line end, so it runs no command.
+- The status that a program sends is one of a fixed list of words. duckdock shows it and runs nothing for it.
+
+**Known limits:**
+
+- Any output can hold the query, also a file that you print. The answer then stands at the shell's prompt as text that
+  you did not type.
+- A program can report a false status, or call you with no reason.
+
 ## Automations
 
 An automation starts a chat or a command by itself. None starts until you turn it on or run it (`src/hostd/automation/automation.ts`):
