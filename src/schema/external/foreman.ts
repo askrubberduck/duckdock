@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { ADVISED } from '../../protocol.ts'
+import { ADVISED, TALK_DOES } from '../../protocol.ts'
 import { str as s } from '../settings.ts'
 import { n, obj } from './external.ts'
 
@@ -60,10 +60,12 @@ export const taskOffer = obj({
 export const lineAnswer = obj({
   say: s,
   acts: z
-    .array(obj({ do: z.enum(['open', 'first']), task: n }))
+    .array(obj({ do: z.enum(['open', ...TALK_DOES]), task: n }))
     .nullish()
     .catch(null),
-  first: n.nullish().catch(null),
+  order: obj({ do: z.enum(TALK_DOES), task: n })
+    .nullish()
+    .catch(null),
   remember: obj({ text: s, until: s.nullish(), project: n.nullish() }).nullish().catch(null),
 })
 // The human's words on a proposal: a yes, a no, or the proposal in other words.

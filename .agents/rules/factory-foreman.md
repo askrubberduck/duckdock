@@ -57,8 +57,11 @@ paths:
   `src/client/factory/line-talk.ts`), with the facts of the others and their last answers (`factory.chat_facts`). A step for
   another host's project goes to that host (`lineAct`). A messenger's talk knows its own host alone.
 - That talk (`src/hostd/factory/talk-line.ts`) is one call without tools an answer. The model names tasks
-  by number, and hostd allows only `open` and `first` (`talkSays`). Of the human's words, only an order to put a task first
-  acts at once: the queue's order can always go back. Any other act stays on the task's own card.
+  by number, and hostd allows only `open` and the steps of `TALK_DOES` that the task is open to (`talkSays`). Of the
+  human's words, only an order to put a task first acts at once: the queue's order can always go back. That they ordered
+  a step is the model's word, and it reads the builders' text too: any other step is a button (the human, 2026-12-31),
+  on the task as the answer read it (`seen`). A new step goes there only with its way back. A drop and any other act
+  stay on the task's own card.
 - The model never says that something was done: hostd's own line says it (`did`). An order goes into the memory
   (`order`) only on the human's yes.
 - `split` makes a proposal of the part that an agent can do. The ticket goes to deferred, and stays the human's.

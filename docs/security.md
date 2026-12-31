@@ -80,7 +80,9 @@ send, approve, deliver, trust, merge. hostd refuses them.
   the host, with the project's secrets, as other project scripts do. duckdock hides those secrets in its output. The
   foreman reads the output as data, and it is never the proof that an act without you needs.
 - In your talk with the foreman its model has no tools either. Your words there can put a queued task first. A
-  button does the rest. An agent cannot write into that talk.
+  button does the rest: it sends a stopped task back to the queue, stops a task or defers a ticket, and only while the
+  task stands as the answer read it. The model's word that you ordered such a step is not enough: it reads the text of
+  tasks and builders too. No step there drops a task. An agent cannot write into that talk.
 - You have one foreman for all your hosts. The model of one project with a foreman on reads the tasks and the foreman's
   notes of every such project. A project whose foreman is off stays out of it, and so do the answers made from it. A
   host that is away cannot say so: until it is back, the model may read earlier answers about its projects.
@@ -564,7 +566,8 @@ An automation starts a chat or a command by itself. None starts until you turn i
   - While the bots are off in Labs, the host listens to no messenger. What you write then starts nothing later. The
     tokens stay until you disconnect the messenger.
   - A message that begins with "Foreman" is a question about the factory line. Your order can put a queued task first or
-    make the foreman remember a rule. Both need the approvals from the messenger. Without them the bot shows the step,
+    make the foreman remember a rule. A button can also send a stopped task back, stop a task or defer a ticket. All
+    need the approvals from the messenger. Without them the bot shows the step,
     and you take it in duckdock.
   - With the switch "Write to me in …" in the foreman's About, the bot sends you what the factory line waits for, to its own channel with
     you alone. It needs the approvals from the messenger. A button is for that one question as

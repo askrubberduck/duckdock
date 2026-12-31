@@ -1,7 +1,7 @@
 // hostd's RPC params of the factory domain (schema/params/params.ts PARAMS).
 import { z } from 'zod'
 
-import { FACTORY_KINDS, MAX_ASK, type Method, PLACES } from '../../protocol.ts'
+import { FACTORY_KINDS, MAX_ASK, type Method, PLACES, TALK_DOES } from '../../protocol.ts'
 import { bool, intRange, isStr, oneOf, rule, str, typed, upTo } from '../settings.ts'
 import {
   P,
@@ -44,6 +44,8 @@ const talkTask = z.strictObject({
   place: oneOf(PLACES),
   waits: str, // what it waits for, in hostd's words
   human: bool, // it waits for the human
+  can: z.array(oneOf(TALK_DOES)), // the steps that it is open to now
+  seen: str, // it as it stands now: a step on it names this, and one that moved since refuses it
   blockedBy: z.array(str),
   usd: num,
 })
@@ -203,7 +205,7 @@ export const FACTORY_PARAMS = {
     also: othersFacts.optional(),
   }),
   'factory.chat_do': P({
-    ...{ id: num.optional(), do: oneOf(['first', 'keep', 'leave']) },
-    ...{ project: projectId.optional(), key: str.optional() },
+    ...{ id: num.optional(), do: oneOf([...TALK_DOES, 'keep', 'leave']) },
+    ...{ project: projectId.optional(), key: str.optional(), seen: str.optional() },
   }),
 } satisfies Partial<Record<Method, z.ZodType>>

@@ -8,10 +8,12 @@ import {
   type Session,
   type SessionEvent,
   type SessionId,
+  type TalkDo,
   type Wake,
 } from '../../protocol.ts'
 import { firstLine } from '../chat/tools.ts'
 import type { Ev } from '../chat/transcript.ts'
+import { didKey } from '../look.ts'
 import { state } from '../store.ts'
 import { clock } from '../time.ts'
 
@@ -68,8 +70,9 @@ export const wokenBy = (text: string, wakes: readonly Wake[]) =>
 // Who a call in a chat was for, in the reader's language. helper: none, the foreman.
 export const botName = (e: Ev<'bot_call'>) => (e.helper ? e.name : t('foreman.name'))
 // hostd's own word on the human's order to the foreman: its model never says how it went.
-export const didLine = ({ title, done }: { title: string; done: boolean }) =>
-  t(done ? 'factory.chat.did' : 'factory.chat.missed', { title })
+export const didLine = (did: Parameters<typeof didKey>[0] & { title: string }) => t(didKey(did), { title: did.title })
+// A step of its answer, as the button says it.
+export const stepLabel = (a: { do: TalkDo; title: string }) => t(`factory.chat.${a.do}`, { title: a.title })
 export const talkTime = (ts: number, by?: string) => [clock(ts), by].filter(Boolean).join(' · ')
 export type TaskState = 'run' | 'warn' | 'ok' | 'err'
 // A task's row: its state, and its project with how it went. s: none once it is removed.

@@ -1095,6 +1095,8 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
               title: titleOf(i.prompt).replace(/^[A-Z]+-\d+: /, ''),
               human: !!needOf(shown(i)),
               blockedBy: [],
+              can: queueIn(i.project).indexOf(i) > 0 ? (['first'] as const) : [],
+              seen: '',
               usd: 0,
             },
           })),
@@ -1161,6 +1163,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         x.did = { project: a.project, key: a.key, title: a.title, done: true }
         return {}
       }
+      if (p.do !== 'keep' && p.do !== 'leave') throw new HostError('stale', `${p.key} is not open to it now`)
       if (x?.order?.state !== 'open') throw new HostError('stale', 'this is answered or has changed')
       if (p.do === 'keep')
         for (const id of x.order.project ? [x.order.project].filter(here) : linesOf(host))

@@ -1,4 +1,4 @@
-import { didLine } from '../../client/bots/talk.ts'
+import { didLine, stepLabel } from '../../client/bots/talk.ts'
 import { answerCause, answerOffer, doAct, enqueueAll, sendTold } from '../../client/factory/act.ts'
 import { COLUMNS, type Fmt, QUEUE_N, STATIONS, YOU_N, type board } from '../../client/factory/codes.ts'
 import { didsOf, didText, undoDid } from '../../client/factory/foreman-did.ts'
@@ -611,11 +611,11 @@ async function openTalk(hosts: readonly string[], a: FactoryActions, back?: Pop)
     // a task that waits is answered on its own card, in the feed above: only the steps that act show here
     const acts: [string, () => Promise<unknown>][] = []
     for (const x of lines) {
-      for (const y of x.acts)
-        if (y.do === 'first')
+      for (const { do: d, ...y } of x.acts)
+        if (d !== 'open')
           acts.push([
-            t('factory.chat.first', { title: y.title }),
-            step(x, { do: 'first', project: y.project, key: y.key }),
+            stepLabel({ do: d, title: y.title }),
+            step(x, { do: d, project: y.project, key: y.key, seen: y.seen }),
           ])
       if (x.order?.state === 'open')
         acts.push(

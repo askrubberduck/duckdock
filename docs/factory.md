@@ -111,8 +111,11 @@ what landed, the money and its own notes on every host. In a messenger it knows 
 
 In a chat, write `@` and the foreman's name to ask it there. It reads the end of that chat too.
 
-- An answer can have buttons: open a task that waits for you, or put a queued task first.
+- An answer can have buttons: open a task that waits for you, put a queued task first, send a stopped task back to
+  the queue, stop a task, or defer a ticket at the gate.
 - If you tell it to put a task first, duckdock does so at once. Words with a question mark get a button instead.
+  Each other step is a button: a text of a task cannot press it for you.
+- It never drops a task. Open the task and drop it there.
 - If you give it a standing order, it asks before it remembers the order.
 - duckdock keeps the last 100 questions of a host.
 
