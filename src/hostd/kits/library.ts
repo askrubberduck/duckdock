@@ -58,6 +58,7 @@ import {
   withoutFolders,
 } from '../../protocol.ts'
 import { asGroupId, asMachineId } from '../../protocol/ids.ts'
+import { fitLibrary } from '../../schema/before-0.18.ts'
 import {
   groupsJson,
   KIT_NAME,
@@ -154,6 +155,15 @@ export function createKitLibrary(o: {
   }
   const writeAutos = (automations: Automation[]) =>
     writeAtomic(autoFile(), Buffer.from(JSON.stringify({ automations }, null, 2) + '\n'))
+  // before 0.18.0: its files lose what their schemas take no more (schema/before-0.18.ts).
+  for (const f of [join(o.dir(), 'kits.json'), autoFile(), join(o.vault, 'vault.json')])
+    try {
+      const j = readJson(f),
+        was = JSON.stringify(j)
+      if (JSON.stringify(fitLibrary(j)) !== was) writeAtomic(f, Buffer.from(JSON.stringify(j, null, 2) + '\n'))
+    } catch (e) {
+      console.error(`duckdock hostd: ${(e as Error).message}`) // it stays as it is, and each read of it says why
+    }
   // kit.assign's, kit.put's: [] none.
   const setGroups = (a: KitsJson, name: string, groups: GroupId[]) => {
     if (groups.length) a.groups[name] = groups
@@ -463,7 +473,12 @@ export function createKitLibrary(o: {
       const was = readMarks(),
         now = rules.imported(was, snap.move, contents().holds)
       if (now === was) return {}
-      const all = Object.entries(snap.files).map(([f, b]) => [f, Buffer.from(b, 'base64')] as const)
+      const all = Object.entries(snap.files).map(([f, b]) => {
+        const was = Buffer.from(b, 'base64')
+        // before 0.18.0: as at the start here
+        if (!/(^|\/)(kits|automations|vault)\.json$/.test(f)) return [f, was] as const
+        return [f, Buffer.from(JSON.stringify(fitLibrary(JSON.parse(was.toString('utf8'))), null, 2) + '\n')] as const
+      })
       const json = all.find(([f]) => f === 'kits.json')?.[1],
         groups = all.find(([f]) => f === 'groups.json')?.[1],
         autos = all.find(([f]) => f === 'automations.json')?.[1]

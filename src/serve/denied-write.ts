@@ -3,7 +3,7 @@ import { isObj } from '../schema/settings.ts'
 
 // Where a secret goes: a provider's address and key, variables, MCP servers; and another host for a chat's
 // commands: this one would call it by any alias. Per method, the params' fields (*: each
-// name's) that a paired device may not write through a call that it may send.
+// name's) that a paired device may not write through a call that it may send. box.auto: a host before 0.18.0 takes it.
 const FIELDS: Partial<Record<Method, string[]>> = {
   'group.put': ['env', 'mcp'],
   'session.create': ['env', 'box.host', 'box.auto'],

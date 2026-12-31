@@ -106,9 +106,9 @@ export function forgeMark(s: ForgeSource, x: ForgeItem): string {
 
 // What started a run. key: the event's own id, one run of a place for each; at: when it happened (a schedule's: when
 // it was due). text: what happened, its first line for the journal; others wrote parts of it, so it is untrusted, and
-// redacted. A bot's is the human's own task.
+// redacted.
 export type AutomationEvent = {
-  source: 'schedule' | 'manual' | 'duckdock' | 'forge' | 'bot'
+  source: 'schedule' | 'manual' | 'duckdock' | 'forge'
   key: string
   at: number
   text?: string
@@ -151,9 +151,7 @@ export type AutomationHere = {
 }
 export const RUN_FAILS = 3
 // The human started it themselves: no count of failures and no queue's end holds it.
-export const byHuman = (s: AutomationEvent['source']) => s === 'manual' || s === 'bot'
-// before 0.16.0: a messenger's bot was an automation.
-export const botOf = ({ sources: [s] }: Pick<Automation, 'sources'>) => (s?.kind === 'bot' ? s : undefined)
+export const byHuman = (s: AutomationEvent['source']) => s === 'manual'
 // The bot (helper.ts) whose work it is.
 export const actsAs = ({ action }: Pick<Automation, 'action'>) => (action.kind === 'chat' ? action.helper : undefined)
 export const RUN_QUEUE = 20 // the runs of a place that events may have under way; past it an event is skipped
@@ -165,8 +163,7 @@ export const MAX_AUTOMATIONS = 500
 export const fixedPlace = (
   source: AutomationSource['kind'] | undefined,
   act: AutomationAction['kind'],
-): 'repo' | 'own' | undefined =>
-  source === 'forge' || source === 'bot' || act === 'ticket' ? 'repo' : act === 'send' ? 'own' : undefined
+): 'repo' | 'own' | undefined => (source === 'forge' || act === 'ticket' ? 'repo' : act === 'send' ? 'own' : undefined)
 // Whether a host takes part: machine is its library's id, group its host group (groups.ts groupOf).
 export const automationOn = (a: Pick<Automation, 'hosts' | 'draft'>, machine: MachineId, group: GroupId) =>
   !a.draft

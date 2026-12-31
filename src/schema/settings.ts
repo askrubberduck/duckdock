@@ -588,12 +588,10 @@ export type PeerHost = z.infer<typeof peerHost>
 // via: the machine that gave the list and calls both, so it can join the two if neither reaches the other.
 export const poolHost = peerHost.extend({ calls: z.literal(true).optional(), via: machineId.optional() })
 export type PoolHost = z.infer<typeof poolHost>
-const autoHosts = z.array(peerHost).min(1).max(30)
 // The limits of the containers that this host runs commands in (hostd/box/host.ts), the human's alone: no repo's file sets
 // one. memory (GB) and cpus: of one container; max: how many run at one time. battery: other hosts' commands on battery
-// power too. keepDays: one without a command so long goes. network: the public internet for sandboxes. auto:
-// before 0.16.0, what a new chat got (boxChoice); now the pool decides. apple: false: Docker, where Apple's container is
-// installed too. give: false: the pool's chats run no commands here (protocol/box.ts).
+// power too. keepDays: one without a command so long goes. network: the public internet for sandboxes. apple: false:
+// Docker, where Apple's container is installed too. give: false: the pool's chats run no commands here (protocol/box.ts).
 const box = table({
   memory: intRange(1, 1024),
   cpus: intRange(1, 512),
@@ -603,24 +601,21 @@ const box = table({
   network: bool,
   apple: bool,
   give: bool,
-  auto: autoHosts,
 })
 export type BoxSettings = z.infer<typeof box>
 // Where a chat runs its commands (Session.box). host: another one, none: the chat's own. sandbox: for code that nobody
 // trusts, on either. pool: its heavy commands may go to any host of the pool (hostd/sessions/heavy.ts); with sandbox, that
-// is on any of them (hostd/sessions/box.ts). auto: the first, before 0.16.0: the hosts were named in the chat.
+// is on any of them (hostd/sessions/box.ts).
 export const boxChoice = z
   .strictObject(
     {
       host: peerHost.optional(),
       sandbox: z.literal(true).optional(),
       pool: z.literal(true).optional(),
-      auto: autoHosts.optional(),
     },
     TABLE,
   )
-  .refine((x) => !(x.auto || x.pool) || !x.host, 'the pool goes with no host')
-  .refine((x) => !x.auto || !x.sandbox, 'named hosts go with no sandbox')
+  .refine((x) => !x.pool || !x.host, 'the pool goes with no host')
 export type BoxChoice = z.infer<typeof boxChoice>
 export const hostSettings = table({
   // this host's group on the kits' source (protocol/groups.ts groupOf: none, or one gone, reads as its main)
