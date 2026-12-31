@@ -311,6 +311,9 @@ test("duckdock's MCP server: beside the user's own in each agent's start; its wr
     far: { type: 'local', command: ['/bin/duckdock', 'mcp', '--relay', 'far'], environment: far.env },
     duckdock: { type: 'local', command: ['/bin/duckdock', 'mcp'], environment: mcp.env },
   })
+  const theirs = { OPENCODE_CONFIG_CONTENT: '{"experimental":{"policies":[1]}}' }
+  const asks = JSON.parse(opencodeEnv(theirs, mcp, {}, true)!.OPENCODE_CONFIG_CONTENT!).experimental.policies
+  expect(asks).toEqual([1, { effect: 'deny', action: 'experimental.permission.save', resource: '*' }])
   expect(opencodeEnv({ OPENCODE_CONFIG_CONTENT: '{bad' }, mcp)).toEqual({ OPENCODE_CONFIG_CONTENT: '{bad' }) // not theirs to lose
 })
 

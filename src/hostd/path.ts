@@ -2,7 +2,7 @@ import { isAbsolute, sep } from 'node:path'
 
 export const inside = (root: string, p: string) => p === root || p.startsWith(root + sep)
 
-const dotGit = (x: string) =>
+export const dotGit = (x: string) =>
   x
     .normalize('NFC')
     .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '')

@@ -54,6 +54,7 @@ import { MAX_SEND } from '../../schema/params/params.ts'
 import type { PermissionRule } from '../../schema/settings.ts'
 import { BOT_RID, isRunRid } from '../automation/chats.ts'
 import { chargeOf, unpriced } from '../factory/policy/policy.ts'
+import { gitFile } from '../git-files.ts'
 import { gitReads } from '../git-line.ts'
 import { termVerdict } from '../term-rules.ts'
 import { recordUsage, settleAccount } from '../usage/usage.ts'
@@ -416,11 +417,18 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       ...(r.why && { message: r.why }),
     })
   }
+  // Why a sandbox chat's own file tool may not make this call. Its result shows the text in the chat.
+  function gitWrite(s: Session, tool: string, input: unknown): string | undefined {
+    const file = mods().boxFor(s)?.sandbox && gitFile(s.workspace.dir, tool, input)
+    return file ? `Not done: ${file} is in a git folder, and a chat in a sandbox does not write there.` : undefined
+  }
   // AdapterStart.denied: why a deny rule refuses a call that the agent did not ask about; the chat shows it as an ask's.
   // In every permission mode: a chat set to ask in the middle of a turn may ask only from the next one (codex).
   function denied(id: SessionId, { id: call, tool, input }: DeniedCall): string | undefined {
     const s = db.get(id)
     if (!s || HOSTD_RULES.has(bareToolName(tool) ?? '')) return
+    const inGit = gitWrite(s, tool, input)
+    if (inGit) return inGit
     let rules: readonly PermissionRule[]
     try {
       rules = settings.commandRules(s.workspace.projectId)
@@ -526,6 +534,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         })
       }
       if (q?.closed) return closedEarly(id, l, e, q.closed.allowed)
+      const inGit = gitWrite(must(id), e.tool, e.input)
+      if (inGit) return void l.adapter?.then((a) => a.approve(e.id, 'deny', inGit))
       const ours = canAutoAnswerApproval(e)
       const own = bareToolName(e.tool),
         rules = ours ? settings.commandRules(must(id).workspace.projectId) : []
