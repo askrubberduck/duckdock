@@ -49,5 +49,7 @@ export interface HelperMethods {
   'helper.agent_say': {}
   'helper.agent_answer': {}
   'helper.agent_build': { key: string; at: Place }
+  // A parked task of the factory back to work, once a run by the bots: at is build (its builder goes on) or queued.
+  'helper.agent_retry': { key: string; at: Place }
   'helper.agent_task': Session
 }

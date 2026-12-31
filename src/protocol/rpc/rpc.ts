@@ -103,6 +103,7 @@ export const AGENT_METHODS = [
   'helper.agent_say',
   'helper.agent_answer',
   'helper.agent_build',
+  'helper.agent_retry',
   'helper.agent_task',
   'mcp.agent_list',
   'mcp.agent_put',

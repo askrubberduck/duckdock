@@ -2,12 +2,15 @@
 // rank; the halt, a provider's resume; the To PR calls under way.
 import {
   because,
+  isFault,
   isReviewFail,
+  needOf,
   whyText,
   midTurn,
   rerank,
   HostError,
   type Params,
+  type ProjectId,
   placeOf,
   isJudging,
   FOREMAN_BY,
@@ -33,6 +36,7 @@ import {
 const BY = { by: HUMAN_BY },
   HUMAN = because('by', BY)
 
+export type BotRetry = { project: ProjectId; key: string; name: string; once: (run: number) => boolean }
 export function createHuman(cx: Deps, mods: () => Ctx) {
   const {
     bindings,
@@ -212,6 +216,24 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
   }
   return {
     api: {
+      // A bot's one more attempt on a parked item (helper.agent_retry), only after a stop that says nothing of the work
+      // and that the human alone can take up. Its builder chat goes on, or a new builder starts when that chat is gone.
+      // once: false, a bot sent this run back already; asked right before the move, so that a refusal spends nothing.
+      async retryBot(p: BotRetry) {
+        const r = cx.get(p.project, p.key.toUpperCase()),
+          why = r && placeOf(r) === 'hold' ? whyOf(r.why) : null
+        if (!r || !why) throw new HostError('refused', `${p.key} is not a stopped task of this project`)
+        const chance = isFault(why) || why.code === 'chat' || why.code === 'late'
+        if (!chance || r.writes || needOf(mods().view(r))?.kind !== 'hold')
+          throw new HostError('refused', `${r.key} stopped on what the human decides: ${whyText(why)}`)
+        const now = parked(r)
+        let first = true
+        const once = () => (first = p.once(now.run))
+        if (live(now)) await reworkBy(now, undefined, p.name, once)
+        else if (once()) requeueBy(now, p.name)
+        if (!first) throw new HostError('refused', `a bot sent ${now.key} back to work already: the human decides now`)
+        return { key: now.key, at: placeOf(must(now.project, now.key)) }
+      },
       // The items going to PR now (the push wait), held in memory: server/server.ts factorySeen's gate.
       goingToPr: () => [...toPr.keys()].join(' '),
       halt(p: Params<'factory.halt'>) {

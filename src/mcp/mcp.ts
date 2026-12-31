@@ -749,6 +749,17 @@ const TOOLS = [
     text: (s) => `Started task ${s.id} in workspace ${s.workspace.label ?? s.workspace.name}.`,
   }),
   tool({
+    name: 'bot_retry',
+    for: 'chat',
+    bot: 'task',
+    method: 'helper.agent_retry',
+    description:
+      'Send a task of the factory that stopped back to work, one time: its builder goes on with what stopped it, or a new one starts. Use it when the stop looks like a chance failure, not when the task needs a decision. A second stop of the same task is for the human: tell them.',
+    args: PARAMS['helper.agent_retry'].omit(noToken),
+    send: withToken,
+    text: (r) => (r.at === 'queued' ? `${r.key} is queued again.` : `${r.key} is back at work.`),
+  }),
+  tool({
     name: 'bot_build',
     for: 'chat',
     bot: 'task',

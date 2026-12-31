@@ -430,6 +430,10 @@ An automation starts a chat or a command by itself. None starts until you turn i
   secret, or a form of a tool, which can stand for an approval. It refuses an answer that the bot itself calls unsure, hard to undo or yours to give. That judgment is its
   model's. The chat shows which bot answered. A bot never answers a plan or an approval.
 - A bot puts a task on the factory without your go only with the right to build, which you give on a card (`bot_build`).
+  With the same right it sends a stopped task of such a project back to work (`bot_retry`), yours too. It can do so
+  only after a stop that says nothing of the work: an agent or a chat that broke off, a step that ran too long, a
+  failure of duckdock's own. It cannot after your stop, a failed review or check, or a spent limit. One time a run, for
+  all the bots together: hostd counts it. The next stop waits for you.
   The project must be yours, not one that you do not trust. A task that the bot calls big waits for you, and one works at a time. An
   event of GitHub or GitLab, or a chat that it started, puts nothing on the line. The bot reads titles that strangers
   wrote, so a stranger's words can reach a task through its model. The factory's reviewers check the change, and the

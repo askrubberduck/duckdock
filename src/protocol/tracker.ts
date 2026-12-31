@@ -86,6 +86,7 @@ export const MCP_READ_TOOLS = [
   'bot_build',
   'bot_change',
   'bot_look',
+  'bot_retry',
   'bot_say',
   'bot_task',
   'bot_watch',

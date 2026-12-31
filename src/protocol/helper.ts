@@ -52,7 +52,7 @@ export type HelperNeed = { name: string; why: string }
 export type HelperDeed = {
   id: number
   ts: number
-  kind: 'task' | 'say' | 'wake' | 'answer' | 'build' | 'merge'
+  kind: 'task' | 'say' | 'wake' | 'answer' | 'build' | 'retry' | 'merge'
   chat?: SessionId // none: a task of the factory
   title: string
   text: string
