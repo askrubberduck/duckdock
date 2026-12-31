@@ -61,6 +61,7 @@ import {
   type ProjectId,
   type Tool,
 } from '../../protocol.ts'
+import { fitLibrary } from '../../schema/before-0.18.ts'
 import { PARAMS } from '../../schema/params/params.ts'
 import { parse } from '../../schema/settings.ts'
 import { resolveAccount } from '../agents/accounts.ts'
@@ -1461,6 +1462,7 @@ export async function startServer(
       })
     }
     try {
+      if (req.method === 'automation.sync') fitLibrary(req.params) // before 0.18.0: the hub's list may hold a bot
       const p = parse(PARAMS[req.method as Method], req.params ?? {}, ''),
         rid = 'rid' in p && ONCE.includes(req.method as Method) ? p.rid : undefined
       if (hubPlaced(req.method, p)) member.check(p, s)

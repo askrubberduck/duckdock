@@ -461,6 +461,7 @@ export const keepWarmCheck = (a: AgentId, p: { keepWarm?: boolean }) => {
   if (Object.keys(p).some((k) => k !== 'session' && k !== 'keepWarm')) throw new Error('keepWarm changes alone')
   if (p.keepWarm && !traitsOf(a).keepWarm) throw new HostError('refused', `${a} cannot keep warm`)
 }
+// auto: a chat of a host before 0.18.0 may name its hosts itself.
 type AnyBox = { host?: unknown; sandbox?: boolean; pool?: boolean; auto?: unknown }
 export const boxSet = (box: AnyBox | undefined) => !!(box?.host || box?.sandbox || box?.pool || box?.auto) // {}: as ever
 // A new chat's while its host is in a pool: only for a chat that the human starts without a choice.

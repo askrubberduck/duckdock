@@ -172,12 +172,9 @@ const vaultEntry = {
   mode: z.union([z.literal(0o600), z.literal(0o644)]).optional(),
   at: rule<number>('a time', (v) => typeof v === 'number'),
 }
-// A mark that vault.json and kits.json of a duckdock before 0.14.0 may hold. Nothing reads it; without its key here
-// such a library would not read at all.
-const kept = z.unknown().optional()
 // The vault's vault.json and secrets.json (hostd/settings/vault.ts), parsed where they are read and at a library import.
 export const vaultJson = z.strictObject(
-  { entries: z.array(z.strictObject({ ...vaultEntry, groups: groupIds, kept }, TABLE)) },
+  { entries: z.array(z.strictObject({ ...vaultEntry, groups: groupIds }, TABLE)) },
   TABLE,
 )
 // A folder that a group's machines share. path: on each of them; own: a machine's own path, and a machine out of the
@@ -255,5 +252,5 @@ const marks = {
   held: hashes.optional(),
 }
 // The library's kits.json (hostd/kits/library.ts): each kit's groups (protocol/groups.ts).
-export const kitsJson = z.strictObject({ groups: z.record(kitName, groupIds, TABLE), kept, ...marks }, TABLE)
+export const kitsJson = z.strictObject({ groups: z.record(kitName, groupIds, TABLE), ...marks }, TABLE)
 export type KitsJson = z.infer<typeof kitsJson>

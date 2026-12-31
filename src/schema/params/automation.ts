@@ -54,10 +54,7 @@ export const forge = z
   )
   .refine((s) => s.event !== 'label-added' || !!s.label, { error: 'a label for label-added' })
   .refine((s) => !s.branch || isPrEvent(s.event), { error: 'a branch for a PR only' })
-// before 0.16.0: a messenger's bot was an automation. A library may still have one: nothing runs it, and no screen shows it.
-const botKind = z.enum(BOT_KINDS, { error: 'a messenger' })
-const bot = z.strictObject({ kind: z.literal('bot'), bot: botKind, approve: bool, foreman: bool.optional() }, TABLE)
-const source = z.discriminatedUnion('kind', [schedule, duckdock, forge, bot], { error: 'a source' })
+const source = z.discriminatedUnion('kind', [schedule, duckdock, forge], { error: 'a source' })
 export type Schedule = z.infer<typeof schedule>
 export type ForgeSource = z.infer<typeof forge>
 export type AutomationSource = z.infer<typeof source>
@@ -99,7 +96,7 @@ const action = z.discriminatedUnion(
   [
     z.strictObject({
       kind: z.literal('chat'),
-      prompt: chars(0, MAX_SEND), // none: a bot's, whose task is the human's message
+      prompt: chars(1, MAX_SEND),
       agent,
       permission,
       reply: bool.optional(), // its answer goes to the PR or the issue as a comment
@@ -160,15 +157,9 @@ export const automation = z
         !place || (a.hosts.kind === 'machines' && a.hosts.ids.length === 1 && a.places.every((p) => p.kind === place))
       )
     },
-    { error: 'one host for a message, a ticket, a forge or a bot, and a repository for the last three' },
+    { error: 'one host for a message, a ticket or a forge, and a repository for the last two' },
   )
-  .refine(
-    ({ sources: [s], action, check }) =>
-      s?.kind === 'bot'
-        ? action.kind === 'chat' && !action.reply && !check
-        : action.kind !== 'chat' || !!action.prompt.trim(),
-    { error: 'a task; a bot starts a chat, with no check and no comment' },
-  )
+  .refine(({ action }) => action.kind !== 'chat' || !!action.prompt.trim(), { error: 'a task' })
   .refine(
     ({ action: x, places }) =>
       (x.kind !== 'run' && x.kind !== 'chat') || (!x.host && !x.sandbox) || places.every((p) => p.kind === 'repo'),
@@ -215,6 +206,7 @@ const drafted = z.discriminatedUnion(
   { error: 'an action' },
 )
 
+const botKind = z.enum(BOT_KINDS, { error: 'a messenger' })
 export const AUTOMATION_PARAMS = {
   'bot.list': P({}),
   'bot.connect': P({

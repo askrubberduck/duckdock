@@ -55,7 +55,6 @@ export const myZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 const zoned = (tz: string) => (tz === myZone() ? '' : ` · ${tz}`)
 export function scheduleText({ sources: [s] }: Pick<Automation, 'sources'>) {
   if (!s) return t('auto.when.never')
-  if (s.kind === 'bot') return '' // before 0.16.0, never shown
   return s.kind === 'schedule'
     ? whenText(whenOf(s.cron)) + zoned(s.tz)
     : [t(`auto.event.${s.event}`), ...(s.kind === 'forge' ? conditions(s) : [])].filter(Boolean).join(' · ')

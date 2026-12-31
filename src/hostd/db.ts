@@ -228,6 +228,11 @@ export function openDb(home: string) {
     )
   `,
   )
+  // before 0.18.0: a chat may name the hosts of its commands itself (auto). Now the pool decides.
+  db.run(`
+    UPDATE sessions SET opts = json_set(json_remove(opts, '$.box.auto'), '$.box.pool', json('true'))
+    WHERE json_extract(opts, '$.box.auto') IS NOT NULL
+  `)
   table(
     db,
     `
@@ -825,8 +830,8 @@ export function openDb(home: string) {
         )
         .all()
         .flatMap((r) => {
-          const { host, auto = [] } = JSON.parse(r.box) as BoxChoice
-          return host ? [host] : auto // auto: a chat of before 0.16.0
+          const { host } = JSON.parse(r.box) as BoxChoice
+          return host ?? []
         }),
     // session.create's settings layer (env/model/effort), kept for every later adapter start.
     sessionOpts: (id: SessionId): SessionOpts =>

@@ -45,6 +45,7 @@ import {
   usesSecret,
 } from '../../protocol.ts'
 import { writerAt } from '../../protocol/handoff.ts'
+import { fitChats } from '../../schema/before-0.18.ts'
 import { movedChats } from '../../schema/params/workspace.ts'
 import { parse } from '../../schema/settings.ts'
 import { newWorkspaceId, type ProjectRow } from '../db.ts'
@@ -478,7 +479,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         for (const b of all)
           if ((await blobs.info(b.token)).sha256 !== b.sha256)
             throw new Error('a blob does not match its checksum; retry the move')
-        const moved = parse(movedChats, JSON.parse(readFileSync(blobs.path(chats.token), 'utf8')), 'chats')
+        const moved = parse(movedChats, fitChats(JSON.parse(readFileSync(blobs.path(chats.token), 'utf8'))), 'chats')
         for (const { proj, t } of trees) {
           const fetched = fetchBundle(proj, t.bundle, t)
           await (t.path === undefined ? fetched : inRepo({ repoPath: proj.path }, fetched))

@@ -1107,12 +1107,9 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
       )
       return all.some((x) => !x) ? null : all.map((x) => x!.tree).join(' ')
     },
-    // A chat of before 0.16.0 names its hosts itself: they hold until the pool has a host.
     boxPool(s: Session) {
-      const c = choiceOf(s)
-      if (!onPool(c) || settings.effective(s.workspace.projectId).pool === false) return undefined
-      const all = cx.pool()
-      return all?.length ? all : (c?.auto ?? [])
+      if (!onPool(choiceOf(s)) || settings.effective(s.workspace.projectId).pool === false) return undefined
+      return cx.pool() ?? []
     },
     // What a host of the pool has for one more command; null: it does not answer, or gives nothing to the pool.
     // undefined: it cannot say, and its place counts by its own limit.
@@ -1136,7 +1133,6 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
     // The human chose it for a chat: the host is told once no chat picks it.
     boxPicked(c: BoxChoice | undefined) {
       if (c?.host) use(c.host)
-      c?.auto?.forEach(use)
     },
     // The human stopped the chat's turn: its command ends too.
     boxStop(id: SessionId) {

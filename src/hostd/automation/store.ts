@@ -172,6 +172,12 @@ export function createAutomationStore(db: Database) {
       `).run(id, JSON.stringify(place), ok?.at ?? null, 'error' in x ? x.error : null, marks)
       return true
     },
+    // before 0.18.0
+    oldBots: () =>
+      db
+        .query<{ id: AutomationId }, Bind>("SELECT id FROM automations WHERE spec ->> '$.sources[0].kind' = 'bot'")
+        .all()
+        .map((r) => r.id),
     // Its journal goes with it, but for a run that still goes.
     remove(id: AutomationId) {
       db.query('DELETE FROM automations WHERE id = ?').run(id)

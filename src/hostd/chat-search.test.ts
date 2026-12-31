@@ -48,14 +48,15 @@ test('chat_search: only the chat messages, rewound ones left out, paged below th
   const home = await temp()
   let db = openDb(home)
   const s = asSessionId('s1')
-  db.raw.run('DROP TABLE chat_search') // as a build before search left it
-  db.raw.run('DROP TRIGGER chat_search_add')
+  for (const x of ['TABLE chat_search', 'TRIGGER chat_search_add']) db.raw.run(`DROP ${x}`) // as a build before search left it
   db.appendEvent(s, { type: 'user', text: 'old kettle' })
+  db.raw.run(`INSERT INTO sessions (id, workspace_id, agent, status, permission, title, created_at, opts)
+    VALUES ('old', 'w', 'claude', 'idle', 'ask', 't', 1, '{"box":{"auto":[{}]}}')`)
   db.close()
   db = openDb(home)
   const find = (q: string, after?: MessageHit) =>
     db.search({ q, mode: after ? 'recent' : 'best', ...(after && { after }) })
-  expect(find('kettle').total).toBe(1)
+  expect([find('kettle').total, db.sessionOpts(asSessionId('old')).box]).toEqual([1, { pool: true }]) // before 0.18.0: auto
 
   db.appendEvent(s, { type: 'assistant_text', text: 'a deployment failed' })
   expect(find('deploy').total).toBe(1) // a word typed part-way: no stemmer between it and the text

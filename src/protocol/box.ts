@@ -51,7 +51,7 @@ export type BoxEngineState = {
 }
 
 // HostSettings.box's values where the human set none: three quarters of Docker's memory (GB), all its cores but one.
-type BoxLimits = Required<Omit<BoxSettings, 'auto' | 'apple' | 'give'>>
+type BoxLimits = Required<Omit<BoxSettings, 'apple' | 'give'>>
 export const boxLimits = (s: BoxSettings | undefined, docker: { memory: number; cpus: number }): BoxLimits => ({
   memory: s?.memory ?? Math.max(1, Math.floor(docker.memory * 0.75)),
   cpus: s?.cpus ?? Math.max(1, docker.cpus - 1),
@@ -61,9 +61,9 @@ export const boxLimits = (s: BoxSettings | undefined, docker: { memory: number; 
   network: s?.network ?? true,
 })
 
-// Whether a chat's own shell gives its heavy commands to the pool. auto: a chat of before 0.16.0. A sandbox in the pool
-// runs only what box_run brings.
-export const onPool = (b: BoxChoice | undefined) => !b?.sandbox && !!(b?.pool || b?.auto)
+// Whether a chat's own shell gives its heavy commands to the pool. A sandbox in the pool runs only
+// what box_run brings.
+export const onPool = (b: BoxChoice | undefined) => !b?.sandbox && !!b?.pool
 
 // A container on this host. machine: the host whose chat it is for, none: this one's own. name: that host's word for it.
 // from: the host's name. project: the project and the workspace, as the human sees them there. at: its last use. disk:

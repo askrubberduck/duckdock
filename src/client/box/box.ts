@@ -105,9 +105,10 @@ export const endBox = (call: Call, host: string, b: BoxRow) =>
 // Where a chat is to run its commands. to: another host, by its name here as the human picks it, or as the chat has it.
 // pool: its heavy commands may go to any host of the pool, or its sandbox.
 export type BoxPick = { to?: string | PeerHost; sandbox?: boolean; pool?: boolean }
-export const pickOf = (b: BoxChoice | undefined): BoxPick => ({
+// auto: a chat of a host before 0.18.0 may name its hosts itself.
+export const pickOf = (b: (BoxChoice & { auto?: unknown }) | undefined): BoxPick => ({
   ...{ to: b?.host, sandbox: b?.sandbox },
-  ...((b?.pool || b?.auto) && { pool: true }),
+  ...(!!(b?.pool || b?.auto) && { pool: true }),
 })
 const hostName = (x: string | PeerHost) => (typeof x === 'object' ? x.name : x)
 export const boxPickName = ({ to, sandbox, pool }: BoxPick, source: string) =>

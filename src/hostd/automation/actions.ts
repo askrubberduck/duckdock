@@ -96,7 +96,7 @@ export function createActions(o: ActionDeps & { store: AutomationStore; forge: F
   // arguments, which a command may run.
   const withEvent = (text: string, a: Automation, r: AutomationRun) => {
     const [s] = a.sources
-    return r.text && s && s.kind !== 'schedule' && s.kind !== 'bot' && !text.trimStart().startsWith('/')
+    return r.text && s && s.kind !== 'schedule' && !text.trimStart().startsWith('/')
       ? `${text}\n\n${eventFramed(s.event, r.text, r.source === 'manual')}`
       : text
   }

@@ -8,7 +8,6 @@ import {
   type Automation,
   type AutomationId,
   type AutomationRun,
-  botOf,
   type ForgeSource,
   isKind,
   type Params,
@@ -70,7 +69,8 @@ export function useAutomations({ call, on }: Reader, active: boolean) {
   return {
     rows: listed?.v
       ? autoRows(
-          listed.v.automations.filter((a) => !botOf(a)),
+          // a source hub before 0.18.0 may list a messenger's bot too
+          listed.v.automations.filter((a) => a.sources.every(({ kind }: { kind: string }) => kind !== 'bot')),
           known,
           state.hosts,
         )

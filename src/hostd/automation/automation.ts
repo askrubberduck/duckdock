@@ -11,7 +11,6 @@ import {
   type AutomationHere,
   type AutomationPlace,
   type AutomationRun,
-  botOf,
   byHuman,
   type DuckEvent,
   HostError,
@@ -47,6 +46,8 @@ export function createAutomations(
   const stopped = () => down
   const changed = () => broadcast('automations', {})
 
+  // before 0.18.0: a messenger's bot was an automation, which the library's next list no longer has.
+  for (const id of store.oldBots()) store.remove(id)
   store.cut(Date.now())
   if (o.held) {
     store.passAll(Date.now())
@@ -100,7 +101,7 @@ export function createAutomations(
 
   // e's runs of a, one a place. A schedule's next time comes again, so one that finds the last at work is let go; what
   // happened comes once, so it waits its turn.
-  const most = { schedule: 1, duckdock: RUN_QUEUE, forge: RUN_QUEUE, manual: Infinity, bot: Infinity }
+  const most = { schedule: 1, duckdock: RUN_QUEUE, forge: RUN_QUEUE, manual: Infinity }
   function fire(a: Woken, e: AutomationEvent, places = a.places) {
     if (asleep(a)) return
     const active = store.active().filter((r) => r.automation === a.id && r.source === e.source),
@@ -246,7 +247,7 @@ export function createAutomations(
           bots = new Set(every().flatMap((a) => (a.bot ? [a.id] : [])))
         return {
           automations: specs()
-            .filter((a) => !botOf(a) && (p.id === undefined || a.id === p.id))
+            .filter((a) => p.id === undefined || a.id === p.id)
             .map((a): AutomationHere => {
               const next = Math.min(...(a.on && !asleep(a) ? times(a, (s) => nextDue(s, now)) : []))
               const looks = forgeOf(a) ? a.places.map((x) => store.looked(a.id, x)) : [],
@@ -260,15 +261,13 @@ export function createAutomations(
                 ...(blind && { blind }),
               }
             }),
-          runs: store.journal(p.id, p.limit).filter((r) => r.source !== 'bot' && !bots.has(r.automation)),
+          runs: store.journal(p.id, p.limit).filter((r) => !bots.has(r.automation)),
         }
       },
       'automation.items': forge.items,
       'automation.run': ({ id, rid = randomUUID(), item }: Params<'automation.run'>) => {
         const a = specs().find((x) => x.id === id)
         if (!a) throw new HostError('absent', `no automation ${id} on this host`)
-        // before 0.16.0: a messenger's bot was an automation, and a library may still have one
-        if (botOf(a)) throw new HostError('refused', `${a.name} is a bot now: write to it in its messenger`)
         if (asleep(a)) throw new HostError('refused', 'the bots are off: turn them on in Labs')
         const now = Date.now()
         const event = { source: 'manual', key: `manual:${rid}`, at: now } as const,
