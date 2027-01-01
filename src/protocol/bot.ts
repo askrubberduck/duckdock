@@ -1,5 +1,5 @@
-// The messengers of a host: at most one account of each, which speaks for one of the human's bots (helper.ts). Free of
-// zod and node imports: the app bundles it.
+// The messengers of a host: at most one account of each, which speaks for all of the host's bots (helper.ts). Free
+// of zod and node imports: the app bundles it.
 
 export const BOT_KINDS = ['slack', 'discord', 'telegram'] as const
 export type BotKind = (typeof BOT_KINDS)[number]

@@ -7,7 +7,7 @@ import { langOf, t } from '../../i18n/index.ts'
 import { Duration } from '../../lib/time.ts'
 import { BOT_PORTS } from '../../messengers/bots.ts'
 import { BotError, type BotPort, type Inbound, type Outbound, type Place } from '../../messengers/port.ts'
-import { type Bot, BOT_KINDS, type BotHealth, type BotKind, BOTS, HostError } from '../../protocol.ts'
+import { type Bot, BOT_KINDS, type BotHealth, type BotKind, BOTS, type HelperId, HostError } from '../../protocol.ts'
 import { type Bind, table } from '../schema.ts'
 import type { secretStore } from '../settings/secrets.ts'
 
@@ -31,6 +31,7 @@ type BotRow = {
   dm: string | null
   linked: number | null
   lang: string
+  helper: HelperId | null // before 0.18.0: the one bot that it was connected for
   approve: number
   foreman: number
 }
@@ -83,6 +84,7 @@ export function createBotMail(o: {
       dm TEXT,
       linked INTEGER,
       lang TEXT NOT NULL,
+      helper TEXT,
       approve INTEGER NOT NULL DEFAULT 1,
       foreman INTEGER NOT NULL DEFAULT 0
     )
@@ -469,10 +471,10 @@ export function createBotMail(o: {
     forget: () => BOT_KINDS.forEach(drop),
 
     list: (): Bot[] => db.query<BotRow, Bind>('SELECT * FROM bots').all().map(view),
-    // What the human may do there.
+    // What the human may do there. helper: before 0.18.0, the one bot that it was for; words with no name go to it.
     owner(kind: BotKind) {
       const r = rowOf(kind)
-      return r && { approve: !!r.approve, foreman: !!(r.approve && r.foreman) }
+      return r && { ...(r.helper && { helper: r.helper }), approve: !!r.approve, foreman: !!(r.approve && r.foreman) }
     },
     set(kind: BotKind, x: { approve: boolean; foreman: boolean }) {
       must(kind)
