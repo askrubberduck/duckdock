@@ -3,10 +3,9 @@
 // common rules, reviewer and review rounds (dock.json). A host's row holds its rules over them (the host layer, edited
 // in place), its repos' rules (their files', read only), a command to test them on, and the
 // reviewer that answers auto chats' asks next.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import { configLabel, typesafeOf } from '../../client/agents/models.ts'
-import { useViewReads } from '../../client/scope.ts'
 import {
   DECISIONS,
   draftOf,
@@ -22,12 +21,9 @@ import {
   inheritedReview,
   testLine,
   newRuleKey,
-  hostRulesOf,
-  permSummary,
   type RuleDraft,
   type RuleRow,
 } from '../../client/settings/rules-edit.ts'
-import { connectedHosts } from '../../client/store.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { ruleText } from '../../lib/rules.ts'
@@ -67,36 +63,6 @@ export function PermFlow() {
   )
 }
 
-// Each connected host's row line (permSummary), read as the page opens (on), after its page saves (saved), and as the
-// window comes back into focus (another client may have changed it: hostd sends no settings change). The line is of
-// the host's settings as the hosts domain last read them.
-export function usePermSummaries(client: Pick<Client, 'call'>, hosts: HostState[], on: boolean) {
-  const r = useViewReads(
-    client.call,
-    'settings',
-    hosts.map((h) => h.name),
-  )
-  const known = r.known
-  const read = (host: string) => r.read(host).catch(() => {})
-  const up = connectedHosts(hosts).join(' ')
-  useEffect(() => {
-    if (!on) return
-    const all = () =>
-      up
-        .split(' ')
-        .filter(Boolean)
-        .forEach((h) => void read(h))
-    all()
-    addEventListener('focus', all)
-    return () => removeEventListener('focus', all)
-  }, [on, up])
-  const of = (h: HostState) => {
-    const v = known[h.name]
-    return v ? permSummary(hostRulesOf(v)) : null
-  }
-  return { of, saved: (host: string) => void read(host) }
-}
-
 const PERM_ROLE = { allow: 'ok', ask: 'warn', deny: 'err' } as const
 
 const DecisionChip = ({ d }: { d: PermissionRule['decision'] }) => (
@@ -107,18 +73,15 @@ const DecisionChip = ({ d }: { d: PermissionRule['decision'] }) => (
 export function PermissionsPage({
   client,
   h,
-  saved,
   app,
   dock,
 }: {
   client: Client
   h: HostState
-  saved?: () => void
   app?: (patch: unknown) => Promise<unknown>
   dock?: DockSettings
 }) {
-  const { v, hs, err, reload: load, loading } = useHostSettings(client, h)
-  const reload = () => load().then(saved)
+  const { v, hs, err, reload, loading } = useHostSettings(client, h)
   const write = (patch: unknown) => (app ? app(patch) : client.call(h.name, 'settings.setHost', { patch }).then(reload))
   const all = app ? undefined : v?.app?.permissions, // every host's, as this host holds it
     own = app ? dock?.permissions : hs?.permissions,

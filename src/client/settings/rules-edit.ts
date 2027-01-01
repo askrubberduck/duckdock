@@ -206,17 +206,28 @@ export function ruleRows(all: Record<string, PermissionRule> = {}, own: Record<s
       .map(([k, r]): RuleRow => ({ k, r, at: 'own' })),
   ]
 }
-// A host's permissions in one line, its row's in both editors: what it has of its own. all: every host's line.
+const reviewerWord = (hr: Omit<HostRules, 'repos'>) =>
+  hr.review ? `${t('perm.sumReviewer')}: ${configLabel(hr.review, hr.typesafe)}` : t('perm.noReviewer')
+// What a host's permissions have of its own. name: for the app's host row (own.ts); line: with its value, for
+// the TUI's.
+export function permOwn(hr: Omit<HostRules, 'repos'>): { name: string; line: string }[] {
+  const n = Object.keys(hr.rules).length
+  return [
+    ...(n ? [{ name: tn('perm.count', n), line: tn('perm.ownCount', n) }] : []),
+    ...(hr.review !== undefined ? [{ name: t('perm.sumReviewer'), line: reviewerWord(hr) }] : []),
+    ...(hr.agentRounds !== undefined
+      ? [{ name: t('perm.agentRounds'), line: `${t('perm.agentRounds')}: ${hr.agentRounds}` }]
+      : []),
+    ...(hr.terms
+      ? [{ name: t('settings.own.terms'), line: `${t('dock.terms')}: ${t(`screen.agents.${termAgents(hr.terms)}`)}` }]
+      : []),
+  ]
+}
+// A host's permissions in one line, its row's in the TUI: what it has of its own. all: every host's line.
 export function permSummary(hr: Omit<HostRules, 'repos'>, all = false) {
   const n = Object.keys(hr.rules).length
-  const reviewer = hr.review ? `${t('perm.sumReviewer')}: ${configLabel(hr.review, hr.typesafe)}` : t('perm.noReviewer')
-  if (all) return [n ? tn('perm.count', n) : t('perm.noRules'), reviewer].join(' · ')
-  const own = [
-    n && tn('perm.ownCount', n),
-    hr.review !== undefined && reviewer,
-    hr.agentRounds !== undefined && `${t('perm.agentRounds')}: ${hr.agentRounds}`,
-    hr.terms && `${t('dock.terms')}: ${t(`screen.agents.${termAgents(hr.terms)}`)}`,
-  ].filter(Boolean)
+  if (all) return [n ? tn('perm.count', n) : t('perm.noRules'), reviewerWord(hr)].join(' · ')
+  const own = permOwn(hr).map((x) => x.line)
   return own.length ? [...own, t('perm.restAll')].join(' · ') : t('perm.asAll')
 }
 // What holds on a host where its own says nothing: every host's reviewer (false: none) and review rounds.

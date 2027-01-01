@@ -680,6 +680,17 @@ html.phone .ls:not(.agent-host-list) > .ls-item > .ls-row > :not(:first-child) {
 html.phone .ls:not(.agent-host-list) > .ls-item > .ls-row > .ls-act {
   margin-top: var(--sp-1);
 }
+/* a settings page's hosts: the status on the name's line, what the host has of its own whole under them */
+html.phone .ls.own-rows:not(.agent-host-list) > .ls-item > .ls-row {
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+}
+html.phone .ls.own-rows:not(.agent-host-list) > .ls-item > .ls-row > :nth-child(3) {
+  grid-area: 1 / 3;
+}
+html.phone .ls.own-rows:not(.agent-host-list) > .ls-item > .ls-row > :nth-child(4) {
+  grid-column: 2 / -1;
+  white-space: normal;
+}
 /* a repo's tracker: its name and remove on the first line, the rest under them */
 html.phone .bind {
   grid-template-columns: minmax(0, 1fr) auto;

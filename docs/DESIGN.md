@@ -1021,6 +1021,9 @@ The factory is one page (`app/factory/factory.tsx`) and the TUI's `/factory`. Bo
 - A setting row: a label column of minmax(220px, 320px), then the control. The hint goes under the label.
 - An inherited value shows its source as text, with one act to set the host's own value. A host's own value has a
   2px `--accent` left rule (`.scope-own`).
+- Git, Subchats, Permissions and Screen: a row for each host with its name, its status and what it has of its own. The row
+  names up to two settings, then "and 2 more". With none it says "same as all hosts" in muted,
+  on Screen "default". An offline host keeps its last known line, or says "no data".
 - General: the language, then the sections Links and browser, Chat and files, Editor and About. A paired device has no Editor.
 - Agents: a tab for each agent, then its hosts. Each agent over ACP has a tab after the
   built-in ones, with no logo. The last tab, "Add" with a beta tag, opens the catalog: the provider picker's dialog (`.prov-modal`).
