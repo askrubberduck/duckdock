@@ -147,7 +147,6 @@ function GroupBody({
                 syntax={rest.syntax}
                 width={rest.width}
                 turn={rest.turn}
-                live={x?.live(k.id)}
                 bg={!!x?.bg(k.id)}
               />
             </box>
@@ -189,8 +188,8 @@ function GroupBody({
 // in full and subagent steps nested, else first lines and a count.
 // width: the transcript's, for the one-line tool headers. A step is one row until open: its kind, title, preview and,
 // at the right, an edit's +/- or a failure's line; a click on it (toggle) opens that one alone.
-// live: a running shell's or call's output so far; turn: the entry is in the chat's live turn. ask: the chat's open
-// factory_ask (Session.asking), on its call.
+// live: a running shell's output so far, or a call's (shown once open); turn: the entry is in the chat's live turn. ask:
+// the chat's open factory_ask (Session.asking), on its call.
 export const Entry = memo(
   function Entry({
     i,
@@ -555,20 +554,12 @@ export const Entry = memo(
         )
         if (compact)
           return (
-            <>
-              <box
-                flexDirection="row"
-                flexShrink={0}
-              >
-                {head}
-              </box>
-              {shell && runs && !bg && (
-                <Live
-                  id={i.id}
-                  tail={live}
-                />
-              )}
-            </>
+            <box
+              flexDirection="row"
+              flexShrink={0}
+            >
+              {head}
+            </box>
           )
         return (
           <box
@@ -578,12 +569,6 @@ export const Entry = memo(
           >
             <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(own)}>{head}</Click>
             {decided}
-            {runs && (
-              <Live
-                id={i.id}
-                tail={live}
-              />
-            )}
           </box>
         )
       }
@@ -647,7 +632,7 @@ export const Entry = memo(
             )}
           </Click>
           {decided}
-          {runs && (
+          {open && runs && (
             <Live
               id={i.id}
               tail={live}

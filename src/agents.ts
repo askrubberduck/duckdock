@@ -129,8 +129,8 @@ export interface AgentTraits {
   // Its next-message suggestion after a turn (Session.suggestion): free, its own and always on (claude's prompt
   // suggestions); paid, one more request, made only with the human's switch on (settings.suggest); null: none.
   suggest: 'free' | 'paid' | null
-  // It writes a running command's output to a file and sends none of it: a client that shows the command asks hostd for
-  // its last lines (client/running.ts followCall).
+  // It writes a running command's output to a file and sends none of it: a client with the command's row open asks
+  // hostd for its last lines (client/running.ts followCall).
   callFile: boolean
 }
 

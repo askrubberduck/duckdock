@@ -867,16 +867,16 @@ function AgentRow({ x, running, compact }: { x: Tool; running: boolean; compact:
 }
 
 // One step, one line: [kind icon or state] title preview … hint, and a file edit's +/- at the right. Open: its input
-// in full, then its diff or output. Its step (an edit's diff) worked out once per event, the body only while open:
-// a hundred closed edits would otherwise hold tens of thousands of diff lines in the page.
+// in full, then its diff or output; while it runs, its output's last lines: a closed row keeps its height. Its step (an
+// edit's diff) worked out once per event, the body only while open: a hundred closed edits would otherwise hold tens of
+// thousands of diff lines in the page.
 export function ToolRow({ x, running, compact = false }: { x: Tool; running: boolean; compact?: boolean }) {
   const open = useContext(Opens).isOpen(openKey(x), false)
   const k = useContext(ChatKey)
   const at = useContext(ChatFiles)
   const input = x.call?.input ?? x.ask?.input
   const asking = !x.call && !!x.ask && !x.decision
-  const bg = !!k && taskRuns(k, x.id)
-  const spin = callRuns(x.result, running, { asking, bg })
+  const spin = callRuns(x.result, running, { asking, bg: !!k && taskRuns(k, x.id) })
   const s = useMemo(
     () => stepOf(callOf(x), x.result, x.call?.ts, compact ? undefined : spin),
     [x.call, x.ask, x.result, compact, spin],
@@ -899,7 +899,7 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
   const ch = s.change
   const cmd = str((input as { command?: unknown } | null)?.command)
   const shell = s.kind === 'shell',
-    live = liveOf(compact && (!shell || bg) ? undefined : k, x.id, x.call?.ts, spin)
+    live = liveOf(k, x.id, x.call?.ts, spin)
   const why = failReason(s.error, shell && x.result && s.ms !== undefined ? code : undefined)
   const decision = x.decision && ((x.ans && answeredBy(x.ans)) ?? t(`decision.${x.decision}`))
   const l = stepLook(s, spin, asking, bad)
@@ -994,7 +994,7 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
           />
         )}
       </Row>
-      {live.lines}
+      {open && live.lines}
     </>
   )
 }

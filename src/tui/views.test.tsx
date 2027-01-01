@@ -141,7 +141,8 @@ test('a call without its result runs only in the live turn', async () => {
   ]
   const on = (await frame(es, false, 70, undefined, false, true, 'building')).f
   expect(on).toMatch(/make\s+\S \d/)
-  expect(on).toContain('building')
+  expect(on).not.toContain('building') // closed: no output, so the row keeps its height
+  expect((await frame(es, true, 70, undefined, false, true, 'building')).f).toContain('building')
   expect(on).toContain(t('ev.running'))
   const cut = (await frame(es, false, 70, undefined, false, false, 'building')).f
   expect(cut).not.toMatch(/make\s+\S \d/)
@@ -151,7 +152,6 @@ test('a call without its result runs only in the live turn', async () => {
   // a running background task carries them on past their turn (a codex terminal, a codex sub-agent's spawn)
   const bg = (await frame(es, false, 70, undefined, false, false, 'building', true)).f
   expect(bg).toMatch(/make\s+\S \d/)
-  expect(bg).toContain('building')
   expect(bg).toContain(t('ev.running'))
   expect(bg).not.toContain(t('chat.interrupted'))
 })
@@ -460,7 +460,7 @@ test("a fold's steps, open or closed, get what the screen knows of each call by 
     return (
       <StepsLive.Provider
         value={{
-          live: (id) => ({ a: 'out of a', b: 'out of b' })[id],
+          live: (id) => `out of ${id}`,
           bg: (id) => (open ? ['a', 'b', 'ag'] : ['b']).includes(id), // background tasks carry them past the turn
           sub: () => undefined,
           dump: (seq) => dumped.push(seq),
@@ -480,8 +480,8 @@ test("a fold's steps, open or closed, get what the screen knows of each call by 
   }
   const shut = await testRender(<E open={false} />, { width: 70, height: 30 })
   await act(async () => void (await shut.renderOnce()))
-  expect(shut.captureCharFrame()).toMatch(/make a[^]*out of a[^]*make b/)
-  expect(shut.captureCharFrame()).not.toContain('out of b') // the tasks show a background command's
+  expect(shut.captureCharFrame()).toMatch(/make a[^]*make b/)
+  expect(shut.captureCharFrame()).not.toContain('out of')
   shut.renderer.destroy()
   const s = await testRender(<E open />, { width: 70, height: 30 })
   await act(async () => {
@@ -489,8 +489,7 @@ test("a fold's steps, open or closed, get what the screen knows of each call by 
   })
   const lines = s.captureCharFrame().split('\n')
   const f = lines.join('\n')
-  expect(f).toContain('out of a')
-  expect(f).toContain('out of b')
+  expect(f).not.toContain('out of') // its steps are closed
   expect(f).toContain(t('ev.running'))
   expect(f).not.toContain(t('chat.interrupted'))
   const y = lines.findIndex((l) => l.includes('⋯ patch (6.0 MB) not shown — open'))

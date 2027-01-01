@@ -117,9 +117,9 @@ export function pollTask(task: Pick<BgTask, 'status'>, read: () => Promise<strin
   return () => ((live = false), clearInterval(timer))
 }
 
-// A running command's row on screen (TUI, app), for an agent that sends no output of it (AgentTraits.callFile): its last
-// lines asked for every 2 s while the chat is seen, so hostd reads nothing for a chat nobody looks at. Refused till the
-// agent named the file, and by an older hostd: no lines then. Its cleanup ends it.
+// A running command's open row on screen (TUI, app), for an agent that sends no output of it (AgentTraits.callFile): its
+// last lines asked for every 2 s while the chat is seen, so hostd reads nothing for a chat nobody looks at. Refused till
+// the agent named the file, and by an older hostd: no lines then. Its cleanup ends it.
 export function followCall(k: Key | null | undefined, id: string) {
   const r = rows().find((x) => x.key === k)
   if (!k || !r || !traitsOf(r.session.agent).callFile) return
