@@ -164,7 +164,7 @@ export const KEYS: Binding[] = [
   { id: 'factory', ctx: G, keys: [], label: 'factory.title', desc: 'factory.cmd' },
   { id: 'automations', ctx: G, keys: [], label: 'auto.title', desc: 'tui.d.auto' },
   { id: 'aboutBot', ctx: ['chats'], keys: ['ctrl+o'], label: 'helper.about', footer: true }, // in a bot's conversation
-  { id: 'helpers', ctx: G, keys: [], label: 'helper.title', desc: 'tui.d.helpers' },
+  { id: 'helpers', ctx: G, keys: [], label: 'helper.flock', desc: 'tui.d.helpers' },
   { id: 'labs', ctx: G, keys: [], label: 'labs.title', desc: 'labs.cmd' },
   { id: 'accounts', ctx: G, keys: [], label: 'tui.k.accounts', desc: 'tui.d.accounts' },
   { id: 'devices', ctx: G, keys: [], label: 'settings.page.remote', desc: 'devices.cmd' }, // serve --remote's paired devices
@@ -278,7 +278,7 @@ export const SLASH: Record<string, string> = {
   factory: 'factory',
   board: 'board',
   routines: 'automations',
-  helpers: 'helpers',
+  flock: 'helpers',
   labs: 'labs',
   accounts: 'accounts',
   devices: 'devices',
@@ -296,7 +296,7 @@ export const SLASH: Record<string, string> = {
   latest: 'bottom', // the transcript's (or the main view's) oldest loaded and newest
 }
 // Their former names: they run, and no list has them.
-const FORMER: Record<string, string> = { automations: 'automations', bots: 'helpers' }
+const FORMER: Record<string, string> = { automations: 'automations', bots: 'helpers', helpers: 'helpers' }
 // The binding that a / command runs, by either name; undefined: not duckdock's own.
 export const slashId = (name: string) =>
   Object.hasOwn(SLASH, name) ? SLASH[name] : Object.hasOwn(FORMER, name) ? FORMER[name] : undefined

@@ -61,7 +61,7 @@ test('all projects: the list row opens them, the prompt names its project, ctrl+
   expect(says).toHaveLength(1)
   // a project's row filters to it (the others' boards are empty in the mock); Up goes back to All
   await h.keys('Tab', 'Down', 'Down', 'Down')
-  await h.until('one project', (s) => !s.includes('to the other') && s.includes('No posts yet'))
+  await h.until('one project', (s) => !s.includes('to the other') && s.includes('The agents are silent so far'))
   await h.keys('Up', 'Up', 'Up')
   await h.until('all again', (s) => s.includes('to the other'))
   // a reply begun in All still posts once a project row hides its post

@@ -430,7 +430,7 @@ export const commandItems = (
       label: t('helper.new'),
       off: !botHosts.length,
       run: () => newBot(botHosts[0]!),
-      keywords: 'bots helpers roles memory боты помощники роли память',
+      keywords: 'flock bots helpers roles memory стая боты помощники роли память',
     },
     {
       id: 'accounts',

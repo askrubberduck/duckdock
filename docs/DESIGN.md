@@ -1033,7 +1033,7 @@ The factory is one page (`app/factory/factory.tsx`) and the TUI's `/factory`. Bo
 - A command that waits for a place adds the reason to the chat's turn line: "bun run check waits for a place: it needs 6
   cores, 5 free".
 - A feature in testing has a tag (`.lab-tag`): a dashed outline for an experiment, solid for a beta. Its switch is on its
-  own page. Labs has the Factory and the Helpers.
+  own page. Labs has the Factory and the Flock.
 - Trackers: a list of the trackers that are set, several of one kind too. A closed row shows the name, the kind with its
   site, and the state. The page checks each tracker as it opens and after a save. The form opens under the row, and its
   first field is the name. Add is a menu of the kinds. With none set, the page shows Add and one hint.
@@ -1106,9 +1106,9 @@ The factory is one page (`app/factory/factory.tsx`) and the TUI's `/factory`. Bo
 
 ### 7.15 Helpers
 
-- Helpers are a lab: Labs has their switch. Off, there is no group in the sidebar, no page and no helper after `@`. In the
+- The helpers of a host are its flock, a lab: Labs has the switch Flock. Off, there is no group in the sidebar, no page and no helper after `@`. In the
   code its lab and its folder are `bots`.
-- A helper is its one conversation. The sidebar has the group Helpers under the pages (`BotRows`): a row has the name, its
+- A helper is its one conversation. The sidebar has the group Flock under the pages (`BotRows`): a row has the name, its
   mark when it works or waits for the human (none when idle), and at the end the day of its last word, "works" or
   "limit spent". The group's `+` makes a new one: a host's empty helper, or one of a kit. A kit's helper begins by itself.
 - The page (`app/bots/page.tsx`) is a chat pane without a chat's head. It has the name, a muted line of what the helper
@@ -1161,7 +1161,7 @@ The factory is one page (`app/factory/factory.tsx`) and the TUI's `/factory`. Bo
 - The foreman's card in the messenger is one question, the advice, at most two answers and "Why?". An answer that only
   duckdock takes is a line of the note. "Why?" sends the quotes as their own message. A newer advice is
   a new card in the thread of the first one. The old one loses its buttons.
-- TUI (`/helpers`): the list, two lines a row. Enter opens the conversation, `n` makes a helper, `o` is About. In the
+- TUI (`/flock`): the list, two lines a row. Enter opens the conversation, `n` makes a helper, `o` is About. In the
   conversation (`talk.tsx`) the head has the name and what the helper does. A task is a line with its glyph. A
   click or `/subs` opens it. The question or approval of the first task that waits takes the composer's place, under the task's
   name. `^o` is About, with the card of a change at its top. The projects, the model and the messengers change only in
@@ -1322,8 +1322,17 @@ and the hosts whose chats run commands there. Stop, delete and end access ask fi
 Write calm, literal, short copy. Say what is true now and what the human can do next. Write in Simplified
 Technical English: one idea a sentence, at most 20 words, active voice.
 
+The duck has a voice: dry, a little tired, technically exact. It speaks on empty screens, in the first run, on a page
+that failed to render and in greetings: "Quiet. The duck checked."
+
+- The joke is true each time that it shows. If it holds only in some states, the other states keep the plain line.
+- It never takes the place of the fact or the next step, and it never mocks the human.
+- Buttons, an agent's errors, permissions and warnings have no joke.
+
+The rest of the copy follows these rules:
+
 - Name things by the model: **host**, **project**, **workspace**, **branch**, **chat**, **dock**, **changes**,
-  **PR**, **checks**, **script**, **kit**, **feed**, **factory**, **ticket**.
+  **PR**, **checks**, **script**, **kit**, **feed**, **factory**, **flock**, **helper**, **ticket**.
 - Address the human as "you". In the third person, say "the human", never "the user" or "the owner".
 - Russian copy uses «вы», «человек» and «» quotes. It follows the same rules for length and case.
 - Buttons, labels and headings use sentence case: "Needs you", "New chat", "Ready to merge".

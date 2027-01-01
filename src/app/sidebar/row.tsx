@@ -212,10 +212,10 @@ export function BotRows({ bots }: BotGroup) {
     <div
       className="rail-group"
       role="group"
-      aria-label={t('helper.title')}
+      aria-label={t('helper.flock')}
     >
       <div className="spread">
-        <span className="rail-lbl">{t('helper.title')}</span>
+        <span className="rail-lbl">{t('helper.flock')}</span>
         {more.length ? (
           <MenuButton
             className="icon-btn"

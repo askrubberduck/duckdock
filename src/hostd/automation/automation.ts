@@ -268,7 +268,7 @@ export function createAutomations(
       'automation.run': ({ id, rid = randomUUID(), item }: Params<'automation.run'>) => {
         const a = specs().find((x) => x.id === id)
         if (!a) throw new HostError('absent', `no routine ${id} on this host`)
-        if (asleep(a)) throw new HostError('refused', 'the helpers are off: turn them on in Labs')
+        if (asleep(a)) throw new HostError('refused', 'the flock is off: turn it on in Labs')
         const now = Date.now()
         const event = { source: 'manual', key: `manual:${rid}`, at: now } as const,
           source = forgeOf(a)

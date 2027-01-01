@@ -183,7 +183,7 @@ export type Pop = { up?: Pop } & (
       group?: GroupId // /groups: the open group (its folders); folder: the open folder of it
       folder?: string
       auto?: AutomationId // /automations: the one shown
-      helper?: HelperId // /helpers: the one shown, on host
+      helper?: HelperId // /flock: the one shown, on host
     }
   // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
   // doc: markdown shown above it (a delivered factory document, a ticket), ↑/↓ scroll it; note: the line over it

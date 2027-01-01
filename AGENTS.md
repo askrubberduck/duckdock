@@ -278,6 +278,8 @@ To add a project setting, follow the list in `.agents/rules/settings.md`.
   - A button or a switch option has one to three words, four at most. It can also have a name, such as a host or
     a branch. The details go to the row's hint. Check that the row has a hint.
   - Use the same words in the app and the TUI. Keys are shared: check each `t()` use.
+  - Empty screens, the first run, a page crash and greetings have the duck's dry voice. Its rules are in section 11 of
+    [docs/DESIGN.md](docs/DESIGN.md).
   - Never cut a warning about safety, data loss or a confirmation. Make it shorter, but keep its condition.
 - Chats get the same rule from `STYLE_TEXT.askrubberduck` (`src/node/settings-layers.ts`).
 - Release notes have their own rules in `.agents/rules/release.md` (the human, 2026-11-24). They do not keep the

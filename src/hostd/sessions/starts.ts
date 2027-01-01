@@ -142,7 +142,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
         : link?.talk
           ? (helpers.get(p.helper) ?? 'helper')
           : helpers.free(p.helper, w.projectId)
-      if (helper === 'bots') throw new HostError('refused', 'the helpers are off: turn them on in Labs')
+      if (helper === 'bots') throw new HostError('refused', 'the flock is off: turn it on in Labs')
       if (helper === 'helper') throw new HostError('absent', 'this helper does not work here')
       if (helper === 'spent') throw new HostError('refused', 'this helper has spent its limit of the day')
       // a plan's hand-off; its chat on another host (title) is not here to check or link
