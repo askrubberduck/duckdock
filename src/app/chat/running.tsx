@@ -8,6 +8,7 @@ import { key, state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { Session } from '../../protocol.ts'
+import { isPhone } from '../phone/phone.tsx'
 import { copy } from '../tauri.ts'
 import { LogView } from '../term/term.tsx'
 import { Elapsed } from '../ui/elapsed.tsx'
@@ -180,7 +181,12 @@ export function RunningStrip({
         <Popover
           side="up"
           stretch
-          anchor={(el) => (strip.current ?? el).getBoundingClientRect()}
+          anchor={(el) => {
+            const at = strip.current ?? el
+            const tray = isPhone() && at.closest('.tray')?.getBoundingClientRect()
+            // a phone's strip shares its row: the whole composer, less the margins of phone.css's .pop
+            return tray ? new DOMRect(tray.x + 8, tray.y, tray.width - 16, tray.height) : at.getBoundingClientRect()
+          }}
           close={close}
           className="tasks-pop"
           role="dialog"

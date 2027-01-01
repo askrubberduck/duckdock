@@ -503,6 +503,16 @@ summary.tool-line:hover {
 .working .clock {
   font-family: var(--font-mono);
 }
+/* a part of the turn line with the "·" after it: a part that wraps leaves the "·" on the line above */
+.turn-part {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+/* its "·" ends with a space of its own, in place of the gap */
+.turn-part.bg {
+  margin-right: calc(-1 * var(--sp-2));
+}
 /* the turn line (chat.tsx TurnStatus): its spinner and clock a step larger than the transcript's times */
 .turn-spin,
 .turn-time {

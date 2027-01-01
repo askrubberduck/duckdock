@@ -408,7 +408,8 @@ html:is(.phone, .tablet)
   ):not(
     :is(.chat, .composer, .nav-it .lead, .ff-foot, .au-event, .stack-head, .stack-list) *,
     .screen-pin,
-    .prompt-glyph
+    .prompt-glyph,
+    .sha
   ),
 html:is(.phone, .tablet)
   :is(.menu, .pop)
