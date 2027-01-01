@@ -64,7 +64,8 @@ const PRELUDE = [
   // It writes its pid to $d/w for the EXIT trap to stop it ("$!" is out: csh); kill -0 covers a login killed outright.
   // fd 3 is the login's terminal. Once it has gone (ssh cut, the tab closed), a CLI that ignores the hangup would wait
   // for a code for days: the watcher ends it, and the login shell, which waits for it, cleans up.
-  `{ (exec sh -c 'echo $$ > "$1/w"; while kill -0 "$2" 2>/dev/null; do [ -t 3 ] || { trap "" TERM; pkill -P "$2"; sleep 2; pkill -KILL -P "$2"; exit; }; for f in "$1"/url.*; do case $f in *.tmp) continue ;; esac; u=$(cat "$f" 2>/dev/null) && printf "\\033]1337;DuckdockOpen=%s\\007" "$u" && rm -f "$f"; done; sleep 0.2; done' sh "$d" $$) & } 3<&0; :`,
+  // macOS keeps saying that the closed one is a terminal; only a write fails there: a NUL, which no terminal shows, every 5 s.
+  `{ (exec sh -c 'echo $$ > "$1/w"; while kill -0 "$2" 2>/dev/null; do i=$(( (i + 1) % 25 )); { [ -t 3 ] && { [ $i -gt 0 ] || printf "\\000" >&3; }; } 2>/dev/null || { trap "" TERM; pkill -P "$2"; sleep 2; pkill -KILL -P "$2"; exit; }; for f in "$1"/url.*; do case $f in *.tmp) continue ;; esac; u=$(cat "$f" 2>/dev/null) && printf "\\033]1337;DuckdockOpen=%s\\007" "$u" && rm -f "$f"; done; sleep 0.2; done' sh "$d" $$) & } 3<&0; :`,
   // gh splits GH_BROWSER like a shell (a HOME with a space would break the path): the bare name, which PATH finds
   // in the shims first. BROWSER is run as a path.
   'PATH=$d:$PATH BROWSER=$d/open GH_BROWSER=open "$@"',

@@ -48,8 +48,9 @@ beforeAll(() => {
     if (b.exitCode !== 0) throw new Error(`docker build: ${b.stderr}`)
   }
   name = `dd-sshlogin-${process.pid}`
-  const tmpfs = '/tmp:rw,noexec,nosuid,mode=1777'
-  const run = docker('run', '-d', '--rm', '--name', name, '--tmpfs', tmpfs, '-p', '127.0.0.1::22', IMAGE)
+  const own = `duckdock.test=${Math.floor(Date.now() / 1000)}` // scripts/test.sh removes a killed run's
+  const opts = ['--label', own, '--tmpfs', '/tmp:rw,noexec,nosuid,mode=1777', '-p', '127.0.0.1::22']
+  const run = docker('run', '-d', '--rm', '--name', name, ...opts, IMAGE)
   if (run.exitCode !== 0) throw new Error(`docker run: ${run.stderr}`)
   Bun.spawnSync(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', join(dir, 'key')])
   writeFileSync(join(dir, 'cli'), CLI, { mode: 0o755 })
@@ -58,8 +59,8 @@ beforeAll(() => {
     ['cli', '/home/dev/cli'],
   ])
     docker('cp', join(dir, from!), `${name}:${to}`)
-  const own = 'chown dev:dev .ssh/authorized_keys cli && chmod 600 .ssh/authorized_keys'
-  docker('exec', '-w', '/home/dev', name, 'sh', '-c', own)
+  const access = 'chown dev:dev .ssh/authorized_keys cli && chmod 600 .ssh/authorized_keys'
+  docker('exec', '-w', '/home/dev', name, 'sh', '-c', access)
   const port = docker('port', name, '22/tcp').stdout.toString().trim().split(':').at(-1)
   writeFileSync(
     join(dir, 'cfg'),

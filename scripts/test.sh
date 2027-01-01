@@ -16,7 +16,7 @@ for d in $(find /tmp/ -maxdepth 1 -type d \( -name 'dd-terms-??????' -o -name 'd
   find "$d" -type s -exec tmux -S {} kill-server \; 2>/dev/null
   chmod -R u+rwx "$d"; rm -rf "$d"
 done
-# What else a killed run started and nobody stopped, by the TMPDIR it was given: a path in argv could be anybody's.
+# What else a killed run started and nobody stopped: the processes with its TMPDIR=, not each that names a path in it.
 ps eww -U "$(id -u)" -o pid=,command= 2>/dev/null | grep -E " TMPDIR=$base/ddt\.[A-Za-z0-9]{6}( |\$)" | awk '{ print $1 }' |
   xargs kill -9 2>/dev/null
 # Its containers, then their networks and images (hostd/box/docker.ts labels), once an hour old, as above.
