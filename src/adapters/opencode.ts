@@ -311,7 +311,8 @@ async function readyCommands(get: () => Promise<unknown>): Promise<SlashCommand[
 // A fresh serve lists no models at first, then the cloud's, then those of a local server (Ollama, LM Studio, vLLM), which
 // it looks for in the background and never says when it is done. So the list is read until it stays the same for
 // stillMs. None by readyMs is an answer: every provider may be off.
-// ponytail: a model server that answers slower than stillMs is missed; opencode itself waits 15 s for one.
+// ponytail: opencode asks a local server twice (/api/tags, /api/show), so one that takes over half of stillMs an answer
+// can be missed; opencode itself waits 15 s for each.
 export const modelLimits = { readyMs: 5000, stillMs: 750, stepMs: 150 }
 async function settledModels(get: () => Promise<OcModelInfo[]>): Promise<OcModelInfo[]> {
   const end = Date.now() + modelLimits.readyMs
@@ -864,6 +865,11 @@ async function start(from: AdapterStart): Promise<Adapter> {
       signal.removeEventListener('abort', end)
     }
   }
+  // Nothing was sent: the turn it opened ends.
+  const cancelled = () => {
+    if (st.busy && !stopped) ((st.busy = false), opts.emit({ type: 'turn_complete' }))
+    return CANCELLED
+  }
   // A "/name" message waits for the list (a first one would otherwise beat the location's loading) and only a name
   // listed goes to /command. No list (no endpoint, an error, still loading past the bound): a plain prompt, as
   // before. Cancelled meanwhile: nothing is sent, and the turn it opened ends.
@@ -877,10 +883,7 @@ async function start(from: AdapterStart): Promise<Adapter> {
         )
       : []
     await unlessCancelled(ready, undefined, signal)
-    if (signal.aborted) {
-      if (st.busy && !stopped) ((st.busy = false), opts.emit({ type: 'turn_complete' }))
-      return CANCELLED
-    }
+    if (signal.aborted) return cancelled()
     if (c && cs.some((x) => x.name === c[1])) {
       return api('POST', `/api/session/${st.sid}/command`, { name: c[1], text: c[2], files: opencodeFiles(images) })
     }
@@ -965,7 +968,11 @@ async function start(from: AdapterStart): Promise<Adapter> {
     // A manual compaction runs as its own execution; its events end the turn.
     compact() {
       st.busy = true
-      chain = chain.then(() => api('POST', `/api/session/${st.sid}/compact`, {})).catch(closeOnError)
+      const { signal } = cancel
+      chain = chain
+        .then(() => unlessCancelled(ready, undefined, signal))
+        .then(() => (signal.aborted ? cancelled() : api('POST', `/api/session/${st.sid}/compact`, {})))
+        .catch(closeOnError)
     },
     commands,
     // The session's model and variant for the next turns.
