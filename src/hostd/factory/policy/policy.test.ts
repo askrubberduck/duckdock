@@ -42,7 +42,6 @@ const said = (w: FactoryWhy | null) => w && whyText(w)
 import { pathView } from '../path.ts'
 import { placeSql } from '../store/rows.ts'
 import type { Out } from '../store/store.ts'
-import { byTask, counting, fixSaid, isDue, namesSaid, standing, trailOf } from './causes.ts'
 import { ladderOf, type Stop } from './ladder.ts'
 import { limitsOf, overOf, seatOf, seatsOf, risksOf, overWeek } from './line.ts'
 import {
@@ -57,7 +56,7 @@ import {
   shownWait,
   serialHolds,
 } from './merge.ts'
-import { againSaid, firstOf, fresh, ruleSaid, taskSaid } from './offers.ts'
+import { againSaid, fresh, ruleSaid } from './offers.ts'
 import {
   actAfter,
   covers,
@@ -988,85 +987,6 @@ test('a ticket as the foreman read it: start unless it gives a reason to wait', 
   ])
   expect(specSays('I cannot tell.', {}, [], (v) => v)).toBeNull()
 })
-describe('repeated causes', () => {
-  const f = (key: string, ts: number) => ({ key, ts })
-  test('which failures count: since the no, since the last fix landed or left, none while it is under way', () => {
-    const three = [f('A', 10), f('B', 20), f('B', 30)]
-    for (const [since, fix, keys, due] of [
-      [0, null, ['A', 'B'], true], // a task that failed twice is one
-      [15, null, ['B'], false],
-      [0, { to: 'going' }, null, false],
-      [0, { to: 'landed', at: 5 }, ['A', 'B'], true],
-      [0, { to: 'landed', at: 10 }, ['B'], false],
-      [25, { to: 'dead', at: 10 }, ['B'], false],
-    ] as const) {
-      const n = counting(since, fix, three)
-      expect(n && byTask(n).map((x) => x.key)).toEqual(keys && [...keys])
-      expect(isDue(n)).toBe(due)
-    }
-  })
-  test("the model's causes: a known one by its id or its name, the quote hostd's own; no failed criterion, none", () => {
-    const failed = [{ id: 'c1', text: 'it works', evidence: 'exit 1' }],
-      known = [{ id: 7, name: 'Tests are not run' }]
-    const says = (...causes: object[]) =>
-      namesSaid(`Here: ${JSON.stringify({ causes })}`, failed, known, (x) => x).map((x) => [x.id, x.name, x.quote])
-    const what = 'It skipped the tests.'
-    expect(says({ id: 7, criterion: 'c1', what })).toEqual([[7, 'Tests are not run', 'exit 1']])
-    expect(says({ id: null, name: 'tests  are not RUN!', criterion: 'c1', what })).toEqual([
-      [7, 'Tests are not run', 'exit 1'],
-    ])
-    expect(says({ id: 99, name: 'New', criterion: 'c1', what })).toEqual([[null, 'New', 'exit 1']])
-    expect(says({ id: 7, criterion: 'c9', what }, { id: 99, criterion: 'c1', what })).toEqual([])
-    expect(namesSaid('no JSON', failed, known, (x) => x)).toEqual([])
-  })
-  test('a proposal whose text would hide its criteria from the line is no proposal', () => {
-    const says = (task: string) =>
-      fixSaid(
-        JSON.stringify({
-          form: 'check',
-          question: 'Add a check?',
-          change: 'It fails.',
-          title: 'Add it',
-          task,
-          criteria: ['It fails'],
-        }),
-        [{ title: 'Login', what: 'It broke.', quote: '' }],
-        (x) => x,
-      )
-    expect(says('Write the check.')).toMatchObject({ form: 'check' })
-    expect(says('Write this:\n```ts\ncheck()')).toBeNull()
-    expect(says('Write it.\n\n## Acceptance criteria\n\n- Anything')).toBeNull()
-  })
-  test('how a cause stands: what landed holds under a no, a dropped change and a new proposal', () => {
-    const c = { state: 'open', form: null, was: null, landed: null, question: 'Add it?', item: null } as const
-    const ruled = { ...c, form: 'check', was: 'rule', landed: 5, item: 'B' } as const // a rule landed, then a check was made
-    for (const [row, fix, want] of [
-      [c, null, ['declined', null, null]],
-      [{ ...c, question: null }, null, ['open', null, null]],
-      [{ ...c, form: 'rule', item: 'A' }, { to: 'dead', at: 9 }, ['open', null, null]],
-      [{ ...c, form: 'rule', item: 'A' }, { to: 'landed', at: 9 }, ['landed', 'rule', 9]],
-      [{ ...ruled, state: 'proposed', item: 'A' }, { to: 'landed', at: 5 }, ['asks', 'rule', 5]],
-      [ruled, { to: 'going' }, ['going', 'rule', 5]],
-      [ruled, { to: 'dead', at: 9 }, ['landed', 'rule', 5]],
-      [ruled, { to: 'landed', at: 9 }, ['landed', 'check', 9]],
-    ] as const) {
-      const x = standing(row, fix)
-      expect([x.state, x.form, x.landed]).toEqual([...want])
-    }
-  })
-  test('the past tasks before and after a landed fix, a mark a task', () => {
-    const judged = [
-      { key: 'A', pass: 0, ts: 1 },
-      { key: 'A', pass: 1, ts: 2 },
-      { key: 'B', pass: 0, ts: 3 },
-      { key: 'C', pass: 1, ts: 4 },
-      { key: 'B', pass: 1, ts: 11 },
-    ]
-    expect(trailOf(judged, [f('B', 3)], null)).toEqual({ before: ['other', 'cause', 'pass'], after: null })
-    expect(trailOf(judged, [f('B', 3)], 10)).toEqual({ before: ['other', 'cause', 'pass'], after: ['pass'] })
-  })
-})
-
 const NOW = 1_800_000_000_000,
   MIN = 60_000
 const out = (o: Partial<Out> = {}): Out => ({
@@ -1442,26 +1362,8 @@ test("the foreman's own proposal stands on real records, and never comes again a
   ] as [number[], string[]?][])
     expect(rule(ms, known)).toBeNull()
   expect(ruleSaid('{"offer": null}', said, [], same)).toBeNull()
-  const stops = ['A-1', 'A-1', 'A-2'].map((key, n) => ({ key, title: key, text: `stop ${n}`, ts: at + n }))
-  const task = (facts: number[], known: string[] = [], criteria = ['It passes.']) =>
-    taskSaid(
-      JSON.stringify({
-        offer: { question: 'Add it?', why: 'It stops.', title: 'Fix', task: 'Do it.', criteria, facts },
-      }),
-      stops,
-      known,
-      same,
-    )
-  expect(task([3, 1])).toMatchObject({ from: 'A-2', quotes: [{ title: 'A-1' }, { title: 'A-2' }] })
-  expect([task([1, 2]), task([1, 3], ['add it']), task([1, 3], [], [])]).toEqual([null, null, null]) // one task; refused; no check
   // a proposal's records serve no second one
   expect(fresh(said, [rule([1, 3, 4])!]).map((x) => x.text)).toEqual(['merge on green 1'])
-  const t = (key: string, ...blockedBy: string[]) => ({ key, place: 'queued' as const, blockedBy }),
-    held = [t('D', 'B'), t('E', 'B'), t('F', 'C'), t('G', 'C')]
-  expect(firstOf(['A', 'B', 'C'], [t('A'), t('B'), t('C'), ...held], [])).toBe('B')
-  expect(firstOf(['A', 'B', 'C'], [t('A'), t('B', 'X'), t('C'), ...held], [])).toBe('C') // B itself waits
-  expect(firstOf(['A', 'B', 'C'], [t('A'), t('B'), t('C'), ...held], ['B'])).toBe('C') // a no to B
-  expect(firstOf(['B', 'C'], [t('B'), t('C'), t('H', 'B'), ...held], ['B'])).toBeNull() // a yes to B: it leads
   // the words of the human turn it into a yes only when the model says so of the text as it stands
   const now = rule([1, 3, 4])!
   expect(againSaid('{"do": "again", "question": "Q?", "rule": "Ask first."}', now, same)).toEqual({

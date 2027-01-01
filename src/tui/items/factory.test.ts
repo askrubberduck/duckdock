@@ -30,7 +30,6 @@ const list = (items: FactoryItem[], o: Partial<Result<'factory.list'>> = {}): Re
   events: [],
   projects: { [p1]: lineProject({ config: {} }) },
   host: { wip: 3, next: 'empty' },
-  causes: [],
   offers: [],
   did: [],
   providers: [],
@@ -81,28 +80,17 @@ test('the Board: the phase columns, j/k down a column then the next', () => {
   expect(s.text.join('\n')).toMatch(/FAIL reverted|FAIL PR closed/)
 })
 
-// The board's YOU counts what the badge and serve's push count (client/factory/lane.ts needsYou): a repeated cause and a chat
+// The board's YOU counts what the badge and serve's push count (client/factory/lane.ts needsYou): a proposal and a chat
 // awaiting an approval too. The strip has an entry for each, folded to its first and +N.
 test("the board's YOU: Needs you whole, an entry each", async () => {
-  const trail = { before: ['cause', 'pass'], after: null }
-  const cause = {
-    id: 1,
-    project: p1,
-    name: 'Loose versions',
-    question: 'Pin it?',
-    form: 'check',
-    change: 'It is pinned.',
-    fails: [],
-    task: 'Pin it',
-    updatedAt: 5,
+  const offer = {
+    ...{ id: 1, project: p1, question: 'Pin it?', rule: 'Pin each version.' },
+    ...{ quotes: [], usd: 0, ts: 1, updatedAt: 5 },
   }
   const fac = {
     box: list([factoryItem(p1, 'DD-1', 'hold', 0)], {
       projects: { [p1]: lineProject({ config: {} }) },
-      causes: [
-        { ...cause, trail },
-        { ...cause, trail, id: 2, question: 'Test it?', task: 'Test it' },
-      ] as never,
+      offers: [offer, { ...offer, id: 2, question: 'Test it?' }],
     }),
   }
   const pops: Pop[] = [],
@@ -126,8 +114,8 @@ test("the board's YOU: Needs you whole, an entry each", async () => {
   const all = [
     expect.stringMatching(/^YOU DD-1 · resolve/),
     'YOU p1 · approval fix it',
-    'YOU Loose versions · cause Pin it?',
-    'YOU Loose versions · cause Test it?',
+    'YOU From the foreman · offer Pin it?',
+    'YOU From the foreman · offer Test it?',
   ]
   expect(strip(m).slice(0, 4)).toEqual([...all.slice(0, 3), t('factory.floor.more', { n: 1 })])
   expect(strip({ ...m, all: true })).toEqual([...all, t('factory.you.less')])
@@ -146,8 +134,7 @@ test("the board's YOU: Needs you whole, an entry each", async () => {
     'settings',
   ])
   // the foreman's own proposal: 1 says yes
-  const offer = { id: 7, project: p1, kind: 'first', key: 'DD-3', title: 'Log in', waits: 2, place: 4 }
-  const offered = { box: list([], { offers: [{ ...offer, quotes: [], usd: 0, ts: 1, updatedAt: 9 }] as never }) }
+  const offered = { box: list([], { offers: [{ ...offer, id: 7, updatedAt: 9 }] }) }
   const cards: Pop[] = [],
     said: unknown[][] = []
   factoryItems({ ...m, fac: offered, boss: true }, acts(cards, said)).at(-2)!.run!()
@@ -220,13 +207,13 @@ test("the board's YOU: Needs you whole, an entry each", async () => {
   await rows[0]!.run!()
   expect(tabs).toEqual(['box/c1'])
   await rows[1]!.run!()
-  await opts()['a']!()
+  await opts()['w']!()
   await (pops.at(-1) as Extract<Pop, { k: 'rename' }>).save('pin the version')
   await rows[1]!.run!()
-  await opts()['y']!()
+  await opts()['1']!()
   expect(calls.filter(([, k]) => k !== 'factory.list')).toEqual([
-    ['box', 'factory.cause', { project: p1, id: 1, at: 5, do: 'ask', text: 'pin the version' }],
-    ['box', 'factory.cause', { project: p1, id: 1, at: 5, do: 'make' }],
+    ['box', 'factory.offer', { project: p1, id: 1, at: 5, do: 'ask', text: 'pin the version' }],
+    ['box', 'factory.offer', { project: p1, id: 1, at: 5, do: 'take' }],
   ])
 })
 

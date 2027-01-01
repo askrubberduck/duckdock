@@ -193,8 +193,6 @@ export const FACTORY_PARAMS = {
   }),
   'factory.decisions': P({ project: projectId.optional(), query: str.optional(), limit: intRange(1, 1000).optional() }),
   'factory.providerResume': P({ key: str }),
-  'factory.causes': P(project),
-  'factory.cause': P({ ...project, id: num, at: num, do: oneOf(['make', 'decline', 'ask']), text: str.optional() }),
   'factory.offer': P({
     ...project,
     id: num,

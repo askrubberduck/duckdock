@@ -1,4 +1,4 @@
-// The store of the decisions: the journal, the foreman's advice and rules, and the causes of failed reviews.
+// The store of the decisions: the journal, the foreman's advice and rules.
 import { type ForemanKind, RULE_REST, talkMove } from '../../../protocol.ts'
 import type { RuledKind, Talk, TalkBody, TalkSaid } from '../../../protocol.ts'
 import { type Bind } from '../../schema.ts'
@@ -8,8 +8,6 @@ import {
   type AdviceRow,
   type RuledRow,
   type SpecRow,
-  type CauseRow,
-  type FailureRow,
   type LineTalkRow,
   type OfferRow,
   type TicketRow,
@@ -22,7 +20,7 @@ import {
   type StoreCtx,
 } from './rows.ts'
 
-// The line's memory: search, tickets, causes, the decision journal.
+// The line's memory: search, tickets, the decision journal.
 const HOST_FOREMAN = 'host' // the one foreman of every project of the host
 export function journalStore({ raw, whereOf }: StoreCtx) {
   const before = (a: AdviceRow, has: "state = 'ready'" | 'opinions IS NOT NULL') =>
@@ -114,55 +112,6 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
       raw.query<Pick<SeqRow, 'n'>, Bind>('SELECT n FROM factory_seq WHERE project = ?').get(project)?.n,
     setSeq: (project: string, n: number) =>
       raw.query('INSERT OR REPLACE INTO factory_seq (project, n) VALUES (?, ?)').run(project, n),
-
-    // factory_causes, factory_failures: why reviews failed.
-    cause: (id: number) => raw.query<CauseRow, Bind>('SELECT * FROM factory_causes WHERE id = ?').get(id),
-    // The last to fail first.
-    causesOf: (project: string) =>
-      raw
-        .query<CauseRow, Bind>(`
-          SELECT * FROM factory_causes c
-          WHERE project = ?
-          ORDER BY (SELECT max(ts) FROM factory_failures WHERE cause = c.id) DESC, id DESC
-        `)
-        .all(project),
-    causesProposed: (project: string | undefined) => {
-      const w = whereOf(project)
-      return raw
-        .query<CauseRow, Bind>(`
-          SELECT * FROM factory_causes
-          ${w[0] ? `${w[0]} AND` : 'WHERE'} state = 'proposed'
-          ORDER BY id
-        `)
-        .all(...w[1])
-    },
-    putCause: (project: string, name: string, now: number) =>
-      Number(
-        raw
-          .query('INSERT INTO factory_causes (project, name, ts, updated_at) VALUES (?, ?, ?, ?)')
-          .run(project, name, now, now).lastInsertRowid,
-      ),
-    // The run's failure for the cause: the last round's words.
-    putFailure: (cause: number, r: Run, x: Pick<FailureRow, 'title' | 'what' | 'quote'>, now: number) =>
-      raw
-        .query(`
-          INSERT OR REPLACE INTO factory_failures (cause, project, key, run, title, what, quote, ts)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        `)
-        .run(cause, r.project, r.key, r.run, x.title, x.what, x.quote, now),
-    failuresOf: (cause: number) =>
-      raw.query<FailureRow, Bind>('SELECT * FROM factory_failures WHERE cause = ? ORDER BY ts').all(cause),
-    failedAt: (project: string) =>
-      raw
-        .query<{ ts: number | null }, Bind>('SELECT max(ts) AS ts FROM factory_failures WHERE project = ?')
-        .get(project)!.ts,
-    // The project's verdicts, oldest first.
-    judged: (project: string) =>
-      raw
-        .query<Pick<VerdictRow, 'key' | 'pass' | 'ts'>, Bind>(
-          'SELECT key, pass, ts FROM factory_verdicts WHERE project = ? ORDER BY ts, rowid',
-        )
-        .all(project),
 
     // factory_offers: the foreman's own proposals.
     offer: (id: number) => raw.query<OfferRow, Bind>('SELECT * FROM factory_offers WHERE id = ?').get(id),
@@ -289,15 +238,16 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
             .join(', ')} WHERE id = ?`,
         )
         .run(...Object.values(f), id),
-    putCauseUsd: (project: string, usd: number, now: number) =>
-      raw.query('INSERT INTO factory_cause_usd (project, usd, ts) VALUES (?, ?, ?)').run(project, usd, now),
-    // The foreman's dollars: its advice, what it wrote for tickets and the causes that it named.
+    // Each call of the foreman's model but an advice and a ticket's: the talk's, a proposal's.
+    putForemanUsd: (project: string, usd: number, now: number) =>
+      raw.query('INSERT INTO factory_foreman_usd (project, usd, ts) VALUES (?, ?, ?)').run(project, usd, now),
+    // The foreman's dollars: its advice, what it wrote for tickets and its other calls.
     adviceUsd: (project: string, since: number) =>
       raw
         .query<{ n: number }, Bind>(
           `SELECT (SELECT coalesce(sum(usd), 0) FROM factory_advice WHERE project = ?1 AND ts >= ?2)
             + (SELECT coalesce(sum(usd), 0) FROM factory_specs WHERE project = ?1 AND ts >= ?2)
-            + (SELECT coalesce(sum(usd), 0) FROM factory_cause_usd WHERE project = ?1 AND ts >= ?2) AS n`,
+            + (SELECT coalesce(sum(usd), 0) FROM factory_foreman_usd WHERE project = ?1 AND ts >= ?2) AS n`,
         )
         .get(project, since)!.n,
     specOn: (project: string, key: string, desc: string) =>

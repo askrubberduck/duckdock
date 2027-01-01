@@ -286,28 +286,7 @@ export function factoryTables(raw: Database) {
   )
   // A run's matters; its key first, as factory_log_item's: a project's reads keep their scan in id order.
   raw.run('CREATE INDEX IF NOT EXISTS factory_decisions_item ON factory_decisions (key, project, run)')
-  // Why reviews failed (FactoryCause): state: proposed waits for the human. since: failures from then on count; item: the
-  // task last made against it (its key, its ticket's once filed), form its form; was, landed: that of a change that landed
-  // before this proposal.
-  raw.run(`
-    CREATE TABLE IF NOT EXISTS factory_causes (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      project TEXT NOT NULL,
-      name TEXT NOT NULL,
-      state TEXT NOT NULL DEFAULT 'open',
-      form TEXT,
-      question TEXT,
-      change TEXT,
-      task TEXT,
-      item TEXT,
-      was TEXT,
-      landed INTEGER,
-      since INTEGER NOT NULL DEFAULT 0,
-      ts INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
-    )
-  `)
-  // The foreman's own proposals (FactoryOffer): body, its kind's fields and quotes as JSON; state: open waits for the
+  // The foreman's own proposals (FactoryOffer): body, its question, rule and quotes as JSON; state: open waits for the
   // human. factory_offer_looks: when the foreman last looked for one.
   raw.run(`
     CREATE TABLE IF NOT EXISTS factory_offers (
@@ -337,23 +316,9 @@ export function factoryTables(raw: Database) {
       updated_at INTEGER
     )
   `)
-  // The failures of each cause, one a run: title, what: the model's words; quote: the reviewer's.
-  raw.run(`
-    CREATE TABLE IF NOT EXISTS factory_failures (
-      cause INTEGER NOT NULL,
-      project TEXT NOT NULL,
-      key TEXT NOT NULL,
-      run INTEGER NOT NULL,
-      title TEXT NOT NULL,
-      what TEXT NOT NULL,
-      quote TEXT NOT NULL,
-      ts INTEGER NOT NULL,
-      PRIMARY KEY (cause, key, run)
-    )
-  `)
-  // The dollars of each call about causes.
+  // The dollars of the foreman's calls that no advice and no ticket holds.
   raw.run(
-    'CREATE TABLE IF NOT EXISTS factory_cause_usd (project TEXT NOT NULL, usd REAL NOT NULL, ts INTEGER NOT NULL)',
+    'CREATE TABLE IF NOT EXISTS factory_foreman_usd (project TEXT NOT NULL, usd REAL NOT NULL, ts INTEGER NOT NULL)',
   )
   // The past tasks (one row a run that ended): its task, its outcome and why, for a builder's first message.
   raw.run(`

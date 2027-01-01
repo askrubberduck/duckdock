@@ -9,8 +9,8 @@ import {
   whyText,
 } from '../../../protocol.ts'
 import { lineAnswer } from '../../../schema/external/foreman.ts'
-import { endOfDay, line, parsed } from './causes.ts'
 import { cut, data, gist } from './policy.ts'
+import { endOfDay, line, parsed } from './text.ts'
 
 // The human's talk with the foreman about every line of the host: the question to its model and the answer checked. No I/O.
 

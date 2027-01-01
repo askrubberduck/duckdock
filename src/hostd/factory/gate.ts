@@ -561,17 +561,6 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   const sameAs = (project: ProjectId, prompt: string, but = '') =>
     store.onLine(project).find((r) => r.key !== but && norm(r.prompt) === norm(prompt))
 
-  // A task that the human read whole and said yes to (by: a repeated cause's, the foreman's; from: a task that it rests
-  // on): its key, queued; within the caller's transaction.
-  const putMade = (project: ProjectId, from: string, prompt: string, by: string) => {
-    const same = sameAs(project, prompt)
-    if (same) throw new Error(`the same task is ${same.key} (${placeOf(same)})`)
-    const key = putFp({ project, key: from }, prompt, 'code', 'commits', by),
-      w = { by: HUMAN_BY }
-    go(must(project, key), because('by', w), {}, w)
-    store.journalHuman(must(project, key), 'gate', titleOf(prompt), 'go', null, null, '', Date.now())
-    return key
-  }
   // A bot's task (helper.agent_build), which it may put on the line by the human's word: a small or a usual one is
   // queued, a big one waits at the gate for the human. Its spec is whole: the line writes no criteria for it.
   function putBot(p: BotTask) {
@@ -870,6 +859,5 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     putOff,
     sync,
     fpKey,
-    putMade,
   }
 }

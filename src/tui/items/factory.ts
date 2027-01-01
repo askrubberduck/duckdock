@@ -1,5 +1,5 @@
 import { didLine, stepLabel } from '../../client/bots/talk.ts'
-import { answerCause, answerOffer, doAct, enqueueAll, sendTold } from '../../client/factory/act.ts'
+import { answerOffer, doAct, enqueueAll, sendTold } from '../../client/factory/act.ts'
 import { COLUMNS, type Fmt, QUEUE_N, STATIONS, YOU_N, type board } from '../../client/factory/codes.ts'
 import { didsOf, didText, undoDid } from '../../client/factory/foreman-did.ts'
 // /factory in the TUI (design-factory-floor §6): the app's Factory screen in monospace text, the same vocabulary
@@ -8,8 +8,6 @@ import { didsOf, didText, undoDid } from '../../client/factory/foreman-did.ts'
 // list by station, the queue QUEUE_N and +N) or the Board (the phase columns). Each ticket is its key, COND and DETAIL. j/k move over
 // the strip's entries and the view's tickets (a column's down, then the next column), enter opens its card (cardOf).
 import {
-  causeCount,
-  causeSince,
   doneToday,
   feedQuestion,
   goingOn,
@@ -80,7 +78,7 @@ import { C } from '../views.tsx'
 import { inspectLines } from './factory-inspect.ts'
 import { cutCells, segW } from './factory-term.ts'
 import { answerOpts, askKey, askOpt, draftOf, foremanDoc, headOf, needOpts, resolveOpts } from './lane-answer.ts'
-import { closeBoth, sure, type Cell, type Item, type Pop, type Run, type SetPop } from './pop.ts'
+import { sure, type Cell, type Item, type Pop, type Run, type SetPop } from './pop.ts'
 
 type Lists = Record<string, Result<'factory.list'>>
 const VIEWS = ['floor', 'board'] as const
@@ -646,7 +644,7 @@ async function openTalk(hosts: readonly string[], a: FactoryActions, back?: Pop)
     if (!open) return
   }
 }
-// What waits for you on no item: a chat opens; a repeated cause is answered; broken settings say why.
+// What waits for you on no item: a chat opens; a proposal is answered; broken settings say why.
 function openOther(e: ScreenOther, a: FactoryActions, now: number) {
   if (e.what === 'approval') return (a.setPop(null), a.tabTo(key(e.host, e.chat.id)))
   const pop = (acts: [string, string, () => Promise<unknown>][], o: Partial<Extract<Pop, { k: 'choose' }>> = {}) =>
@@ -667,7 +665,7 @@ function openOther(e: ScreenOther, a: FactoryActions, now: number) {
         await readFactory(a.call, e.host)
         // the rule it took may go at once
         a.setPop(
-          r.did === 'take' && o.kind === 'rule'
+          r.did === 'take'
             ? {
                 k: 'choose',
                 at: Date.now(),
@@ -695,38 +693,11 @@ function openOther(e: ScreenOther, a: FactoryActions, now: number) {
         `2 ${x.no.label}\n${x.no.does}`,
         ...x.quotes.map((q) => `${q.by}:\n${q.text.replace(/^/gm, '> ')}`),
         x.cost,
-        x.task && `${t('factory.cause.task')}:\n\n${x.task}`,
       ]
         .filter(Boolean)
         .join('\n\n'),
       hint: `1 ${x.yes.label} · 2 ${x.no.label} · w ${t('factory.feed.own')}`,
       opts: { 1: () => a.run(send({ do: 'take' })), 2: () => a.run(send({ do: 'decline' })), w: own },
-    })
-  }
-  if (e.what === 'cause') {
-    const c = e.cause,
-      send = (x: Parameters<typeof answerCause>[3]) => answerCause(a.call, e.host, c, x).then(reload(a, e.host))
-    const own = () =>
-      a.setPop({
-        k: 'rename',
-        text: t('factory.feed.own'),
-        q: '',
-        save: (x) => send({ do: 'ask', text: x.trim() }).then(() => a.setPop(closeBoth)),
-      })
-    return pop([], {
-      text: c.question,
-      card: t(`factory.cause.form.${c.form}`),
-      doc: [
-        c.change,
-        [causeCount(c), causeSince(c)].filter(Boolean).join('. '),
-        c.fails
-          .map((f) => `- ${f.title}: ${f.what}${f.quote ? `\n  > ${f.quote.replace(/\s+/g, ' ')}` : ''}`)
-          .join('\n'),
-        `${t('factory.cause.task')}:`,
-        c.task,
-      ].join('\n\n'),
-      hint: `y ${t('factory.cause.make')} · n ${t('factory.cause.decline')} · a ${t('factory.feed.own')}`,
-      opts: { y: () => a.run(send({ do: 'make' })), n: () => a.run(send({ do: 'decline' })), a: own },
     })
   }
   pop([])

@@ -26,7 +26,6 @@ import {
   type AgentUsage,
   type FactoryItem,
   type HelperId,
-  type FactoryCause,
   type FactoryOffer,
   type FactFail,
   type ForemanDid,
@@ -70,7 +69,6 @@ import type { Settings } from '../settings/settings.ts'
 import { createActs } from './acts.ts'
 import { createAnswers } from './answers.ts'
 import { createBindings, type Bindings } from './bindings.ts'
-import { createCauses } from './causes.ts'
 import { createChats } from './chats.ts'
 import { createCut } from './cut.ts'
 import { createDid } from './did.ts'
@@ -86,7 +84,6 @@ import { createMerge } from './merge.ts'
 import { createMetrics } from './metrics.ts'
 import { createOffers } from './offers.ts'
 import { createOutage } from './outage.ts'
-import type { Failed } from './policy/causes.ts'
 import type { TicketWait } from './policy/foreman.ts'
 import { takenRow } from './policy/merge.ts'
 import { inRound, kindsFrom, type FactoryConfig, type Kinds } from './policy/policy.ts'
@@ -105,7 +102,6 @@ import {
   type Due,
   type ItemPatch,
   type ItemRow,
-  type CauseRow,
   type Out,
   type RunRow,
 } from './store/store.ts'
@@ -295,7 +291,6 @@ export type Ctx = Deps & {
   putOff(r: ItemRow, why: FactoryWhy): void
   sync(r: ItemRow, read: Deps['ticketOf']): Promise<void>
   fpKey(project: ProjectId): string
-  putMade(project: ProjectId, from: string, prompt: string, by: string): string
   // factory/writes.ts: a line chat's tracker writes, the write batch's go and its apply.
   applyBatch(r: ItemRow): Promise<void>
   goRows(r: ItemRow, picked: number[] | undefined): Promise<void>
@@ -341,18 +336,9 @@ export type Ctx = Deps & {
   // factory/similar.ts: the search of past tasks.
   similarOf(r: Pick<ItemRow, 'project' | 'key' | 'prompt'>): string
   indexEnd(r: ItemRow | RunRow, to: string, reason: string | null): void
-  // factory/causes.ts: why reviews fail, and the change proposed against a repeated cause.
-  causeOf(
-    r: ItemRow | RunRow,
-    what: string,
-    facts: { failed: Failed[]; notes: string },
-    stat: { dir?: string; args: string[] } | null,
-  ): Promise<void>
-  causeView(c: CauseRow): FactoryCause
   // factory/offers.ts: what the foreman proposes by itself.
   offersOpen(project: ProjectId | undefined): FactoryOffer[]
   offersLook(): Promise<void>
-  goFirst(project: ProjectId, key: string, reason?: string): boolean
   // factory/ladder.ts: what the line does by itself with a parked item.
   climb(r: ItemRow): void
   climbing(r: ItemRow): boolean
@@ -617,7 +603,6 @@ export function createFactory({
   const { api: cut, acts: cutActs, ...ct } = createCut(deps, mods)
   const mg = createMerge(deps, mods)
   const ls = createSimilar(deps)
-  const { api: causes, ...cs } = createCauses(deps, mods)
   const { api: offers, ...of } = createOffers(deps, mods)
   const { api: lineTalk, lineAsk } = createLineTalk(deps, mods)
   const { api: metrics, ...m } = createMetrics(deps, mods)
@@ -651,7 +636,6 @@ export function createFactory({
     ...ct,
     ...mg,
     ...ls,
-    ...cs,
     ...of,
     ...m,
     ...fm,
@@ -733,7 +717,6 @@ export function createFactory({
     ...journal,
     ...release,
     ...cut,
-    ...causes,
     ...offers,
     ...lineTalk,
     lineAsk,

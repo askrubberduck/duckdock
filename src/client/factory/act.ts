@@ -1,7 +1,6 @@
 import { t } from '../../i18n/index.ts'
 import {
   type FactoryAct,
-  type FactoryCause,
   type FactoryOffer,
   type FactoryItem,
   HostError,
@@ -63,19 +62,6 @@ export const orStale = <T>(
     for (const p of new Set([undefined, at.project])) void readFactory(call, host, p).catch(() => {})
     throw new HostError('stale', t('factory.stale', { key: at.key }))
   })
-// The human's answer to a repeated cause, on the text that they read.
-export const answerCause = (
-  call: Client['call'],
-  host: string,
-  c: Pick<FactoryCause, 'project' | 'id' | 'updatedAt' | 'name'>,
-  a: Pick<Params<'factory.cause'>, 'do' | 'text'>,
-) =>
-  orStale(
-    call,
-    host,
-    { project: c.project, key: c.name },
-    call(host, 'factory.cause', { project: c.project, id: c.id, at: c.updatedAt, ...a }),
-  )
 // The human's answer to the foreman's proposal, on the text that they read.
 export const answerOffer = (
   call: Client['call'],

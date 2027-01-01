@@ -1,12 +1,9 @@
 // `duckdock factory`: the factory line of one host (factory.* in protocol.ts). enqueue names a ticket: hostd reads it
 // (text, kind, criteria, blockers), the human having read it in the tracker.
-import { t } from '../../i18n/index.ts'
 import {
   AGENTS,
   type AgentKind,
   type FactoryAct,
-  type FactoryCause,
-  type FactoryCauseSeen,
   type FactoryItem,
   type FactoryLineView,
   type FactoryOffer,
@@ -27,7 +24,6 @@ import {
 import { HIDDEN } from '../../schema/settings.ts'
 import { termText } from '../board/board.ts'
 import { decisionLine } from './decisions.ts'
-import { causeCount, causeNow } from './foreman-feed.ts'
 import { offerText } from './offer.ts'
 
 const USAGE = `usage: duckdock factory [--host H] list [project]
@@ -44,8 +40,6 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] answer <project> <KEY-1> <text...>
        duckdock factory [--host H] decisions [project] [search...]
        duckdock factory [--host H] resume <project>
-       duckdock factory [--host H] causes <project>
-       duckdock factory [--host H] cause <project> <id> make|decline
        duckdock factory [--host H] offers <project>
        duckdock factory [--host H] offer <project> <id> take|decline|undo
        duckdock factory [--host H] report [project] [--days N]
@@ -157,34 +151,13 @@ export const lineNotes = (v: FactoryLineView) => ({
   ].map(clean),
 })
 
-// A repeated cause that waits for the human: its number, question and count, the change, the failures and the whole task.
-const causeText = (c: FactoryCause) =>
-  [
-    `${c.id}  ${c.question}  (${causeCount(c)})`,
-    `  ${t(`factory.cause.form.${c.form}`)}: ${c.change}`,
-    ...c.fails.map((f) => `  ${f.key}  ${f.what}`),
-    ...c.task.split('\n').map((x) => `  | ${x}`),
-  ]
-    .map(clean)
-    .join('\n')
-
 // A proposal of the foreman's that waits for the human: its number and question, why, what a yes does, what it rests on.
 const offerLines = (o: FactoryOffer) => {
   const x = offerText(o)
-  return [
-    `${o.id}  ${x.question}`,
-    `  ${x.lead}`,
-    `  ${x.yes.does}`,
-    ...x.quotes.map((q) => `  ${q.by}: ${q.text}`),
-    ...(x.task?.split('\n').map((y) => `  | ${y}`) ?? []),
-  ]
+  return [`${o.id}  ${x.question}`, `  ${x.lead}`, `  ${x.yes.does}`, ...x.quotes.map((q) => `  ${q.by}: ${q.text}`)]
     .map(clean)
     .join('\n')
 }
-
-// A cause that waits for nothing: its number, how it stands, its count and name.
-const seenText = (c: FactoryCauseSeen) =>
-  [`${c.id}`, causeNow(c).text, causeCount(c), c.item ?? '-', clean(c.name)].join('\t')
 
 export async function main(argv: string[]) {
   let host = 'local'
@@ -315,15 +288,6 @@ export async function main(argv: string[]) {
       ...(q.words.length && { query: q.words.join(' ') }),
     }))
       console.log(decisionLine(d))
-  } else if (cmd === 'causes' && !rest.length) {
-    for (const c of (await call('factory.list', { project: pid(project) })).causes) console.log(causeText(c))
-    for (const c of await call('factory.causes', { project: pid(project) }))
-      if (c.state !== 'asks') console.log(seenText(c))
-  } else if (cmd === 'cause' && rest.length === 2 && (rest[1] === 'make' || rest[1] === 'decline')) {
-    const c = (await call('factory.list', { project: pid(project) })).causes.find((x) => `${x.id}` === rest[0])
-    if (!c) throw new Error(`no cause ${rest[0]} waits for you in this project`)
-    const r = await call('factory.cause', { project: c.project, id: c.id, at: c.updatedAt, do: rest[1] })
-    if (r.key) console.log(r.key)
   } else if (cmd === 'offers' && !rest.length) {
     for (const o of (await call('factory.list', { project: pid(project) })).offers) console.log(offerLines(o))
   } else if (
@@ -334,8 +298,7 @@ export async function main(argv: string[]) {
     const id = pid(project),
       o = (await call('factory.list', { project: id })).offers.find((x) => `${x.id}` === rest[0])
     if (!o && rest[1] !== 'undo') throw new Error(`no proposal ${rest[0]} waits for you in this project`)
-    const r = await call('factory.offer', { project: id, id: Number(rest[0]), at: o?.updatedAt ?? 0, do: rest[1] })
-    if (r.key) console.log(r.key)
+    await call('factory.offer', { project: id, id: Number(rest[0]), at: o?.updatedAt ?? 0, do: rest[1] })
   } else if (cmd === 'resolve' && rest.length === 2 && RESOLVE[rest[1]!])
     await act(rest[0]!, { do: RESOLVE[rest[1]!]! })
   else fail()

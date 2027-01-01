@@ -71,7 +71,6 @@ test('each kind of need: the pips, the line, the board, the strip and the count 
           items,
           log: [],
           events: [],
-          causes: [],
           offers: [],
           providers: [],
           projects: { [p1]: lineProject({ config: {} }) },

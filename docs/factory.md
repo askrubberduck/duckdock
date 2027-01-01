@@ -138,15 +138,9 @@ The foreman can learn facts from your scripts. In the project's settings, on the
 characters of its output as data. A script that fails or takes more than 30 seconds gives nothing, and the foreman
 advises without it. The project's file cannot pick them.
 
-The foreman also proposes by itself, three times a day at most:
-
-- A rule for the agents of the project, if you asked them for the same thing three times, on two days or more. It goes
-  to **Agent rules** in the project's settings. Your new chats follow it, the factory's builders and reviewers do not.
-- A new task, if two tasks or more stopped for one reason.
-- A task to put first, if others wait for it.
-
-Nothing changes before your yes. A new proposal needs new messages or stops: those of an earlier one do
-not count again. `foreman.model = false` stops all of it.
+The foreman also proposes a rule for the agents of the project, if you asked them for the same thing three times, on two
+days or more. It goes to **Agent rules** in the project's settings. Your new chats follow it, the factory's builders and
+reviewers do not. Nothing changes before your yes. A new proposal needs new messages. `foreman.model = false` stops it.
 
 The foreman can bring its questions to your messenger. Open **About** on its page and turn on **Write to me
 in …**. A helper must have the messenger, with the approvals from it on. You answer with a button or in your own words.

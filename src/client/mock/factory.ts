@@ -71,10 +71,8 @@ import type {
   ActId,
   FactoryAct,
   FactoryWhy,
-  FactoryCause,
   FactoryLineTalk,
   FactoryOffer,
-  FactoryCauseSeen,
   FactoryCounted,
   FactoryDecision,
   FactoryEvent,
@@ -99,11 +97,6 @@ import type { Ctx, Deps, Handlers } from './index.ts'
 import { MOCK_ACCOUNTS, mockOut } from './seed.ts'
 import { mockListed, mockView } from './tickets.ts'
 
-// A cause as hostd's list has it, past its proposal.
-const seenOf = (
-  { id, project, name, fails, trail }: FactoryCause,
-  x: Pick<FactoryCauseSeen, 'state' | 'form' | 'landed'> & { item?: string },
-): FactoryCauseSeen => ({ id, project, name, fails, trail, item: null, ...x })
 const HUMAN = because('by', { by: HUMAN_BY })
 
 export function createFactory(cx: Deps, mods: () => Ctx) {
@@ -119,12 +112,10 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     fEvents: FactoryEvent[] = [],
     fHalted = new Map<ProjectId, FactoryHalt>(),
     fDecisions: FactoryDecision[] = [],
-    fCauses: FactoryCause[] = [],
     fOffers: FactoryOffer[] = [],
     fChat = new Map<string, FactoryLineTalk[]>(), // by host
     fDid: ForemanDid[] = [], // what the foreman did without the human
     fTaken: FactoryOffer[] = [], // the rules that the human took
-    fSeen: FactoryCauseSeen[] = [], // the causes that wait for no answer
     fTalk = new Map<string, Talk[]>() // by key
   // hostd's weekSpent (goesSince), roughly: what an agent, a chat or the tracker put in and left the gate this week
   const weekOf = (p: ProjectId) =>
@@ -200,30 +191,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       line: stepsIn(i),
     })
   }
-  // hostd's putMade: a task that the human said yes to, queued
-  const putMade = (project: ProjectId, prompt: string, from: string) => {
-    const key = fpNext()
-    fItems.push(
-      lineItem(project, key, 'queued', Date.now(), {
-        prompt,
-        source: 'agent',
-        spawnedFrom: from,
-        why: HUMAN,
-      }),
-    )
-    fLog.push({
-      project: project,
-      key,
-      run: 1,
-      ts: Date.now(),
-      from: 'proposed',
-      to: 'queued',
-      reason: whyText(HUMAN),
-      by: HUMAN_BY,
-    })
-    return key
-  }
-  seedFactory(fItems, fLog, fEvents, fDecisions, fCauses, fSeen, fTalk, fOffers, fDid)
+  seedFactory(fItems, fLog, fEvents, fDecisions, fTalk, fOffers, fDid)
 
   const talk = <K extends TalkSaid>(i: LineItem, kind: K, body: TalkBody<K>) =>
     fTalk.set(i.key, [...(fTalk.get(i.key) ?? []), { kind, run: i.run, ts: Date.now(), ...body } as Talk])
@@ -499,7 +467,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
               ? 'full'
               : 'empty',
         },
-        causes: fCauses.filter((c) => ids.includes(c.project)),
         offers: fOffers.filter((o) => ids.includes(o.project)),
         did: fDid
           .filter((d) => ids.includes(d.project))
@@ -1047,30 +1014,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       mockOut.splice(n, 1)
       return {}
     },
-    'factory.causes': (_, p) =>
-      [...fCauses.map((c) => seenOf(c, { state: 'asks', form: c.was, landed: c.landed })), ...fSeen].filter(
-        (c) => c.project === p.project,
-      ),
-    'factory.cause': (_, p) => {
-      const n = fCauses.findIndex((x) => x.id === p.id && x.project === p.project),
-        c = fCauses[n]
-      if (!c || c.updatedAt !== p.at) throw new HostError('stale', 'this proposal is answered or has changed')
-      if (p.do === 'ask') {
-        // hostd's model words it again; the demo has none and shows the human's words
-        if (!p.text?.trim()) throw new Error('say what to change')
-        fCauses[n] = { ...c, change: p.text.trim(), updatedAt: Math.max(Date.now(), c.updatedAt + 1) }
-        return {}
-      }
-      fCauses.splice(n, 1)
-      // a no leaves an earlier change as it stands
-      if (p.do === 'decline') {
-        fSeen.unshift(seenOf(c, { state: c.was ? 'landed' : 'declined', form: c.was, landed: c.landed }))
-        return {}
-      }
-      const key = putMade(c.project, c.task, c.fails.at(-1)!.key)
-      fSeen.unshift(seenOf(c, { state: 'going', form: c.was, landed: c.landed, item: key }))
-      return { key }
-    },
     'factory.chat': (host) => {
       const n = linesOf(host).length
       return { lines: fChat.get(host) ?? [], off: !n, spent: false, usd: 0.9, maxUsd: n * FOREMAN_USD }
@@ -1175,7 +1118,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           cx.call(host, 'settings.setLocal', { project: p.project, patch: { agentRules: xs.length ? xs : null } })
       if (p.do === 'undo') {
         const o = fTaken.find((x) => x.id === p.id && x.project === p.project)
-        if (o?.kind !== 'rule') throw new Error(`no taken rule ${p.id} in project ${p.project}`)
+        if (!o) throw new Error(`no taken rule ${p.id} in project ${p.project}`)
         fTaken.splice(fTaken.indexOf(o), 1)
         setRules(rules.filter((x) => x !== o.rule))
         return { did: 'undo' }
@@ -1188,17 +1131,14 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         const text = p.text?.trim(),
           updatedAt = Math.max(Date.now(), o.updatedAt + 1)
         if (!text) throw new Error('say what to change')
-        if (o.kind !== 'first')
-          fOffers[n] = o.kind === 'rule' ? { ...o, rule: text, updatedAt } : { ...o, why: text, updatedAt }
+        fOffers[n] = { ...o, rule: text, updatedAt }
         return { did: 'ask' }
       }
       fOffers.splice(n, 1)
       if (p.do === 'decline') return { did: 'decline' }
-      if (o.kind === 'rule') {
-        fTaken.push(o)
-        setRules([...rules, o.rule])
-      }
-      return { did: 'take', ...(o.kind === 'task' && { key: putMade(o.project, o.task, 'ENG-151') }) }
+      fTaken.push(o)
+      setRules([...rules, o.rule])
+      return { did: 'take' }
     },
   } satisfies Partial<Handlers>
   return {

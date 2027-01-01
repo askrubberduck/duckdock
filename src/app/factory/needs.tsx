@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// Factory's answer forms: one entry per repeated cause and waiting item, its body the
+// Factory's answer forms: one entry per proposal and waiting item, its body the
 // form the human answers it with (the YOU strip's and the ticket card's).
 import type { ReactNode } from 'react'
 
@@ -28,7 +28,6 @@ import {
   type WaitKind,
   type FactoryAct,
   type FactoryItem,
-  type FactoryCause,
   type FactoryOffer,
   type Session,
   type SessionId,
@@ -37,7 +36,6 @@ import type { WsClient } from '../app-types.ts'
 import { Dispute, DocCard, LineQuestion } from '../chat/cards.tsx'
 import { QuestionCard } from '../chat/chat-composer.tsx'
 import { disputeActs, holdActs, rework, reworkField, stepActs } from './answer.tsx'
-import { causeForm } from './cause.tsx'
 import { ForemanCard } from './foreman.tsx'
 import { offerForm, type TakenRule } from './offer.tsx'
 import { ItemVerdict, type FactoryProject } from './parts.tsx'
@@ -57,7 +55,6 @@ type NeedsModel = {
   drafts: Record<string, ItemDraft>
   going: string
   needs: { p: FactoryProject; i: FactoryItem; k: string; n: Shown }[] // n: its formNeed
-  causes: { p: FactoryProject; c: FactoryCause }[]
   offers: { p: FactoryProject; o: FactoryOffer }[]
 }
 type NeedsActions = {
@@ -71,7 +68,6 @@ type NeedsActions = {
   ask: (k: string, a: ReturnType<typeof dropAsk>) => void
   taken: (x: TakenRule) => void
   where: (p: FactoryProject) => string
-  openItem: (k: string) => (() => void) | undefined
 }
 
 // The need whose form is here: the first but those with a form of their own on the Factory screen (the gate's, the
@@ -81,25 +77,9 @@ export const formNeed = (i: FactoryItem): Shown | undefined =>
   waitOf(i, 'push') ?? needOf({ waits: i.waits.filter((w) => !OWN_FORM.includes(w.kind)) })
 
 export const inboxOf = (
-  { client, drafts, going, needs, causes, offers }: NeedsModel,
-  { openChat, act, send, sendNoted, resolve, chatOf, prim, ask, taken, where, openItem }: NeedsActions,
+  { client, drafts, going, needs, offers }: NeedsModel,
+  { openChat, act, send, sendNoted, resolve, chatOf, prim, ask, taken, where }: NeedsActions,
 ): NeedEntry[] => [
-  ...causes.map(({ p, c }) => ({
-    k: `${p.host}/${c.project}/cause/${c.id}`,
-    key: c.name,
-    where: where(p),
-    attr: { 'data-need': `cause/${c.id}` },
-    why: c.question,
-    body: () =>
-      causeForm({
-        client,
-        host: p.host,
-        c,
-        act: (q) => act(p.host, q),
-        prim,
-        open: (key) => openItem(`${p.host}/${p.id}/${key}`),
-      }),
-  })),
   ...offers.map(({ p, o }) => ({
     k: `${p.host}/${o.project}/offer/${o.id}`,
     key: t('factory.offer.name'),

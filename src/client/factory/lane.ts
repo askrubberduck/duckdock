@@ -113,8 +113,8 @@ export const pipText = (i: FactoryItem) =>
 // The facts waiting on the human: M1 (no review passed), M5, M6 (their accept), R5 (their sign-off).
 const HUMAN_FACTS: readonly string[] = ['M1', 'M5', 'M6', 'R5']
 // What needs you on a host, each thing once: the app's badge, serve's push, the open Factory, its YOU strip and the
-// TUI's board read this one list (the human's, 2026-11-22, 2026-11-23 and 2026-12-19). Proposed
-// causes, the foreman's own proposals, items the human owes (needsHuman), a project's release to sign off, its chats waiting for an approval, and a
+// TUI's board read this one list (the human's, 2026-11-22, 2026-11-23 and 2026-12-19). The
+// foreman's own proposals, items the human owes (needsHuman), a project's release to sign off, its chats waiting for an approval, and a
 // project whose settings do not read once (settingsError). A waiting item's own chats are that item's one entry.
 export function owedOf<R extends FactoryCounted, S extends Pick<Session, 'id' | 'status'>>(
   r: R,
@@ -129,7 +129,6 @@ export function owedOf<R extends FactoryCounted, S extends Pick<Session, 'id' | 
   return {
     items,
     signoffs: ids((p) => p.signoff),
-    causes: r.causes as R['causes'],
     offers: r.offers as R['offers'],
     chats: sessions.filter((s) => s.status === 'needs-approval' && !theirs.has(s.id)),
     settings: ids((p) => p.settingsError !== undefined),

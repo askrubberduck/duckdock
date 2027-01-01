@@ -237,13 +237,6 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       return alreadyOf(r) ? mods().doneAlready(r) : mods().onward(r, v)
     }
     const { failed, what } = o
-    // its causes, from the item as it failed
-    void mods().causeOf(
-      { ...r },
-      whyText(what),
-      { failed, notes: v.notes },
-      isDoc(r) ? null : { dir: db.workspace(r.workspace!)?.dir, args: ['diff', '--shortstat', `${r.base}...${v.sha}`] },
-    )
     // The cap over every builder: past it each failed round is the human's, so a rework gives one more.
     const n = failedRounds(store.verdictsAfter(r, askedAt(r)))
     if (n >= FACTORY_LOOP.rounds) return hold(r, because('rounds', { n, ids: failed.map((x) => x.id).join(', ') }))

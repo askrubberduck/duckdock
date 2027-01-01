@@ -15,7 +15,6 @@ import {
   type FactoryDecision,
   type FactoryItem,
   type FactoryKind,
-  type FactoryCause,
   type EndId,
   type Phase,
   type Place,
@@ -259,27 +258,11 @@ export type SpecRow = {
   usd: number
   ts: number
 }
-export type CauseRow = {
-  id: number
-  project: ProjectId
-  name: string
-  state: 'open' | 'proposed'
-  form: FactoryCause['form'] | null
-  question: string | null
-  change: string | null
-  task: string | null
-  item: string | null
-  was: FactoryCause['form'] | null
-  landed: number | null
-  since: number
-  ts: number
-  updated_at: number
-}
 export type OfferRow = {
   id: number
   project: ProjectId
   body: string
-  state: 'open' | 'taken' | 'declined' | 'gone'
+  state: 'open' | 'taken' | 'declined'
   usd: number
   ts: number
   updated_at: number
@@ -292,16 +275,6 @@ export type LineTalkRow = {
   say: string
   state: 'asked' | 'ready' | 'failed'
   body: string | null
-  ts: number
-}
-export type FailureRow = {
-  cause: number
-  project: ProjectId
-  key: string
-  run: number
-  title: string
-  what: string
-  quote: string
   ts: number
 }
 export type TicketRow = {

@@ -1,14 +1,11 @@
 // A ticket's kind (factory/factory.ts kindsOf, result, accept, routeOf, causeOf): a document kind's path, the route's pick of
 // a builder model, and the causes of failed runs. Scripted agents, a fake gh, Linear's HTTP as recorded.
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from 'bun:test'
-import { writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 
 import * as claude from '../../adapters/claude-oneshot.ts'
 import { askForeman, sendTold } from '../../client/factory/act.ts'
 import { foremanOf } from '../../client/factory/foreman.ts'
 import type { Client } from '../../client/types.ts'
-import { git } from '../../node/git.ts'
 import { limits } from '../../node/limits.ts'
 import {
   because,
@@ -26,7 +23,6 @@ import {
   needOf,
   waitOf,
   type FactoryItem,
-  type FactoryCauseSeen,
   type FactoryMetrics,
   type FactoryRoute,
   originKey,
@@ -50,14 +46,12 @@ import {
   polls,
   cleanup,
   client,
-  commit,
   fakeFetch,
   fakeGh,
   ids,
   line,
   linearMove,
   moveRig,
-  type Reviewer,
   start,
   tracker,
   until,
@@ -67,7 +61,7 @@ import {
 import { createFactoryStore } from './store/store.ts'
 
 afterEach(cleanup)
-const { ghCalls, ghReset, prIs } = fakeGh()
+const { ghCalls, ghReset } = fakeGh()
 
 // Task kinds (factory/factory.ts result, accept, the gate's research): a document kind's done is its builder's factory_result,
 // reviewed, then accepted or rejected by the human; never a PR. Scripted agents (held: the test ends each turn), a
@@ -674,23 +668,21 @@ describe('the route', () => {
   }, 30_000)
 })
 
-// Why reviews fail, and the search of past tasks (factory/causes.ts, factory/similar.ts): the
-// foreman's model (claude here, its oneShot faked: no real model) names each failure's cause; a repeated one becomes the
-// human's to answer. Scripted agents.
-describe('causes', () => {
+// The foreman's reading, its talk and proposals, and the search of past tasks (factory/similar.ts). The foreman's model is
+// claude here, its oneShot faked: no real model. Scripted agents.
+describe('the foreman and the past tasks', () => {
   type Line = Awaited<ReturnType<typeof line>>
   const GATE = { agent: 'claude', model: 'sonnet' } as const // the foreman's model
-  // the causes alone: it advises on nothing
-  const CAUSES = {
+  // it advises on nothing
+  const FOREMAN = {
     model: GATE,
     levels: { gate: 'human', question: 'human', dispute: 'human', review: 'human', hold: 'human' },
   } as const
   const SECRET = 'tok-s3cr3t-9931'
   const PROMPT = 'ENG-1: fix the login redirect\n\n## Acceptance criteria\n- the login works\n- a test covers it'
 
-  // The model: says() is its answer on a cause; each call's options kept (text: what it was asked).
-  let says: (asked: string) => string = () => '',
-    advises: () => string = () => '', // the foreman's answer
+  // The model's answers; each advice's call kept in bodies (text: what it was asked).
+  let advises: () => string = () => '', // the foreman's answer
     reads: (asked: string) => object = () => ({ kind: 'code', criteria: [], do: 'start' }), // what it makes of a ticket
     tickets: string[] = [], // the tickets that it read
     keeps: (asked: string) => object = () => ({ keep: false }), // whether the human's words are for its memory
@@ -710,14 +702,14 @@ describe('causes', () => {
           if (o.system.includes('spare the human work')) return { text: JSON.stringify(offers(o.text)), usd: 0.01 }
           if (o.system.includes('asks you about the work')) return { text: chats(o.text), usd: 0.02 }
           bodies.push(o)
-          return o.system.includes('foreman') ? { text: advises(), usd: 0.003 } : { text: says(o.text), usd: 0 }
+          return { text: advises(), usd: 0.003 }
         },
       })),
   )
   afterEach(
     () =>
       void (
-        (says = advises = () => ''),
+        (advises = () => ''),
         (bodies = []),
         (tickets = []),
         (reads = () => ({ kind: 'code', criteria: [], do: 'start' })),
@@ -728,92 +720,10 @@ describe('causes', () => {
   )
   afterAll(() => void mock.module('../../adapters/claude-oneshot.ts', () => real)) // the worker's next file gets the real one
 
-  // The reviewer's latest brief answered, fail failing, and its turn ended.
-  const verdict = async (l: Line, i: Reviewer, fail: string, evidence: string) => {
-    await l.c.call('factory.verdict', {
-      token: i.token,
-      criteria: ids(i.sends.at(-1)!).map((id) => ({
-        id,
-        pass: id !== fail,
-        evidence: id === fail ? evidence : `checked ${id}`,
-      })),
-      notes: '',
-    })
-    i.emits.at(-1)!({ type: 'turn_complete', costUsd: 0 })
-  }
-  const seen = async (l: Line) =>
-    (await l.c.call<FactoryCauseSeen[]>('factory.causes', { project: l.p.id })).map((c) => [
-      c.state,
-      c.item,
-      c.fails.length,
-    ])
-  const NAME = 'The login test is not run'
-  // One cause for each failure, known once it was named; the change against it.
-  const causeSays =
-    (what: string, name = NAME) =>
-    (asked: string) =>
-      asked.includes('Propose one change')
-        ? JSON.stringify({
-            form: 'check',
-            question: 'Builders skip the login test. Add a check?',
-            change: `The check runs the login test. ${what}`,
-            title: 'Run the login test in the check',
-            task: `Add the login test to the check command. ${what}`,
-            criteria: ['A broken login fails the check.'],
-          })
-        : JSON.stringify({ causes: [{ id: asked.includes(`1: ${name}`) ? 1 : null, name, criterion: 'c1', what }] })
-  const failures = (l: Line) =>
-    openDb(l.home).raw.query('SELECT key, title, what, quote FROM factory_failures').all() as Record<string, string>[]
-  const failure = (l: Line) => until(() => failures(l)[0] ?? null, 10_000, 'the failure kept with its cause')
   // The builder's first message of the item whose task contains text.
   const first = (l: Line, text: string) =>
     until(() => l.a.sends.find((s) => s.includes(text)) ?? null, 10_000, `the first message of "${text}"`)
-  // Two rounds of fail through the reviewer chat, the same criterion (commit: the builder commits each time it is told).
-  async function failing(factory: object, prompt = PROMPT) {
-    const l = await line('commit', { ...seats(1), retries: 2, swaps: 0, ...factory })
-    await l.c.call('secret.set', { name: 'API_TOKEN', value: SECRET })
-    await l.enqueueText('ENG-1', prompt)
-    const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0]! : null), 10_000, "the reviewer's brief")
-    await verdict(l, i, 'c1', `the redirect test fails, token ${SECRET}`)
-    return { ...l, i }
-  }
-
-  test('1: two tasks fail their review for one cause: the human gets one proposal, and their yes puts its task on the line as they read it', async () => {
-    expect([isAgentMethod('factory.cause'), isAgentMethod('factory.causes')]).toEqual([false, false]) // the human's alone
-    says = causeSays(`The builder skipped it (${SECRET}).`)
-    const l = await failing({ foreman: CAUSES, retries: 0, wip: 3 }) // each fail ends in a PR: no builder at work as the test ends
-    expect(await failure(l)).toMatchObject({ key: 'ENG-1', quote: expect.stringContaining('the redirect test fails') })
-    expect([(await l.list()).causes, await seen(l)]).toEqual([[], []]) // one task is no habit
-    for (const x of ['c1 the login works: the redirect test fails', '<data>', 'diffstat: 1 file changed'])
-      expect(bodies[0]!.text).toContain(x)
-    await l.enqueueText('ENG-2', PROMPT.replace('ENG-1: fix the login redirect', 'ENG-2: fix the logout'))
-    const i = await until(() => (l.a.revs[1]?.sends.length ? l.a.revs[1]! : null), 10_000, "ENG-2's brief")
-    await verdict(l, i, 'c1', `the logout test fails, token ${SECRET}`)
-    const c = await until(async () => (await l.list()).causes[0] ?? null, 10_000, 'the proposal')
-    expect(c).toMatchObject({
-      name: NAME,
-      form: 'check',
-      was: null,
-      trail: { before: ['cause', 'cause'], after: null },
-    })
-    expect(c.fails.map((f) => `${f.key} ${f.title}`)).toEqual(['ENG-1 fix the login redirect', 'ENG-2 fix the logout'])
-    expect(JSON.stringify([c, bodies.map((b) => b.text), failures(l)])).not.toContain(SECRET)
-    expect(await seen(l)).toEqual([['asks', null, 2]])
-    // the yes is on the text that they read; the line halted, so the task stays where the yes put it
-    await l.c.call('factory.halt', { project: l.p.id, on: true })
-    const answer = (at: number) => l.c.call('factory.cause', { project: l.p.id, id: c.id, at, do: 'make' })
-    const old = await answer(c.updatedAt - 1).catch((e: Error) => e)
-    expect(isKind(old, 'stale')).toBe(true)
-    const { key } = await answer(c.updatedAt)
-    expect(await l.item(key!)).toMatchObject({ state: 'queued', kind: 'code', prompt: c.task, spawnedFrom: 'ENG-2' })
-    expect((await l.list()).causes).toEqual([])
-    expect(await seen(l)).toEqual([['going', key, 2]])
-    expect((await l.list()).projects[l.p.id]!.failedAt).toBe(c.fails.at(-1)!.ts)
-    const again = await answer(c.updatedAt).catch((e: Error) => e)
-    expect(isKind(again, 'stale')).toBe(true) // a second press makes no second task
-  }, 30_000)
-
-  test('the foreman proposes by itself: what the human keeps asking becomes a rule of the chats on their yes alone, and goes with their undo; a task that others wait for goes first', async () => {
+  test('the foreman proposes by itself: what the human keeps asking becomes a rule of the chats on their yes alone, and goes with their undo', async () => {
     expect(isAgentMethod('factory.offer')).toBe(false)
     const tick = limits.offersTickMs
     limits.offersTickMs = 50
@@ -828,24 +738,15 @@ describe('causes', () => {
       openDb(l.home).raw.run(
         "UPDATE events SET ts = ts - 86400000 WHERE type = 'user' AND json_extract(payload, '$.text') = 'merge on green'",
       )
-      // ENG-1 is built; ENG-3 holds two others and stands behind ENG-2
-      for (const k of ['ENG-1', 'ENG-2', 'ENG-3']) await l.enqueue(k, `Do ${k}.`)
-      for (const k of ['ENG-4', 'ENG-5']) await l.enqueue(k, `Do ${k}.`, { blockedBy: ['ENG-3'] })
       const RULE = 'The agents of the project merge their PRs when the CI is green.'
       let asked = ''
       offers = (text) => {
-        if (!text.includes('Short messages')) return { offer: null }
         asked = text
         return { offer: { question: 'Merge on green without you?', rule: RULE, messages: [1, 2, 3] } }
       }
-      await l.c.call('settings.setLocal', { project: l.p.id, patch: { factory: { foreman: CAUSES } } })
-      const [first, rule] = await until(
-        async () => ((x) => (x.length === 2 ? x : null))((await l.list()).offers),
-        10_000,
-        'two proposals',
-      )
-      expect(first).toMatchObject({ kind: 'first', key: 'ENG-3', waits: 2, place: 2 })
-      expect(rule).toMatchObject({ kind: 'rule', rule: RULE, quotes: [{ text: 'merge on green' }, {}, {}] })
+      await l.c.call('settings.setLocal', { project: l.p.id, patch: { factory: { foreman: FOREMAN } } })
+      const rule = await until(async () => (await l.list()).offers[0] ?? null, 10_000, 'the proposal')
+      expect(rule).toMatchObject({ rule: RULE, quotes: [{ text: 'merge on green' }, {}, {}] })
       expect(asked + JSON.stringify(rule)).not.toContain(SECRET)
       const rules = async () =>
           (await l.c.call<SettingsView>('settings.get', { project: l.p.id })).effective.agentRules ?? [],
@@ -859,9 +760,6 @@ describe('causes', () => {
       await until(() => starts.some((x) => x.instructions?.includes(RULE)), 10_000, 'a new chat with the rule')
       await answer(rule!, 'undo')
       expect(await rules()).toEqual([])
-      await answer(first!, 'take')
-      const queue = (await l.list()).items.filter((i) => i.state === 'queued').sort((a, b) => a.rank - b.rank)
-      expect(queue[0]!.key).toBe('ENG-3')
       expect((await l.list()).offers).toEqual([])
     } finally {
       limits.offersTickMs = tick
@@ -871,7 +769,7 @@ describe('causes', () => {
   test('the talk about the line: an answer from the records, an order that hostd does, one that it keeps on a yes alone; no answer is asked again', async () => {
     for (const m of ['factory.chat', 'factory.chat_ask', 'factory.chat_do', 'factory.chat_facts'] as const)
       expect(isAgentMethod(m)).toBe(false)
-    const l = await line('held', { foreman: CAUSES })
+    const l = await line('held', { foreman: FOREMAN })
     await l.c.call('secret.set', { name: 'API_TOKEN', value: SECRET })
     for (const k of ['ENG-1', 'ENG-2', 'ENG-3', 'ENG-4']) await l.enqueue(k, `Do ${k}.`)
     const talk = () => l.c.call<Result<'factory.chat'>>('factory.chat', {}),
@@ -923,7 +821,7 @@ describe('causes', () => {
     expect((await l.item('ENG-1')).state).toBe('hold')
     // one foreman of two projects, called in a chat of the second: the task of its own project moves, never its namesake
     const { id: project } = await l.c.call<Project>('project.add', { path: (await moveRig()).src })
-    await l.c.call('settings.setLocal', { project, patch: { factory: { on: true, foreman: CAUSES } } })
+    await l.c.call('settings.setLocal', { project, patch: { factory: { on: true, foreman: FOREMAN } } })
     for (const key of ['ENG-1', 'ENG-2', 'ENG-3']) await l.c.call('factory.enqueue', { project, key })
     const w = await l.c.call<Workspace>('workspace.create', { project, mode: 'worktree' }),
       { id: session } = await l.c.call<Session>('session.create', { workspace: w.id, agent: 'claude' }),
@@ -964,7 +862,7 @@ describe('causes', () => {
           ? { do: 'aside', why: 'The same work.', same: 'eng-1' }
           : { do: 'start' }),
     })
-    const l = await line('held', { foreman: CAUSES, intake: { status: 'Todo' }, wip: 2 })
+    const l = await line('held', { foreman: FOREMAN, intake: { status: 'Todo' }, wip: 2 })
     await l.c.call('secret.set', { name: 'API_TOKEN', value: SECRET })
     const none = { kind: null, criteria: null },
       off = (key: string) =>
@@ -1039,7 +937,7 @@ describe('causes', () => {
       criteria: ['it exports'],
       ...(x.includes('The settings screen') ? { do: 'start' } : { do: 'ask', question: 'Which screen?', answers: [] }),
     })
-    const l = await line('held', { foreman: CAUSES, intake: { status: 'Todo' } })
+    const l = await line('held', { foreman: FOREMAN, intake: { status: 'Todo' } })
     await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' }) // its status comments are writes
     l.tk.put('ENG-1', 'Unclear.')
     await l.reach('ENG-1', 'proposed')
@@ -1154,33 +1052,6 @@ describe('causes', () => {
     expect(asked()).toHaveLength(3)
   }, 30_000)
 
-  // A held item through to merged: its builder's one turn commits with msg.
-  async function merged(l: Line, key: string, msg: string) {
-    await l.enqueue(key, 'x', { title: `change ${key}` })
-    await first(l, `${key}: change ${key}`)
-    const n = l.a.sends.findIndex((s) => s.includes(`${key}: change`)),
-      it = await l.item(key)
-    const dir = (await l.c.call<Session[]>('session.list')).find((s) => s.workspace.id === it.workspace)!.workspace.dir
-    writeFileSync(join(dir, `${key}.txt`), 'x\n')
-    await git(dir, ['add', '.'])
-    await commit(dir, msg)
-    ;(await until(() => l.a.emits[n] ?? null, 10_000, `${key}'s turn`))({ type: 'turn_complete' })
-    await l.reach(key, 'pr')
-    prIs({ state: 'MERGED', mergeCommit: { oid: key.slice(-1).repeat(40).replace(/\D/g, 'a') }, baseRefName: 'main' })
-    await l.reach(key, 'window')
-    prIs(null)
-  }
-  test('2: an escape has its cause, and two of them make a proposal', async () => {
-    says = (asked) => causeSays('It broke logins.')(asked).replace('"c1"', '"escaped"')
-    const l = await line('held', { foreman: CAUSES })
-    await merged(l, 'ENG-2', 'fix 2')
-    await act(l.c, l.p.id, 'ENG-2', { do: 'escape', reason: 'broke logins' })
-    expect(await failure(l)).toMatchObject({ key: 'ENG-2', quote: 'escaped: broke logins' })
-    await merged(l, 'ENG-3', 'fix 3')
-    await act(l.c, l.p.id, 'ENG-3', { do: 'escape', reason: 'broke logins again' })
-    await until(async () => (await l.list()).causes[0] ?? null, 10_000, 'the proposal of the second escape')
-  }, 40_000)
-
   test("3: the builder's first message has up to 3 similar past tasks of the project with how and why they ended, never its own; none alike, no block", async () => {
     const l = await line('commit')
     const drop = async (key: string, prompt: string) => {
@@ -1215,23 +1086,18 @@ describe('causes', () => {
     await l.reach('ENG-9', 'pr') // its builder's commit done before the repo goes
   }, 40_000)
 
-  test("7: a secret on a cut's edge leaves no part of it: in the model's words on a cause, the task's title it is given, a similar past task's title", async () => {
-    says = causeSays(`Skipped it. ${'y'.repeat(182)} ${SECRET}`) // the secret from character 195: the cut at 200 halves it
+  test("7: a secret on a cut's edge leaves no part of it in a similar past task's title", async () => {
     const title = `ENG-1: fix the login redirect ${'z'.repeat(24)} ${SECRET}` // from character 55: a title's cut at 60 halves it
-    const l = await failing(
-      { foreman: CAUSES, retries: 0, wip: 2 },
-      `${title}\n\n## Acceptance criteria\n- the login works`,
-    )
-    expect(JSON.stringify(await failure(l))).not.toContain('tok-')
-    expect(bodies[0]!.text).toContain('fix the login redirect zzz')
-    expect(bodies[0]!.text).not.toContain('tok-')
+    const l = await line('commit')
+    await l.c.call('secret.set', { name: 'API_TOKEN', value: SECRET })
+    await l.enqueueText('ENG-1', title)
     await l.reach('ENG-1', 'pr')
     await act(l.c, l.p.id, 'ENG-1', { do: 'drop' })
     await l.enqueue('ENG-3', 'x', { title: 'fix the login redirect again' })
     const m = await first(l, 'ENG-3: fix the login redirect again')
     expect(m).toContain('- ENG-1 (ENG-1: fix the login redirect zzz')
     expect(m.slice(m.indexOf('similar past tasks'))).not.toContain('tok-')
-    await l.reach('ENG-3', 'review') // its builder's commit done before the repo goes
+    await l.reach('ENG-3', 'pr') // its builder's commit done before the repo goes
   }, 40_000)
 
   test("8: a past task is found by its journal's reasons and by its failed review's evidence and notes", async () => {
@@ -1272,10 +1138,9 @@ describe('causes', () => {
     }
   }, 40_000)
 
-  test("10: a secret rotated while the reviewer runs: its old value, in the evidence or the model's answer, is redacted with the chat's own secrets (the cause, its request, the search)", async () => {
+  test("10: a secret rotated while the reviewer runs: its old value in the evidence is redacted in the search with the chat's own secrets", async () => {
     const OLD = 'old-r0tated-7713'
-    says = causeSays(`The builder printed ${OLD} in a test.`)
-    const l = await line('commit', { ...seats(1), retries: 0, swaps: 0, foreman: CAUSES })
+    const l = await line('commit', { ...seats(1), retries: 0, swaps: 0 })
     await l.c.call('settings.setLocal', { project: l.p.id, patch: { env: { API_TOKEN: '${secret:API_TOKEN}' } } })
     await l.c.call('secret.set', { name: 'API_TOKEN', value: OLD })
     await l.enqueueText('ENG-1', PROMPT)
@@ -1291,11 +1156,6 @@ describe('causes', () => {
       notes: `saw ${OLD}`,
     })
     i.emits[0]!({ type: 'turn_complete' })
-    const kept = JSON.stringify(await failure(l))
-    expect(kept).toContain('The builder printed ')
-    expect(kept).not.toContain(OLD)
-    expect(bodies[0]!.text).toContain('the test printed ')
-    expect(bodies[0]!.text).not.toContain(OLD)
     await l.reach('ENG-1', 'pr')
     await act(l.c, l.p.id, 'ENG-1', { do: 'drop' })
     const row = openDb(l.home).raw.query('SELECT why, more FROM factory_search').get() as { why: string; more: string }

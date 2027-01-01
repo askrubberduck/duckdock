@@ -178,8 +178,7 @@ export type FactoryNext = { project: ProjectId; key: string } | 'full' | 'empty'
 // absent: not set up. settingsError: why its settings do not read (a broken trusted file). held: its wip places held now. week: the spent of its runs that went on without the human in the last 7
 // days (the week cap's). mergeQueue: with a [factory.merge] rule, its pr keys in
 // merge order (mergeQueueOf). signoff: the release candidate's sha waiting for the
-// human's factory.release_signoff (R5). releases: with a [factory.release] rule. failedAt: when its last failure
-// got its cause: factory.causes changed then, which no item shows. foreman: with a config, whether its foreman has a
+// human's factory.release_signoff (R5). releases: with a [factory.release] rule. foreman: with a config, whether its foreman has a
 // model (factory.chat).
 export interface LineProject {
   config?: FactorySettings
@@ -191,7 +190,6 @@ export interface LineProject {
   signoff?: string
   foreman?: boolean
   releases?: FactoryReleases
-  failedAt?: number
 }
 
 // A project's line as its settings make it (factory.line). on: the factory is set up here. file: its settings file sets

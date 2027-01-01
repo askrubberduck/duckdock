@@ -8,6 +8,7 @@ import {
   FOREMAN_USD,
   type FactoryLineTalk,
   HostError,
+  HUMAN_BY,
   isOffLine,
   needOf,
   type ForemanFacts,
@@ -16,6 +17,7 @@ import {
   type Params,
   placeOf,
   type ProjectId,
+  rerank,
   type Result,
   type SessionId,
   shelved,
@@ -24,7 +26,6 @@ import {
   waitOf,
 } from '../../protocol.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { headOf } from './policy/causes.ts'
 import { foremanModel } from './policy/foreman.ts'
 import {
   inTurn,
@@ -36,6 +37,7 @@ import {
   talkSays,
   waitsSay,
 } from './policy/talk.ts'
+import { headOf } from './policy/text.ts'
 import { keysOf, type LineTalkRow } from './store/store.ts'
 
 const LANDED = 20,
@@ -46,7 +48,7 @@ const NONE: Body = { acts: [], order: null, did: null, saw: [] }
 const bodyOf = (x: LineTalkRow): Body => (x.body ? (JSON.parse(x.body) as Body) : NONE) // this file's own
 
 export function createLineTalk(cx: Deps, mods: () => Ctx) {
-  const { config, db, get, halted, memory, sessions, settings, store } = cx
+  const { config, db, get, halted, logHere, memory, must, raw, sessions, settings, store } = cx
   let flying: number | undefined // the question under way
 
   const lineIds = () =>
@@ -104,6 +106,17 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
     })
   }
 
+  // Puts a queued task at the head of its queue; false: it is not queued now.
+  const goFirst = (project: ProjectId, key: string): boolean => {
+    const queue = store.queueOf(project),
+      ranks = queue.some((y) => y.key === key) ? rerank(queue, key, queue[0]!.key) : null
+    if (!ranks) return false
+    raw.transaction(() => {
+      for (const y of ranks) store.setRank(project, y.key, y.rank)
+      logHere(must(project, key), 'first in the queue: you told the foreman', { by: HUMAN_BY })
+    })()
+    return true
+  }
   // The task as it stands: what a step on it was offered for.
   const seenOf = (r: { run: number; ver: number }) => `${r.run}.${r.ver}`
   // The human's step on a task, by their button; first by their word too. seen: the task as they read it; one that
@@ -111,7 +124,7 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
   async function take(project: ProjectId, key: string, what: TalkDo, seen?: string) {
     const no = () => new HostError('stale', `${key} is not open to it now`)
     if (what === 'first') {
-      if (!mods().goFirst(project, key)) throw no()
+      if (!goFirst(project, key)) throw no()
       return
     }
     const r = get(project, key),
@@ -153,10 +166,9 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
       .notes.filter((x) => noteHolds(x, now))
       .map((x) => x.text),
     offers: [
-      ...store.causesProposed(id).map((x) => mods().causeView(x).question),
       ...mods()
         .offersOpen(id)
-        .map((o) => (o.kind === 'first' ? `Put "${o.title}" first in the queue?` : o.question)),
+        .map((o) => o.question),
     ],
   })
 
@@ -213,7 +225,7 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
     if (!x) return null
     const { first, say, ...rest } = x
     // the human's order, on the queue as it is now: hostd says how it went, the model never
-    const done = !!first && mods().goFirst(first.project, first.key),
+    const done = !!first && goFirst(first.project, first.key),
       did = first && { project: first.project, key: first.key, title: first.title, done }
     store.setLineTalk(id, { state: 'ready', say, body: JSON.stringify({ ...rest, did, saw: ids } satisfies Body) })
     return { say, did }

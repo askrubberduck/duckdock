@@ -5,10 +5,8 @@ import type { FactoryRoom } from '../factory/hub.ts'
 import type {
   FactoryCounted,
   FactoryItem,
-  FactoryCause,
   FactoryLineTalk,
   FactoryOffer,
-  FactoryCauseSeen,
   FactoryLog,
   FactoryMetrics,
   FactoryReady,
@@ -66,8 +64,8 @@ export interface FactoryMethods {
   // now, with kind busy (the hub asks again). Only the hub's connection, with its epoch (hub.join).
   'factory.release': FactoryItem
   // projects: each of the host's projects, its line's facts (LineProject). host: wip, its cap over all its projects
-  // (null none), and next, its next start (FactoryNext). events: the last 200 (FactoryEvent), oldest first. causes: those
-  // proposed (the human's to answer). offers: the foreman's own proposals that wait for the human. providers: the host's out ones. A fact of one project goes into LineProject, one
+  // (null none), and next, its next start (FactoryNext). events: the last 200 (FactoryEvent), oldest first. offers:
+  // the foreman's own proposals that wait for the human. providers: the host's out ones. A fact of one project goes into LineProject, one
   // of the host into host: the factory notification (hostd/server/server.ts factorySeen) then sees it.
   'factory.list': {
     items: FactoryItem[]
@@ -75,7 +73,6 @@ export interface FactoryMethods {
     host: { wip: number | null; next: FactoryNext }
     log: FactoryLog[]
     events: FactoryEvent[]
-    causes: FactoryCause[]
     offers: FactoryOffer[]
     did: ForemanDid[]
     providers: ProviderOut[]
@@ -170,18 +167,12 @@ export interface FactoryMethods {
   'factory.decisions': FactoryDecision[]
   // The human brings an out provider back (ProviderOut.key) at once: its waiting items carry on.
   'factory.providerResume': {}
-  // The project's repeated causes (FactoryCauseSeen), the last to fail first.
-  'factory.causes': FactoryCauseSeen[]
-  // The human's answer to a proposed cause (FactoryCause), on the text that they read (at: its updatedAt; changed since:
-  // kind stale). make: its task goes on the line, key; decline: asked again once two more tasks fail for it; ask: worded
-  // again by the human's words (text). Never an agent's.
-  'factory.cause': { key?: string }
   // The human's answer to the foreman's proposal (FactoryOffer), on the text that they read (at: its updatedAt; changed
-  // since: kind stale). take: the task goes on the line (key), the rule into the project's local settings, or the
-  // queued task to the head; decline: never proposed again; ask: the human's words (text), which the foreman's model
+  // since: kind stale). take: the rule goes into the project's local
+  // settings; decline: never proposed again; ask: the human's words (text), which the foreman's model
   // reads as one of these or words the proposal again by them; undo: a taken rule goes. did: which of them it was.
   // Never an agent's.
-  'factory.offer': { key?: string; did: 'take' | 'decline' | 'ask' | 'undo' }
+  'factory.offer': { did: 'take' | 'decline' | 'ask' | 'undo' }
   // The human's one talk with the foreman about every line of the host, oldest first. off: it has no model in any project;
   // spent: its dollars of the day (usd of maxUsd, of all the projects) are used.
   'factory.chat': { lines: FactoryLineTalk[]; off: boolean; spent: boolean; usd: number; maxUsd: number }

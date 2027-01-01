@@ -165,7 +165,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       .call(system, text, [])
       .catch(() => null)
     if (!out || cx.down) return null
-    store.putCauseUsd(project, out.usd, Date.now())
+    store.putForemanUsd(project, out.usd, Date.now())
     return out
   }
   // No answer: the human's word leaves the advice that they asked about as it was.

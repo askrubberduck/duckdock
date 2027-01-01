@@ -21,8 +21,8 @@ import {
 import { foremanAnswer, foremanKeeps, foremanRole, foremanSpec } from '../../../schema/external/foreman.ts'
 import { acceptanceOf, kindOfBody } from '../../../trackers/shared.ts'
 import { type RuledRow, type SpecRow } from '../store/store.ts'
-import { endOfDay, line, parsed } from './causes.ts'
 import { cut, data, withCriteria, type Kinds } from './policy.ts'
+import { endOfDay, line, parsed } from './text.ts'
 
 // The foreman's case and its answer checked (factory/foreman.ts). No I/O.
 

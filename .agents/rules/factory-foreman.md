@@ -1,8 +1,8 @@
 ---
 paths:
-  - "src/hostd/factory/{acts,answers,causes,did,engine,foreman,gate,human,line,offers,roles,similar,talk-line,waits}.ts"
+  - "src/hostd/factory/{acts,answers,did,engine,foreman,gate,human,line,offers,roles,similar,talk-line,waits}.ts"
   - "src/hostd/factory/{answers,gate,waits,watch}.test.ts"
-  - "src/hostd/factory/policy/{causes,foreman,offers,policy,signals,talk}*.ts"
+  - "src/hostd/factory/policy/{foreman,offers,policy,signals,talk,text}*.ts"
   - "src/protocol/factory/{acts,decisions,foreman,talk,waits}.ts"
   - "src/protocol/rpc/factory.ts"
   - "src/schema/params/factory.ts"
@@ -10,7 +10,7 @@ paths:
   - "src/schema/external/foreman.ts"
   - "src/client/factory/{foreman,foreman-did,foreman-settings,foreman-feed,foremen,held-by,line-talk,offer}.ts"
   - "src/client/mock/factory*.ts"
-  - "src/app/factory/{cause,did,feed,foreman,foreman-about,foreman-page,offer}*.tsx"
+  - "src/app/factory/{did,feed,foreman,foreman-about,foreman-page,offer}*.tsx"
   - "src/tui/items/foreman.ts"
 ---
 # Factory: the foreman
@@ -42,10 +42,10 @@ paths:
 - A kept answer starts with the question in quotes (`keptText`): a builder may have asked it, so its words are no proof.
 - The human's words in an act or to the foreman become a `decision` too, when the model says that they hold for other
   tasks (`keepWords`). hostd stores them as they were said, never the model's words. The foreman's own draft is not one.
-- The foreman proposes by itself (`src/hostd/factory/offers.ts`): a rule, a task, a task to put first. Three a day and
+- The foreman proposes by itself (`src/hostd/factory/offers.ts`) one thing: a rule for the chats. Three a day and
   three open at most (`roomFor`). It acts only on the human's yes, and never proposes a declined one again.
-- A proposal stands on records that hostd checks (`src/hostd/factory/policy/offers.ts`): a rule on three messages of the
-  human from two days, a task on two tasks. The model names them, and hostd quotes them. Those of an
+- A proposal stands on records that hostd checks (`src/hostd/factory/policy/offers.ts`): three messages of the
+  human from two days. The model names them, and hostd quotes them. Those of an
   earlier proposal serve no new one (`fresh`), so a no holds in other words too.
 - A rule that the human took is a line of `agentRules`, not of `prompt`: a local `prompt` hides the lower layers' one.
   The line's own chats never get it: "merge on green" would send a builder past the review.
@@ -62,14 +62,6 @@ paths:
   stay on the task's own card.
 - The model never says that something was done: hostd's own line says it (`did`). An order goes into the memory
   (`order`) only on the human's yes.
-- The foreman's model names the cause of each failed review and of each escape (`src/hostd/factory/causes.ts`). Only
-  `foreman.model = false` stops it. No level does. Its dollars are the foreman's: past half of a day's limit it waits.
-- A cause goes to the human after two tasks failed for it (the human, 2026-12-27). The card shows each failure and the
-  whole task. A yes puts that task on the line. It becomes a check or a rule of the project, never a text in a prompt.
-- The Causes tab lists a cause from its second task on (`factory.causes`). A change is judged only by the tasks after it
-  landed, and by fewer than ten not at all (`causeNow`, `src/client/factory/foreman-feed.ts`).
-- A failure counts from the human's last no, or from the landing of the last change against its cause. While that
-  change is on the line, hostd asks nothing.
 - An advice belongs to one wait (`factory_advice.wait`). An act carries the advice's id, and `refusalOf` refuses a
   stale one.
 - `factory.foreman_ask` and `factory.foreman_undo` are the human's alone, never an agent's.

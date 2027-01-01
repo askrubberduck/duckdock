@@ -72,7 +72,7 @@ send, approve, deliver, trust, merge. hostd refuses them.
   - A change of a protected path waits for you before the merge, and each merge does unless you set a rule.
   - What an agent on the line proposes waits for your go. A helper's task starts only by the right that you gave it.
 - Once a day the factory's foreman, a model without tools, reads your short messages to the agents of a project with a
-  factory line, and why its tasks stopped. duckdock hides known secrets first. A proposal changes nothing before your
+  factory line. duckdock hides known secrets first. A proposal changes nothing before your
   yes. `foreman.model = false` stops the reading.
 - Failed work goes on without you: back to its builder, to another builder, then to its PR. The PR names the criteria
   that are not met. It merges only after your accept and a passed CI. Nothing else accepts work over a failed review.

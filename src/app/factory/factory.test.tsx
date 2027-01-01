@@ -24,7 +24,6 @@ import {
 import { asProjectId, asSessionId, asWorkspaceId } from '../../protocol/ids.ts'
 import { LineQuestion } from '../chat/cards.tsx'
 import { QuestionCard } from '../chat/chat-composer.tsx'
-import { Causes } from './cause.tsx'
 import { EnqueueForm } from './enqueue.tsx'
 import { QuestionForm } from './feed.tsx'
 import { ForemanCard } from './foreman.tsx'
@@ -191,17 +190,7 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
   const opened: string[] = []
   const m = await mount(client, {
     openTicket: (k) => opened.push(k),
-    extra: () => [
-      EnqueueForm({ client, lists: {}, setUp() {}, done() {} }),
-      Causes({
-        client,
-        host: 'local',
-        project: asProjectId('p1'),
-        rev: calls.filter(([k]) => k === 'factory.cause').length,
-        open: () => undefined,
-        answer: () => {},
-      }),
-    ],
+    extra: () => [EnqueueForm({ client, lists: {}, setUp() {}, done() {} })],
   })
   const card = () => html(m.drawer())
   try {
@@ -220,7 +209,7 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
         'ENG-164',
         'ENG-166',
         'FP-2',
-        'Dependency changes that the task does not need',
+        'From the foreman',
       ]),
     )
     // the sidebar's: every host's own
@@ -387,43 +376,8 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
       await gone('ENG-166')
     })
 
-    // a repeated cause: ⌘↵ in a field outside the Factory is not its; ⌘↵ makes its task, on the text shown; the other
-    // declined; the Causes tab says how each stands
-    await step('the repeated causes', async () => {
-      const cause = (id: number) => m.find((e) => e.props['data-cause'] === id)
-      await m.open('Dependency changes that the task does not need')
-      expect(html(cause(1))).toContain('Deps: reason') // the whole task, to read before the yes
-      const outside = { tagName: 'INPUT', closest: () => null, matches: () => true } // a sidebar rename
-      await act(
-        async () =>
-          void dispatchEvent(
-            Object.defineProperty(Object.assign(new Event('keydown'), { key: 'Enter', metaKey: true }), 'target', {
-              value: outside,
-            }),
-          ),
-      )
-      await m.settle()
-      expect(sent('factory.cause')).toEqual([])
-      ;(await key('Enter', { metaKey: true }), await m.settle())
-      expect(sent('factory.cause')).toEqual([{ project: 'p1', id: 1, at: expect.any(Number), do: 'make' }])
-      await m.open('An old address removed at once')
-      const no = all(cause(2)).find((e) => e.type === 'button' && html(e).includes('Not needed'))!
-      await act(async () => no.props.onClick())
-      await m.settle()
-      expect(sent('factory.cause').at(-1)).toMatchObject({ id: 2, do: 'decline' })
-      expect([cause(1), cause(2)]).toEqual([undefined, undefined])
-      await gone('Dependency changes that the task does not need', 'An old address removed at once')
-      await m.open('ENG-163') // the page drawn again: the tab reads its list anew
-      await m.settle()
-      const seen = (id: number) => html(all(m.v.extra).find((e) => e.props['data-seen'] === id))
-      expect(seen(1)).toContain('the change is on the line')
-      expect(seen(2)).toContain('came back') // the no leaves its rule as it stands
-      expect(seen(3)).toContain('has not come back')
-      expect(seen(4)).toContain('too early to say') // three tasks say nothing
-    })
-
-    // the foreman's own proposals: a rule holds on the yes, and the undo takes it back; a task goes on the line
-    await step('the proposals', async () => {
+    // the foreman's own proposal: a rule holds on the yes, and the undo takes it back
+    await step('the proposal', async () => {
       const rules = async () =>
         (await mock.call('local', 'settings.get', { project: asProjectId('p1') })).effective.agentRules
       const offer = (id: number) => m.find((e) => e.props['data-offer'] === id)
@@ -444,11 +398,8 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
       await act(async () => back.props.onClick())
       await m.settle()
       expect(await rules()).toBeUndefined()
-      await m.open('From the foreman')
-      expect(html(offer(2))).toContain('The mail step skips an id that is there.') // the whole task, to read before the yes
-      await press(2, 'No, not needed')
-      expect(sent('factory.offer').map((x) => (x as { do: string }).do)).toEqual(['take', 'undo', 'decline'])
-      expect([offer(1), offer(2)]).toEqual([undefined, undefined])
+      expect(sent('factory.offer').map((x) => (x as { do: string }).do)).toEqual(['take', 'undo'])
+      expect(offer(1)).toBeUndefined()
     })
 
     // Esc closes the open card
@@ -897,7 +848,6 @@ test("the strip's button answers what it shows: a project's step after the PR si
       ...(r as Result<'factory.list'>),
       items: [own],
       projects: { [p1]: lineProject() },
-      causes: [],
       offers: [],
     }
   }) as never
@@ -953,7 +903,6 @@ test("the foreman's page: one question open with its form, kept as another comes
         row('DD-8', { from: 'merge', to: 'window' }), // long ago
       ],
       events: [],
-      causes: [],
       offers: [],
     }
   }) as never
@@ -1097,7 +1046,6 @@ test('the strip: an approval opens its chat, broken settings open their project'
       ...l,
       items: [],
       projects: { [p1]: lineProject({ settingsError: 'line 2: dup key' }) },
-      causes: [],
       offers: [],
     }
   }) as never
