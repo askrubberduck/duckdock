@@ -849,6 +849,7 @@ export const claude: AdapterFactory = async (from) => {
   const home = configDir({ ...process.env, ...opts.env })
   const cost: Parameters<typeof mapClaudeMessage>[1] = {
     total: opts.resume ? (opts.costUsd ?? 0) : 0,
+    asked: opts.model, // a refusal can come before the init
     callOf: taskCalls((task) => (opts.resume && agentSessionId ? savedCall(home, agentSessionId, task) : undefined)),
     outFile: (session, task) => taskFile({ ...process.env, ...opts.env }, session, task),
   }

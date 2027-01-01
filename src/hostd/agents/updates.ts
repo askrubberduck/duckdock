@@ -207,13 +207,14 @@ export function createUpdates(
   const answer = async (p: Params<'tool.updates'>): Promise<Result<'tool.updates'>> => {
     const a = p.needs
     if (!a) return ask(p)
-    const [r, n] = await Promise.all([
+    const at = Date.now()
+    const [r, min] = await Promise.all([
       ask(p),
       modules[a]()
         .then((m) => m.needs?.(get))
         .catch(() => undefined),
     ])
-    return { ...r, ...(n && { needs: { [a]: n } }) }
+    return { ...r, ...(min && { needs: { agent: a, at, min } }) }
   }
   return Object.assign(answer, { forget: () => cache.delete('updates') })
 }

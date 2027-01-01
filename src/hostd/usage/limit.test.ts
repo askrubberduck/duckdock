@@ -1,4 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
+import { chmodSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { type Result, type Session, waitOf } from '../../protocol.ts'
 import { openDb } from '../db.ts'
@@ -131,6 +133,11 @@ test('a resumed turn drops the limit once the agent takes it and accepts the hum
 test('a chat whose agent refused its model as too old starts the agent anew on the next send', async () => {
   const a = agent('held')
   const c = await client((await start(await temp(), a.factory)).path)
+  // the settings' PATH runs a copy that an install on the host does not update
+  const bin = await temp()
+  await Bun.write(join(bin, 'codex'), '#!/bin/sh\n')
+  chmodSync(join(bin, 'codex'), 0o755)
+  await c.call('settings.setHost', { patch: { env: { PATH: `${bin}:${process.env.PATH}` } } })
   const s = await chat(c, await repo(), 'folder', { agent: 'codex' })
   const send = (text: string) => c.call('session.send', { session: s.id, text })
   const settled = async () => (await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!.status === 'idle'
@@ -146,5 +153,5 @@ test('a chat whose agent refused its model as too old starts the agent anew on t
   await send('three')
   expect([a.sends, a.shells.length]).toEqual([['one', 'two', 'three'], 2]) // starts: the refused one, then one for both
   const events = await c.call<Result<'session.events'>>('session.events', { session: s.id, since: 0 })
-  expect(events.filter((e) => e.type === 'error')).toHaveLength(1)
+  expect(events.filter((e) => e.type === 'error')).toMatchObject([{ outdated: { own: join(bin, 'codex') } }])
 })

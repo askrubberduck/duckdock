@@ -29,13 +29,19 @@ type Look = { text: string; note?: string; act?: { label: string; tip: string; r
 const past = (host: string, e: Refusal) =>
   !!state.events.get(key(host, e.session))?.some((x) => x.type === 'user' && x.seq > e.seq)
 
+// The version the model needs: as the agent said, else as a read no older than the refusal, for a model's need can rise.
+const needOf = (host: string, { outdated: { agent, model, min }, ts }: Refusal) => {
+  const n = peekUpdates(host)?.needs
+  return min ?? (n?.agent === agent && n.at >= ts ? n.min[model] : undefined)
+}
+
 // The update shows only when its version is known to be enough for the model.
 export function outdatedLook(host: string, e: Refusal): Look {
-  const { agent: a, model: id, min: said } = e.outdated
+  const { agent: a, model: id } = e.outdated
   const agent = AGENT_NAME[a],
     model = listedName(peekModels(host, a)?.models, id) ?? shortModel(id),
     up = peekUpdates(host),
-    min = said ?? up?.needs?.[a]?.[id]
+    min = needOf(host, e)
   const text = min ? t('outdated.min', { model, agent, version: min }) : t('outdated.newer', { model, agent })
   if (past(host, e)) return { text }
   const run = installOf(installKey(host, a))
@@ -47,6 +53,8 @@ export function outdatedLook(host: string, e: Refusal): Look {
     }
   const x = peekStatus(host)?.tools[a],
     latest = up?.latest[a]
+  const elsewhere = (path: string) => ({ text, note: t('outdated.own', { agent, host, path }) })
+  if (e.outdated.own) return elsewhere(e.outdated.own)
   if (!min || !x?.version) return { text }
   // its background tasks hold the chat's old process (hostd's retrust)
   if (reaches(x.version, min))
@@ -59,7 +67,7 @@ export function outdatedLook(host: string, e: Refusal): Look {
   const set = scope.read('hosts').by[host]?.reads.settings?.v?.host
   if (!set) return { text }
   const own = set.agents?.[a]?.binary
-  if (own) return { text, note: t('outdated.own', { agent, host, path: own }) }
+  if (own) return elsewhere(own)
   return {
     text,
     act: {
@@ -87,8 +95,7 @@ export function useOutdated(host: string, e: Refusal): Look {
     if (!on || !c) return
     needStatus(c.call, host)
     needSettings(c.call, host)
-    const { agent, model, min } = e.outdated,
-      lacks = () => (min || peekUpdates(host)?.needs?.[agent]?.[model] ? undefined : agent)
+    const lacks = () => (needOf(host, e) ? undefined : e.outdated.agent)
     void (async () => {
       if (!peekUpdates(host) || lacks()) await loadUpdates(c, host, false, lacks())
       if ((peekUpdates(host)?.fetchedAt ?? 0) < e.ts) await loadUpdates(c, host, true, lacks())

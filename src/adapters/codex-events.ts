@@ -52,6 +52,8 @@ const USAGE_ERRORS: ReadonlySet<unknown> = new Set([
 
 // The refusal of a model that needs a newer codex, from its start alone: another error can quote these words.
 const OUTDATED = /^\s*(?:The )?(['"`])([\w.:/-]{1,128})\1 model requires a newer version of Codex\b/i
+// Its codexErrorInfo: any other kind (modelNotFound) names another cause.
+const OUTDATED_KINDS: ReadonlySet<unknown> = new Set(['badRequest', 'other'])
 // The API's JSON error body can come whole: its own message, else the text.
 const apiMessage = (text: string): string => {
   if (!text.trimStart().startsWith('{')) return text
@@ -62,8 +64,8 @@ const apiMessage = (text: string): string => {
   }
 }
 // A turn's failure: the agent too old for its model, a usage limit, or an error.
-export function codexFailure(message: string, o: Parameters<typeof limitOrError>[1]): AdapterEvent {
-  const model = OUTDATED.exec(apiMessage(message))?.[2]
+export function codexFailure(message: string, o: Parameters<typeof limitOrError>[1], kind?: unknown): AdapterEvent {
+  const model = OUTDATED_KINDS.has(kind ?? 'other') && OUTDATED.exec(apiMessage(message))?.[2]
   return model
     ? { type: 'error', message: `codex: ${message}`, outdated: { agent: 'codex', model } }
     : limitOrError(`codex: ${message}`, o)
@@ -126,10 +128,14 @@ export function mapNote(n: CodexNotification, started: Set<string>, resetAt?: nu
     return [
       ...(t.status === 'failed'
         ? [
-            codexFailure(t.error?.message ?? 'turn failed', {
-              resetAt: typeof kind === 'string' && kind.endsWith('SpendLimitExceeded') ? null : resetAt,
-              confirmed: USAGE_ERRORS.has(kind),
-            }),
+            codexFailure(
+              t.error?.message ?? 'turn failed',
+              {
+                resetAt: typeof kind === 'string' && kind.endsWith('SpendLimitExceeded') ? null : resetAt,
+                confirmed: USAGE_ERRORS.has(kind),
+              },
+              kind,
+            ),
           ]
         : []),
       { type: 'turn_complete' },

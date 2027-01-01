@@ -124,7 +124,10 @@ export const codexNotification = z.discriminatedUnion('method', [
   // An MCP server's start (threadId null: the app-server's own); failureReason reauthenticationRequired: a sign-in.
   note('mcpServer/startupStatus/updated', { name: s, status: s, error: s.nullish(), failureReason: s.nullish() }),
   // A request codex sends again (willRetry; a failed turn's own error comes with turn/completed), and its warnings.
-  note('error', { error: obj({ message: s, additionalDetails: s.nullish() }), willRetry: b.nullish() }),
+  note('error', {
+    error: obj({ message: s, additionalDetails: s.nullish(), codexErrorInfo: z.unknown().optional() }),
+    willRetry: b.nullish(),
+  }),
   note('warning', { message: s }),
   note('guardianWarning', { message: s }), // its auto-review's warning to the human
   note('configWarning', { summary: s, details: s.nullish(), path: s.nullish() }),

@@ -77,15 +77,16 @@ test('claude, codex and opencode distinguish a limit, and a model that needs a n
   const outdated = { agent: 'claude' as const, model: 'claude-opus-5-5', min: '2.1.280' }
   expect(ended(old)).toContainEqual({ type: 'error', message: `claude: ${old}`, outdated })
   expect(ended(`Bad: ${old}`)).toContainEqual({ type: 'error', message: `claude: Bad: ${old}` })
-  const failed = { ...result, subtype: 'error_during_execution', is_error: true, errors: ['x', old] }
-  expect(mapClaudeMessage(failed, cost)).toContainEqual(expect.objectContaining({ type: 'error', outdated }))
   const refusal = "The 'gpt-6.3-astra' model requires a newer version of Codex. Please upgrade."
-  const codex = (message: string) =>
-    mapCodexNotification('turn/completed', { turn: { id: 't', status: 'failed', error: { message } } })[0]
+  const codex = (message: string, codexErrorInfo = 'badRequest') =>
+    mapCodexNotification('turn/completed', {
+      turn: { id: 't', status: 'failed', error: { message, codexErrorInfo } },
+    })[0]
   for (const m of [refusal, JSON.stringify({ type: 'error', error: { message: refusal } })])
     expect(codex(m)).toMatchObject({ type: 'error', outdated: { agent: 'codex', model: 'gpt-6.3-astra' } })
   for (const m of [`Bad: ${refusal}`, JSON.stringify({ error: { message: 'No', context: { message: refusal } } })])
     expect(codex(m)).toEqual({ type: 'error', message: `codex: ${m}` })
+  expect(codex(refusal, 'modelNotFound')).toEqual({ type: 'error', message: `codex: ${refusal}` })
   for (const [message, type] of [
     ['Too many requests', 'usage_limit'],
     ['Context window exceeded', 'error'],

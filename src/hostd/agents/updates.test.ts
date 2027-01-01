@@ -259,7 +259,10 @@ test("tool.updates: an agent's model needs only when asked, beside the check", a
   expect([asked, plain.latest.codex]).toEqual([['tags'], '0.165.0'])
   expect(await updates({ needs: 'codex' })).toEqual(plain)
   down = false
-  expect(await updates({ needs: 'codex' })).toEqual({ ...plain, needs: { codex: { 'gpt-7': '0.165.0' } } })
+  expect(await updates({ needs: 'codex' })).toEqual({
+    ...plain,
+    needs: { agent: 'codex', at: expect.any(Number), min: { 'gpt-7': '0.165.0' } },
+  })
   expect(asked).toEqual(['tags', 'models', 'models'])
 })
 

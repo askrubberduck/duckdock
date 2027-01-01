@@ -870,7 +870,9 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
           ),
         ),
       },
-      ...(p.needs === 'codex' && { needs: { codex: { 'gpt-6.3-astra': '0.52.0', 'gpt-7': '0.60.0' } } }),
+      ...(p.needs === 'codex' && {
+        needs: { agent: 'codex', at: Date.now(), min: { 'gpt-6.3-astra': '0.52.0', 'gpt-7': '0.60.0' } },
+      }),
       channels: Object.fromEntries(
         AGENTS.filter((a) => AGENT_TRAITS[a].channel).map((a) => {
           const c = channelOf(appOf(host), hostSettings.get(host) ?? {}, a)

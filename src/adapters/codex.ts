@@ -729,7 +729,7 @@ export const codex: AdapterFactory = async (from) => {
       for (const x of bgs.keys()) started.add(x) // its completion is its result alone
     }
     if (method === 'error' && !params.willRetry) {
-      const x = codexFailure(params.error.message, {})
+      const x = codexFailure(params.error.message, {}, params.error.codexErrorInfo)
       if (x.type === 'error' && x.outdated) refused = x
     }
     let out = mapNote(n, started, method === 'turn/completed' ? limitReset(limitWindows) : undefined)

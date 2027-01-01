@@ -53,8 +53,8 @@ test('Version: busy while it installs; failed: the toast, whose act opens the lo
 test('a model that needs a newer agent: an update that is enough, then what to do', async () => {
   const c = createMockClient(),
     off = followOps(c, { log() {}, term() {} })
-  const look = (agent: 'claude' | 'codex', model: string, min?: string) =>
-    outdatedLook('local', { type: 'error', outdated: { agent, model, min }, session: 's', seq: 1 } as never)
+  const look = (agent: 'claude' | 'codex', model: string, min?: string, ts = 1, own?: string) =>
+    outdatedLook('local', { type: 'error', outdated: { agent, model, min, own }, session: 's', seq: 1, ts } as never)
   await Promise.all([loadStatus(c.call, 'local'), loadUpdates(c, 'local', false, 'codex')])
   // a binary the human chose: the install could update another copy
   const binary = async (path: string | null) => {
@@ -67,6 +67,8 @@ test('a model that needs a newer agent: an update that is enough, then what to d
   expect(look('claude', 'claude-opus-9', '2.1.6').act).toBeUndefined()
   expect(look('codex', 'gpt-7').act).toBeUndefined() // the update there is older than it needs
   expect(look('codex', 'gpt-8').act).toBeUndefined() // no known need
+  expect(look('codex', 'gpt-6.3-astra', undefined, Infinity).act).toBeUndefined() // a need read before the refusal
+  expect(look('codex', 'gpt-6.3-astra', undefined, 1, '/x/codex').act).toBeUndefined() // another copy by PATH
   mockInstall.run = async () => 0
   look('codex', 'gpt-6.3-astra').act!.run()
   const again = t('outdated.again', { agent: 'Codex', host: 'local' })
