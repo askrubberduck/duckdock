@@ -179,14 +179,3 @@ export function loadHistory(hist: readonly HostLoad[]) {
     ownSeries: r.ownText !== null ? samples.map((x) => x[i]?.ownShare ?? 0) : null,
   }))
 }
-
-// A host's hot cause ("cpu · check DD-1") when any load row (cpu, mem, gpu) is >=80%; undefined otherwise.
-export function hotCause(s: HostLoad, check?: string) {
-  const parts = loadRows(s)
-    .filter((r) => r.level === 'err')
-    .map((r) => r.key)
-  if (!parts.length) return undefined
-  return [...parts, ...(check ? [`check ${check}`] : [])].join(' · ')
-}
-
-export type Loads = Record<string, HostLoad[]> // by host, its host.system hist

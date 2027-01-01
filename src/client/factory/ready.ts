@@ -104,7 +104,7 @@ function lineTags(r: FactoryReady, where: string): { text: string; warn?: true }
     ...(l.halted ? [{ text: t('factory.ready.halted'), warn: true as const }] : []),
   ]
 }
-export const position = (r: FactoryReady) => t('factory.ready.position', { n: r.line.queued + 1, wip: r.line.wip })
+const position = (r: FactoryReady) => t('factory.ready.position', { n: r.line.queued + 1, wip: r.line.wip })
 // The card as markdown (the TUI's popup): the facts, an epic's rows each with theirs, the brief, the line.
 export function readyDoc(r: FactoryReady, where: string): string {
   const facts = (x: FactoryReadyRow) =>

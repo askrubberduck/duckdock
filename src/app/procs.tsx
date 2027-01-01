@@ -40,7 +40,7 @@ export function ProcsButton({ h, call }: { h: HostState; call: Client['call'] })
 }
 
 // host.procs every 2 s while on (client/domains/host.ts): its last answer, the last LOAD_HISTORY loads and the last error.
-export function useHostProcs(host: string, on: boolean) {
+function useHostProcs(host: string, on: boolean) {
   const e = useHostLoad(host, 'procs', on)
   return { p: e?.procs ?? null, hist: e?.load ?? [], err: e?.procsErr ?? '' }
 }

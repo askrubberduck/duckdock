@@ -73,7 +73,7 @@ export async function othersFacts(call: Call, host: string): Promise<{ also?: Ot
     talk = got.flatMap((x) => x?.talk ?? [])
   return { also: { lines, tasks, talk, away } }
 }
-export const askLine = async (call: Call, host: string, text: string, again?: number) =>
+const askLine = async (call: Call, host: string, text: string, again?: number) =>
   call(host, 'factory.chat_ask', { text, ...(again !== undefined && { again }), ...(await othersFacts(call, host)) })
 
 const hostOf = (project: ProjectId) => state.hosts.find((h) => h.projects.some((p) => p.id === project))?.name

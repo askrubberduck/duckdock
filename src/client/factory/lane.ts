@@ -9,10 +9,8 @@ import {
   reviewerOf,
   askedBy,
   REMIND_MS,
-  factOf,
   type AgentKind,
   FACTORY_DEFAULTS,
-  FACTORY_LOOP,
   type FactoryItem,
   type FactoryLog,
   type FactoryReview,
@@ -20,7 +18,6 @@ import {
   type BasePlace,
   type Place,
   type FactoryVerdict,
-  type FactoryWhy,
   type HostError,
   isKind,
   landed,
@@ -40,7 +37,6 @@ import {
   type WaitOf,
   waitOf,
   type TodoItem,
-  whyText,
   placeOf,
   atGate,
   takesWip,
@@ -64,10 +60,9 @@ import {
 } from '../../protocol.ts'
 import { asProjectId } from '../../protocol/ids.ts'
 import { acceptanceOf, type Ticket, type TicketAt, ticketId, type TicketView } from '../../trackers/shared.ts'
-import { BLOCKED_GLYPH, REVIEW_ROLE, type Rework, type Role, itemWord, trimDollars } from '../look.ts'
-import { msg, startChat, state, ticketIdOf } from '../store.ts'
+import { BLOCKED_GLYPH, REVIEW_ROLE, type Rework, type Role, itemWord } from '../look.ts'
+import { msg, state, ticketIdOf } from '../store.ts'
 import { ago } from '../time.ts'
-import type { Client } from '../types.ts'
 import type { Card, WorkWs } from '../work.ts'
 import { whyLine } from './words.ts'
 
@@ -168,14 +163,6 @@ export const refusalText = (key: string, e: unknown) =>
     : msg(e)
 
 export const short = (sha: string) => sha.slice(0, 12)
-const refinePrompt = (i: FactoryItem) =>
-  [
-    `The duckdock factory holds ticket ${i.key}: ${i.why ? whyText(i.why) : 'its ticket is not ready'}.`,
-    `Read it with ticket_get. Propose a fix of its description to me (its \`## Acceptance criteria\` list), ask me what you cannot tell from the ticket and the code, then write it with ticket_edit.`,
-    'The factory reads it again once it changes.',
-  ].join('\n\n')
-export const refine = (call: Client['call'], host: string, i: FactoryItem) =>
-  startChat(call, host, i.project, { k: 'folder' }, { agent: 'claude', plan: false, prompt: refinePrompt(i) })
 // The merge's, the release's wait, after where it stands.
 const waits = (i: FactoryItem) => {
   const merge = waitOf(i, 'merge'),
@@ -202,9 +189,6 @@ export const queueIn = (items: FactoryItem[], project: ProjectId) =>
     (x) => x.createdAt,
   )
 
-// A log row's reason as a link (an https URL alone: a PR's, the tracker's).
-export const linkOf = (reason: string | null) => (reason && /^https:\/\/\S+$/.test(reason) ? reason : undefined)
-
 // A blocked item's open blockers: those on the line not landed, and those off it (the tracker's to say).
 export const openBlockers = (i: FactoryItem, items: FactoryItem[]) => {
   const open = i.blockedBy.filter((k) => {
@@ -215,8 +199,6 @@ export const openBlockers = (i: FactoryItem, items: FactoryItem[]) => {
 }
 // What its card shows the human to act on: its need (needOf), or its To PR under way, shown and never counted.
 export type Shown = Need | WaitOf<'push'>
-// A To PR that a screen has sent, before the item's list says it.
-export const PUSH: WaitOf<'push'> = { kind: 'push', by: 'line', id: '' }
 export const shownNeed = (i: FactoryItem): Shown | undefined => waitOf(i, 'push') ?? needOf(i)
 // What it waits for, in a few words, on every screen.
 export const needText = (n: Shown): string =>
@@ -297,15 +279,6 @@ export function standing(
   return { text: [text, ...waits(i)].join(' · '), tone: '' }
 }
 
-// Why it runs: its key, its epic, the project's goal; no epic, "no initiative" in its place.
-export const chainOf = (i: FactoryItem, goal?: string) =>
-  [
-    i.key,
-    i.parent ? `${i.parent}${i.parentTitle ? `: ${i.parentTitle}` : ''}` : t('factory.noInitiative'),
-    goal?.trim(),
-  ]
-    .filter(Boolean)
-    .join(' → ')
 // The ticket page (app app/work/work.tsx Item, TUI factory/lane.ts): the ticket, its factory item and the item's journal (factory.list's
 // log, the events DD-36's status comment is made of) as one lane.
 
@@ -400,9 +373,6 @@ export function blockersOf(
 type StationKind = Exclude<StepId, 'build'> | 'in' | 'gate' | 'queue' | 'run' | 'prReview' | 'human' | 'ws'
 // The station it stands at now: c, or w when it waits for you.
 const isCurrent = (s: Pick<Station, 'mark'>) => s.mark === 'c' || s.mark === 'w'
-// Who took a step: its agent, who decided it, else the line.
-export const whoOf = (s: Station, i: FactoryItem) =>
-  s.agent ?? s.by ?? (s.kind === 'run' && s.run === i.run ? agentOf(i) : null) ?? t('factory.card.line')
 export interface Station {
   kind: StationKind
   title?: string // a project's step's (LineStep)
@@ -497,14 +467,6 @@ export const itemWorkspace = (host: string, i: Pick<FactoryItem, 'workspace'>) =
   i.workspace
     ? state.hosts.find((h) => h.name === host)?.workspaces.find((w) => w.id === i.workspace && !w.archivedAt)
     : undefined
-
-// The card's limits: its cost of its cap, its turns of its cap, a code item's turns without a file change of
-// FACTORY_LOOP.stallTurns.
-export const limitsOf = (i: FactoryItem) => [
-  t('factory.card.cost', { usd: trimDollars(i.costUsd), max: trimDollars(i.limits.maxUsd) }),
-  t('factory.card.turns', { n: i.turns, max: i.limits.maxTurns }),
-  ...(i.doc ? [] : [t('factory.card.stall', { n: i.stall, max: FACTORY_LOOP.stallTurns })]),
-]
 
 // The round under way, one line: "r2 · passed: 1 of 2" (the ticket page, the lane's card after "Reviewers").
 export const roundLine = (r: NonNullable<FactoryItem['review']>) =>
@@ -727,7 +689,7 @@ export function verdictOf(r: FactoryLog): GateVerdict | undefined {
 // A queue row's path, oldest first: each run's entry, each gate verdict (one step: who decided), the rail's
 // stations passed (railOf, none ahead, no run not started), then where it stands: at the gate, in the queue, or
 // railOf's current.
-export function pathOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
+function pathOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
   const rows = log.filter((l) => l.key === i.key && l.project === i.project).sort((a, b) => a.ts - b.ts)
   const started = new Set(rows.filter((r) => isBegun(r.to)).map((r) => r.run))
   const steps = rows.flatMap((r): Station[] => {
@@ -815,7 +777,7 @@ export const pathText = (s: Station, label: (s: Station) => string = stationLabe
 // The step a running item is at, the same on both screens: building, its builder and wait (its last turn failed at the
 // provider, till the outage's until) or ask (its question is the human's); reviewing, its reviewer, its wait as the builder's
 // and the entry that was out.
-export const nowOf = (
+const nowOf = (
   i: FactoryItem,
   now: number,
 ): { agent: AgentKind | null; mark?: 'wait' | 'ask'; fallback?: AgentKind | null } | null => {
@@ -830,13 +792,6 @@ export const nowOf = (
       : null
 }
 
-export function factsOf(
-  wait: FactoryWhy | null | undefined,
-  ids: readonly string[],
-): { id: string; mark: 'd' | 'c' | '' }[] {
-  const at = ids.indexOf(factOf(wait) ?? '')
-  return ids.map((id, n) => ({ id, mark: at < 0 || n < at ? 'd' : n === at ? 'c' : '' }))
-}
 // The project's runs joined to its release candidate: landed, merged, not yet released.
 export const candidateOf = (items: FactoryItem[]) =>
   items.filter((i) => baseOf(placeOf(i)) === 'window' && waitOf(i, 'release'))
