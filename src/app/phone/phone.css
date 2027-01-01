@@ -535,6 +535,11 @@ html.phone .dock-foot {
 html.phone .dock-foot .grp {
   gap: var(--sp-1);
 }
+/* a glyph alone here: it stays whole, and its touch area is wider than it */
+html.phone .dock-foot .grp > .box-chip {
+  flex: none;
+  overflow: visible;
+}
 html.phone .phone-back {
   display: inline-flex;
   flex: none;
@@ -881,6 +886,7 @@ html.phone .app.phone kbd,
 html.phone .app.phone .decision-actions > .muted:not(.hint),
 html.phone .decision > .meta,
 html.phone .decision.strip > .decision-head .meta,
+html.phone .q-card > .decision-head > .meta,
 html.phone .decision-actions > .grow,
 html.tablet:not(.slim) .side-toggle {
   display: none;

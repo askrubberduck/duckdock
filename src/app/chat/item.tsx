@@ -910,7 +910,7 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
       <span className="hstack mono">
         <Mark l={l} />
         {/* a shell step's description is its title and has no preview: it is the part that gives way */}
-        <span className={s.preview ? 'flex-none' : 'trunc'}>{s.title}</span>
+        <span className={s.preview ? 'trunc step-name' : 'trunc'}>{s.title}</span>
         <b className="trunc">
           <TicketText s={s.preview} />
         </b>

@@ -253,6 +253,13 @@ label.au-on {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* a phone: the words take a row of their own, so that the buttons share the next one */
+html.phone .au-foot > .grow {
+  flex-basis: 100%;
+}
+html.phone .au-foot > .grow:empty {
+  flex-basis: 0;
+}
 /* the task's box: a chat composer's (.dock-comp), with its glyph for a chat alone */
 .au-task > .dock-main {
   padding: var(--sp-2);
