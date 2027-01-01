@@ -39,16 +39,15 @@ export function SubchatsPage({
           under={spawnUnder([app ? undefined : v?.app?.spawn])}
           write={write}
           base={!!app}
-        />
-      )}
-      {hs && (
-        <TasksSec
-          call={client.call}
-          host={h.name}
-          own={app ? dock?.tasks : hs.tasks}
-          under={tasksUnder(app ? [] : [v?.app?.tasks])}
-          write={write}
-        />
+        >
+          <TasksSec
+            call={client.call}
+            host={h.name}
+            own={app ? dock?.tasks : hs.tasks}
+            under={tasksUnder(app ? [] : [v?.app?.tasks])}
+            write={write}
+          />
+        </SpawnSec>
       )}
     </>
   )

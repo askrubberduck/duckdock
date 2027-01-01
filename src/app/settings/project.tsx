@@ -531,24 +531,22 @@ export function ProjectPage({
             under={spawnUnder([v.app?.spawn, v.host.spawn, onHost && !v.repoHeld ? v.repo?.spawn : undefined])}
             write={write}
             off={!up}
-          />
-        )}
-        {sub === 'chats' && v && ready && (
-          <TasksSec
-            key={`tasks${onHost}`}
-            call={client.call}
-            host={host}
-            project={p.id}
-            own={ownNow?.tasks}
-            under={tasksUnder([
-              v.app?.tasks,
-              v.host.tasks,
-              onHost && !v.repoHeld ? v.repo?.tasks : undefined,
-              onHost && p.trustMode !== 'unsafe' && v.trust?.state === 'trusted' ? v.file?.tasks : undefined,
-            ])}
-            write={write}
-            off={!up}
-          />
+          >
+            <TasksSec
+              call={client.call}
+              host={host}
+              project={p.id}
+              own={ownNow?.tasks}
+              under={tasksUnder([
+                v.app?.tasks,
+                v.host.tasks,
+                onHost && !v.repoHeld ? v.repo?.tasks : undefined,
+                onHost && p.trustMode !== 'unsafe' && v.trust?.state === 'trusted' ? v.file?.tasks : undefined,
+              ])}
+              write={write}
+              off={!up}
+            />
+          </SpawnSec>
         )}
         {sub === 'factory' && v && ready && (
           <ForemanSec

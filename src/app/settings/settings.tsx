@@ -56,7 +56,7 @@ import { PermissionsPage } from './permissions.tsx'
 import { PoolHosts } from './pool.tsx'
 import { ProjectPage, SUBS, subOf, type Sub } from './project.tsx'
 import { ScreenPage } from './screen.tsx'
-import { GIT_HOST_TERMS, HOST_TERMS, SUB_TERMS, TERMS } from './search.ts'
+import { ALL_AGENTS_TERMS, GIT_HOST_TERMS, HOST_TERMS, SUB_TERMS, TERMS } from './search.ts'
 import { SubchatsPage } from './subchats.tsx'
 import { Trackers, type TicketsApi } from './trackers.tsx'
 import { EnvAll } from './vault.tsx'
@@ -346,13 +346,19 @@ export function Settings({
     // Environment: one shared page; each host's own values are its tab, listed through tabsOf
     ...shown(PAGES)
       .filter((k) => k !== 'agents') // one entry an agent and host, below
-      .map((k) => ({ page: { k } as Page, host, path: pageTitle(k), terms: TERMS[k]().join(' ') })),
+      .map((k) => ({
+        page: { k } as Page,
+        host,
+        path: pageTitle(k),
+        terms: TERMS[k]().join(' '),
+        ...(k === 'archive' && { sub: 'backups' }),
+      })),
     ...shown(['archive']).map((k) => ({
       page: { k } as Page,
       host,
       sub: 'retention',
-      path: `${pageTitle(k)} › ${t('archive.keepAll')}`,
-      terms: `${t('archive.keepAll')} ${t('archive.history')} ${t('archive.workspaces')} ${t('archive.checkpoints')} retention checkpoints`,
+      path: `${pageTitle(k)} › ${t('archive.cleanup')}`,
+      terms: `${t('archive.cleanup')} ${t('archive.clean')} ${t('archive.history')} ${t('archive.workspaces')} retention cleanup`,
       only: true,
     })),
     ...shown(['env']).map((k) => ({
@@ -374,6 +380,13 @@ export function Settings({
         only: true,
       })),
     ),
+    ...shown(['agents']).map(() => ({
+      page: { k: 'agents' } as Page,
+      host,
+      agent: 'all' as AgentTab,
+      path: `${pageTitle('agents')} › ${t('settings.allAgents')}`,
+      terms: ALL_AGENTS_TERMS().join(' '),
+    })),
     ...shown(['agents']).map(() => ({
       page: { k: 'agents' } as Page,
       host,
@@ -834,7 +847,7 @@ export function Settings({
                   client={client}
                   dock={layer}
                   save={saveDock}
-                  initSub={subTab === 'retention' ? 'retention' : undefined}
+                  initSub={subTab === 'retention' || subTab === 'backups' ? subTab : undefined}
                 />
               </fieldset>
             )}
@@ -918,7 +931,7 @@ export function Settings({
                           client={client}
                           h={h!}
                           install={(x, up) => guard(() => install(host, x, up))}
-                          toAgents={() => go({ k: 'agents' })}
+                          toAgents={() => go({ k: 'agents' }, host, agent === 'all' ? 'claude' : agent)} // the tab with the sign-ins
                           // the Archive page edits them, but not on a paired device or in a locked dock.json
                           toArchive={isRemote || locked ? undefined : () => go({ k: 'archive' })}
                           remove={() =>
