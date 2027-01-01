@@ -72,7 +72,7 @@ export const HUB_PARAMS = {
       .optional(),
     repos: z
       .array(plain, { error: 'a list of strings' })
-      .describe('The git origins whose chats get it; ["*"], the default: every repository')
+      .describe('The git origins whose chats get it; ["*"], the default: every chat')
       .optional(),
     remove: bool.describe('Remove the server of this name from this host').optional(),
   }),

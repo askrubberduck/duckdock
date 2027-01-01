@@ -19,9 +19,11 @@ export const mcpLimits = {
   errRaw: 64 << 10,
   errChars: 2000,
 }
-// "*": every origin (a 0.N-1 hostd matches it to none: that server does not run there)
-export const lists = (repos: string[], origin: string) =>
-  repos.some((r) => r === '*' || originKey(r) === originKey(origin))
+// "*": every chat. origin '': a chat with no git origin (a plain folder, a helper's conversation), which only "*" serves.
+export const lists = (repos: string[], origin: string) => {
+  const key = originKey(origin)
+  return repos.some((r) => r === '*' || (!!key && originKey(r) === key))
+}
 
 // A newline-delimited JSON-RPC client of a server's stdio, initialized. A call that times out kills it: a wedged
 // server is started again at the next call. A call sent and not answered (timed out, or the server exited) ends

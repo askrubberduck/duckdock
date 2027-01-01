@@ -67,20 +67,22 @@ without asking.**
 
 ## Project MCP servers
 
-A host can run your own stdio MCP servers for the chats of the repos that you select. To add a server in the app:
+A host can run your own stdio MCP servers for the chats of all projects, or of the repos that you select. To add a server
+in the app:
 
 1. Open Settings › MCP Relay and select **Add server**.
 2. Give the name, the command, its arguments and its env. Write a secret as `${secret:NAME}`.
-3. Select the repos.
+3. Keep **All repos**, or clear it and select the repos.
 4. Select where it runs: on one host or on all hosts of a group.
 
-The chats of these repos get the server under its name. Reviewer chats do not get it. The host starts the server at the
+These chats get the server under its name. Reviewer chats and other chats that only read do not get it. The host starts the server at the
 first call and keeps one process for all chats. Only tools pass through: resources, prompts and sampling do not.
 
 A hub (`duckdock host hub <alias>`) also serves its own servers to the chats of its members, with no client open.
 
-- duckdock matches a server by the project's git origin. If the origin changes to another repository, the chats keep the
-  servers of the old one until you confirm the change.
+- A server for **All repos** also serves a project without a git origin and a helper's conversation with you.
+- duckdock matches a server for selected repos by the project's git origin. If the origin changes to another repository,
+  the chats keep the servers of the old one until you confirm the change.
 - A chat gets its servers when its agent starts. If a server or a hub comes later, the chat gets the servers at
   the agent's next start.
 - In those chats, a server replaces the agent's own MCP server of the same name. Claude Code, Codex and opencode do not
