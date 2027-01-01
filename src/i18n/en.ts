@@ -2788,6 +2788,7 @@ export const en = {
   'review.findings': '{n} finding|{n} findings',
   'review.chip': 'review {mark} r{n}',
   'review.none': 'no finding, which is suspicious',
+  'review.noneYet': 'no finding',
   'review.findingsTitle': 'Review findings',
   'tui.d.findings':
     "the chat's review findings: enter opens the changes at the file; /dismiss <id> <reason> dismisses one",

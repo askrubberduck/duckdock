@@ -18,7 +18,9 @@ export function findingItems(
   { setFilePath, focusOn }: { setFilePath: (p: string | undefined) => void; focusOn: Nav['focusOn'] },
 ): Item[] {
   const v = evs?.findLast((e) => e.type === 'review')
-  const fs = v?.type === 'review' ? v.review.rounds.flatMap((r) => r.findings) : []
+  const rounds = v?.type === 'review' ? v.review.rounds : [],
+    fs = rounds.flatMap((r) => r.findings),
+    judged = (rounds.at(-1)?.pass ?? null) !== null // else no review has looked yet
   return fs.length
     ? fs.map((f) => ({
         left: `${f.file}:${f.line} ${f.text}`,
@@ -26,7 +28,7 @@ export function findingItems(
         fg: f.state === 'open' ? C.text : C.dim,
         run: () => (setFilePath(f.file), focusOn('changes')),
       }))
-    : [{ left: t('review.none'), right: '', keep: true, fg: C.dim }]
+    : [{ left: t(judged ? 'review.none' : 'review.noneYet'), right: '', keep: true, fg: C.dim }]
 }
 
 // /todos: the chat's latest task list, done ones too.

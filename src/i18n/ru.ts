@@ -2800,6 +2800,7 @@ export const ru: Record<keyof typeof en, string> = {
   'review.findings': '{n} замечание|{n} замечания|{n} замечаний',
   'review.chip': 'ревью {mark} r{n}',
   'review.none': 'замечаний нет, что подозрительно',
+  'review.noneYet': 'замечаний нет',
   'review.findingsTitle': 'Замечания ревью',
   'tui.d.findings': 'замечания ревью чата: enter открывает изменения на файле; /dismiss <id> <причина> отклоняет',
   'fork.chat': 'Новый чат отсюда',
