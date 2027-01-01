@@ -15,7 +15,7 @@ import { loginName, type LoginKind } from '../../client/agents/native.ts'
 import type { Feedback } from '../../client/feedback.ts'
 import { AGENT_NAME } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
-import { readSettings } from '../../client/scope.ts'
+import { isOwnPage } from '../../client/settings/own.ts'
 import { currentHost, groups, originOf, type Group } from '../../client/sidebar.ts'
 import { connectedHosts, dockWaits, key, state } from '../../client/store.ts'
 import { fmtTime } from '../../client/time.ts'
@@ -48,11 +48,11 @@ import { GroupsPage } from './groups.tsx'
 import { BoxesPage } from './host-boxes.tsx'
 import { FactoryPage } from './host-factory.tsx'
 import { McpPage } from './host-mcp.tsx'
-import { ConnectionPage, GitPage, HostWarning, hostTabOf, OverviewTab, type HostTab } from './host.tsx'
+import { ConnectionPage, GitPage, HostWarning, hostTabOf, OverviewTab, useOwnSummaries, type HostTab } from './host.tsx'
 import { HubPage } from './hub.tsx'
 import { Ctx, HostRows, Sec } from './kit.tsx'
 import { KitsPage } from './kits.tsx'
-import { PermFlow, PermissionsPage, usePermSummaries } from './permissions.tsx'
+import { PermFlow, PermissionsPage } from './permissions.tsx'
 import { PoolHosts } from './pool.tsx'
 import { ProjectPage, SUBS, subOf, type Sub } from './project.tsx'
 import { ScreenPage } from './screen.tsx'
@@ -178,7 +178,7 @@ export function Settings({
   const [page, setPage] = useState(() => pageOf(init))
   // HOST_ROWS pages and Agents: the host whose row is open. A page opens with none; only a link to a host's row opens one.
   const [openHost, setOpenHost] = useState<string | null>(null)
-  const sums = usePermSummaries(client, state.hosts, page.k === 'permissions')
+  const sums = useOwnSummaries(client, state.hosts, isOwnPage(page.k) ? page.k : null)
   const [modelsHost, setModelsHost] = useState('') // the Models page's host select; '': all
   const [subTab, setSubTab] = useState<string | undefined>(undefined)
   const [agent, setAgent] = useState<AgentTab>(init.agent ?? 'claude') // the open tab on Agents
@@ -275,6 +275,8 @@ export function Settings({
   const perHost = page.k !== 'repo' && page.k !== 'host' && PER_HOST.includes(page.k)
   // The app layer's save: the layer saved; a host its push missed, a notice (it reads the old layer till its next connect).
   const saveDock = dockFile.save
+  // And the hosts' rows read again what they take from it.
+  const saveAll = (p: unknown) => saveDock(p).then(sums.reread)
   const appLayer = page.k === 'factory' && !isRemote ? saveDock : undefined
   // The forms of dock.json's layers (the app's, a repository's): its own; while it does not parse, the app layer's pages
   // locked showing none, a repository's layer locked on its page (the copy's own settings stay editable).
@@ -992,12 +994,7 @@ export function Settings({
                             key=""
                             client={client}
                             h={appH!}
-                            app={(p) =>
-                              saveDock(p).then(() =>
-                                // the hosts' rows read their copies of it again
-                                state.hosts.filter((o) => o.connected).forEach((o) => sums.saved(o.name)),
-                              )
-                            }
+                            app={saveAll}
                             dock={layer}
                           />
                         ) : page.k === 'subchats' ? (
@@ -1005,14 +1002,7 @@ export function Settings({
                             key=""
                             client={client}
                             h={appH!}
-                            app={(p) =>
-                              saveDock(p).then(() =>
-                                // the hosts' rows show what they inherit from it: they read their copies again
-                                state.hosts
-                                  .filter((o) => o.connected)
-                                  .forEach((o) => void readSettings(client.call, o.name)),
-                              )
-                            }
+                            app={saveAll}
                             dock={layer}
                           />
                         ) : (
@@ -1020,7 +1010,7 @@ export function Settings({
                             key=""
                             client={client}
                             h={appH!}
-                            app={saveDock}
+                            app={saveAll}
                             dock={layer}
                           />
                         )}
@@ -1054,7 +1044,7 @@ export function Settings({
                       open={openHost}
                       // an unsaved draft asks before another host row opens
                       setOpen={(x) => guard(() => setOpenHost(x))}
-                      summary={page.k === 'permissions' ? sums.of : undefined}
+                      summary={sums.of}
                       render={(o) => (
                         <>
                           <HostWarning
@@ -1066,7 +1056,6 @@ export function Settings({
                               key={o.name}
                               client={client}
                               h={o}
-                              saved={() => sums.saved(o.name)}
                             />
                           ) : page.k === 'subchats' ? (
                             <SubchatsPage

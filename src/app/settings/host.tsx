@@ -9,8 +9,18 @@ import { groupList, kitSource } from '../../client/kits/look.ts'
 import { setHostGroup, useGroups, useHostGroups } from '../../client/kits/reads.ts'
 import { cpWord, daysWord, hostToolLook, restartText } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
-import { readGroups, readKits, readSettings, useHostLoad, useSettings, loadUpdates } from '../../client/scope.ts'
+import {
+  readGroups,
+  readKits,
+  readSettings,
+  useHostLoad,
+  useSettings,
+  useViewReads,
+  loadUpdates,
+} from '../../client/scope.ts'
+import { ownSummary, type OwnPage } from '../../client/settings/own.ts'
 import { lacking } from '../../client/settings/rules-edit.ts'
+import { connectedHosts } from '../../client/store.ts'
 import { systemFacts } from '../../client/system.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -63,6 +73,34 @@ export function useHostSettings(client: Pick<Client, 'call'>, h: HostState) {
     )
   const setHost = (p: unknown) => client.call(h.name, 'settings.setHost', { patch: p }).then(reload)
   return { v, hs: v?.host, warning: v?.warning, err, setHost, reload, loading: !v && !err }
+}
+
+// What each host has of its own on a page with host rows, as the hosts domain last read its settings, so an offline host
+// keeps its line. Read as the page opens (page), after all hosts' settings change (reread), and as the window comes back
+// into focus (another client may have changed them: hostd sends no settings change). A host's own save reads by itself.
+export function useOwnSummaries(client: Pick<Client, 'call'>, hosts: HostState[], page: OwnPage | null) {
+  const { known, read } = useViewReads(
+    client.call,
+    'settings',
+    hosts.map((h) => h.name),
+  )
+  const up = connectedHosts(hosts).join(' ')
+  const reread = () =>
+    up
+      .split(' ')
+      .filter(Boolean)
+      .forEach((h) => void read(h).catch(() => {}))
+  useEffect(() => {
+    if (!page) return
+    reread()
+    addEventListener('focus', reread)
+    return () => removeEventListener('focus', reread)
+  }, [page, up])
+  const of = (h: HostState) => {
+    const v = known[h.name]
+    return v && page ? ownSummary(page, v) : null
+  }
+  return { of, reread }
 }
 
 // What hostd dropped from the saved host settings at start (settings.get's warning), over each host page.

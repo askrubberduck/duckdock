@@ -1,12 +1,13 @@
 /** @jsxImportSource react */
 // The settings form's parts: loading and saving (merge patches, the saved mark, the dirty footer), fields, key-value
 // tables and sections.
-import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 import { hostLook } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import { loadStatus, useDomainValue } from '../../client/scope.ts'
+import type { OwnSummary } from '../../client/settings/own.ts'
 import { msg } from '../../client/store.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -721,7 +722,7 @@ export function HostRows({
   open: string | null
   setOpen: (host: string | null) => void
   render: (h: HostState) => ReactNode
-  summary?: (h: HostState) => string | null // after the status, a connected host's page in one line
+  summary: (h: HostState) => OwnSummary | null // what it has of its own there; null: not read yet
 }) {
   return (
     <Sec
@@ -730,14 +731,15 @@ export function HostRows({
     >
       <List
         label={t('agents.hosts')}
-        className="host-rows"
-        cols="minmax(140px, 1fr) minmax(160px, 2fr)"
+        className="host-rows own-rows"
+        cols="minmax(120px, 1fr) minmax(130px, 1fr) minmax(220px, 2.4fr)"
+        head={[t('agents.col.host'), t('agents.col.status'), t('settings.title')]}
         open={open ?? undefined}
         setOpen={(x) => setOpen(x ?? null)}
       >
         {hosts.map((h) => {
           const look = hostLook(h),
-            sum = h.connected && summary?.(h)
+            sum = summary(h)
           return (
             <ListRow
               key={h.name}
@@ -745,15 +747,24 @@ export function HostRows({
               name={h.name}
               cells={[
                 h.name,
-                <Fragment key="st">
-                  <ListStatus
-                    role={look.role}
-                    word={h.connected ? look.word : look.down}
-                    hollow={!h.connected}
-                    pulse={look.pulse}
-                  />
-                  {sum && <span className="muted">{` · ${sum}`}</span>}
-                </Fragment>,
+                <ListStatus
+                  key="st"
+                  role={look.role}
+                  word={h.connected ? look.word : look.down}
+                  hollow={!h.connected}
+                  pulse={look.pulse}
+                />,
+                sum ? (
+                  <span
+                    key="own"
+                    className={sum.own ? 'scope-own' : undefined}
+                    title={sum.all ?? sum.text}
+                  >
+                    {sum.text}
+                  </span>
+                ) : (
+                  !h.connected && t('settings.own.unknown')
+                ),
               ]}
               body={
                 <fieldset

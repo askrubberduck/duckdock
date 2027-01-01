@@ -128,6 +128,10 @@
   font-family: var(--font-mono);
   color: var(--fg);
 }
+/* what a settings page's host has of its own (settings/kit.tsx HostRows) */
+.own-rows .scope-own {
+  color: var(--fg);
+}
 .ls-act {
   display: flex;
   justify-content: flex-end;
