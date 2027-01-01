@@ -108,7 +108,7 @@ export const keepers = (hosts: readonly string[], { host, order }: Pick<HostTalk
 export async function lineAct(
   call: Call,
   hosts: readonly string[],
-  x: Pick<HostTalk, 'host' | 'id' | 'order'>,
+  x: Pick<HostTalk, 'host' | 'id' | 'order' | 'acts'>,
   a: Omit<Params<'factory.chat_do'>, 'id'>,
 ) {
   const { host, id, order } = x,
@@ -139,7 +139,10 @@ export async function lineAct(
     }
     return call(host, 'factory.chat_do', { id, ...a })
   }
-  return orStale(call, at, { ...(a.project && { project: a.project }), key: t('foreman.name') }, go())
+  // what changed: the step's task, else the order, which is the foreman's
+  const title = x.acts.find((y) => y.project === a.project && y.key === a.key)?.title,
+    key = title || a.key || t('foreman.name')
+  return orStale(call, at, { ...(a.project && { project: a.project }), key }, go())
 }
 
 const POLL = 1500

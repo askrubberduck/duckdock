@@ -5,7 +5,7 @@ import { shownNeed } from '../../client/factory/lane.ts'
 import { createMockClient } from '../../client/mock.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import { because, type FactoryItem, type Result } from '../../protocol.ts'
+import { because, type FactoryItem, HostError, type Result } from '../../protocol.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../protocol/ids.ts'
 import {
   cardOf,
@@ -192,6 +192,19 @@ test("the board's YOU: Needs you whole, an entry each", async () => {
   talk.opts.w!()
   await (talks.at(-1) as Extract<Pop, { k: 'rename' }>).save(' and now? ')
   expect(told).toContainEqual(['box', 'factory.chat_ask', { text: 'and now?' }])
+  // DD-259: refused as stale, a step names its task, by its key without a title; the order names the foreman
+  const errs: string[] = [],
+    order = { text: 'no releases', state: 'open' }
+  reply.lines = [
+    { ...line, order, acts: [first, { ...first, key: 'DD-4', title: '' }].map((x) => ({ ...x, project: p1 })) },
+  ] as never
+  const stale = ((...x: unknown[]) =>
+    x[1] === 'factory.chat_do' ? Promise.reject(new HostError('stale', 'it moved')) : (call as any)(...x)) as never
+  const run = (p: Promise<unknown>) => p.catch((e: Error) => void errs.push(e.message))
+  await factoryItems({ ...m, fac: offered, boss: true }, { ...talker, call: stale, run }).at(-1)!.run!()
+  const steps = (talks.at(-1) as Extract<Pop, { k: 'choose' }>).opts
+  for (const n of ['1', '2', '3', '4']) await steps[n]!()
+  expect(errs).toEqual(['Log in', 'DD-4', 'Foreman', 'Foreman'].map((x) => t('factory.stale', { key: x })))
   state.hosts = hosts
   // tickets that hold the queue off the line: an entry of the page, l queues them
   const why = because('blockers', { keys: 'DD-20 (Backlog)', off: 'DD-20' })

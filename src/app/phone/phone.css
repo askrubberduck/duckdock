@@ -452,6 +452,10 @@ html:is(.phone, .tablet) input.cb:not(label *, :disabled, [readonly])::before {
   position: absolute;
   inset: min(0px, calc((100% - var(--touch)) / 2));
 } /* a switch's ::after is its knob, a checkbox's its tick; a group's head: its ::before lies under its ticket links */
+/* a foreman's steps wrap to rows: as tall as their hit areas, so that none lies over the next */
+html:is(.phone, .tablet) .fac-steps > .btn.wrap {
+  min-height: var(--touch);
+}
 html:is(.phone, .tablet) .chat summary.fold-row,
 html:is(.phone, .tablet) .chat summary.fold-row .tk {
   position: relative;
@@ -776,6 +780,11 @@ html.phone .work > .topbar {
 html.phone .work:not([data-item]) > .topbar .title + .xs.muted,
 html.phone .work .col-h {
   display: none;
+}
+/* the status after it is hidden: the title takes its room, so the button stays at the edge */
+html.phone .bot-head > .title {
+  flex: 1;
+  max-width: none;
 }
 html.phone .work > .topbar .meta {
   white-space: nowrap;
