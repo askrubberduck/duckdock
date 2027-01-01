@@ -102,7 +102,13 @@ export type BoxEngine = {
 }
 
 export const sha = (...x: unknown[]) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 24)
-export const words = (e: string) => e.trim().split('\n').at(-1) || 'no answer'
+// docker ends some of its errors with a line of its plugin's exit, which says nothing
+export const words = (e: string) =>
+  e
+    .trim()
+    .replace(/\n+exit status \d+$/, '')
+    .split('\n')
+    .at(-1) || 'no answer'
 
 // What is there already, or gone already, is what was asked for.
 export const GONE = /no such|not ?found|is not connected|already in progress/i
