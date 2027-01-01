@@ -120,6 +120,7 @@ export const TERMS: Record<PageK, () => string[]> = {
     'checkpoints retention history cleanup',
   ],
   mcp: () => [
+    t('mcp.agents'),
     'mcp server tools stdio command repos origin secret',
     t('mcp.repos'),
     t('mcp.fromAgent'),

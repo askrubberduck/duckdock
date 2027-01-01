@@ -1,9 +1,10 @@
 // One `opencode serve` (v2) per session, bound to loopback with a random Basic-auth password; JSON under /api + SSE.
 import os from 'node:os'
+import { join } from 'node:path'
 
 import { words } from '../lib/shell-words.ts'
 import { newer } from '../lib/versions.ts'
-import { exitOf, quiet, runFile } from '../node/proc.ts'
+import { agentHome, exitOf, quiet, runFile } from '../node/proc.ts'
 import {
   isV1,
   BOX_TOOLS,
@@ -27,6 +28,7 @@ import {
   type PermissionMode,
   type Question,
   type SlashCommand,
+  type AgentMcp,
   type AgentModule,
   type AgentImport,
   type Found,
@@ -44,7 +46,7 @@ import {
   type OpenrouterKey,
 } from '../schema/external/opencode.ts'
 import { parse } from '../schema/settings.ts'
-import { heavyEnv } from './agent-mcp.ts'
+import { heavyEnv, readConfig, stdioOf } from './agent-mcp.ts'
 import {
   COMPACTION_LOOP,
   eventOf,
@@ -140,8 +142,9 @@ export function opencodeEnv(
   mcp: AdapterStart['mcp'],
   servers: AdapterStart['servers'] = {},
   asks = false,
+  off: AgentMcp[] = [],
 ) {
-  if (!mcp) return env
+  if (!mcp && !off.length) return env
   let cfg
   try {
     cfg = parse(
@@ -164,7 +167,15 @@ export function opencodeEnv(
     ...env,
     OPENCODE_CONFIG_CONTENT: JSON.stringify({
       ...cfg,
-      mcp: { ...cfg.mcp, ...ours, duckdock: local(mcp) },
+      mcp: {
+        ...cfg.mcp,
+        // opencode turns one off only by its whole definition (checked live, 2.7)
+        ...Object.fromEntries(
+          off.map((x) => [x.name, { type: 'local', command: [x.command, ...(x.args ?? [])], enabled: false }]),
+        ),
+        ...ours,
+        ...(mcp && { duckdock: local(mcp) }),
+      },
       ...(asks && {
         experimental: { ...cfg.experimental, policies: [...(cfg.experimental?.policies ?? []), noSaved] },
       }),
@@ -519,9 +530,14 @@ async function start(from: AdapterStart): Promise<Adapter> {
   let model = splitModel(opts.model)
   let effort = opts.effort
   let agent = opts.options?.agent
+  const off = opts.mcpOff?.length
+    ? (await mcpServers({ env: { ...process.env, ...opts.env }, projects: opts.trusted ? [opts.cwd] : [] })).filter(
+        (x) => opts.mcpOff!.includes(x.name),
+      )
+    : []
   const srv = await serve({
     ...opts,
-    env: opencodeEnv(opts.env, opts.mcp, opts.servers, opts.noShell),
+    env: opencodeEnv(opts.env, opts.mcp, opts.servers, opts.noShell, off),
     untrusted: !opts.trusted,
   })
   const { p, auth, api } = srv
@@ -1013,9 +1029,29 @@ const importer: AgentImport = {
     ),
 }
 
+// Its MCP servers: opencode.json(c)'s, the user's and each project's (its .opencode too). One turned off there is none.
+const mcpServers: NonNullable<AgentModule['mcpServers']> = async (o) => {
+  const dirs = [agentHome('opencode', o.env), ...o.projects.flatMap((p) => [p, join(p, '.opencode')])]
+  const files = dirs.flatMap((d) => ['opencode.json', 'opencode.jsonc'].map((f) => join(d, f)))
+  const each = await Promise.all(
+    files.map(async (f) => {
+      const mcp = (await readConfig(f, Bun.JSONC.parse, OC.mcpFile))?.mcp ?? {}
+      const on = Object.entries({ ...(mcp.servers as object | undefined), ...mcp }).flatMap(([n, x]) => {
+        const d = OC.mcpLocal.safeParse(x).data
+        if (!d || d.enabled === false || d.disabled) return []
+        const [command, ...args] = d.command
+        return [[n, { command, args, env: d.environment }] as const]
+      })
+      return stdioOf(f, Object.fromEntries(on))
+    }),
+  )
+  return each.flat()
+}
+
 // This agent for hostd (adapters/index.ts modules).
 export const module: AgentModule = {
   start: opencode,
+  mcpServers,
   nativeMcp: (mcp, servers) => {
     // a base of its own: hostd's env (provider keys in it) never goes into the TUI's argv
     const c = opencodeEnv({ OPENCODE_CONFIG_CONTENT: '{}' }, mcp, servers)?.OPENCODE_CONFIG_CONTENT

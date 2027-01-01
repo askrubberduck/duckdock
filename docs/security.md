@@ -463,7 +463,8 @@ A routine starts a chat or a command by itself. None starts until you turn it on
   the archive on another host brings the helpers too.
 - Helpers are off until you turn them on in Labs. Off, no helper starts a task, runs a routine, advises the foreman or
   adds to its memory. A chat that was open goes on without the helper's instruction. Their settings and memory stay.
-- A helper has one conversation with you, in a folder of its own. There its agent has the services of the agent's own settings, not those of duckdock's MCP relay. A helper
+- A helper has one conversation with you, in a folder of its own. There its agent has the services
+  of the agent's own settings and the servers of MCP Relay that serve all repos. A helper
   with `bypass` works in `auto`, there and in its tasks: your command rules answer a command or a call of a service first, then the host's reviewer.
   The reviewer refuses a critical one and leaves the rest that it does not pass to you. You can still give one task
   `bypass`, until an event brings it new words or hostd starts again. On a host without a reviewer each one waits for you. Nothing else holds the conversation to reading. With Claude Code it has no tool that

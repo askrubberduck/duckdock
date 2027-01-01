@@ -7,6 +7,7 @@ import { fake } from '../../adapters/fake.ts'
 import { createClient } from '../../client/hosts/conn.ts'
 import { git } from '../../node/git.ts'
 import type { AdapterStart, Session, Workspace } from '../../protocol.ts'
+import { asHelperId } from '../../protocol/ids.ts'
 import { setEnv } from '../../test-hostd.ts'
 import { cleanup, client, commit, start, temp, until } from '../hostd-harness.ts'
 import { createMcpRunner } from './run.ts'
@@ -75,6 +76,31 @@ test("a host's own server: the repo's chat gets it, its env's secret resolved", 
   expect(init.result.serverInfo.name).toBe('echo')
   expect(list.result.tools.map((t: { name: string }) => t.name)).toEqual(['echo'])
   expect(out.result).toEqual({ content: [{ type: 'text', text: '{"x":1} ${secret:TAG}' }] }) // masked: a transcript's
+  app.close()
+}, 30_000)
+
+test("a server for all repos serves a folder without git and a helper's conversation; one for a repo does not", async () => {
+  const starts: AdapterStart[] = []
+  const app = await client((await start(await temp(), async (o) => (starts.push(o), fake(o)))).path)
+  const echo = { command: process.execPath, args: [ECHO] }
+  await app.call('settings.setHost', {
+    patch: { mcp: { all: { ...echo, repos: ['*'] }, one: { ...echo, repos: ['https://github.com/acme/app'] } } },
+  })
+  const p = await app.call('project.add', { path: await temp() })
+  const ws: Workspace = await app.call('workspace.create', { project: p.id, mode: 'folder' })
+  const s: Session = await app.call('session.create', { workspace: ws.id, agent: 'claude', permission: 'bypass' })
+  const id = asHelperId(crypto.randomUUID())
+  await app.call('helper.new', {
+    helper: { id, name: 'H', prompt: '-', agent: 'claude', permission: 'ask', maxUsd: 5 },
+  })
+  const bot = (await app.call('helper.list', {})).state![id]!.talk!
+  for (const [i, session] of [s.id, bot].entries()) {
+    await app.call('session.send', { session, text: 'hi' })
+    const { servers } = await until(() => starts[i], 3000)
+    expect(Object.keys(servers ?? {})).toEqual(['all'])
+    const [, out] = await talk(servers!.all!, [call])
+    expect(out.result.content[0].text).toStartWith('{"x":1}')
+  }
   app.close()
 }, 30_000)
 

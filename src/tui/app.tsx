@@ -556,6 +556,8 @@ export function App({ deps }: { deps: AppDeps }) {
     openHost: pane.openHost,
     mcp: host.mcp,
     mcpOpen: host.mcpOpen,
+    found: host.found,
+    setFound: host.setFound,
     setMcpOpen: host.setMcpOpen,
     procs: host.procs,
     setProcs: host.setProcs,

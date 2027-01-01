@@ -16,6 +16,22 @@ for d in $(find /tmp/ -maxdepth 1 -type d \( -name 'dd-terms-??????' -o -name 'd
   find "$d" -type s -exec tmux -S {} kill-server \; 2>/dev/null
   chmod -R u+rwx "$d"; rm -rf "$d"
 done
+# What else a killed run started and nobody stopped: the processes with its TMPDIR=, not each that names a path in it.
+ps eww -U "$(id -u)" -o pid=,command= 2>/dev/null | grep -E " TMPDIR=$base/ddt\.[A-Za-z0-9]{6}( |\$)" | awk '{ print $1 }' |
+  xargs kill -9 2>/dev/null
+# Its containers, then their networks and images (hostd/box/docker.ts labels), once an hour old, as above.
+if command -v docker >/dev/null; then
+  old=$(($(date +%s) - 3600))
+  for k in container network image; do
+    case $k in container) all=-a ;; *) all= ;; esac
+    docker $k ls $all -q --no-trunc --filter label=duckdock.test 2>/dev/null | sort -u | while read -r x; do
+      case $k in network) l=.Labels ;; *) l=.Config.Labels ;; esac
+      at=$(docker $k inspect -f "{{index $l \"duckdock.test\"}}" "$x" 2>/dev/null)
+      [ "${at:-$old}" -lt "$old" ] 2>/dev/null || continue
+      case $k in container) docker rm -fv "$x" ;; network) docker network rm "$x" ;; image) docker rmi -f "$x" ;; esac
+    done >/dev/null 2>&1
+  done
+fi
 TMPDIR=$(mktemp -d "$base/ddt.XXXXXX") || exit 1
 export TMPDIR
 exec bun test --parallel=$n --timeout 15000 "$@"

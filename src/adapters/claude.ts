@@ -57,6 +57,7 @@ import { isObj } from '../schema/settings.ts'
 import { readConfig, stdioOf } from './agent-mcp.ts'
 import { savedCall, taskCalls, taskFile } from './claude-agents.ts'
 import { channel, configDir, MANAGED, setChannel, settingsOf } from './claude-channel.ts'
+import { denyOwn, type Start } from './claude-deny.ts'
 import { claudeOutdated, mapClaudeMessage, windowOf } from './claude-events.ts'
 import { mustExe } from './claude-exe.ts'
 import { importer } from './claude-import.ts'
@@ -395,7 +396,7 @@ const inProcess = (name: string, { args, env }: NonNullable<AdapterStart['mcp']>
 // resolvers by id, which answer() answers (null: declined, as an abort). deny: takes a "never" answer's deny rules
 // (a deny result carries no updatedPermissions; the adapter adds them to the session's flag settings).
 export function claudeOptions(
-  opts: AdapterStart,
+  opts: Start,
   exe: string,
   pending: Map<string, (d: ApprovalDecision, message?: string, stop?: boolean) => void>,
   asked = new Map<string, (a: string[][] | null) => void>(),
@@ -461,12 +462,13 @@ export function claudeOptions(
     model: opts.model,
     effort: opts.effort as EffortLevel | undefined, // validated by the CLI
     ...(opts.options?.agent && { agent: opts.options.agent }),
-    ...((opts.fast || opts.options?.outputStyle || opts.compactAt || opts.noShell) && {
+    ...((opts.fast || opts.options?.outputStyle || opts.compactAt || opts.noShell || opts.deniedMcp?.length) && {
       settings: {
         ...(opts.noShell && { disableSkillShellExecution: true }),
         ...(opts.fast && { fastMode: true }),
         ...(opts.options?.outputStyle && { outputStyle: opts.options.outputStyle }),
         ...(opts.compactAt && { autoCompactWindow: opts.compactAt }),
+        ...(opts.deniedMcp?.length && { deniedMcpServers: opts.deniedMcp }),
       },
     }),
     // An untrusted repo's own settings carry hooks and allow rules: only the user's (as agent.models' listing).
@@ -692,7 +694,7 @@ const fork: NonNullable<AdapterFactory['fork']> = async (src, o) => {
 const denyAll = { behavior: 'deny', message: 'duckdock: a keep-warm request runs no tool' } as const
 const WARM_MS = 2 * Duration.Minute
 const warm: NonNullable<AdapterFactory['warm']> = async (o) => {
-  const base = claudeOptions({ ...o, emit: () => {}, beforeTool: async () => {} }, mustExe(o), new Map())
+  const base = claudeOptions(await denyOwn({ ...o, emit: () => {}, beforeTool: async () => {} }), mustExe(o), new Map())
   const abortController = new AbortController(),
     timer = setTimeout(() => abortController.abort(), WARM_MS),
     stop = () => abortController.abort()
@@ -746,7 +748,7 @@ const warm: NonNullable<AdapterFactory['warm']> = async (o) => {
 }
 
 export const claude: AdapterFactory = async (from) => {
-  const opts = { ...from }, // configure changes its permission
+  const opts = await denyOwn({ ...from }), // configure changes its permission
     skips = opts.permission === 'bypass',
     work = () => workMode(opts.permission, skips)
   const exe = mustExe(opts)
