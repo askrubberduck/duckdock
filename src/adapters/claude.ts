@@ -1,5 +1,5 @@
 // Claude Code through its SDK: a chat's process, models, usage, sign-in and MCP. claude-events.ts maps its messages.
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { isAbsolute, join, relative, resolve } from 'node:path'
 
 import {
   forkSession,
@@ -25,7 +25,6 @@ import { compactText } from '../agents.ts'
 import { words } from '../lib/shell-words.ts'
 import { Duration } from '../lib/time.ts'
 import { mcpServer } from '../mcp/server.ts'
-import { gitDirs } from '../node/git.ts'
 import { claudeJson } from '../node/proc.ts'
 import {
   MCP_UNASKED,
@@ -50,7 +49,6 @@ import {
   type SubagentAnswer,
   type SubagentStart,
   type UsageWindow,
-  type AgentMcp,
   type AgentModule,
 } from '../protocol.ts'
 import { claudeAskInput, claudeAskWhy, claudeSettingsEnv, subagentInput } from '../schema/external/external.ts'
@@ -64,6 +62,7 @@ import { mustExe } from './claude-exe.ts'
 import { importer } from './claude-import.ts'
 import { login } from './claude-login.ts'
 import { claudeRemote } from './claude-remote.ts'
+import { type Start, twin } from './claude-twins.ts'
 import { schemaContent, schemaQuestions } from './questions.ts'
 import { claudeAcc } from './turn-usage.ts'
 import { usageLimit } from './usage-limit.ts'
@@ -393,34 +392,6 @@ const inProcess = (name: string, { args, env }: NonNullable<AdapterStart['mcp']>
   } as unknown as McpSdkServerConfigWithInstance['instance'],
 })
 
-// The commands of the human's own stdio servers that the chat's relayed ones (AdapterStart.servers) stand for. claude
-// starts its own of a name and drops the one given beside it, so each chat had a process of its own. Denied by command: a
-// name would deny the relayed one too. A command that a server of another name runs as well stays: denied, both would go.
-type Start = AdapterStart & { twins?: [string, ...string[]][] }
-async function withTwins<T extends AdapterStart>(o: T): Promise<T & Start> {
-  const { servers } = o
-  if (!servers) return o
-  const c = await readConfig(claudeJson({ ...process.env, ...o.env }), JSON.parse, claudeMcpConfig),
-    git = gitDirs(o.cwd)?.common
-  const own = [
-    c?.mcpServers,
-    // its local scope: a worktree has its repo's
-    ...[...new Set([o.cwd, ...(git ? [dirname(git)] : [])])].map((p) => c?.projects?.[p]?.mcpServers),
-    // approved or not: claude asks nobody here, and runs them
-    o.trusted ? (await readConfig(join(o.cwd, '.mcp.json'), JSON.parse, claudeProjectMcp))?.mcpServers : null,
-  ].flatMap((x) => stdioOf('', x))
-  const argv = (x: AgentMcp): [string, ...string[]] => [x.command, ...(x.args ?? [])],
-    relayed = (x: AgentMcp) => Object.hasOwn(servers, x.name),
-    kept = new Set(own.filter((x) => !relayed(x)).map((x) => JSON.stringify(argv(x))))
-  return {
-    ...o,
-    twins: own
-      .filter(relayed)
-      .map(argv)
-      .filter((x) => !kept.has(JSON.stringify(x))),
-  }
-}
-
 // query()'s options for an agent session. pending: approval resolvers by id, which approve() answers; asked: question
 // resolvers by id, which answer() answers (null: declined, as an abort). deny: takes a "never" answer's deny rules
 // (a deny result carries no updatedPermissions; the adapter adds them to the session's flag settings).
@@ -723,11 +694,7 @@ const fork: NonNullable<AdapterFactory['fork']> = async (src, o) => {
 const denyAll = { behavior: 'deny', message: 'duckdock: a keep-warm request runs no tool' } as const
 const WARM_MS = 2 * Duration.Minute
 const warm: NonNullable<AdapterFactory['warm']> = async (o) => {
-  const base = claudeOptions(
-    await withTwins({ ...o, emit: () => {}, beforeTool: async () => {} }),
-    mustExe(o),
-    new Map(),
-  )
+  const base = claudeOptions(await twin({ ...o, emit: () => {}, beforeTool: async () => {} }), mustExe(o), new Map())
   const abortController = new AbortController(),
     timer = setTimeout(() => abortController.abort(), WARM_MS),
     stop = () => abortController.abort()
@@ -781,7 +748,7 @@ const warm: NonNullable<AdapterFactory['warm']> = async (o) => {
 }
 
 export const claude: AdapterFactory = async (from) => {
-  const opts = await withTwins({ ...from }), // configure changes its permission
+  const opts = await twin({ ...from }), // configure changes its permission
     skips = opts.permission === 'bypass',
     work = () => workMode(opts.permission, skips)
   const exe = mustExe(opts)
