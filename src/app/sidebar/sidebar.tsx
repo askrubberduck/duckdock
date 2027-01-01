@@ -499,7 +499,7 @@ export function Sidebar({
   const emptyRow = (label: string, act: string, run: false | (() => void)) => (
     <button
       type="button"
-      className="nav-it indent ws empty"
+      className="nav-it indent ws empty-row"
       disabled={!run}
       onClick={run || undefined}
     >

@@ -354,28 +354,28 @@ html:not(.phone, .tablet) .side.rail {
   padding-left: var(--ws-text);
 }
 /* sidebar.tsx emptyRow: "No chats" in muted text; on hover or focus "+ New chat" in its place (no hover: the act only) */
-.nav-it.empty {
+.nav-it.empty-row {
   color: var(--fg-muted);
 }
-.nav-it.empty:disabled {
+.nav-it.empty-row:disabled {
   cursor: default;
   background: none;
 }
-.nav-it.empty .empty-on,
-.nav-it.empty:not(:disabled):is(:hover, :focus-visible) .empty-off {
+.nav-it.empty-row .empty-on,
+.nav-it.empty-row:not(:disabled):is(:hover, :focus-visible) .empty-off {
   display: none;
 }
-.nav-it.empty:not(:disabled):is(:hover, :focus-visible) {
+.nav-it.empty-row:not(:disabled):is(:hover, :focus-visible) {
   color: var(--fg);
 }
-.nav-it.empty:not(:disabled):is(:hover, :focus-visible) .empty-on {
+.nav-it.empty-row:not(:disabled):is(:hover, :focus-visible) .empty-on {
   display: block;
 }
 @media (hover: none) {
-  .nav-it.empty:not(:disabled) .empty-off {
+  .nav-it.empty-row:not(:disabled) .empty-off {
     display: none;
   }
-  .nav-it.empty:not(:disabled) .empty-on {
+  .nav-it.empty-row:not(:disabled) .empty-on {
     display: block;
   }
 }
@@ -692,6 +692,33 @@ html.phone .quick-term {
 }
 .ws-acts > .reveal {
   visibility: inherit;
+}
+/* a done chat's project (sidebar/away.tsx) takes half of the row at most: a long one leaves room for the title */
+.ws.away {
+  container-type: inline-size;
+}
+.ws.away .ws-end > .meta.trunc {
+  max-width: 50cqw;
+}
+/* the narrowest sidebar: the acts without the age, so that the title keeps a few letters */
+@container (max-width: 170px) {
+  .ws.away .ws-acts > .meta {
+    display: none;
+  }
+}
+/* a shelf's row: the shown acts take their width in the row, over the term or the project's place,
+   so the title ends before them */
+html:not(.phone, .tablet) .ws.away:is(:hover, :focus-within) .ws-end {
+  display: grid;
+  > * {
+    grid-area: 1 / 1;
+  }
+  > .meta {
+    visibility: hidden;
+  }
+  > .ws-acts {
+    position: relative;
+  }
 }
 .tag {
   width: 8px;
@@ -1059,6 +1086,7 @@ html.phone .quick-term {
 }
 
 .side .nav-it.needs-row {
+  container-type: inline-size;
   position: relative;
   height: auto;
   padding-block: var(--sp-1);
@@ -1069,6 +1097,11 @@ html.phone .quick-term {
   bottom: auto;
   height: 22px;
   right: var(--sp-2);
+}
+/* the title alone ends before the shown acts: the row's width less the mark, its gap and the acts; the line under it stays */
+html:not(.phone, .tablet) .needs-row:has(.ws-acts):is(:hover, :focus-within) strong {
+  --acts: calc(var(--sp-1) + 2 * var(--h-xs) + 2px);
+  max-width: calc(100cqw + var(--sp-3) - var(--sp-2) - var(--acts) - 14px - var(--sp-2));
 }
 .needs-row .lead {
   flex: 1;
