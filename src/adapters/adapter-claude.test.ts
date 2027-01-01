@@ -9,7 +9,7 @@ import { childList } from '../client/chat/child-list.ts'
 import { stepOf } from '../client/chat/steps.ts'
 import { subagentOf } from '../client/chat/subagents.ts'
 import { groupTurns } from '../client/chat/transcript.ts'
-import { cleanup, temp } from '../hostd/hostd-harness.ts'
+import { cleanup, temp, until } from '../hostd/hostd-harness.ts'
 import type {
   AdapterEvent,
   AdapterStart,
@@ -66,6 +66,16 @@ const todos = (es: AdapterEvent[]) => es.filter((e) => e.type === 'todos')
 
 const kinds = (es: AdapterEvent[]) =>
   es.flatMap((e) => (e.type === 'tool_call' || e.type === 'tool_result' || e.type === 'todos' ? [e.type] : []))
+
+const START = { cwd: tmpdir(), permission: 'bypass' as const, beforeTool: async () => {} }
+// A dir whose claude is the fake CLI.
+const fakeCli = async () => {
+  const d = await temp()
+  const sh = `#!/bin/sh\nexec ${process.execPath} ${join(import.meta.dir, 'fixtures/fake-claude.ts')} "$@"\n`
+  await Bun.write(join(d, 'claude'), sh)
+  chmodSync(join(d, 'claude'), 0o755)
+  return d
+}
 
 test("claude: the main thread's text and thinking as they are written are deltas, a block by message and index; a subagent's stay out", () => {
   const cost = { total: 0 }
@@ -221,21 +231,14 @@ test('claude SDK messages -> events', async () => {
 // The CLI (2.1.310) on /clear: conversation_reset, then an init with a new session id, then a result of no turns.
 // context: answered later (getContextUsage), so left out of the order.
 test('claude /clear: a cleared event, and the agent session id moves to the new session', async () => {
-  const d = await temp()
-  await writeFile(
-    join(d, 'claude'),
-    `#!/bin/sh\nexec ${process.execPath} ${join(import.meta.dir, 'fixtures/fake-claude.ts')} "$@"\n`,
-  )
-  chmodSync(join(d, 'claude'), 0o755)
+  const d = await fakeCli()
   const log: AdapterEvent[] = []
   let done = () => {}
   const turn = () => new Promise<void>((r) => (done = r))
   const a = await claude({
-    cwd: tmpdir(),
+    ...START,
     binary: join(d, 'claude'),
     env: { FAKE_CLAUDE_TURN: 'claude-clear.jsonl' },
-    permission: 'bypass',
-    beforeTool: async () => {},
     emit: (e) => (log.push(e), e.type === 'turn_complete' && done()),
   })
   try {
@@ -263,17 +266,10 @@ test('claude /clear: a cleared event, and the agent session id moves to the new 
 // session.deliver resolves a message on send's promise: it settles as the SDK takes the text to the CLI, and one a stop
 // left queued (or a send after it) rejects, so the message stays pending for hostd's next start.
 test('claude send: resolves once the CLI took the text; a stop before that rejects', async () => {
-  const d = await temp()
-  await writeFile(
-    join(d, 'claude'),
-    `#!/bin/sh\nexec ${process.execPath} ${join(import.meta.dir, 'fixtures/fake-claude.ts')} "$@"\n`,
-  )
-  chmodSync(join(d, 'claude'), 0o755)
+  const d = await fakeCli()
   const a = await claude({
-    cwd: tmpdir(),
+    ...START,
     binary: join(d, 'claude'),
-    permission: 'bypass',
-    beforeTool: async () => {},
     emit: () => {},
   })
   await a.send('hi')
@@ -284,24 +280,17 @@ test('claude send: resolves once the CLI took the text; a stop before that rejec
 })
 
 test('claude resume: an agent the transcript saved is cleared before the first message unless the chat sets one', async () => {
-  const d = await temp()
-  await writeFile(
-    join(d, 'claude'),
-    `#!/bin/sh\nexec ${process.execPath} ${join(import.meta.dir, 'fixtures/fake-claude.ts')} "$@"\n`,
-  )
-  chmodSync(join(d, 'claude'), 0o755)
+  const d = await fakeCli()
   const sent = async (options?: Record<string, string>) => {
     const log = join(d, `log-${options ? 'set' : 'unset'}`)
     let done = () => {}
     const ended = new Promise<void>((r) => (done = r))
     const a = await claude({
-      cwd: tmpdir(),
+      ...START,
       binary: join(d, 'claude'),
       env: { FAKE_CLAUDE_LOG: log },
       resume: 'fake-claude-session',
       ...(options && { options }),
-      permission: 'bypass',
-      beforeTool: async () => {},
       emit: (e) => e.type === 'turn_complete' && done(),
     })
     try {
@@ -322,16 +311,33 @@ test('claude resume: an agent the transcript saved is cleared before the first m
   expect(await sent({ agent: 'reviewer' })).toEqual(['user'])
 })
 
+// DD-257: a resumed CLI can refuse its model before it names one; a live change is the model of the next refusal.
+test('claude: a refusal before the init names the model the chat set', async () => {
+  const models: unknown[] = []
+  const a = await claude({
+    ...START,
+    binary: join(await fakeCli(), 'claude'),
+    resume: 'fake-claude-session',
+    model: 'claude-opus-9',
+    emit: (e) => e.type === 'error' && models.push(e.outdated?.model),
+  })
+  try {
+    void a.send('old')
+    await until(() => models.length === 1)
+    await a.configure!({ model: 'claude-opus-10', permission: 'bypass' })
+    void a.send('old')
+    await until(() => models.length === 2)
+    expect(models).toEqual(['claude-opus-9', 'claude-opus-10'])
+  } finally {
+    await a.stop()
+  }
+})
+
 // Started as 'plan', the CLI takes prePlanMode from the user's defaultMode (auto): an approved plan leaves a bypass
 // chat in auto, and bypass is gone for its later plan entries. Entered from bypass, plan runs no auto classifier and
 // every write tool asks: a bypass chat steps through default.
 test('claude plan: a plan chat starts in its work mode and enters plan before the first message', async () => {
-  const d = await temp()
-  await writeFile(
-    join(d, 'claude'),
-    `#!/bin/sh\nexec ${process.execPath} ${join(import.meta.dir, 'fixtures/fake-claude.ts')} "$@"\n`,
-  )
-  chmodSync(join(d, 'claude'), 0o755)
+  const d = await fakeCli()
   const o = { cwd: tmpdir(), permission: 'bypass' as const, emit: () => {}, beforeTool: async () => {} }
   expect(claudeOptions({ ...o, plan: true }, 'claude', new Map()).permissionMode).toBe('bypassPermissions')
   // refuse: the CLI refuses set_permission_mode; the chat exits and sends nothing
@@ -365,12 +371,7 @@ test('claude plan: a plan chat starts in its work mode and enters plan before th
 
 // Catches: a chat that shows ask and asks nothing, as the CLI refused the model that came with the switch to bypass.
 test('claude: a configure the CLI refuses leaves the permission as it was', async () => {
-  const d = await temp()
-  await Bun.write(
-    join(d, 'claude'),
-    `#!/bin/sh\nexec ${process.execPath} ${join(import.meta.dir, 'fixtures/fake-claude.ts')} "$@"\n`,
-  )
-  chmodSync(join(d, 'claude'), 0o755)
+  const d = await fakeCli()
   const asked = Promise.withResolvers<string>()
   const a = await claude({
     cwd: tmpdir(),
@@ -751,9 +752,7 @@ test('claude: a subagent resumed after a restart is one row, its pane has the st
       ended = Promise.withResolvers<void>()
     await Bun.write(turn, ms.map((m) => JSON.stringify(m)).join('\n'))
     const a = await claude({
-      cwd: tmpdir(),
-      permission: 'bypass',
-      beforeTool: async () => {},
+      ...START,
       binary,
       ...(resume && { resume }),
       env: { CLAUDE_CONFIG_DIR: home, FAKE_CLAUDE_TURN: relative(fixturePath(''), turn) },

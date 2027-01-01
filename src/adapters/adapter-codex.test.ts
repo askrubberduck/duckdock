@@ -1047,10 +1047,12 @@ test('codex stdin ask: a "never" holds for its terminal alone; a command-less as
 test("codex shared: chats of one env share one app-server, each its own thread's events; the last stop ends it", async () => {
   const dir = await temp()
   const out = join(dir, 'log'),
-    env = { FAKE_CODEX_LOG: out }
+    env = { FAKE_CODEX_LOG: out },
+    binary = join(dir, 'codex')
+  await Bun.write(binary, '')
   let pid = 0
-  const a = await fakeCodex({ shared: true, spawned: (p) => ((pid = p), () => {}) }, env)
-  const b = await fakeCodex({ shared: true }, env)
+  const a = await fakeCodex({ shared: true, binary, spawned: (p) => ((pid = p), () => {}) }, env)
+  const b = await fakeCodex({ shared: true, binary }, env)
   try {
     expect(b.a.agentSessionId).toBe('th-2')
     void a.a.send('hi')
@@ -1061,6 +1063,17 @@ test("codex shared: chats of one env share one app-server, each its own thread's
     const sent = (await jsonl(out)).map((m) => m.method)
     expect(sent.filter((m) => m === 'initialize')).toHaveLength(1)
     expect(sent).toContain('thread/unsubscribe')
+    // DD-257: too old for b's model: b keeps the process, the next chat starts the binary anew, updated or not
+    void b.a.send('old')
+    await b.done
+    expect(b.log.filter((e) => e.type === 'error')).toEqual([
+      expect.objectContaining({ outdated: { agent: 'codex', model: 'gpt-9' } }),
+    ])
+    const c = await fakeCodex({ shared: true, binary }, env)
+    await Bun.write(binary, 'updated') // c's process is of the old binary
+    await (await fakeCodex({ shared: true, binary }, env)).a.stop()
+    await c.a.stop()
+    expect((await jsonl(out)).filter((m) => m.method === 'initialize')).toHaveLength(3)
   } finally {
     await b.a.stop()
   }

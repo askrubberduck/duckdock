@@ -434,7 +434,12 @@ export const hosts = defineDomain('hosts', [], {
         return to({ ...a, err: err ?? '', n, fails, ...(drop && { v: null }) })
       }),
     ),
-    updates: reduce((s, { input: { host, v } }) => put(s, host, (e) => (off(e) ? undefined : { updates: v }))),
+    updates: reduce((s, { input: { host, v } }) =>
+      put(s, host, (e) =>
+        // a check that did not ask for them keeps the models' needs
+        off(e) ? undefined : { updates: { ...(e.updates?.needs && { needs: e.updates.needs }), ...v } },
+      ),
+    ),
     // at: this client's clock, for FAILS and STALE_MS; fetchedAt is hostd's (an error reading's is this client's)
     usage: reduce((s, { input: { host, agent, u, at } }) =>
       put(s, host, (e) => {

@@ -5,6 +5,10 @@ import { n, obj, list } from './external.ts'
 
 // codex app-server's notification and request params, by method. An item of a type not listed here is never read.
 const id = obj({ id: s })
+// The API's error body, as codex can pass it on whole in a turn's error.
+export const codexApiError = obj({ error: obj({ message: s }) })
+// codex's models.json in its repo (codex.ts needs): the lowest codex each model runs on.
+export const codexModelNeeds = obj({ models: list(obj({ slug: s, minimal_client_version: s.nullish() })) })
 const breakdown = obj({
   totalTokens: n,
   inputTokens: n,
@@ -120,7 +124,10 @@ export const codexNotification = z.discriminatedUnion('method', [
   // An MCP server's start (threadId null: the app-server's own); failureReason reauthenticationRequired: a sign-in.
   note('mcpServer/startupStatus/updated', { name: s, status: s, error: s.nullish(), failureReason: s.nullish() }),
   // A request codex sends again (willRetry; a failed turn's own error comes with turn/completed), and its warnings.
-  note('error', { error: obj({ message: s, additionalDetails: s.nullish() }), willRetry: b.nullish() }),
+  note('error', {
+    error: obj({ message: s, additionalDetails: s.nullish(), codexErrorInfo: z.unknown().optional() }),
+    willRetry: b.nullish(),
+  }),
   note('warning', { message: s }),
   note('guardianWarning', { message: s }), // its auto-review's warning to the human
   note('configWarning', { summary: s, details: s.nullish(), path: s.nullish() }),

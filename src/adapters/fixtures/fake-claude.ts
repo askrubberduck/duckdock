@@ -5,7 +5,7 @@
 // JSON line, after an {"argv"} line of the CLI's own arguments. FAKE_CLAUDE_REFUSE: a control request subtype answered with an error.
 // A user text picks a turn of its own instead, which takes no turn of the file: "hang" waits for an interrupt, then
 // ends as the CLI's interrupted turn does; "talk" does so after an init and an answer; "die" exits with 3; "bad" writes
-// a line that is not JSON, then a short answer; "ask" asks can_use_tool for a Bash call and reports the call run
+// a line that is not JSON, then a short answer; "old" refuses the model as too new for the CLI, with no init; "ask" asks can_use_tool for a Bash call and reports the call run
 // (allow) or refused (deny); "plan" asks ExitPlanMode, and an allow's setMode is the CLI's next status.
 // Remote Control: it takes the link (a reattached id stays), and "web …" makes it act as a human on claude.ai would
 // have it, in the messages claude 2.1.357 sent for each: "web said" a message with an image; "web allow" and "web
@@ -100,6 +100,7 @@ async function special(said: string, m: any) {
     text("hi");
     return result();
   }
+  if (said === "old") return result({ subtype: "error_during_execution", is_error: true, errors: ["API Error: 400 Claude Code 2.1.0 does not support this model; version 2.1.9 or newer is required."] });
   if (said === "ask") {
     const input = { command: "touch a.txt" };
     const r = (await canUse("toolu_ask", "Bash", input)).response;
@@ -133,7 +134,7 @@ for await (const line of console) {
   if (m.type !== "user") continue;
   const c = m.message?.content;
   const said = typeof c === "string" ? c : c?.find?.((b: { type: string }) => b.type === "text")?.text;
-  if (["hang", "talk", "die", "bad", "ask", "plan"].includes(said) || said?.startsWith("web ")) {
+  if (["hang", "talk", "die", "bad", "old", "ask", "plan"].includes(said) || said?.startsWith("web ")) {
     void special(said, m);
     continue;
   }

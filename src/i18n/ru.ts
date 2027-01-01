@@ -631,6 +631,14 @@ export const ru: Record<keyof typeof en, string> = {
   'install.fail': '{tool} на {host}: установка не удалась (код {code})',
   'install.missing': '{tool} на {host}: установка завершилась, но hostd пока не находит {tool}',
   'install.lost': 'установка {tool} на {host}: соединение потеряно',
+  'outdated.min': 'Для {model} нужен {agent} {version} или новее.',
+  'outdated.newer': 'Для {model} нужна более новая версия {agent}.',
+  'outdated.update': 'Обновить {agent}',
+  'outdated.own': '{agent} на {host} запускается из {path}: так указано в настройках. Обновите его там.',
+  'outdated.running': '{agent} обновляется на {host}…',
+  'outdated.again': 'Версия {agent} на {host} подходит для этой модели. Отправьте сообщение ещё раз.',
+  'outdated.newChat':
+    'Версия {agent} на {host} подходит для этой модели. Начните новый чат: этот работает на старой версии, пока идут его фоновые задачи.',
   'install.updateTip': 'Обновить {tool} на {host} до {version} тем же способом, каким он установлен',
   'install.updateTipChannel':
     'Обновить {tool} на {host} до {version} из канала «{channel}» тем же способом, каким он установлен',

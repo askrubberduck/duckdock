@@ -68,6 +68,8 @@ export interface HostMethods {
   'tool.updates': {
     latest: Partial<Record<Tool | AcpId, string>>
     channels?: Partial<Record<AgentKind, AgentChannel>>
+    // of the agent asked for (needs), as read at `at`: the lowest version each model runs on, by its id (AgentModule.needs)
+    needs?: { agent: AgentKind; at: number; min: Record<string, string> }
     fetchedAt: number
     error?: string
   }

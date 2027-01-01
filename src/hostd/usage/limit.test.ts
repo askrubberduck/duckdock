@@ -1,4 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
+import { chmodSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { type Result, type Session, waitOf } from '../../protocol.ts'
 import { openDb } from '../db.ts'
@@ -125,4 +127,31 @@ test('a resumed turn drops the limit once the agent takes it and accepts the hum
   a.emits[1]!({ type: 'turn_complete' })
   await until(() => a.sends.includes('Also check the tests.') || null, 5000, 'the human message to reach the agent')
   expect((await current()).limit).toBeUndefined()
+})
+
+// DD-257: an update of the agent on the host reaches an open chat, whose process would stay on the old version.
+test('a chat whose agent refused its model as too old starts the agent anew on the next send', async () => {
+  const a = agent('held')
+  const c = await client((await start(await temp(), a.factory)).path)
+  // the settings' PATH runs a copy that an install on the host does not update
+  const bin = await temp()
+  await Bun.write(join(bin, 'codex'), '#!/bin/sh\n')
+  chmodSync(join(bin, 'codex'), 0o755)
+  await c.call('settings.setHost', { patch: { env: { PATH: `${bin}:${process.env.PATH}` } } })
+  const s = await chat(c, await repo(), 'folder', { agent: 'codex' })
+  const send = (text: string) => c.call('session.send', { session: s.id, text })
+  const settled = async () => (await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!.status === 'idle'
+  await send('one')
+  await until(() => a.emits[0], 5000, 'the first send')
+  a.emits[0]!({ type: 'error', message: 'too old', outdated: { agent: 'codex', model: 'gpt-7' } })
+  a.emits[0]!({ type: 'turn_complete' })
+  await until(settled, 5000, 'the refused turn to end')
+  await send('two')
+  await until(() => a.emits[1], 5000, 'the second send')
+  a.emits[1]!({ type: 'turn_complete' })
+  await until(settled, 5000, 'the second turn to end')
+  await send('three')
+  expect([a.sends, a.shells.length]).toEqual([['one', 'two', 'three'], 2]) // starts: the refused one, then one for both
+  const events = await c.call<Result<'session.events'>>('session.events', { session: s.id, since: 0 })
+  expect(events.filter((e) => e.type === 'error')).toMatchObject([{ outdated: { own: join(bin, 'codex') } }])
 })

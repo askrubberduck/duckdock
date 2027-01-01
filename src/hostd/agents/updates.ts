@@ -7,8 +7,9 @@ import { modules } from '../../adapters/index.ts'
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
 import { ttlCache } from '../../lib/cache.ts'
 import { Duration } from '../../lib/time.ts'
+import { newer } from '../../lib/versions.ts'
 import { runFile } from '../../node/proc.ts'
-import { BREW, newer, UA } from '../../node/versions.ts'
+import { BREW, UA } from '../../node/versions.ts'
 import {
   type AcpId,
   type AgentChannel,
@@ -182,13 +183,14 @@ export function createUpdates(
   find: () => Promise<Parameters<typeof toolUpdates>[0]>,
   tag: Parameters<typeof toolUpdates>[1],
   registry: Parameters<typeof toolUpdates>[3],
+  get: typeof fetch = fetch,
 ) {
   const cache = ttlCache<Promise<Result<'tool.updates'>>>(Duration.Hour, 1)
   const ask = (p: Params<'tool.updates'>) => {
     const prev = cache.peek('updates')
     const v = cache.once('updates', p.refresh, () =>
       find()
-        .then((tools) => toolUpdates(tools, tag, fetch, registry))
+        .then((tools) => toolUpdates(tools, tag, get, registry))
         .then((r) => ({ ...r, fetchedAt: Date.now() })),
     )
     void v.then(
@@ -201,5 +203,18 @@ export function createUpdates(
     )
     return v
   }
-  return Object.assign(ask, { forget: () => cache.delete('updates') })
+  // needs: one agent's model needs beside the check, for a chat that it refused; their failure leaves the check as it is.
+  const answer = async (p: Params<'tool.updates'>): Promise<Result<'tool.updates'>> => {
+    const a = p.needs
+    if (!a) return ask(p)
+    const at = Date.now()
+    const [r, min] = await Promise.all([
+      ask(p),
+      modules[a]()
+        .then((m) => m.needs?.(get))
+        .catch(() => undefined),
+    ])
+    return { ...r, ...(min && { needs: { agent: a, at, min } }) }
+  }
+  return Object.assign(answer, { forget: () => cache.delete('updates') })
 }

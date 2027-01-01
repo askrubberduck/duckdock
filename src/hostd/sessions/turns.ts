@@ -58,6 +58,7 @@ import { chargeOf, unpriced } from '../factory/policy/policy.ts'
 import { gitReads } from '../git-line.ts'
 import { agentFolders, refusedFile } from '../sandbox-files.ts'
 import { termVerdict } from '../term-rules.ts'
+import { ownCopy } from '../tool-path.ts'
 import { recordUsage, settleAccount } from '../usage/usage.ts'
 import { createAgent } from './agent.ts'
 import { human } from './approval-review.ts'
@@ -609,7 +610,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     if (e.type === 'tool_call') (l.calls ??= new Set()).add(e.id)
     if (e.type === 'tool_call' && (e.kind === 'edit' || e.kind === 'shell')) (l.editCalls ??= new Set()).add(e.id)
     if (e.type === 'tool_result' && l.editCalls?.delete(e.id)) mods().turnEdited(id, l.turn)
-    const ev = append(id, e)
+    const own = e.type === 'error' && e.outdated && !l.opts?.binary && ownCopy(e.outdated.agent, l.opts?.env?.PATH)
+    const ev = append(id, own && e.type === 'error' ? { ...e, outdated: { ...e.outdated!, own } } : e)
+    if (e.type === 'error' && e.outdated) l.outdated = true
     if (restartCuts(l) !== cuts) broadcast('session', must(id)) // a call began or ended beside a wait on the human
     if (e.type === 'todos' || e.type === 'cleared') {
       // Session.todos: the latest list, none after a clear

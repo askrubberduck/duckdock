@@ -107,12 +107,19 @@ function claudeDocOf(name: string, input: unknown, output: string): { url: strin
   return { url, ...(title && { title: title.slice(0, 200) }) }
 }
 
+// The refusal of a model that needs a newer CLI, from its start alone: another error can quote these words.
+const OUTDATED =
+  /^\s*(?:API Error: 400 )?Claude Code \S+ does not support this model; version (\d+(?:\.\d+)+) or newer is required\b/
+export const claudeOutdated = (text: string) => OUTDATED.exec(text)?.[1] // the version it needs
+
 export function mapClaudeMessage(
   m: SDKMessage,
   cost: {
     total: number
     inTurn?: boolean
     limitMessage?: string
+    outdated?: string // the CLI's own text of that refusal (OUTDATED)
+    asked?: string // the model the CLI runs: as configured, then as its init says
     limitReset?: number
     model?: string
     used?: number
@@ -213,11 +220,16 @@ export function mapClaudeMessage(
     cost.inTurn = true
     out.push({ type: 'turn_started' })
   }
+  if (m.type === 'system' && m.subtype === 'init') cost.asked = m.model
   if (m.type === 'assistant') {
     if (!m.parent_tool_use_id && (m.error === 'rate_limit' || m.message.model === '<synthetic>')) {
       const text = m.message.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n')
       if (m.error === 'rate_limit' || usageLimit(text)) {
         cost.limitMessage = text || 'Usage limit reached'
+        return out
+      }
+      if (cost.asked && claudeOutdated(text)) {
+        cost.outdated = text
         return out
       }
     }
@@ -422,15 +434,26 @@ export function mapClaudeMessage(
     cost.stopped = false
     const problem =
       cost.limitMessage
+      ?? cost.outdated
       ?? (m.subtype !== 'success'
         ? `${m.subtype} ${m.errors.join('; ')}`.trim()
         : m.is_error && m.result !== cost.said // the CLI may flag a turn with its own last text and no cause: no error
           ? m.result || 'API error'
           : undefined)
     cost.said = undefined
-    if (problem && !stop)
+    const min =
+      problem && !cost.limitMessage
+        ? [problem, ...(m.subtype === 'success' ? [] : m.errors)].map(claudeOutdated).find(Boolean)
+        : undefined
+    if (min && cost.asked && !stop)
+      out.push({
+        type: 'error',
+        message: `claude: ${problem}`,
+        outdated: { agent: 'claude', model: cost.asked.replace(/\[1m\]$/, ''), min },
+      })
+    else if (problem && !stop)
       out.push(limitOrError(`claude: ${problem}`, { confirmed: !!cost.limitMessage, resetAt: cost.limitReset }))
-    cost.limitMessage = cost.limitReset = undefined
+    cost.limitMessage = cost.limitReset = cost.outdated = undefined
     const d = m.total_cost_usd - cost.total
     cost.total = m.total_cost_usd
     const ws = Object.entries(m.modelUsage ?? {})

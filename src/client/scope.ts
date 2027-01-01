@@ -12,6 +12,7 @@ import {
   isKind,
   silentSource,
   type AgentId,
+  type AgentKind,
   type AgentOption,
   type AgentUsage,
   type AutomationId,
@@ -522,10 +523,11 @@ export function peekModels(
     ...(asked && { asking: true as const }),
   }
 }
-// The host's tool updates (hostd caches them 1 h), asked when a page that offers them opens; refresh after an update.
-export async function loadUpdates(client: Pick<Client, 'call'>, host: string, refresh = false) {
+// The host's tool updates (hostd caches them 1 h), asked when a page that offers them opens; refresh after an update;
+// needs: with what that agent's models need.
+export async function loadUpdates(client: Pick<Client, 'call'>, host: string, refresh = false, needs?: AgentKind) {
   const r = await client
-    .call(host, 'tool.updates', refresh ? { refresh } : {})
+    .call(host, 'tool.updates', { ...(refresh && { refresh }), ...(needs && { needs }) })
     .catch((e: Error) => ({ latest: {}, error: e.message, fetchedAt: Date.now() }))
   await scope.emit('hosts.updates', { host, v: r })
 }

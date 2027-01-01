@@ -1,10 +1,11 @@
 // Where a host's tool is: the one lookup of host.status, the kits' items and the screens.
+import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { installedBrowsers } from '../client/hosts/browser.ts'
 import { userHome, which } from '../node/proc.ts'
-import type { Tool } from '../protocol.ts'
+import type { AgentKind, Tool } from '../protocol.ts'
 
 const adb = (PATH?: string) =>
   which('adb', PATH)
@@ -20,3 +21,9 @@ export const toolPath = (t: Exclude<Tool, 'floorplan'>, PATH?: string): string |
     : t === 'adb'
       ? adb(PATH)
       : which(isAgent(t) ? AGENT_TRAITS[t].exe : t, PATH)
+// The agent's copy that a PATH of the settings runs, when it is not hostd's own one, which an install updates.
+export function ownCopy(a: AgentKind, PATH?: string): string | undefined {
+  const own = PATH && toolPath(a, PATH),
+    at = toolPath(a)
+  return own && (!at || realpathSync(own) !== realpathSync(at)) ? own : undefined
+}

@@ -2,8 +2,8 @@
 import os from 'node:os'
 
 import { words } from '../lib/shell-words.ts'
+import { newer } from '../lib/versions.ts'
 import { exitOf, quiet, runFile } from '../node/proc.ts'
-import { newer } from '../node/versions.ts'
 import {
   isV1,
   BOX_TOOLS,

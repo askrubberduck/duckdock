@@ -1,4 +1,5 @@
 // A `codex app-server` process and its JSON-RPC.
+import { realpathSync, statSync } from 'node:fs'
 import os from 'node:os'
 
 import { exitOf, killGroup } from '../node/proc.ts'
@@ -83,6 +84,17 @@ function kill(p: { pid: number; kill(): void }) {
   killGroup(p.pid, 'SIGTERM', () => p.kill())
 }
 
+// The binary as it is now: an update moves it, so no later start joins a server of the old one.
+function fileOf(binary: string, env?: Record<string, string>) {
+  try {
+    const path = realpathSync(Bun.which(binary, { PATH: env?.PATH ?? process.env.PATH }) ?? binary),
+      { ino, mtimeMs, size } = statSync(path)
+    return [binary, path, ino, mtimeMs, size]
+  } catch {
+    return [binary] // its start says what is wrong
+  }
+}
+
 // One app-server shared by chats of one binary and env (AdapterStart.shared): each chat a client of its threads. A
 // message naming a thread goes to the client that owns it (its own, a sub-agent's, a sub-agent's own: a thread/started
 // naming an owned parent adopts the child). One naming none: an account's to every client, any other (a thread start's
@@ -107,9 +119,9 @@ export async function connect(
 ) {
   if (!o.shared) {
     const s = await appServer(o, c)
-    return { ...s, leave: () => kill(s.p), exited: () => exitOf(s.p) }
+    return { ...s, leave: () => kill(s.p), exited: () => exitOf(s.p), retire: () => {} }
   }
-  const key = JSON.stringify([o.binary ?? 'codex', Object.entries(o.env ?? {}).sort()])
+  const key = JSON.stringify([fileOf(o.binary ?? 'codex', o.env), Object.entries(o.env ?? {}).sort()])
   let e = shared.get(key)
   const first = !e
   if (!e) {
@@ -174,5 +186,7 @@ export async function connect(
       killed = true
     },
     exited: () => (killed ? exitOf(s.p) : Promise.resolve()),
+    // no chat joins it any more: the next start runs the binary as it is then, an updated one
+    retire: () => void (shared.get(key) === entry && shared.delete(key)),
   }
 }

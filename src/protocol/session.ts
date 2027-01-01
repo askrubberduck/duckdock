@@ -6,7 +6,7 @@ import type { BoxChoice, DockSettings, GateConfig, HostSettings } from '../schem
 import type { ChannelPick, McpTrouble, NativeAt } from './adapter.ts'
 import type { Alarm } from './alarm.ts'
 import type { Away } from './away.ts'
-import type { AgentId } from './base.ts'
+import type { AgentId, AgentKind } from './base.ts'
 import type { FactoryNote, PostAuthor, PostId } from './board.ts'
 import type { FactoryCriterion } from './factory/item.ts'
 import type { WaitOf } from './factory/waits.ts'
@@ -548,7 +548,14 @@ export type AgentEvent =
       native?: NativeAt
     } // model: as the agent reported it; native: the adapter's
   | { type: 'status'; status: SessionStatus }
-  | { type: 'error'; message: string; hold?: true } // hold: the chat's queue waits for the human
+  // hold: the chat's queue waits for the human. outdated: the agent is too old for the model; min: the version it needs,
+  // if the agent said it (else tool.updates needs); own: the copy that the env's PATH runs, where an install updates another.
+  | {
+      type: 'error'
+      message: string
+      hold?: true
+      outdated?: { agent: AgentKind; model: string; min?: string; own?: string }
+    }
   | { type: 'usage_limit'; message: string; resetAt: number | null }
   // What the agent says on the side, the chat going on: a request it sends again (n of `of`; text: why), a warning (its
   // config's, a deprecation), a turn it moved to another model (model; text: why), a compaction of its context it

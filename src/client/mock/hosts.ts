@@ -675,12 +675,15 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
                 via: { by: 'brew', pkg: 'gh', cask: false },
               }
             : null,
-        claude: { path: '/usr/local/bin/claude', version: '2.1.0 (Claude Code)' },
+        claude: {
+          path: '/usr/local/bin/claude',
+          version: `${putOf(host).has('claude') ? '2.1.5' : '2.1.0'} (Claude Code)`,
+        },
         codex:
           host === 'local'
             ? {
                 path: '/opt/homebrew/bin/codex',
-                version: 'codex-cli 0.50.0',
+                version: `codex-cli ${putOf(host).has('codex') ? '0.52.0' : '0.50.0'}`,
                 via: { by: 'brew', pkg: 'codex', cask: true },
               }
             : null,
@@ -857,7 +860,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     },
     'agent.catalog': () => ({ agents: CATALOG, fetchedAt: Date.now() }),
     // channels: as hostd reads them back after it writes the human's (channelOf); an agent's own default is latest.
-    'tool.updates': (host): Result<'tool.updates'> => ({
+    'tool.updates': (host, p): Result<'tool.updates'> => ({
       latest: {
         claude: '2.1.5',
         ...(host === 'local' && { codex: '0.52.0' }),
@@ -867,6 +870,9 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
           ),
         ),
       },
+      ...(p.needs === 'codex' && {
+        needs: { agent: 'codex', at: Date.now(), min: { 'gpt-6.3-astra': '0.52.0', 'gpt-7': '0.60.0' } },
+      }),
       channels: Object.fromEntries(
         AGENTS.filter((a) => AGENT_TRAITS[a].channel).map((a) => {
           const c = channelOf(appOf(host), hostSettings.get(host) ?? {}, a)
