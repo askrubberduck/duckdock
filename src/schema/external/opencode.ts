@@ -61,6 +61,7 @@ export const ocEvent = z.discriminatedUnion('type', [
   ocEv('form.replied', { id: s }),
   ocEv('form.cancelled', { id: s }),
   ocEv('permission.replied', { requestID: s, reply: z.enum(['once', 'always', 'reject']) }),
+  ocEv('model.updated', {}), // the serve's model list changed: no session; /api/model has it
   ocEv('mcp.status.changed', { server: s }), // its serve's own servers: no session; /api/mcp tells the state
   ocEv('permission.asked', {
     id: s,

@@ -1,5 +1,5 @@
 // The opencode adapter: its serve's events as duckdock's events, its commands, asks, questions, diffs and todos.
-import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import { chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -24,6 +24,7 @@ import {
   granted,
   listCommands as listOpencodeCommands,
   listModels as listOpencodeModels,
+  modelLimits,
   listUsage as opencodeListUsage,
   opencode,
   opencodeAuthOf,
@@ -39,6 +40,9 @@ import {
 import { lines } from './recorded-edits.ts'
 
 afterEach(cleanup)
+const still = modelLimits.stillMs
+beforeAll(() => void (modelLimits.stillMs = 200)) // over one step: the fake's late model still comes in time
+afterAll(() => void (modelLimits.stillMs = still))
 
 // Streams recorded from a real opencode 2.0.32 serve (free model, no credentials) through the mapper.
 const recorded = async (name: string) => {
@@ -1169,7 +1173,7 @@ test("opencode models -> models: variants as efforts, the default marked, never 
   )
 })
 
-test('opencode listModels asks a serve for /api/model, its default, the providers and the agents', async () => {
+test('opencode listModels waits for the models that come late, and takes the default, the providers and the agents', async () => {
   const binary = await fakeBin()
   const { models: ms, options } = await withFake('fake-opencode.ts', () =>
     listOpencodeModels({ cwd: tmpdir(), binary }),
