@@ -1,20 +1,16 @@
 import { expect, test } from 'bun:test'
 
-import { factoryItem, lineProject } from '../../client/factory/lane-fixture.ts'
-import { factoryScreen } from '../../client/factory/screen.ts'
 import { createMockClient } from '../../client/mock.ts'
 import { chatRows, groups } from '../../client/sidebar.ts'
 import type { SpaceRow } from '../../client/spaces.ts'
 import { key, state } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import type { FactoryItem, Result } from '../../protocol.ts'
 import { asProjectId, asWorkspaceId } from '../../protocol/ids.ts'
 import { awayActs } from '../acts/away.ts'
 import { setLinks } from '../shared-prefs.ts'
 import type { MenuItems } from '../ui/menu.tsx'
 import { chatMenu, type ChatMenuActions } from './chat.tsx'
-import { chipMenu, lineMenu, rankMenu, type LineMenuActions } from './factory.ts'
 import { hostMenu, type HostActions } from './host.tsx'
 import { sidebarMenus, type SidebarMenuDeps } from './sidebar.tsx'
 import { termMenu } from './spaces.ts'
@@ -24,13 +20,6 @@ const press = (items: MenuItems, label: string) => items.find((x) => x?.label ==
 
 const mock = createMockClient()
 const hosts = mock.hosts()
-// local's projects on the Factory screen (client/factory/screen.ts), their names its host's
-const projectsIn = (r: Result<'factory.list'>) =>
-  factoryScreen(
-    { local: r },
-    { connected: ['local'], projectsOf: () => hosts.find((h) => h.name === 'local')!.projects, sessionsOf: () => [] },
-    0,
-  ).every
 const h = hosts[0]!
 const s = h.sessions[0]!
 const r = { host: h, session: s, key: key(h.name, s.id) }
@@ -144,66 +133,6 @@ test("a worktree chat's row moves its workspace to another host; a subchat's doe
     state.hosts = was
   }
   expect(did).toEqual([['setDialog', { k: 'move', host: row.h.name, what: { k: 'ws', w: row.w }, to: to.name }]])
-})
-
-test("the Factory's menu: its acts by their keys, then a submenu a project", async () => {
-  const did: unknown[][] = []
-  const id = asProjectId('p1'),
-    run = factoryItem(id, 'ENG-1', 'build', 0, { costUsd: 2 })
-  const r = await mock.call('local', 'factory.list', {})
-  const [p] = projectsIn({
-    ...r,
-    items: [run],
-    projects: {
-      [id]: lineProject({ config: {} }),
-    },
-  })
-  if (!p) throw new Error('no project')
-  const acts: LineMenuActions = {
-    toggleForm: () => void did.push(['form']),
-    halt: (ps, on) => void did.push(['halt', ps.map((x) => x.name), on]),
-    setUp: (h, x) => void did.push(['setUp', h, x]),
-  }
-  const items = lineMenu({ projects: [p], form: true }, acts)
-  expect(labels(items)).toEqual([t('factory.putOnGate'), null, 'demo · local'])
-  expect(items[0]!.checked).toBe(true) // the form open
-  press(items, t('factory.putOnGate'))
-  const sub = items.at(-1)!.sub!
-  press(sub, t('factory.halt'))
-  expect(labels(sub)).toEqual([t('factory.halt'), null, t('factory.settings')])
-  press(sub, t('factory.settings'))
-  expect(did).toEqual([['form'], ['halt', ['demo'], true], ['setUp', 'local', 'p1']])
-})
-
-test("a backlog chip's menu: last in the queue of each project of its tracker", async () => {
-  const r = await mock.call('local', 'factory.list', {})
-  const ps = projectsIn(r)
-  const put: string[] = []
-  const items = chipMenu({ key: 'ENG-301', projects: ps }, { put: (p) => void put.push(p.id) })
-  expect(labels(items)).toEqual(ps.map((p) => t('factory.pool.putIn', { project: p.name })))
-  items[0]!.act!()
-  expect(put).toEqual([ps[0]!.id])
-})
-
-test("a queued ticket's menu moves it in its project's queue without a drag; an end disables its own", () => {
-  const id = asProjectId('p1'),
-    items = ['Q1', 'Q2', 'Q3'].map((k, n) => factoryItem(id, k, 'queued', n)),
-    run = factoryItem(id, 'W1', 'build', 0)
-  const [q1, q2, q3] = items as [FactoryItem, FactoryItem, FactoryItem]
-  const cases: [FactoryItem, (string | null)[], (boolean | undefined)[]][] = [
-    [q1, [null, 'Q3', null], [true, false, true]],
-    [q2, ['Q1', null, 'Q1'], [false, false, false]],
-    [q3, ['Q2', null, 'Q1'], [false, true, false]],
-  ]
-  for (const [i, before, off] of cases) {
-    const did: (string | null)[] = []
-    const m = rankMenu({ items: [...items, run], i }, { rank: (b) => void did.push(b) })
-    expect(labels(m)).toEqual([t('menu.moveUp'), t('menu.moveDown'), t('factory.moveTop'), null])
-    expect(m.map((x) => x?.disabled)).toEqual([...off, undefined])
-    for (const x of m) if (x && !x.disabled) x.act!()
-    expect(did).toEqual(before.filter((_, n) => !off[n]))
-  }
-  expect(rankMenu({ items: [...items, run], i: run }, { rank: () => {} })).toEqual([])
 })
 
 test("a host's menu disables it: this Mac after a confirm, a remote host at once; Remove only for a remote; its settings and browser rows", () => {

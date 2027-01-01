@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
 // The Factory screen's small pieces: an item's verdict.
-import type { ScreenProject } from '../../client/factory/screen.ts'
 import { agentName } from '../../client/look.ts'
 import { t } from '../../i18n/index.ts'
 import { type FactoryItem, type Session } from '../../protocol.ts'
@@ -15,6 +14,3 @@ export const ItemVerdict = ({ v, by }: { v: NonNullable<FactoryItem['verdict']>;
     open
   />
 )
-
-// A project on the screen (client/factory/screen.ts).
-export type FactoryProject = ScreenProject

@@ -21,17 +21,18 @@ const p = asProjectId('p1'),
 const ask = { question: 'q?', ts: 5 },
   dispute = { criterion: 'c1', text: 't', why: 'w', evidence: '', ts: 6 }
 const ANY: ActId[] = ['settle', 'escape'], // an older run of the key may take them: hostd finds it
-  HOLD: ActId[] = ['accept', 'requeue', 'drop'],
-  GATE: ActId[] = ['go', 'kill', 'defer']
+  HOLD: ActId[] = ['defer', 'accept', 'requeue', 'drop'],
+  GATE: ActId[] = ['go', 'kill', 'defer'],
+  WORK: ActId[] = ['defer', 'requeue', 'drop', 'stop']
 
 // Every place bare, then each fact that opens or shuts a wait: the acts that hostd takes with the wait shown.
 const bare: Partial<Record<Place, ActId[]>> = {
   proposed: GATE,
   deferred: GATE,
-  queued: ['rank'],
-  build: ['stop'],
-  check: ['stop'],
-  review: ['stop'],
+  queued: ['defer', 'rank'],
+  build: WORK,
+  check: WORK,
+  review: WORK,
   hold: HOLD,
   pr: ['drop'],
   merge: ['drop'],
@@ -41,13 +42,13 @@ const bare: Partial<Record<Place, ActId[]>> = {
 type Row = [name: string, item: FactoryItem, taken: ActId[]]
 const rows: Row[] = [
   ...PLACES.map((s): Row => [s, on(s), bare[s] ?? []]),
-  ['a question', on('build', { asking: ask }), ['answer', 'stop']],
-  ['one answered', on('build', { asking: { ...ask, answered: true } }), ['stop']],
-  ['a dispute', on('build', { dispute }), ['stop']],
-  ['a PR to sign', on('merge', { sha: 'abc', merges: true }), ['sign', 'drop']],
+  ['a question', on('build', { asking: ask }), ['answer', ...WORK]],
+  ['one answered', on('build', { asking: { ...ask, answered: true } }), WORK],
+  ['a dispute', on('build', { dispute }), WORK],
+  ['a PR to sign', on('merge', { sha: 'abc', merges: true }), ['return', 'sign', 'drop']],
   ['one signed', on('merge', { sha: 'abc', signed: 'abc', merges: true }), ['drop']],
   ['a To PR under way', on('hold', { busy: true }), []],
-  ['a blocked one', on('queued', { blocked: true, blockedBy: ['DD-2'] }), ['drop']],
+  ['a blocked one', on('queued', { blocked: true, blockedBy: ['DD-2'] }), ['defer', 'drop']],
 ]
 test('the acts by place and wait: hostd takes each with the id of the wait shown, and no other', () => {
   for (const [name, i, want] of rows) {

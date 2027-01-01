@@ -50,7 +50,7 @@ export function factText(f: FactoryFact): { label: string; text: string } {
 // A fact's mark: held, failed, or (open blockers, what the foreman writes) waited for.
 export const factMark = (f: FactoryFact) => (f.ok ? '✓' : stopsReady(f) ? '✕' : '⧗')
 // The prompt the builder gets, in its order: the factory's blocks, the ticket's brief after instruction, kind and why.
-export const briefParts = (
+const briefParts = (
   r: FactoryReadyRow,
 ): { id: FactoryReadyRow['blocks'][number]['id'] | 'brief'; factory: boolean; label: string; text: string }[] => {
   const b = (id: FactoryReadyRow['blocks'][number]['id']) =>
@@ -81,10 +81,9 @@ export const fixesOf = (r: FactoryReadyRow) => {
   const s = stops(r)
   return (s.length ? s : r.facts.filter((f) => !f.ok && stopsReady(f))).map((f) => factText(f).text).join('; ')
 }
-export const fixLine = (r: FactoryReadyRow) =>
-  stops(r).length ? fixesOf(r) : t('factory.ready.fix', { what: fixesOf(r) })
+const fixLine = (r: FactoryReadyRow) => (stops(r).length ? fixesOf(r) : t('factory.ready.fix', { what: fixesOf(r) }))
 // where: the project and host; protected: the line's globs, whose paths a change touches need the human's accept.
-export function lineTags(r: FactoryReady, where: string): { text: string; warn?: true }[] {
+function lineTags(r: FactoryReady, where: string): { text: string; warn?: true }[] {
   const l = r.line
   return [
     { text: where },

@@ -1101,7 +1101,6 @@ summary > .plan-head {
     .acc-head,
     .fold-row,
     .q-opt,
-    .tok,
     .tk-chip,
     .ls-row,
     .place-row,
@@ -1314,7 +1313,6 @@ summary > .plan-head {
   .mk-run,
   .skel-bar,
   .send-prog.indet > i,
-  .lp::after,
   :is(.chat-tab:is(.mk-working, .mk-bg), .tab.run)::after {
     animation: pulse 2s ease-in-out infinite !important;
   }

@@ -49,7 +49,6 @@ import type { AwayActs } from '../acts/away.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { WsClient } from '../app-types.ts'
 import { ChatHistory } from '../chat/history.tsx'
-import type { FactoryView } from '../factory/factory.tsx'
 import type { Spaces } from '../hooks/use-spaces.ts'
 import { SideTerms } from '../hosts/host-terms.tsx'
 import type { ChatRow } from '../items/sidebar.tsx'
@@ -128,13 +127,11 @@ export interface SideActions {
   work: { n: number; on: boolean; open: () => void } // the Work board: its Needs you count, whether it is open
   report: { on: boolean; open: () => void } // the Spend page
   accounts: { on: boolean; open: () => void } // the Accounts page: plans and limits
-  foreman: BotGroup['foreman']
-  bots: BotGroup['bots']
+  bots: BotGroup['bots'] | null // null: off in the Labs
   automations: { rows: readonly AutoRow[] | null; on: boolean; open: () => void }
   // on: the open board's host/project key; all: the feed of all projects (board/all.tsx) is open
   board: { on: string | null; all: boolean; open: (host: string, project: ProjectId, all?: true) => void }
-  // the Factory page: a view or its first project's settings to open
-  factory: { on: boolean; open: (fv?: FactoryView | 'settings') => void }
+  factory: { n: number; on: boolean; open: () => void } // n: what waits for the human there, on every host
 }
 type Others = { h: HostState; w: ReturnType<typeof waitingOf> }[]
 
@@ -231,7 +228,6 @@ export function Sidebar({
     automations,
     bots,
     factory,
-    foreman,
     board,
   } = a
   const browse = curH && hostBrowser(curH) // none: local, or a paired device (as the host menu)
@@ -644,7 +640,13 @@ export function Sidebar({
         {/* every project's and host's work, above them all */}
         <div className="rail-group">
           {pageRow('columns2', t('work.title'), work, work.n > 0 && <span className="badge-need">{work.n}</span>)}
-          {lab('factory') && pageRow('zap', t('factory.title'), { on: factory.on, open: () => factory.open() }, null)}
+          {lab('factory')
+            && pageRow(
+              'zap',
+              t('factory.title'),
+              factory,
+              factory.n > 0 && <span className="badge-need">{factory.n}</span>,
+            )}
           {pageRow('clock', t('auto.title'), automations, <AutoEnd rows={automations.rows ?? []} />)}
           {feed
             && pageRow(
@@ -661,12 +663,7 @@ export function Sidebar({
               ),
             )}
         </div>
-        {(!!foreman || (bots ? bots.rows.length + bots.add.length : 0) > 0) && (
-          <BotRows
-            foreman={foreman}
-            bots={bots}
-          />
-        )}
+        {bots && bots.rows.length + bots.add.length > 0 && <BotRows bots={bots} />}
         {needs.length + others.length + shelved.later.length > 0 && (
           <div className="rail-group">
             <div className="rail-lbl">

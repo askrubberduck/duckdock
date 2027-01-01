@@ -169,15 +169,14 @@ export function Rename({
   )
 }
 
-// The foreman first, then the bots: each one's conversation, and + for a new bot.
-// on: whose page is open, a bot's as its host/id; add: a new one's menu, none on a paired device; null: off in the Labs.
+// The bots: each one's conversation, and + for a new bot.
+// on: whose page is open, as its host/id; add: a new one's menu, none on a paired device.
 export type BotGroup = {
-  foreman: { needs: number; on: boolean; open: () => void } | null // needs: how many wait for the human, on every host
-  bots: { rows: readonly HelperRow[]; on: string | null; open: (r: HelperRow) => void; add: MenuItems } | null
+  bots: { rows: readonly HelperRow[]; on: string | null; open: (r: HelperRow) => void; add: MenuItems }
 }
-export function BotRows({ foreman, bots }: BotGroup) {
+export function BotRows({ bots }: BotGroup) {
   const label = t('helper.new'),
-    [first, ...more] = bots?.add ?? []
+    [first, ...more] = bots.add
   const row = (
     k: string,
     on: boolean,
@@ -221,7 +220,7 @@ export function BotRows({ foreman, bots }: BotGroup) {
           <MenuButton
             className="icon-btn"
             label={label}
-            items={() => bots!.add}
+            items={() => bots.add}
           >
             <Icon name="plus" />
           </MenuButton>
@@ -235,16 +234,7 @@ export function BotRows({ foreman, bots }: BotGroup) {
           )
         )}
       </div>
-      {foreman
-        && row(
-          'foreman',
-          foreman.on,
-          foreman.open,
-          foreman.needs ? 'warn' : '',
-          t('foreman.name'),
-          need(foreman.needs),
-        )}
-      {bots?.rows.map((r) => {
+      {bots.rows.map((r) => {
         const k = `${r.host}/${r.x.id}`
         return row(
           k,

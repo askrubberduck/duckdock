@@ -31,7 +31,6 @@ import {
   takeNew,
   works,
 } from '../../client/bots/helpers.ts'
-import { type ForemanRow, foremenNeeds } from '../../client/factory/foremen.ts'
 import { lineDiff } from '../../client/kits/look.ts'
 import type { Notes } from '../../client/notes.ts'
 import { fmtTime } from '../../client/time.ts'
@@ -53,7 +52,6 @@ import { wrapped } from './usage.ts'
 
 type HelperModel = {
   list: Helpers
-  foremen: readonly ForemanRow[] // those to show
   open?: HelperId // the one that the sheet is about; none: the list
   row?: HelperRow // it, while it is there
   notes: Notes // of that one
@@ -74,29 +72,13 @@ type HelperActions = {
   setPop: SetPop
 }
 
-// /bots: the list, the foreman first, enter opens a bot's conversation; o: about it, as ^o there; n: a new one, which the human makes by
+// /bots: the list, enter opens a bot's conversation; o: about it, as ^o there; n: a new one, which the human makes by
 // words.
 export function helpersItems(m: HelperModel, a: HelperActions): Item[] {
   const { rows, offers, hosts } = m.list,
     text = wrapped(m.wide)
   if (m.open) return m.row ? sheet(m.row, m, a, text) : [note(t('helper.gone'))]
   const keys: Item['keys'] = hosts.length ? { n: () => create(hosts, a) } : {}
-  const boss = (): Item => {
-    const n = foremenNeeds(m.foremen),
-      needs = n ? t('helper.waits', { n }) : ''
-    return {
-      id: 'foreman',
-      left: t('foreman.name'),
-      right: '',
-      lines: [
-        [[t('foreman.name'), C.text], ...(needs ? [[`  ${needs}`, C.warn] as [string, string]] : [])],
-        [[`  ${t('foreman.what')}`, C.dim]],
-      ],
-      keys,
-      run: () => a.setPop(foremanPop()),
-    }
-  }
-  const bosses = m.foremen.length ? [boss()] : []
   const bots = listed(rows).map((r): Item => {
     const end = r.state ? botStatus(r) || botEnd(r) : ''
     return {
@@ -118,14 +100,10 @@ export function helpersItems(m: HelperModel, a: HelperActions): Item[] {
     keys,
     run: () => a.run(a.make(o.host, o)),
   }))
-  if (!(bosses.length + bots.length + kits.length))
+  if (!(bots.length + kits.length))
     return text(t(hosts.length ? 'tui.helper.none' : 'tui.helper.noneYet'), C.dim).map((x) => ({ ...x, keys }))
-  return [...bosses, ...bots, ...kits]
+  return [...bots, ...kits]
 }
-const foremanPop = (): Pop => ({
-  ...{ k: 'menu', kind: 'factory', q: '', idx: 0 },
-  ...{ boss: true, title: t('foreman.name') },
-})
 const ASK_ROW = 'ask' // the yes to the change that the bot asks for: About opens on it
 export const about = (host: string, { id, name }: Pick<Helper, 'id' | 'name'>): Pop => ({
   ...{ k: 'menu', kind: 'helpers', q: '', idx: 0 },

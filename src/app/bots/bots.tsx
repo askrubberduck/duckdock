@@ -163,6 +163,20 @@ function OwnMessenger({
               onChange={() => void run(client.call(host, 'bot.set', { kind: bot.kind, approve: !approve, foreman }))}
             />
           </Row>
+          {labOn('factory') && (
+            <Row
+              id={`bot-${bot.kind}-foreman`}
+              title={t('bots.foreman')}
+              desc={t(approve ? 'bots.foremanOn' : 'bots.foremanOff')}
+            >
+              <Switch
+                aria-label={t('bots.foreman')}
+                checked={approve && foreman}
+                disabled={!up || !approve}
+                onChange={() => void run(client.call(host, 'bot.set', { kind: bot.kind, approve, foreman: !foreman }))}
+              />
+            </Row>
+          )}
         </>
       )}
     </>

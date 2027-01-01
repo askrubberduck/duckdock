@@ -66,7 +66,17 @@ test('two builders fail the review: the PR opens, and the human accepts it witho
   )
   expect(need.why).toMatchObject({ code: 'M1unmet', args: { what: expect.stringContaining('a test covers it') } })
   expect(merges()).toEqual([])
-  await act(l.c, l.p.id, 'ENG-1', { do: 'sign' })
+  // returned with a note, the PR goes back to a builder; its next pass leaves nothing to ask
+  await act(l.c, l.p.id, 'ENG-1', { do: 'return', note: 'keep the old name' })
+  await until(
+    () => l.a.sends.find((x) => x.includes('returned it: keep the old name')),
+    15_000,
+    'the note to a builder',
+  )
+  await judge(l, 3)
+  const again = await l.reach('ENG-1', 'merge')
+  expect(needOf(again)).toBeUndefined()
+  green(again.sha!)
   await until(() => merges()[0] ?? null, 15_000, 'the merge')
 }, 60_000)
 

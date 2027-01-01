@@ -22,10 +22,6 @@
 @import "./hosts/hosts.css";
 @import "./factory/lane.css";
 @import "./phone/phone.css";
-@import "./factory/line.css";
-@import "./factory/map.css";
-@import "./factory/board.css";
-@import "./factory/metrics.css";
 @import "./chat/quote.css";
 @import "./kits/kits.css";
 @import "./automations/automations.css";

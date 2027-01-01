@@ -239,6 +239,8 @@ export type Ctx = Deps & {
   stepAgain(r: ItemRow): void // factory/stage/run.ts
   stepPast(r: ItemRow): Promise<void>
   requeueBy(r: ItemRow, by: string): void
+  halting(r: ItemRow, f: () => unknown): void | Promise<void> // parked, moved on by f, its chats stopped
+  aside(r: ItemRow, why: FactoryWhy, by: string): boolean // factory/ladder.ts
   judgeAgainBy(r: ItemRow, by: string, may: () => boolean): Promise<void>
   answerBy(p: { project: ProjectId; key: string; text: string }, proof?: string): FactoryItem // factory/answers.ts
   correct(r: ItemRow, asked: string, words: string): void

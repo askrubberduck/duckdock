@@ -31,7 +31,7 @@ import { cloneItems } from '../items/clone.ts'
 import { devicesItems } from '../items/devices.ts'
 import { dirItems } from '../items/dirs.ts'
 import { factorySettingsItems, modelPickItems } from '../items/factory-settings.ts'
-import { factoryItems } from '../items/factory.ts'
+import { type FactoryActions, factoryItems, factoryKeys, factoryLayout, type FactoryModel } from '../items/factory.ts'
 import { groupsItems } from '../items/groups.ts'
 import { helpersItems } from '../items/helpers.ts'
 import { kitsItems } from '../items/kits.ts'
@@ -170,6 +170,24 @@ export function useMenus(d: {
   } = d
   const { cur, pop, setPop, ctx, also, pickChat } = nav
   const { hostRows, helpRows } = act
+  const facModel = (m: Menu): FactoryModel => ({
+    ...{ fac: factory.fac, talk: factory.talk, hosts: connectedHosts(), sessionsOf },
+    ...{ ui: m.fac ?? {}, cols, lines, now: Date.now(), sel: m.sel },
+  })
+  const facActs: FactoryActions = {
+    setPop,
+    call,
+    run,
+    ask: factory.ask,
+    step: factory.step,
+    create: factory.create,
+    halt: factory.halt,
+    tabTo: nav.tabTo,
+    changesOf: (h, w) => (nav.pickWs(wsId(h, w)), nav.focusOn('changes')),
+    openLink: (u, h) => links.openLink(u, 'git', h),
+    openSettings: facSettings.openFacSettings,
+    showTicket: tk.showTicket,
+  }
   // n's rows: its source's (items/new-ws.ts); a ticket's are T's. Each pick opens the new-chat form there (start), the
   // workspace made as the chat starts. newChat: n's places.
   const newWsMenu = (m: Menu): Item[] => {
@@ -248,6 +266,7 @@ export function useMenus(d: {
           cur,
           now: Date.now(),
           live: act.live,
+          factory: factory.needs,
           msgs: messageRows(palHits.found, {
             open: openMsg,
             all: () => setPop({ k: 'menu', kind: 'search', q: m.q, idx: 0, title: t('cmd.searchMessages'), up: m }),
@@ -341,30 +360,7 @@ export function useMenus(d: {
       ),
     newWs: newWsMenu,
     newChat: newWsMenu,
-    factory: (m) =>
-      factoryItems(
-        {
-          fac: factory.fac,
-          fv: m.fv,
-          boss: m.boss,
-          all: m.unfold,
-          cols,
-          lines,
-          now: Date.now(),
-          sel: m.sel,
-        },
-        {
-          setPop,
-          call,
-          run,
-          tabTo: nav.tabTo,
-          changesOf: (h, w) => (nav.pickWs(wsId(h, w)), nav.focusOn('changes')),
-          connectedHosts,
-          findProject,
-          sessionsOf,
-          showTicket: tk.showTicket,
-        },
-      ),
+    factory: (m) => factoryItems(facModel(m), facActs),
     facSettings: (m) =>
       factorySettingsItems(
         {
@@ -592,7 +588,6 @@ export function useMenus(d: {
       return helpersItems(
         {
           list: helpers.list,
-          foremen: helpers.foremen,
           open: m.helper,
           row: helpers.row,
           notes: helpers.notes,
@@ -719,7 +714,8 @@ export function useMenus(d: {
   // it appears in (opened, filtered, loaded), so a key acts on it and not on the row that took its place.
   useEffect(() => {
     if (pop?.k !== 'menu' || (pop.kind !== 'factory' && pop.kind !== 'queue') || pop.sel !== undefined) return
-    const id = menuItems(pop)[pop.idx]?.id
+    const items = menuItems(pop),
+      id = (items.find((x) => x.cur) ?? items[pop.idx])?.id
     if (id) setPop((m) => (m === pop ? { ...m, sel: id } : m)) // a key in the same burst wins
   })
 
@@ -750,5 +746,12 @@ export function useMenus(d: {
     if (id) setPop((m) => (m === pop ? { ...m, sel: id } : m))
   })
 
-  return { menuItems }
+  return {
+    menuItems,
+    facKeys: (m: Menu) => factoryKeys(facModel(m), facActs),
+    facScreen: (m: Menu) => {
+      const items = menuItems(m)
+      return factoryLayout({ ...facModel(m), sel: items[selAt(m, items)]?.id })
+    },
+  }
 }

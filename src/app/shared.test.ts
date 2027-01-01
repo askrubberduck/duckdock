@@ -579,9 +579,8 @@ test("F8: the sidebar's pin button reads and toggles the shared shelf, not the p
     {
       wsAt: () => [{ h, p: { id: 'p', name: 'p' }, w: h.workspaces[0] }],
       putWs: (...x: unknown[]) => put.push(x),
-      factory: { on: false, open() {} },
+      factory: { n: 0, on: false, open() {} },
       bots: { rows: [], add: [] },
-      foremen: { rows: [] },
     } as any,
     { get: (o, k) => o[k] ?? (() => undefined) },
   )

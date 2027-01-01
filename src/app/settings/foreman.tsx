@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
-// A project's Factory tab: what merges without the human, what is always theirs, the limits, and what the other layers set.
-import type { ReactNode } from 'react'
+// A project's Factory tab: what merges without the human, what is always theirs, the limits, what the other layers set,
+// and the foreman's memory.
+import { type ReactNode, useState } from 'react'
 
 import {
   aloneWords,
@@ -19,8 +20,11 @@ import {
   mergeWord,
   weekWords,
 } from '../../client/factory/foreman-settings.ts'
+import { foremanOwner, useNotes } from '../../client/notes.ts'
+import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { FACTORY_DEFAULTS, MERGES_ALONE, type Result } from '../../protocol.ts'
+import { FACTORY_DEFAULTS, MERGES_ALONE, type ProjectId, type Result } from '../../protocol.ts'
+import { NotesPanel } from '../notes.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { Seg } from '../ui/menu.tsx'
 import { chip } from './host-factory.tsx'
@@ -256,5 +260,31 @@ export function ForemanSec({
         ))}
       </Sec>
     </>
+  )
+}
+
+// What the foreman keeps of the human's answers and orders in the project.
+export function ForemanMemory({
+  client,
+  host,
+  project,
+}: {
+  client: Pick<Client, 'call'>
+  host: string
+  project: ProjectId
+}) {
+  const [rev, setRev] = useState(0),
+    notes = useNotes(client.call, host, foremanOwner(project), String(rev), () => setRev((n) => n + 1))
+  return (
+    <Sec
+      id="memory"
+      title={t('foreman.memory')}
+    >
+      <NotesPanel
+        notes={notes}
+        host={host}
+        none={t('notes.noneForeman')}
+      />
+    </Sec>
   )
 }

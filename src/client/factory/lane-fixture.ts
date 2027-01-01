@@ -26,7 +26,6 @@ import {
 import { asProjectId, asSessionId, asWorkspaceId } from '../../protocol/ids.ts'
 import type { Category, Ticket, TicketView } from '../../trackers/tickets.ts'
 import type { HostState } from '../types.ts'
-import { fmt, type FmtCtx } from './codes.ts'
 
 const T0 = Date.UTC(2026, 10, 3, 11, 0)
 export const tk = (key: string, title: string, state: string, category: Category): Ticket => ({
@@ -340,12 +339,6 @@ export function kindChats(base: Session) {
     all: [builder, reviewer, check],
     item: item({ ...stand('review'), session: b1, review: { round: 2, seat: 1, seats: 3 }, asking: null }),
   }
-}
-
-// A card's cells as one line of monospace text, for the tests to read: "BUILD     WAIT claude  probe 14:40".
-export const fmtText = (i: FactoryItem, x?: FmtCtx) => {
-  const f = fmt(i, x)
-  return [f.phase.padEnd(8), f.cond && [f.cond, f.obj].filter(Boolean).join(' '), f.detail].filter(Boolean).join('  ')
 }
 
 // A host's rows as hostd lists them: a git project, its worktree workspace, a chat in it, and the host with them.

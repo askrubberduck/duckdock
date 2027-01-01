@@ -11,7 +11,6 @@ import { installOf, toolName, logText } from '../../client/installs/installs.ts'
 import { agentName } from '../../client/look.ts'
 import { run } from '../../client/notices.ts'
 import { GROUP } from '../../client/running.ts'
-import { labOn } from '../../client/scope.ts'
 import { clock } from '../../client/time.ts'
 import { t, type MsgKey } from '../../i18n/index.ts'
 import { LineQuestion, Verdict, AskBlock } from '../cards.tsx'
@@ -38,7 +37,6 @@ import {
   LIST_W,
   sessionsOf,
 } from '../items/board.ts'
-import { legendLines } from '../items/factory.ts'
 import { ADD_MODES, NEW_WS_SRC, type Pop, type Item, type Cell } from '../items/pop.ts'
 import { talkLines } from '../items/talk.ts'
 import { width, selAt, windowStart, cut, fit } from '../keys.ts'
@@ -64,7 +62,6 @@ type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
     mainW: number // the composer's: /tasks is as wide
     menuItems: (m: Menu) => Item[]
     facScreen: (p: Menu) => { rows: Cell[][]; stopped: boolean } // /factory's (items/factory.ts)
-    facMetrics: () => Cell[][] // /factory's m (items/factory-metrics.ts)
     slashRows: (max: number, w: number) => ReactNode
     syntax: SyntaxStyle
   }
@@ -84,6 +81,7 @@ const MENU_KEYS: Partial<Record<Menu['kind'], MsgKey>> = {
   help: 'tui.helpKeys',
   subs: 'tui.subsKeys',
   tickets: 'tui.ticketKeys',
+  factory: 'tui.factoryKeys',
   facSettings: 'factorySettings.tui.keys',
   archive: 'tui.archive.keys',
   terms: 'tui.terms.keys',
@@ -121,7 +119,6 @@ export function popupView(m: PopupViewModel) {
     docRef,
     ended,
     facScreen,
-    facMetrics,
     formFields,
     formPrompt,
     lines,
@@ -225,22 +222,12 @@ export function popupView(m: PopupViewModel) {
         return t(p.src === 'ticket' ? 'tui.newWsTicketKeys' : 'tui.newWsPickKeys')
       case 'board':
         return t(p.all ? 'tui.boardAllKeys' : 'tui.boardKeys')
-      case 'factory':
-        return t(
-          p.legend
-            ? 'factory.legend.keys'
-            : p.metrics
-              ? 'factory.met.keys'
-              : p.boss
-                ? 'tui.foremanKeys'
-                : 'tui.factoryKeys',
-        )
       case 'groups':
         if (p.folder) return t('tui.folders.keys')
         if (p.group) return t('tui.folders.groupKeys')
         return `${items.some((x) => x.run) ? t('tui.groups.open') : ''}${t('tui.groups.keys')}`
       case 'helpers':
-        return t(p.helper ? 'tui.helper.foot' : labOn('bots') ? 'tui.helper.keys' : 'tui.foremen.keys')
+        return t(p.helper ? 'tui.helper.foot' : 'tui.helper.keys')
       case 'queue': {
         const base = t(cur && !canSteerQueued(cur.session) ? 'queue.tuiKeysNoSteer' : 'queue.tuiKeys')
         const extra = [
@@ -368,8 +355,6 @@ export function popupView(m: PopupViewModel) {
         title,
         hint: keysHint,
         ...facScreen(pop),
-        ...(pop.legend && { panel: { title: t('factory.legend.title'), lines: legendLines(), w: 72 } }),
-        ...(pop.metrics && { panel: { title: t('factory.met.title'), lines: facMetrics(), w: 132 } }),
       })
     ) : (
       <Popup
@@ -560,7 +545,6 @@ export function popupView(m: PopupViewModel) {
         >
           {pop.text}
         </text>
-        {pop.fmt && segsText(pop.fmt)}
         {pop.doc !== undefined && !pop.card && (
           <text
             fg={C.dim}
@@ -627,7 +611,6 @@ export function popupView(m: PopupViewModel) {
                     fg={C.text}
                   />
                 ))}
-              {pop.story?.map((l, n) => segsText(l, '', n))}
             </>
           )}
         </scrollbox>

@@ -208,8 +208,7 @@ Lines are hairlines. Corners are square in the flow. Only floating layers have a
 4. The current chat tab: its underline is `--accent-text`.
 5. Links in chat prose and in the settings content.
 6. The human's own part: the switch pip, duckdock's share in the host load, a host's own setting (`.scope-own`).
-7. A gate station, the chosen path on the line map, a resize handle under the pointer, a drop line for a model, the
-   update toast's icon, the terminal's text selection.
+7. A resize handle under the pointer, a drop line for a model, the update toast's icon, the terminal's text selection.
 
 Green (`--ok`) means running, done or added. Red (`--err`) means an error, a deletion, a destructive act or a spent
 limit. Keyboard focus is `--fg`, not orange. The screen view is the exception: its orange edge says that the keys go
@@ -221,7 +220,7 @@ to the page.
 - The **steps** are a ticket's list of stations (`.lane`). It is not a rail.
 - The **right column** (`.right`) holds the **panel** (`.panel`: changes, files, PR) and the **dock** (`.dock`: run,
   terminals). "The dock" in the product's texts means duckdock itself.
-- A **token** is a CSS variable. A **factory item** is `.tok`.
+- A **token** is a CSS variable.
 
 **Density.** UI text is 13px on a 20px line. Controls are 30px high. Bars are 42px. Chat prose is 13px on a 1.5
 line, with 24px between turns.
@@ -364,7 +363,7 @@ in `--tag-6`.
 
 ### 2.7 Chart series
 
-This categorical palette colours the usage report and each project's mark (`.pc`) in the factory and the feed. The
+This categorical palette colours the usage report and each project's mark (`.pc`) in the feed. The
 colours are marks, not text. Each one reaches APCA Lc 30 on `--bg`.
 
 | Token | Light | Dark |
@@ -509,7 +508,7 @@ station nodes, factory pips. One exception: the logo is 13%.
 | (none) | border only | | panels, cards, bars, rows, decisions |
 | `--shadow-cap` | 0 1px 1px at 8% | at 35% | buttons, selects, combos, chips, the on segment, the switch cap |
 | `--shadow-pop` | 1px `--border-strong` ring + 0 8px 20px at 11% | at 50% | menus, popovers, toasts, hover card, jump button |
-| `--shadow-dialog` | 1px ring + 0 16px 40px at 18% | at 65% | dialogs, sheets, drawers, the factory metrics |
+| `--shadow-dialog` | 1px ring + 0 16px 40px at 18% | at 65% | dialogs, sheets, drawers |
 
 The ring is part of the shadow, so a floating layer needs no border.
 
@@ -520,7 +519,6 @@ The ring is part of the shadow, so a floating layer needs no border.
 **Motion:** `--dur` 120ms with `--ease` cubic-bezier(0.2, 0, 0, 1). Motion shows a change of state: a chevron turns
 90°, the switch cap slides, a fill fades. A menu or dialog enters in 100ms from 2px up and 98% scale. A popover
 enters from the side it opens on. Menus and dialogs have no exit animation. A phone or tablet drawer slides both ways.
-The factory's toast fades out in 300ms.
 
 | Animation | Meaning |
 |---|---|
@@ -535,8 +533,6 @@ The factory's toast fades out in 300ms.
 | `flash` (1.6s) | a workspace was just created, pinned or moved |
 | `head-lit` (1.6s) | the diff file that the human just jumped to |
 | `msg-in` (160ms, 8px up) · `dock-sent` (200ms) | a sent message arrives · the composer lets it go |
-| `ffLift` (900ms) · `ffStamp` (700ms) · `ffDrop` (500ms) | a factory item starts to wait for the human · is new · its chip lands |
-| `ffFill` (2s) | the factory's progress bar (`.lp`) while a stage runs |
 | `splash-*` | the launch logo and word; its line after 1s · it fades (180ms) once the app shows, on a paired device with its open chat ready |
 
 `prefers-reduced-motion: reduce` stops every movement. A live mark (spinner, running dot, sweep, progress fill,
@@ -597,13 +593,12 @@ the window is hidden, under Settings, and in a closed drawer.
 | px | What changes |
 |---|---|
 | 1180 | a Work item's page is one column |
-| 1100 | the factory floor has three columns; its drawer and metrics are 60vw overlays |
 | 1000 | the host form's address fields get narrower |
 | 960 | the settings nav is 200px; the model builder is one column |
 | 900 | a subpane covers the chat |
 | 720 | the feed's channel list hides and a thread covers the stream; an artifact's threads go under the file |
 | 700 | a ticket's talk rows stack |
-| 600 | the phone layout; the factory is one column with full-width drawers; the report's figures are two columns |
+| 600 | the phone layout; the factory's touch targets are 44px; the report's figures are two columns |
 | 580 | the usage-limit strip wraps |
 | 359 | the phone composer hides its plan controls |
 
@@ -955,29 +950,23 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 
 ### 7.6 Factory
 
-The factory has three views: Floor, Board and Line. The foreman has its own page (7.16).
+The factory is one page (`app/factory/factory.tsx`) and the TUI's `/factory`. Both draw one model
+(`src/client/factory/page.ts`), so they have the same sections, words and acts. Orange is for what needs the human alone.
 
-- **Question** (`.fac-q`): an option (`.fac-opt`) is a framed row. The advised one has an `--accent` edge.
-- **Floor** (`.stations`): six columns, min 150px; three at 1100px, one at 600px. A station (`.stn`) has a 2px top
-  rule: `--border` idle, `--fg` active, `--accent` at the gate, `--err` when the line halts. A halted line is grey at
-  opacity 0.6.
-- **Factory item** (`.tok`): `--bg`, 1px `--border`, padding `--sp-2`. Hover `--border-strong`. `.on`: `--selected`,
-  `--fg` edge. `.bad`: an `--err` edge.
-- **Board** (`.bgrid`): eight columns, one row a project in All. Cells on `--surface-1`. A cell shows four cards, then
-  the count of the others.
-- **Drawer** (`.ff-drawer`): an item opens in it from each view, 340px at the right. It is 60vw over the page at 1100px
-  and full width at 600px.
-- **Line** (`.ln`): a map of the project's steps, then a table of its items.
-  - A step takes 104px on a 2px `--border-strong` path. The path of the chosen item is 3px `--accent`. A path that it
-    may take is dashed `--fg`.
-  - A built-in step is an 18px round mark, a project's own step a square. The current step has an `--accent` edge and a
-    `--fg` ring. A failed step has an `--err` edge. A skipped or later step is dashed.
-  - The table has a 230px column (140px on a phone), then 76px a step. Its rows are 46px. Its head and first column stay
-    in place.
-  - `.ln-alert` is a framed line over the map: `--border-strong`, or `--err` when the line is broken.
-- **Release details** (`.fac-insp`): a 420px popover.
-- **Metrics** (`.ff-met`): a 780px popover at the top right with `--shadow-dialog`. A fact's meter is 44×4px.
-- **Foot** (`.ff-foot`): 28px, with the factory's last message.
+- **Top bar**: the title, the project picker, the week's dollars, Pause and the settings. A paused factory has a strip
+  under it (`.fp-stop`) with Resume.
+- **Column** (`.fp-page`): max 800px, centred, no boxes. A section (`.fp-sec`) has a 600 heading with its count on a
+  hairline.
+- **Field** (`.fp-ask`): 44px, 48px on a phone. It takes a ticket key, a task in words or a question to the foreman. Its button
+  says which one: Solve or Ask. The line under it says what occurs next. The foreman's answer stays there for an hour
+  (`.fp-said`).
+- **Needs you** (`.fp-need`): a 2px `--accent` left rule. The task in muted 12px, the question in 600, one reason, then
+  at most two ready answers and a field, or one `.btn.accent`. Nothing waits: no section, one quiet line (`.fp-quiet`).
+- **Task row** (`.fp-row`): the title, one muted sentence on its state, the running time and ⋯. A click opens its
+  details in place (`.fp-det`): what was checked, the decisions, the steps, the cost.
+- **Put off** and **Done this week** (`.fp-fold`) start closed. A task that was put off says why and has one button. The agents' ideas
+  are the last part of Put off. They count in no badge.
+- An act that cannot go back asks first. Each other act says its result under the field.
 - **Pips** (`.pips`): one 8px circle a station. Done: an `--ok` fill. Current: a fill with a 25% halo. Waiting for you:
   an `--accent` fill with a `--fg` outline. Failed: an `--err` fill. Held: a ring. Ahead: a `--border-strong` ring.
   The TUI writes them as `●` `◉` `!` `●` `◐` `○` (`src/client/factory/lane.ts`).
@@ -1180,20 +1169,14 @@ The factory has three views: Floor, Board and Line. The foreman has its own page
 
 ### 7.16 Foreman
 
-- One foreman leads all the projects of all the hosts. Its row is the first in the group Helpers (`BotRows`), with the count
-  of what waits for the human on every host. The row shows with the factory on, the helpers off too.
-- The page (`app/factory/foreman-page.tsx`) looks like a helper's. The conversation has the human's words and the answers, the tasks
-  that go on or got done today (`.task-row`) and what the foreman did alone (`.fac-did`), each at its time.
-- With several projects, each row and card names its project. Two of one name get their host too (`projectName`).
-- What waits for the human is under the conversation, an `AskCard` each. One is open with its form, a click opens
-  another. Open the task shows the whole ticket card.
-- An answer's steps are `.btn.sm`. An order to remember is an `AskCard` with Remember and Do not remember, and with its project.
+- One foreman leads all the projects of all the hosts. It has no page of its own: the Factory page's field asks it, and its answer
+  shows there. The Factory row of the rail has the count of what waits for the human on every host.
+- An answer's steps are `.btn.sm`. An order to remember has Remember and Do not remember, and names its project.
   A phone has no Remember for an order that another host keeps too: its line sends the human to the computer.
-- About (`app/factory/foreman-about.tsx`): what merges without the human in each project, what it remembers of each, its projects, model and
-  dollars today, and the switch "Write to me in …" of each connected messenger, with its host if there are several.
+- What the foreman did alone is in its task's details, with the way back (`Did`).
+- What it remembers of a project is in the project's settings, on the Factory tab. The switch Factory questions is on the card of
+  a messenger.
 - `@` with the foreman's name in a chat of a project with a foreman asks it there, as it asks a helper.
-- TUI: the first row of `/helpers`. Enter opens the page: the questions, what it did, what goes on. Its last row is the
-  talk. The merge rule, the notes and the messenger change only in the app.
 
 ## 8. Status language
 

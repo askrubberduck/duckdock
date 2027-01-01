@@ -90,7 +90,7 @@
   min-height: 0;
 }
 /* a file and All changes in the main area follow the chat width (--chat-col), centred as the chat */
-:is(.fileview, .all-changes):not(.dock *, .ff-drawer *) {
+:is(.fileview, .all-changes):not(.dock *) {
   width: 100%;
   max-width: var(--chat-col);
   margin-inline: auto;

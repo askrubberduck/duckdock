@@ -102,11 +102,11 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     bindings.unbind(r)
     queueMicrotask(() => void sessions.archive({ session: was }).catch(() => {}))
   }
-  // The gate's go: queued, its ticket owed first if it is still FP-<n>.
+  // The gate's go: queued, its ticket owed first if it is still FP-<n>. What its builder never heard goes on with it.
   const go = (r: ItemRow, reason: FactoryWhy, f: ItemPatch = {}, w?: By) =>
     raw.transaction(
       () =>
-        transition(r, 'queued', reason, { ...f, file: FP.test(r.key) && !store.startedRun(r) ? 1 : 0 }, w)
+        transition(r, 'queued', reason, { due: r.due, ...f, file: FP.test(r.key) && !store.startedRun(r) ? 1 : 0 }, w)
         && (fixClass(r), afresh(r), setTimeout(mods().tick), true),
     )()
   // A ticket that does not start, and why: off to deferred, or to the human with a question (proposed).
@@ -652,6 +652,12 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   }
   // The human's verdict at the gate, journaled.
   async function human(r: ItemRow, { do: verdict, ...a }: Extract<FactoryAct, { do: GateVerdict }>) {
+    if (!atGate(placeOf(r))) {
+      // a defer alone comes from past the gate (ACTS)
+      const note = a.note?.trim(),
+        why = note ? because('deferredNote', { by: HUMAN_BY, note }) : because('deferred', { by: HUMAN_BY })
+      return mods().halting(r, () => mods().aside(must(r.project, r.key), why, HUMAN_BY))
+    }
     const i = await gate({ ...a, project: r.project, key: r.key, verdict })
     const now = must(i.project, i.key)
     store.journalHuman(now, 'gate', titleOf(i.prompt), verdict, a.note?.trim() || null, null, '', Date.now())

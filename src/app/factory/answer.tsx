@@ -33,7 +33,7 @@ type AnswerCx = {
 const same = (f: () => unknown) => f
 
 // The note k of the wait.
-export function noteField(
+function noteField(
   { drafts }: Pick<AnswerCx, 'drafts'>,
   { k, wait, label }: { k: string; wait: string | undefined; label: string },
 ) {
@@ -61,7 +61,7 @@ const button = ({ busy, prim = same }: Pick<AnswerCx, 'busy' | 'prim'>, { id, la
   </button>
 )
 
-export const stepActs = (cx: AnswerCx, n: WaitOf<'step'>) => (
+const stepActs = (cx: AnswerCx, n: WaitOf<'step'>) => (
   <>
     {noteField(cx, { k: cx.k, wait: n.id, label: t('factory.rejectNote') })}
     {n.outcomes.map((outcome, nth) =>
@@ -76,7 +76,7 @@ export const stepActs = (cx: AnswerCx, n: WaitOf<'step'>) => (
 )
 
 // A stopped task's acts; extra: a screen's own, before its way past the line.
-export function holdActs(cx: AnswerCx, extra?: ReactNode) {
+function holdActs(cx: AnswerCx, extra?: ReactNode) {
   const { i, send, confirm } = cx,
     acts = resolveActs(i),
     main = mainAct(i)

@@ -9,6 +9,7 @@ import {
   whyText,
   midTurn,
   rerank,
+  takesWip,
   HostError,
   type Params,
   type ProjectId,
@@ -185,6 +186,15 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
     if (moved && !chat(r)) bindings.unbind(r)
     setTimeout(mods().tick)
   }
+  // The item parked, then f's move of it, then the turns of its chats ended: their ends find no working item to judge.
+  function halting(r: ItemRow, f: () => unknown): void | Promise<void> {
+    const chats = takesWip(placeOf(r)) ? mods().midChats(r) : []
+    raw.transaction(() => {
+      if (takesWip(placeOf(r))) transition(r, 'hold', because('stopped', {}), { wait_until: null }, BY)
+      f()
+    })()
+    if (chats.length) return Promise.all(chats.map((s) => sessions.interrupt({ session: s.id }))).then(() => {})
+  }
   return {
     api: {
       // A bot's one more attempt on a parked item (helper.agent_retry), only after a stop that says nothing of the work
@@ -222,8 +232,13 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
       },
     },
     acts: {
-      requeue: (r) => (standsFast(placeOf(r)) ? mods().stepAgain(r) : requeueBy(r, BY.by)),
-      drop: (r) => void transition(r, 'dropped', HUMAN, {}, BY),
+      requeue(r) {
+        if (standsFast(placeOf(r))) return mods().stepAgain(r)
+        const go = () => requeueBy(must(r.project, r.key), BY.by)
+        if (!takesWip(placeOf(r))) return go()
+        return Promise.resolve(halting(r, () => {})).then(go)
+      },
+      drop: (r) => halting(r, () => transition(must(r.project, r.key), 'dropped', HUMAN, {}, BY)),
       // The work as it stands, over what stopped it: on past a project's step; a claim of done already ends as a
       // reviewer's pass would; else the branch's PR, whatever its review says.
       accept(r) {
@@ -252,12 +267,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
           await mods().pr(r, verdict?.sha === r.sha ? verdict : undefined) // the reviewer's table goes on the PR when it judged this HEAD
         })
       },
-      // Parked first: the interrupted turns' ends find no working item to judge.
-      async stop(r) {
-        const chats = mods().midChats(r)
-        transition(r, 'hold', because('stopped', {}), { wait_until: null }, BY)
-        for (const s of chats) await sessions.interrupt({ session: s.id })
-      },
+      stop: (r) => halting(r, () => {}),
       // The human's order of a queued item in its project's queue (protocol.ts rerank).
       rank(r, { before }) {
         const queue = store.queueOf(r.project),
@@ -268,6 +278,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
     } satisfies Partial<Effects>,
     doneAlready,
     chainMark,
+    halting,
     liveBuilder: live,
     going,
     reworkBy,

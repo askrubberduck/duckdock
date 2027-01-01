@@ -14,6 +14,7 @@ import type { Project, Session, Workspace } from '../../protocol.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../protocol/ids.ts'
 import { workspaceActs, type WorkspaceDeps } from '../acts/workspace.ts'
 import { prefs, setPrefs } from '../prefs.ts'
+import { setLinks } from '../shared-prefs.ts'
 import { Sidebar, type SideActions } from './sidebar.tsx'
 
 afterEach(() => setPrefs({ projOpen: undefined, archOpen: undefined }))
@@ -73,7 +74,6 @@ const acts = (opened: string[], more: Record<string, unknown> = {}) =>
       work: { n: 0, on: false, open() {} },
       report: { on: false, open() {} },
       bots: null,
-      foreman: null,
       accounts: { on: false, open() {} },
       factory: { on: false, open() {} },
       ...more,
@@ -214,11 +214,13 @@ test('the rail keeps one Automations row, whatever their number: how many need t
   expect(needs[0]).toContain('<span class="badge-need">2</span>')
 })
 
-test('DD-165: what the factory asks the human shows on the foreman’s row, first of the bots', () => {
+test("DD-165: what the factory asks the human shows on the Factory's row", () => {
+  setLinks({ labs: ['factory'] })
   const row = (needs: number) =>
-    render(h, { foreman: { needs, on: false, open() {} } })
+    render(h, { factory: { n: needs, on: false, open() {} } })
       .split('class="nav-it')
-      .find((b) => b.includes(`>${t('foreman.name')}</span>`))!
+      .find((b) => b.includes(`>${t('factory.title')}</span>`))!
   expect(row(2)).toContain('<span class="badge-need">2</span>')
   expect(row(0)).not.toContain('badge')
+  setLinks({ labs: [] })
 })

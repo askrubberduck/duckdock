@@ -2,7 +2,6 @@
 // dialogs and the host's card, with the current host they work on.
 import type { Dispatch, SetStateAction } from 'react'
 
-import type { ForemanRow } from '../../client/factory/foremen.ts'
 import { type Feedback, feedbackUrl } from '../../client/feedback.ts'
 import { currentHost } from '../../client/sidebar.ts'
 import { key, state } from '../../client/store.ts'
@@ -16,13 +15,11 @@ import type { WsRow } from './use-workspace.ts'
 
 export function useOpeners({
   wsRow,
-  foremen,
   setScreen,
   setDialog,
   setHostOpen,
 }: {
   wsRow: WsRow | undefined
-  foremen: readonly ForemanRow[]
   setScreen: SetScreen
   setDialog: SetDialog
   setHostOpen: Dispatch<SetStateAction<{ host: string; at: Anchor } | null>>
@@ -32,14 +29,7 @@ export function useOpeners({
   const projectSettings = (host: string, id: ProjectId, sec?: string) =>
     settings('project', { host, project: key(host, id), ...(sec && { sec }) })
   const facSetUp = (host: string, id?: string) => settings('factory', { host, ...(id && { project: key(host, id) }) })
-  const line = foremen.find((r) => r.projects.length)
-  // The Factory in a view; settings: the host's Factory page, on the first set-up project if one is.
-  const openFactory: OpenFactory = (fv, pre, item) =>
-    fv === 'settings'
-      ? line
-        ? facSetUp(line.host, line.projects[0])
-        : settings('factory')
-      : setScreen({ k: 'factory', fv, pre, ...(item && { item }) })
+  const openFactory: OpenFactory = (o) => setScreen({ k: 'factory', ...o })
   const curH = currentHost(state.hosts, wsRow?.host.name, prefs().host),
     curHost = curH?.name ?? 'local'
   // No host on: Settings, whose Hosts list turns one on.

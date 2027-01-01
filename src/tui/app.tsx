@@ -66,11 +66,8 @@ import { useTitle } from './hooks/use-title.ts'
 import { useTrust } from './hooks/use-trust.ts'
 import { useVault } from './hooks/use-vault.ts'
 import { useWsOps } from './hooks/use-ws-ops.ts'
-import { sessionsOf } from './items/board.ts'
-import { metricsLines, metricsOf } from './items/factory-metrics.ts'
-import { factoryLayout, paint, screenOf } from './items/factory.ts'
-import { sideCols, footBorder, selAt } from './keys.ts'
-import { wsId, findProject } from './nav.ts'
+import { sideCols, footBorder } from './keys.ts'
+import { wsId } from './nav.ts'
 import { pasteActs } from './paste.ts'
 import { popKeys } from './pop-keys.ts'
 import { chatsHead, composerView, transcriptView } from './screen/chat.tsx'
@@ -346,7 +343,7 @@ export function App({ deps }: { deps: AppDeps }) {
     stErr: changes.stErr,
     late: { act: () => act.ACT },
   })
-  const factory = useFactory({ call, client, pop: nav.pop })
+  const factory = useFactory({ call, client, tickets, pop: nav.pop })
   const facSettings = useFactorySettings({ call, client, pop: nav.pop, setPop: nav.setPop })
   const devices = useDevices({
     remotePanel,
@@ -573,7 +570,7 @@ export function App({ deps }: { deps: AppDeps }) {
     check: selfUp.check,
     openFacSettings: facSettings.openFacSettings,
   })
-  const { menuItems } = useMenus({
+  const { menuItems, facKeys, facScreen } = useMenus({
     call,
     cols,
     lines,
@@ -622,11 +619,7 @@ export function App({ deps }: { deps: AppDeps }) {
   const popk = popKeys({
     menuItems,
     call,
-    toggleLine: () => {
-      const o = screenOf(factory.fac, { connectedHosts, findProject, sessionsOf }, Date.now())
-      void factory.toggleLine(o.projects, !o.stopped)
-    },
-    resumeProviders: factory.resumeProviders,
+    facKeys,
     lines,
     cur: nav.cur,
     docRef: nav.docRef,
@@ -917,24 +910,7 @@ export function App({ deps }: { deps: AppDeps }) {
   const { popup, keysHint } = popupView({
     cols,
     menuItems,
-    facScreen: (p) => {
-      const sel = selAt(p, menuItems(p)),
-        l = factoryLayout(
-          {
-            fac: factory.fac,
-            fv: p.fv,
-            boss: p.boss,
-            all: p.unfold,
-            cols,
-            lines,
-            now: Date.now(),
-            sel: menuItems(p)[sel]?.id,
-          },
-          { connectedHosts, findProject, sessionsOf },
-        )
-      return { rows: l.rows.map((x) => paint(x, l.order[sel]?.id)), stopped: l.stopped }
-    },
-    facMetrics: () => metricsLines(metricsOf(factory.fac, factory.met, (h, id) => findProject(h, id)?.name ?? id)),
+    facScreen,
     lines,
     syntax,
     slashRows: slashMenu,

@@ -37,28 +37,14 @@ html:is(.phone, .tablet) :is(.app, .settings-screen) {
 html:is(.phone, .tablet.slim) .settings-screen {
   background: linear-gradient(var(--surface-1), var(--surface-1)) top / 100% var(--safe-t) no-repeat var(--bg);
 }
-html:is(.phone, .tablet) :is(.pair-screen, .modal-bg, .lightbox, .ff-drawer) {
+html:is(.phone, .tablet) :is(.pair-screen, .modal-bg, .lightbox) {
   position: fixed;
   top: var(--vvt, 0px);
   bottom: 0;
 }
-@media (max-width: 1100px) {
-  html:is(.phone, .tablet) .ff-met {
-    position: fixed;
-    top: var(--vvt, 0px);
-    bottom: 0;
-    padding: var(--safe-t) var(--safe-r) var(--inset-b) 0;
-  }
-}
-html:is(.phone, .tablet).kb :is(.app, .settings-screen, .pair-screen, .modal-bg, .lightbox, .ff-drawer) {
+html:is(.phone, .tablet).kb :is(.app, .settings-screen, .pair-screen, .modal-bg, .lightbox) {
   bottom: auto;
   height: var(--vvh, 100dvh);
-}
-@media (max-width: 1100px) {
-  html:is(.phone, .tablet).kb .ff-met {
-    bottom: auto;
-    height: var(--vvh, 100dvh);
-  }
 }
 /* the pairing screen: the whole screen, its column centred */
 html:is(.phone, .tablet) .pair-screen {
@@ -76,17 +62,6 @@ html:is(.phone, .tablet) .pair-screen > * {
   width: 100%;
   max-width: 448px;
   margin-inline: auto;
-}
-/* a drawer at the right: top, right and bottom; across the screen, the left too */
-html:is(.phone, .tablet) .ff-drawer {
-  padding: var(--safe-t) var(--safe-r) var(--inset-b) 0;
-}
-/* above 1100px the numbers stay a popover: under the main bar, above the home bar */
-@media (min-width: 1101px) {
-  html.tablet .ff-met {
-    top: calc(var(--vvt, 0px) + var(--safe-t) + var(--bar-t) + var(--sp-1));
-    max-height: calc(var(--frame-h) - var(--safe-t) - var(--bar-t) - var(--inset-b) - 2 * var(--sp-1));
-  }
 }
 /* the frame a popover keeps inside (menu.tsx frameOf reads this box): from the notch to the bottom
    inset; with the keyboard up, what it leaves */
@@ -149,11 +124,6 @@ html.tablet .app > aside.right {
 html.tablet .drawer-scrim {
   position: absolute;
   inset: var(--safe-t) 0 0;
-}
-@media (max-width: 600px) {
-  html.phone :is(.ff-drawer, .ff-met) {
-    padding-left: var(--safe-l);
-  }
 }
 /* a dialog: the scrim holds no inset; its sheet hangs from the top edge, padding it and the sides, and ends a step above
    the bottom inset (the palette's list fills that height) */
@@ -405,12 +375,7 @@ html:is(.phone, .tablet)
     [role="button"],
     [role="option"],
     [role="tab"]
-  ):not(
-    :is(.chat, .composer, .nav-it .lead, .ff-foot, .au-event, .stack-head, .stack-list) *,
-    .screen-pin,
-    .prompt-glyph,
-    .sha
-  ),
+  ):not(:is(.chat, .composer, .nav-it .lead, .au-event, .stack-head, .stack-list) *, .screen-pin, .prompt-glyph, .sha),
 html:is(.phone, .tablet)
   :is(.menu, .pop)
   :is(button, input:not([type="checkbox"], [type="radio"]), [role="button"], [role="option"]),
@@ -439,12 +404,12 @@ html:is(.phone, .tablet) :is(.split-btn, .combo) {
   height: auto;
 }
 :where(html.phone, html.tablet)
-  :where(.chat, .composer, .nav-it .lead, .ff-foot, .au-event, .stack-head)
+  :where(.chat, .composer, .nav-it .lead, .au-event, .stack-head)
   :where(button:not(.hit-main), a[href], [role="button"]) {
   position: relative;
 } /* zero specificity: a control's own position (.jump's absolute) wins; a .hit-main's target is its whole frame */
 html:is(.phone, .tablet)
-  :is(.chat, .composer, .nav-it .lead, .ff-foot, .au-event, .stack-head)
+  :is(.chat, .composer, .nav-it .lead, .au-event, .stack-head)
   :is(button, a[href], [role="button"])::after,
 html:is(.phone, .tablet) .chat summary.fold-row::before,
 html:is(.phone, .tablet) input.switch::before,
@@ -452,10 +417,6 @@ html:is(.phone, .tablet) input.cb:not(label *, :disabled, [readonly])::before {
   content: "";
   position: absolute;
   inset: min(0px, calc((100% - var(--touch)) / 2));
-} /* a switch's ::after is its knob, a checkbox's its tick; a group's head: its ::before lies under its ticket links */
-/* a foreman's steps wrap to rows: as tall as their hit areas, so that none lies over the next */
-html:is(.phone, .tablet) .fac-steps > .btn.wrap {
-  min-height: var(--touch);
 }
 html:is(.phone, .tablet) .chat summary.fold-row,
 html:is(.phone, .tablet) .chat summary.fold-row .tk {
@@ -843,51 +804,6 @@ html.phone .feed-comp > .hrow:last-child > .btn {
 html.phone .au-event {
   row-gap: var(--sp-1);
 }
-/* Factory: title + select + close on row 1, tabs on row 2, tools in one scrollable row 3; compact footer */
-html.phone .ff > .topbar {
-  flex-wrap: wrap;
-  gap: 0 var(--sp-2);
-  padding: var(--sp-1) var(--sp-2) 0;
-}
-html.phone .ff > .topbar > .hrow:first-child {
-  display: contents;
-}
-html.phone .ff > .topbar .dd-sel {
-  flex: 1 1 0;
-  min-width: 0;
-}
-html.phone .ff > .topbar .tabs {
-  order: 1;
-  flex: 1 0 100%;
-  margin-left: 0 !important;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-html.phone .ff > .topbar > .ff-acts {
-  order: 2;
-  flex: 1 0 100%;
-  margin-left: 0;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding-block: var(--sp-1);
-}
-html.phone .ff > .topbar > .ff-acts > * {
-  flex: none;
-}
-html.phone .ff > .topbar .tabs::-webkit-scrollbar,
-html.phone .ff > .topbar > .ff-acts::-webkit-scrollbar {
-  display: none;
-}
-html.phone .ff-foot {
-  flex-wrap: wrap;
-  padding: var(--sp-2) var(--sp-3);
-  row-gap: var(--sp-1);
-}
-html.phone .ff-foot > .hrow {
-  white-space: nowrap;
-}
 html.phone .work .col,
 html.phone .work .needs .w {
   min-width: 0;
@@ -918,15 +834,6 @@ html.phone .work-chips .chip .n {
 }
 html.phone .work-chips .chip.need {
   border-color: var(--accent);
-}
-
-/* the factory's head, YOU strip and floor scroll as one (a tablet's too): on a short screen the head shrank and ran under
-   the strip */
-html:is(.phone, .tablet) .ff {
-  overflow-y: auto;
-}
-html:is(.phone, .tablet) .ff > * {
-  flex-shrink: 0;
 }
 html.phone .flow {
   grid-template-columns: repeat(2, minmax(0, 1fr));

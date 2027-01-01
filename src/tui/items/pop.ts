@@ -21,7 +21,7 @@ import {
 } from '../../protocol.ts'
 import type { LaneData } from '../ticket-page.ts'
 import { C } from '../views.tsx'
-import type { FactoryView } from './factory.ts'
+import type { FactoryUi } from './factory.ts'
 
 // What the menus' builders (items/*.ts) take from App: the open chat, and App's popup setter and RPC runner.
 export type Cur = NonNullable<ReturnType<typeof selectedRow>>
@@ -160,11 +160,7 @@ export type Pop = { up?: Pop } & (
       call?: string
       title?: string
       pick?: ConfigPick
-      fv?: FactoryView // /factory's view (tab or v)
-      boss?: boolean // the foreman's page in its place
-      unfold?: boolean // its YOU strip unfolded
-      legend?: true // /factory's ?: the vocabulary over the screen
-      metrics?: true // /factory's m: the numbers over the screen
+      fac?: FactoryUi // /factory: what is open on it
       bf?: BoardFilter // the board's view (none: all); q is its post typed, reply the post it answers
       bl?: true // the board's list of views has the keys (tab), not its feed
       ml?: string // the muted label's row it stands on (its key)
@@ -211,8 +207,6 @@ export type Pop = { up?: Pop } & (
       verdictBy?: string
       lane?: LaneData
       talk?: Dialogue // a ticket's (items/talk.ts)
-      fmt?: Cell[] // a factory card's PHASE COND DETAIL, under its text
-      story?: Cell[][] // a factory card's history (and its details), under the rest
       relist?: (ls: { h: string; r: Result<'factory.list'> }[]) => Promise<Pop>
       onClose?: () => void // esc, or a key that picks nothing, closed it (not a pick, not a popup put in its place)
     }

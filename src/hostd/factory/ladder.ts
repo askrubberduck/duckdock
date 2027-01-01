@@ -127,10 +127,17 @@ export function createLadder(cx: Deps, mods: () => Ctx) {
     await mods().going(r, () => mods().pr(r, failed, { what: what.slice(0, 300), tell: !!failed || ofWork(why!) }))
     return true
   }
-  // Put off: its branch stays, and a go of the human's starts a builder on it with new limits.
-  function aside(r: ItemRow) {
-    const fresh = { attempts: 0, turns: 0, cost_usd: 0, stall: 0, wait_until: null, due: null }
-    return transition(r, 'deferred', whyOf(r.why), { ...fresh, chain: mods().chainMark(r) }, BY)
+  // Put off: its branch stays, and a go of the human's starts a builder on it with new limits. By the human: what its
+  // builder never heard stays due too.
+  function aside(r: ItemRow, why: FactoryWhy, by: string) {
+    const fresh = { attempts: 0, turns: 0, cost_usd: 0, stall: 0, wait_until: null }
+    return !!transition(
+      r,
+      'deferred',
+      why,
+      { ...fresh, due: by === HUMAN_BY ? r.due : null, chain: mods().chainMark(r) },
+      { by },
+    )
   }
   async function take(r: ItemRow, rung: Rung): Promise<boolean> {
     const why = whyOf(r.why)!,
@@ -151,7 +158,7 @@ export function createLadder(cx: Deps, mods: () => Ctx) {
         r,
         row('fault', r.step && isJudging(r.step) ? 'reviewAgain' : mods().liveBuilder(r) ? 'rework' : 'requeue'),
       )
-    else return rung === 'present' ? present(r) : aside(r)
+    else return rung === 'present' ? present(r) : aside(r, why, BY.by)
     return true
   }
   const fault = (r: ItemRow) =>
@@ -215,6 +222,7 @@ export function createLadder(cx: Deps, mods: () => Ctx) {
         return {}
       },
     },
+    aside,
     climb,
     climbing,
     maySwap: (r: ItemRow) => swapsOf(r) < FACTORY_LOOP.swaps && roomFor(r),

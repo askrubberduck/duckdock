@@ -231,6 +231,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
   const refuse = (i: LineItem) => {
     if (i.verdict?.criteria.some((x) => !x.pass)) i.result = null
   }
+  const parkMine = (i: LineItem) => (fMove(i, 'hold', because('stopped', {}), HUMAN_BY), (i.ask = null))
   // Each of the human's acts, as hostd's (its Effects): the checks hostd's I/O makes are these facts here.
   const effects: {
     [K in ActId]: (host: string, i: LineItem, a: Extract<FactoryAct, { do: K }>) => unknown
@@ -274,7 +275,16 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (a.blockedBy?.length) Object.assign(i, { blockedBy: a.blockedBy, blocked: true })
     },
     kill: (_, i, { note }) => fMove(i, 'dropped', noteWhy(note), HUMAN_BY),
-    defer: (_, i, a) => (gateKind(i, a), fMove(i, 'deferred', noteWhy(a.note), HUMAN_BY)),
+    defer: (_, i, a) => {
+      if (!atGate(placeOf(i))) {
+        if (takesWip(placeOf(i))) parkMine(i)
+        const by = HUMAN_BY,
+          note = a.note?.trim()
+        return fMove(i, 'deferred', note ? because('deferredNote', { by, note }) : because('deferred', { by }), by)
+      }
+      gateKind(i, a)
+      fMove(i, 'deferred', noteWhy(a.note), HUMAN_BY)
+    },
     sign: (_, i, { note }) => {
       said(i, `accepted by the human at ${i.sha!.slice(0, 12)}${noteText(note)}`)
       Object.assign(i, { signed: i.sha, mergeWhy: null })
@@ -282,9 +292,10 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     return: (_, i, { note }) => {
       const text = note?.trim() ?? ''
       fMove(i, 'build', because(text ? 'rejectedNote' : 'rejected', { by: HUMAN_BY, note: text }), HUMAN_BY)
-      Object.assign(i, { result: null, acceptedBy: null, attempts: 0 })
+      Object.assign(i, { result: null, acceptedBy: null, mergeWhy: null, attempts: 0 })
     },
     requeue: (_, i) => {
+      if (takesWip(placeOf(i))) parkMine(i)
       if (standsFast(placeOf(i))) return fMove(i, i.step!, i.why, HUMAN_BY)
       refuse(i)
       fMove(i, 'queued', HUMAN, HUMAN_BY)
@@ -306,8 +317,8 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (!i.workspace) throw new Error(`${i.key} has no workspace branch`)
       openPr(i)
     },
-    drop: (_, i) => fMove(i, 'dropped', HUMAN, HUMAN_BY),
-    stop: (_, i) => (fMove(i, 'hold', because('stopped', {}), HUMAN_BY), (i.ask = null)),
+    drop: (_, i) => (takesWip(placeOf(i)) && parkMine(i), fMove(i, 'dropped', HUMAN, HUMAN_BY)),
+    stop: (_, i) => parkMine(i),
     settle: (_, i) => {
       if (placeOf(i) !== 'escaped') throw new Error(`${i.key} has no escaped run to settle`)
       said(i, { code: 'settled', text: 'settled by the human' })

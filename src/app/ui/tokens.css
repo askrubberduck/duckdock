@@ -367,7 +367,6 @@
     .mi.on,
     .chip:is(.on, [aria-pressed="true"]),
     .card.on,
-    .tok.on,
     .q-opt.on,
     .ls-item.open > .ls-row,
     .tab:is(.on, [aria-current="page"]),

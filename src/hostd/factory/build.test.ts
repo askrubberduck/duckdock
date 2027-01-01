@@ -282,7 +282,7 @@ describe('enqueue to a PR and its end', () => {
     const { c, p, reach, a, home } = await line('hang')
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-10' })
     await reach('ENG-10', 'build')
-    await expect(act(c, p.id, 'ENG-10', { do: 'requeue' })).rejects.toThrow('what this answers is closed')
+    await expect(act(c, p.id, 'ENG-10', { do: 'accept' })).rejects.toThrow('ENG-10 is at build')
     await expect(c.call('factory.enqueue', { project: p.id, key: 'ENG-10' })).rejects.toThrow('already on the line')
     await until(async () => a.tokens.at(-1) ?? null, 10_000, 'the agent started')
     // its bypass chat's tracker write asks no one: it goes to the gate, its ticket the branch's
@@ -669,7 +669,7 @@ describe('enqueue to a PR and its end', () => {
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-22' })
     await reach('ENG-22', 'pr')
     await expect(act(c, p.id, 'ENG-22', { do: 'requeue' })).rejects.toThrow(
-      'ENG-22 is at pr: what this answers is closed',
+      'ENG-22 is at pr: only an item at work or a parked one starts once more',
     )
     await expect(c.call('factory.act', { project: p.id, key: 'ENG-22', act: { do: 'merge' } })).rejects.toThrow(
       'act.do must be an act with its fields',

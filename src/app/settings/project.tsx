@@ -28,7 +28,7 @@ import { lab } from '../shared-prefs.ts'
 import { Icon, type IconName } from '../ui/icons.tsx'
 import { Seg, Select } from '../ui/menu.tsx'
 import { Confirm, ConfirmDialog, IconButton, Switch, Loading } from '../ui/ui.tsx'
-import { ForemanSec } from './foreman.tsx'
+import { ForemanMemory, ForemanSec } from './foreman.tsx'
 import { useLoad, useSave, Sec, Mark, Err, Row, Ctx } from './kit.tsx'
 import { LocalForm } from './project-form.tsx'
 import { SpawnSec } from './spawn.tsx'
@@ -563,6 +563,13 @@ export function ProjectPage({
             write={write}
             past={past}
             off={!up}
+          />
+        )}
+        {sub === 'factory' && up && (
+          <ForemanMemory
+            client={client}
+            host={host}
+            project={p.id}
           />
         )}
         {sub === 'overview' && (

@@ -1,206 +1,71 @@
 /** @jsxImportSource react */
-// The Factory screen (overlay "factory", design-factory-floor §2–§5): every connected host's line (factory.list, polled
-// while open, again when hostd says it changed) as one screen. On top the board's cells (factory/codes.ts board: LINE, WORK,
-// YOU, WAIT, FAIL, a provider out), the project switcher (All or one: it filters everything below), the views and ? (the vocabulary), ⋯ (halt, resume, the enqueue form, a project's models) and ⚙ (its numbers and
-// settings, factory/metrics.tsx; M too). Then
-// the YOU strip: one entry per thing the human owes (a gate proposal, an agent's question, a document, a
-// merge's accept M5/M6, a project's release to sign off, a proposal), a line of its question and
-// one button (factory/you.tsx). A chip, a card or an entry opens the ticket card (factory/card.tsx) with its answer form on top: the
-// forms are factory/needs.tsx's and factory/gate.tsx's. Each item's words are factory/codes.ts's: board codes, not translated.
-// Motion is a change of state only (motion.ts); a ticket the line dropped by itself (done or canceled outside) says
-// so in one toast at the bottom, 4 s.
-// boss: the same questions and forms as the foreman's page instead (factory/foreman-page.tsx), over every host.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+// The Factory page: one field that gives the factory a task or asks its foreman, what needs the human, what goes on, what
+// is put off and what got done, over every connected host's list. What it says and offers is client/factory/page.ts's;
+// here is what is open, and the presses. Its blocks are task.tsx, ask.tsx, said.tsx and details.tsx.
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 
-import type { GatePicks } from '../../client/domains/answers.ts'
-import { answerOffer, enqueueAll, doAct, askForeman, sendNoted, sendTold } from '../../client/factory/act.ts'
-import { PHASES, CONDS } from '../../client/factory/codes.ts'
-import { feedQuestion, otherQuestion, signoffQuestion } from '../../client/factory/foreman-feed.ts'
-import { foremanOf } from '../../client/factory/foreman.ts'
+import { type Given, giveTask } from '../../client/factory/field.ts'
 import { gateAct } from '../../client/factory/gate.ts'
-import {
-  backlogOf,
-  opensPr,
-  type ResolveAct,
-  dropAsk,
-  GATE_KEYS,
-  gateVerdicts,
-  refine,
-  short,
-  whyLine,
-  titleOf,
-} from '../../client/factory/lane.ts'
-import { useMetrics } from '../../client/factory/metrics.ts'
-import { onLanded, readFactory, useFactoryLists } from '../../client/factory/reads.ts'
-import { factoryScreen, haltLine, projectName, signoffText, type ScreenTok } from '../../client/factory/screen.ts'
-import { placeWord, providerOut } from '../../client/look.ts'
-import { noteOf, peekTickets, pickGate, picksOf, readSettings, useItemDrafts } from '../../client/scope.ts'
+import { keepers, useLineTalk } from '../../client/factory/line-talk.ts'
+import { calm, chatOn, factoryPage, type PageAct, type PageDo, type PageOn, press } from '../../client/factory/page.ts'
+import { readFactory, useFactoryLists } from '../../client/factory/reads.ts'
+import { factoryScreen, haltLine, projectName, type ScreenProject } from '../../client/factory/screen.ts'
+import { trimDollars } from '../../client/look.ts'
+import { picksOf, useItemDrafts } from '../../client/scope.ts'
 import { connectedHosts, msg, state, ticketIdOf } from '../../client/store.ts'
-import { ticketIdIn } from '../../client/tickets/links.ts'
 import { t } from '../../i18n/index.ts'
-import {
-  builderOf,
-  type FactoryAct,
-  type FactoryItem,
-  type GateVerdict,
-  type ProjectId,
-  type Result,
-  type Session,
-  type SessionId,
-  needOf,
-  waitIdOf,
-  waitOf,
-  placeOf,
-  atGate,
-  isOffLine,
-} from '../../protocol.ts'
+import { Duration } from '../../lib/time.ts'
+import type { Session } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
-import { useAsk } from '../hooks/use-ask.ts'
-import { chipMenu, itemActs, lineMenu, rankMenu } from '../items/factory.ts'
-import { keyOf, letter, modEnter } from '../keys.ts'
-import { JustKept } from '../notes.tsx'
-import { Menu, Popover, Select, type Anchor, type MenuItems } from '../ui/menu.tsx'
-import { ConfirmDialog, IconButton, Tabs } from '../ui/ui.tsx'
-import { drawer, ticketCard, type CardTab } from './card.tsx'
-import { EnqueueForm } from './enqueue.tsx'
-import { QuestionForm } from './feed.tsx'
-import {
-  board as boardView,
-  BOARD_UI,
-  condClass,
-  floor,
-  toastOf,
-  useMoves,
-  type Back,
-  type BoardUi,
-  type Tok,
-} from './floor.tsx'
-import { ForemanPage } from './foreman-page.tsx'
-import { gateForm, type GateEntry } from './gate.tsx'
-import { ReleaseInspect, type InspectAct } from './inspect.tsx'
-import { lineScreen, useLineScreen } from './line.tsx'
-import { metricsPanel } from './metrics.tsx'
-import { formNeed, inboxOf } from './needs.tsx'
-import { justTaken, type TakenRule } from './offer.tsx'
-import { type FactoryProject } from './parts.tsx'
-import { enqueueAt, fitting, originOf } from './pool.ts'
-import { yousOf, youStrip } from './you.tsx'
+import { links } from '../chat/markdown.tsx'
+import { isRemote } from '../tauri.ts'
+import { Chev } from '../ui/icons.tsx'
+import { type Anchor, Menu, type MenuItems, Select } from '../ui/menu.tsx'
+import { ConfirmDialog, IconButton } from '../ui/ui.tsx'
+import { Ask } from './ask.tsx'
+import { Said } from './said.tsx'
+import { askOf, needCard, type TaskActs, taskRow } from './task.tsx'
 
 export interface Enqueue {
   host: string
   project: string
   key: string
 } // host, project: "" when not settled
-export type Lists = Record<string, Result<'factory.list'>> // by host
+type SetUp = (host: string, project?: string) => void // no project: the host's and the app's factory settings
 
-export type SetUp = (host: string, project?: string) => void // no project: the host's and the app's factory settings
-
-export type FactoryView = 'floor' | 'board' | 'line'
-// A project's colour (its stripe), by its place on the screen.
-const pcOf = (n: number) => `var(--series-${(n % 8) + 1})`
-const TOAST_MS = 4000
+type On = PageOn & { menu: PageAct[] }
+// The last answer stays under the field for a while: it may offer a step.
+const SAID = Duration.Hour
 
 export function Factory({
   client,
   pre,
   item,
-  fv = 'floor',
-  boss,
-  go,
-  toForeman,
-  close,
   nav,
   openChat,
   openTicket,
   setUp,
-  openProject,
 }: {
   client: WsClient
-  pre?: Enqueue
-  item?: string // the card to open once its item is on the line: host/project/key; boss: the question to open
-  fv?: FactoryView
-  boss?: boolean // the foreman's page
-  go: (fv: FactoryView) => void
-  toForeman: (k: string) => void // its page, open on that question
-  close: () => void
+  pre?: Enqueue // a ticket that the field opens with
+  item?: string // the task to open: host/project/key
   nav?: ReactNode
   openChat: (host: string, s: Session) => void
-  openTicket?: (id: string) => void // by its ticketId
+  openTicket: (id: string) => void // by its ticketId
   setUp: SetUp
-  openProject: (host: string, id: ProjectId, sec?: string) => void // the project's settings page, on that section
 }) {
-  const [err, setErr] = useState('')
-  const [taken, setTaken] = useState<TakenRule[]>([]) // rules taken since the screen opened
-  const [noted, setNoted] = useState(0),
-    touched = () => setNoted((n) => n + 1)
-  const drafts = useItemDrafts() // the forms' unsent notes and picks, by k
-  const [form, setForm] = useState(!!pre) // the enqueue form under the bar
-  const [legend, setLegend] = useState(false) // ? the vocabulary
-  const [met, setMet] = useState(false) // ⚙ the numbers
-  const [proj, setProj] = useState('') // the project picked (host/id), '' All
-  const [open, setOpen] = useState('') // the card open: an item's host/project/key, else a strip entry's k
-  const [rel, setRel] = useState('') // the release panel open: host/project
-  const [ctx, setCtx] = useState<{ at: Anchor; items: MenuItems } | null>(null) // a menu: ⋯, or a chip's
-  const [escaping, setEscaping] = useState({ k: '', why: '' }) // a held run's escaped defect being told
-  const [toast, setToast] = useState({ text: '', at: 0 })
-  const [floorUi, setFloorUi] = useState({ all: false }) // the Floor's queue stack opened
-  const lining = !boss && fv === 'line'
-  const [picked, setPicked] = useState((boss && item) || '') // the foreman's open question, kept as others come
-  const [boardUi, setBoardUi] = useState<BoardUi>(BOARD_UI) // the Board's folds, opened cells, phone column, drag
-  const [more, setMore] = useState(false) // the open card's details
-  const [tab, setTab] = useState<CardTab>('log') // the open card's tab
-  const [allYou, setAllYou] = useState(false) // the YOU strip opened past its first entries
-  // Kill, Drop and Stop ask first: no call undoes them (a dropped item comes back only as a new run). k: its item;
-  // the item gone or moved on since, the question goes (useAsk).
-  type Ask = { text: string; label: string; act: () => unknown }
-  const asks = useAsk<Ask & { k: string }>((a) => ((i) => i && placeOf(i))(byK.get(a.k)?.i))
-  const ask = (k: string, a: Ask) => asks.ask({ ...a, k })
-  useEffect(() => (setMore(false), setTab('log')), [open])
-  const box = useRef<HTMLElement>(null)
-  useMoves(box)
-  const up = connectedHosts()
-  const lists: Lists = useFactoryLists(client, up)
-  // a ticket the line dropped by itself since the last read (done or canceled in its tracker): one line, 4 s
-  const outside = (was: Result<'factory.list'> | undefined, r: Result<'factory.list'>) => {
-    for (const i of r.items) {
-      const why = i.why?.code === 'outside' ? i.why.args.how : undefined
-      const o = was?.items.find((x) => x.project === i.project && x.key === i.key)
-      if (why && placeOf(i) === 'dropped' && o && placeOf(o) !== 'dropped')
-        setToast({
-          text: t(why === 'done' ? 'factory.toast.done' : 'factory.toast.canceled', { key: i.key }),
-          at: Date.now(),
-        })
-    }
-  }
-  useEffect(() => {
-    if (!toast.text) return
-    const x = setTimeout(() => setToast({ text: '', at: 0 }), TOAST_MS)
-    return () => clearTimeout(x)
-  }, [toast.at])
-  // each host's list that lands, set against the last one its readers saw (client/factory/reads.ts onLanded, as the motion)
-  useEffect(() => onLanded((_, was, r) => outside(was, r)), [])
-  useEffect(() => up.forEach((h) => void readSettings(client.call, h).catch(() => {})), [up.join()])
-  // after an act, its host's list again (null: an act on several hosts, each host's). Another host's list that the act
-  // changes later (a hub's move) comes with that host's push.
-  const reread = (host: string | null = null) =>
-    up.forEach((h) => void ((host === null || h === host) && readFactory(client.call, h).catch(() => {})))
-  const act = (host: string | null, p: Promise<unknown>) =>
-    p.then(
-      () => (setErr(''), reread(host)),
-      (e) => setErr(msg(e)),
-    )
-  // A waiting item's To PR (a push and gh pr create): its buttons give way to a progress line till the call is back.
-  const [going, setGoing] = useState('')
-  const send = (host: string, i: FactoryItem, a: FactoryAct) => act(host, doAct(client.call, host, i, a))
-  const resolve = (host: string, k: string, i: FactoryItem, a: ResolveAct) => {
-    const go = () => {
-      if (a === 'accept' && opensPr(i)) setGoing(k)
-      return send(host, i, { do: a }).finally(() => setGoing((g) => (g === k ? '' : g)))
-    }
-    return a === 'drop' ? ask(k, dropAsk(i.key, go)) : go()
-  }
-
-  // The screen (client/factory/screen.ts): the projects shown, each its colour; the one picked filters what follows.
+  const [proj, setProj] = useState(''), // the project picked (host/id), '' all
+    [open, setOpen] = useState(item ?? ''), // whose details show
+    [folds, setFolds] = useState({ off: false, done: false }),
+    [saying, setSaying] = useState<{ k: string; ask: string; act: PageAct } | null>(null),
+    [menu, setMenu] = useState<{ x: On; at: Anchor } | null>(null),
+    [sure, setSure] = useState<{ x: On; act: PageAct } | null>(null),
+    [busy, setBusy] = useState<ReadonlySet<string>>(new Set()), // whose presses are under way; 'ask': the field's
+    [told, setTold] = useState({ ok: '', err: '' }), // what the last press did
+    drafts = useItemDrafts(),
+    box = useRef<HTMLDivElement>(null)
+  const up = connectedHosts(),
+    lists = useFactoryLists(client, up)
   const s = factoryScreen(
     lists,
     {
@@ -208,857 +73,327 @@ export function Factory({
       projectsOf: (h) => state.hosts.find((x) => x.name === h)?.projects ?? [],
       sessionsOf: (h) => state.hosts.find((x) => x.name === h)?.sessions ?? [],
     },
-    Date.now(),
     { project: proj },
   )
   const { every, projects } = s,
-    pc = new Map(every.map((p, n) => [p, pcOf(n)]))
+    page = factoryPage(s, Date.now()),
+    lines = every.filter((p) => p.config),
+    quiet = calm(page)
   useEffect(() => void (proj && !every.some((p) => `${p.host}/${p.id}` === proj) && setProj('')), [proj, every.length])
-  const withPc = (x: ScreenTok): Tok => ({ ...x, pc: pc.get(x.p)! })
-  const toks: Tok[] = s.toks.map(withPc),
-    byK = new Map(toks.map((x) => [x.k, x]))
-  const live = asks.live()
-  // When to read a project's memory again: an item moved, hostd logged that it kept something, the human changed one.
-  const notesAt = (p: (typeof projects)[number]) =>
-    `${Math.max(0, ...toks.filter((x) => x.p === p).map((x) => x.i.updatedAt), ...p.log.map((l) => l.ts))}/${noted}`
-  const openUsageChat = (k: string) => {
-    const tok = toks.find((x) => x.k === k)
-    const out = tok && waitOf(tok.i, 'outage'),
-      chat = out?.limit && chatOf(tok!.p.host, tok!.i, out.session)
-    if (tok && chat) openChat(tok.p.host, chat)
-    else setOpen(k)
-  }
-  const chatOf = (host: string, i: FactoryItem, id: SessionId | null | undefined = builderOf(i)?.session) =>
-    state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === id)
-
-  // The forms (factory/needs.tsx): a proposal, a waiting item. A busy
-  // one (its To PR under way) shows its progress line, never counted.
-  let primary: (() => unknown) | undefined
-  const prim = (f: () => unknown) => ((primary ??= f), f)
-  const withNote = (host: string, k: string, i: FactoryItem, a: FactoryAct) =>
-    act(host, sendNoted(client.call, host, k, i, a))
-  const where = (p: FactoryProject) => `${p.name} · ${p.host}`
-  const inbox = inboxOf(
-    {
-      client,
-      drafts,
-      going,
-      needs: toks.flatMap(({ p, i, k }) => {
-        const n = formNeed(i)
-        return n ? [{ p, i, k, n }] : []
-      }),
-      offers: projects.flatMap((p) => p.r.offers.filter((o) => o.project === p.id).map((o) => ({ p, o }))),
-    },
-    {
-      openChat,
-      act,
-      send,
-      sendNoted: withNote,
-      resolve,
-      chatOf,
-      prim,
-      ask,
-      taken: (x) => setTaken((xs) => [...xs, x]),
-      where,
-    },
-  )
-  // A project's release sign-off, on the candidate it shows.
-  const signoff = (p: FactoryProject) => ({
-    label: t('factory.signoff', { sha: short(p.signoff!) }),
-    title: p.signoff,
-    act: () => act(p.host, client.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! })),
-  })
-
-  // The gate (factory/gate.tsx): a proposal's verdict with its note, kind, class and a write batch's rows.
-  const picks = ({ i, k }: GateEntry) => picksOf(drafts[k], i.run)
-  const verdict = (x: GateEntry, v: GateVerdict) =>
-    v === 'kill'
-      ? ask(x.k, {
-          text: t('factory.killAsk', { key: x.i.key }),
-          label: t('factory.kill'),
-          act: () => verdictNow(x, v),
-        })
-      : verdictNow(x, v)
-  const verdictNow = (x: GateEntry, v: GateVerdict) =>
-    front === x.k
-      ? withNote(x.p.host, x.k, x.i, gateAct(x.i, v, picks(x), noteOf(drafts[x.k], waitIdOf(x.i, 'go'))))
-      : send(x.p.host, x.i, gateAct(x.i, v, picks(x), '')) // its form is shut: words that do not show do not go
-  const gateActs = {
-    prim,
-    pick: ({ i, k }: GateEntry, p: GatePicks) => pickGate(k, i.run, p),
-    where,
-    verdict,
-    ask: ({ p, i }: GateEntry, text: string) => {
-      // the field's the call itself (refused: its text stays), the error shown aside
-      const a = askForeman(client.call, p.host, i, text)
-      void act(p.host, a)
-      return a
-    },
-  }
-
-  // An item's acts (app/items/factory.ts): its card's buttons (own) and its chip's menu; then its ticket, its chat and
-  // its project's halt.
-  const call = (x: Tok, a: FactoryAct) => () => send(x.p.host, x.i, a)
-  const actsOf = (x: Tok, own = false): InspectAct[] => {
-    const { p, i, k } = x,
-      chat = chatOf(p.host, i)
-    return itemActs(
-      { i, own, going: going === k, halted: !!p.halted, release: x.f.phase === 'RELEASE' && !!p.signoff },
-      {
-        open: () => setOpen(k),
-        send: (a) => send(p.host, i, a),
-        resolve: (a) => resolve(p.host, k, i, a),
-        verdict: (v) => verdict(x, v),
-        signoff: () => signoff(p),
-        refine: () =>
-          act(
-            p.host,
-            refine(client.call, p.host, i).then((s) => openChat(p.host, s)),
-          ),
-        stop: (go) => ask(k, { text: t('factory.stopAsk', { key: i.key }), label: t('factory.stop'), act: go }),
-        escape: () => (setEscaping(escaping.k === k ? { k: '', why: '' } : { k, why: '' }), setOpen(k)),
-        openTicket: openTicket && (() => openTicket(ticketIdOf(p.host, i.project, i.key))),
-        openChat: chat && (() => openChat(p.host, chat)),
-        halt: () => halt([p], !p.halted),
-      },
-    )
-  }
-  const menu = (k: string, at: { x: number; y: number }) => {
-    const x = toks.find((y) => y.k === k)
-    if (x)
-      setCtx({
-        at,
-        items: [
-          ...actsOf(x).map(({ label, title, danger, disabled, act }) => ({ label, title, danger, disabled, act })),
-          null,
-          ...rankMenu({ items: x.p.items, i: x.i }, { rank: (before) => rank(x.p.host, x.i, before) }),
-          { label: t('factory.card.open'), act: () => setOpen(k) },
-        ],
-      })
-  }
-
-  // The foreman's question with its answers; null: it asks nothing.
-  const questionForm = (x: Tok): ReactNode => {
-    const k = x.k,
-      f = going === k ? null : foremanOf(x.i)
-    if (!f?.plain) return null
-    return (
-      <QuestionForm
-        key={f.id}
-        f={f}
-        plain={f.plain}
-        i={x.i}
-        prim={prim}
-        send={(a) => act(x.p.host, sendTold(client.call, x.p.host, x.i, a.send))}
-        ask={(text) => {
-          // to the builder who asked, else to the foreman; the field's the call itself (refused: its text stays), the
-          // error shown aside
-          const a =
-            needOf(x.i)?.kind === 'question'
-              ? doAct(client.call, x.p.host, x.i, { do: 'answer', text })
-              : askForeman(client.call, x.p.host, x.i, text)
-          void act(x.p.host, a)
-          return a
-        }}
-      />
-    )
-  }
-
-  // The answer form an item's card opens with: its gate verdict, its entries' forms, its merge's accept, its release's
-  // sign-off, a held run's escape; null: it waits for no one.
-  const formOf = (x: Tok, release = true): ReactNode => {
-    const { p, i } = x,
-      parts: ReactNode[] = []
-    if (atGate(placeOf(i)))
-      parts.push(
-        <div key="gate">
-          {(i.why?.code === 'asks' && questionForm(x)) || gateForm(x, { picks: picks(x), drafts }, gateActs)}
-        </div>,
-      )
-    for (const e of inbox.filter((e) => e.item === i))
-      parts.push(
-        <div
-          key={e.k}
-          className="vstack"
-          {...e.attr}
-        >
-          <div>{e.why}</div>
-          {e.body()}
-        </div>,
-      )
-    if (waitOf(i, 'merge')?.by === 'human')
-      parts.push(
-        <div
-          key="merge"
-          className="vstack items-start"
-        >
-          <div>{t('factory.q.merge', { sha: short(i.sha!), wait: whyLine(waitOf(i, 'merge')?.why) })}</div>
-          <button
-            className="btn sm solid"
-            onClick={prim(call(x, { do: 'sign' }))}
-          >
-            {t('factory.accept.sha', { sha: short(i.sha!) })}
-          </button>
-        </div>,
-      )
-    if (release && x.f.phase === 'RELEASE' && p.signoff)
-      parts.push(
-        <div
-          key="signoff"
-          className="vstack items-start"
-        >
-          <div>{signoffText(p)}</div>
-          <button
-            className="btn sm solid"
-            onClick={prim(signoff(p).act)}
-          >
-            {signoff(p).label}
-          </button>
-        </div>,
-      )
-    if (escaping.k === x.k)
-      parts.push(
-        <div
-          key="escape"
-          className="hrow flex-wrap gap-1"
-          data-escape={i.key}
-        >
-          <input
-            className="input grow"
-            autoFocus
-            aria-label={t('factory.escapeWhy')}
-            placeholder={t('factory.escapeWhy')}
-            value={escaping.why}
-            onChange={(e) => setEscaping({ k: x.k, why: e.target.value })}
-          />
-          <button
-            className="btn sm solid"
-            disabled={!escaping.why.trim()}
-            onClick={() =>
-              act(
-                p.host,
-                doAct(client.call, p.host, i, { do: 'escape', reason: escaping.why.trim() }).then(() =>
-                  setEscaping({ k: '', why: '' }),
-                ),
-              )
-            }
-          >
-            {t('factory.escapeSend')}
-          </button>
-        </div>,
-      )
-    return parts.length ? parts : null
-  }
-
-  // The YOU strip's entries (factory/you.tsx).
-  const yous = yousOf(
-    {
-      mine: s.yous.map((x) => byK.get(x.k)!),
-      signoffs: s.signoffs,
-      others: s.others,
-      projects: every,
-      pc,
-      forms: new Set(inbox.map((e) => e.k)),
-      chatIn: (host, id) => state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === id),
-    },
-    {
-      open: setOpen,
-      verdict,
-      call,
-      signoff,
-      openRelease: (p) => setRel(`${p.host}/${p.id}`),
-      openChat,
-      openProject,
-      where,
-    },
-  )
-
-  const rank = (host: string, i: FactoryItem, before: string | null) => send(host, i, { do: 'rank', before })
-
-  // the foreman's open question: the picked one while it waits, else the first
-  const top = boss ? (yous.find((y) => y.k === picked) ?? yous[0])?.k : undefined
-  useEffect(() => void (top && top !== picked && setPicked(top)), [top])
-  const front = open || (rel ? '' : top) // whose form shows: the drawer's, else the foreman's
-  const feedForm = (k: string): ReactNode => {
-    const x = byK.get(k),
-      y = yous.find((y) => y.k === k)!,
-      q = x && questionForm(x)
-    if (q) return q
-    return (
-      (x
-        ? formOf(x, false) // the release has its own card
-        : inbox.find((e) => e.k === k)?.body()) ?? (
-        <div className="decision-actions">
-          <button
-            className="btn sm solid"
-            onClick={prim(y.btn.act)}
-          >
-            {y.btn.label}
-          </button>
-        </div>
-      )
-    )
-  }
-
-  // The board's cells, the providers out, the broken settings, the counts: the screen's.
-  const { cells, outs, stopped } = s,
-    failed = s.failed.map(withPc)
-  const broken = s.broken.map((b) => {
-    const p = every.find((x) => x.host === b.host && x.id === b.id)
-    return { ...b, pc: p && pc.get(p) }
-  })
-  const none = s.none,
-    unset = every.filter((p) => !p.config && p.items.some((i) => !isOffLine(placeOf(i))))
-  const canAsk = yous.length + every.length > 0
-  // ? the vocabulary; M the numbers; G the enqueue form; Y the foreman, F, B the views; ⌘↵ the open card's primary act; never while
-  // typing. The foreman's question acts on a key from the page itself or from its own form, not from another control.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement | null
-      if (
-        e.defaultPrevented
-        || el?.closest?.('.menu, .modal, .q-card')
-        || (el?.closest && el.tagName !== 'BODY' && !el.closest('.factory, .ff-drawer'))
-      )
-        return
-      const aside = !!boss && !open && !!el?.closest && el.tagName !== 'BODY' && !el.closest('[data-on]')
-      if (modEnter(e) && !e.repeat) return primary && !aside && (e.preventDefault(), void primary())
-      if (e.key === 'Escape' && met) return (e.preventDefault(), setMet(false))
-      if (e.key === 'Escape' && open) return (e.preventDefault(), setOpen(''))
-      if (e.metaKey || e.ctrlKey || e.altKey || el?.isContentEditable || el?.matches?.('input, textarea, select'))
-        return
-      const k = letter(e),
-        cur = aside ? undefined : toks.find((x) => x.k === front) // the foreman's open question shows the gate's keys too
-      if (!boss && (keyOf(e) === '?' || (e.shiftKey && e.code === 'Slash'))) setLegend((v) => !v)
-      else if (
-        cur
-        && atGate(placeOf(cur.i))
-        && (open || !boss || !foremanOf(cur.i)?.plain) // its verdicts are not on the foreman's question
-        && k
-        && !e.repeat
-        && GATE_KEYS[k]
-        && gateVerdicts(cur.i).includes(GATE_KEYS[k])
-      )
-        void verdict(cur, GATE_KEYS[k])
-      else if (boss) return
-      else if (k === 'm' && !open) setMet((v) => !v)
-      else if (k === 'g' && !open) setForm((f) => !f)
-      else if (k === 'y' && !open && canAsk) toForeman(yous[0]?.k ?? '')
-      else if ((k === 'f' || k === 'b') && !open) go(k === 'f' ? 'floor' : 'board')
-      else return
-      e.preventDefault()
+  // after a press its host's list again; another host's comes with that host's push
+  const reread = (host?: string) =>
+    up.forEach((h) => void ((!host || h === host) && readFactory(client.call, h).catch(() => {})))
+  const run = async (k: string, f: () => Promise<unknown>, done = '', host?: string) => {
+    setBusy((b) => new Set(b).add(k))
+    try {
+      await f()
+      setTold({ ok: done, err: '' })
+    } catch (e) {
+      setTold({ ok: '', err: msg(e) })
+      throw e
+    } finally {
+      setBusy((b) => new Set([...b].filter((x) => x !== k)))
+      reread(host)
     }
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
-  })
+  }
 
-  const halt = (ps: FactoryProject[], on: boolean) =>
-    act(
-      null,
-      haltLine((host, project, on) => client.call(host, 'factory.halt', { project, on }), ps, on),
-    )
-  const running = every.filter((p) => !p.halted)
-  const lineItems = () =>
-    lineMenu(
-      { projects: every, form },
-      {
-        toggleForm: () => setForm((f) => !f),
-        halt,
-        setUp,
-      },
-    )
-  // The backlog: each tracker's open tickets on no line yet, under the projects it may go to.
-  const backlog: Back[] = [...new Set(projects.map(originOf).filter((o): o is string => !!o))].flatMap((origin) =>
-    backlogOf(
-      peekTickets(origin)?.tickets ?? [],
-      projects.flatMap((p) => p.items.filter((i) => ticketIdOf(p.host, p.id, i.key) === ticketIdIn(i.key, origin))),
-      Infinity,
-    ).rows.map((x) => {
-      const ps = fitting(projects, origin, x.key)
-      return { origin, x, pc: pc.get(ps[0]!) ?? pcOf(0), ids: ps.map((p) => p.id).join(' ') }
-    }),
+  // the foreman of every host that leads a line
+  const talk = useLineTalk(
+      client.call,
+      up.filter((h) => lines.some((p) => p.host === h)),
+      lines.map((p) => `${p.id}/${JSON.stringify(p.config?.foreman)}`).join(),
+      reread,
+    ),
+    last = talk.v?.lines.at(-1),
+    mute = !talk.v
+      ? undefined
+      : talk.v.off
+        ? t('factory.chat.off')
+        : talk.v.spent
+          ? t('factory.chat.spent', { usd: trimDollars(talk.v.maxUsd) })
+          : undefined
+
+  const sessionsOf = (host: string) => state.hosts.find((h) => h.name === host)?.sessions ?? []
+  const hostOf = (x: PageOn) => x.p?.host ?? x.other!.host
+  const places = {
+    chat: (x: PageOn) => {
+      const c = chatOn(sessionsOf(hostOf(x)), x)
+      if (c) openChat(hostOf(x), c)
+    },
+    ticket: (x: PageOn) => openTicket(ticketIdOf(x.p!.host, x.p!.id, x.i!.key)),
+    pr: (x: PageOn) => links.git(x.i!.pr!.url, x.p!.host),
+    settings: (x: PageOn) => setUp(hostOf(x), x.p?.id ?? x.other!.project),
+  }
+  // Carries a press out; true: it went through.
+  const go = (x: On, act: PageAct, d: PageDo) => {
+    if ('open' in d) return Promise.resolve(places[d.open](x))
+    if (busy.has(x.k)) return Promise.reject(new Error('busy')) // typed words stay in their field
+    return run(x.k, () => press(client.call, x, d), act.done, hostOf(x)).then(() => setSaying(null))
+  }
+  // a write batch goes with the rows that the human left checked
+  const doOf = (x: On, act: PageAct): PageDo =>
+    act.id === 'go' && x.i?.writes ? { told: gateAct(x.i, 'go', picksOf(drafts[x.k], x.i.run), undefined) } : act.go('')
+  const pressed = (x: On, act: PageAct) => {
+    if (act.words)
+      setSaying((w) =>
+        w?.k === x.k && w.ask === askOf(x) && w.act.id === act.id ? null : { k: x.k, ask: askOf(x), act },
+      )
+    else if (act.sure) setSure({ x, act })
+    else void go(x, act, doOf(x, act)).catch(() => {})
+  }
+  const acts: TaskActs<On> = {
+    press: pressed,
+    say: (x, act, words) => go(x, act, act.go(words)),
+    toggle: (k) => setOpen((o) => (o === k ? '' : k)),
+    more: (x, at) => setMenu({ x, at }),
+    changed: () => reread(),
+  }
+  const withChat = (x: On): MenuItems => {
+    const can = x.menu.filter((a) => a.id !== 'chat' || chatOn(sessionsOf(hostOf(x)), x)),
+      places = can.filter((a) => ['chat', 'ticket', 'pr'].includes(a.id)),
+      rest = can.filter((a) => !places.includes(a)),
+      one = (a: PageAct) => ({ label: a.label, title: a.tip, danger: a.danger, act: () => pressed(x, a) })
+    return [...places.map(one), ...(places.length && rest.length ? [null] : []), ...rest.map(one)]
+  }
+  // A section's rows; a task that a link leads to opens its section.
+  const model = (k: string) => ({ client, busy, saying, open: open === k, drafts })
+  const rows = (xs: readonly (typeof page.doing)[number][]) => xs.map((x) => taskRow(x, model(x.k), acts))
+  const found = [...page.needs, ...page.doing, ...page.queue, ...page.off, ...page.ideas, ...page.done].some(
+    (x) => x.k === item,
   )
-  const settingsOf = projects.find((p) => p.config) ?? every.find((p) => p.config)
-  const cur = toks.find((x) => x.k === open),
-    entry = !cur ? inbox.find((e) => e.k === open) : undefined
-  useEffect(() => void (open && !cur && !entry && setOpen('')), [open, !!cur, !!entry])
-  const [want, setWant] = useState(item)
-  useEffect(
-    () => void (!boss && want && toks.some((x) => x.k === want) && (setOpen(want), setWant(undefined))),
-    [want, toks.length],
-  )
-  // one project's line: the one picked, else the first that is set up
-  const lineP = every.find((p) => `${p.host}/${p.id}` === proj) ?? every.find((p) => p.config) ?? every[0],
-    line = useLineScreen(client, lineP, toks, lining)
-  const relP = every.find((p) => `${p.host}/${p.id}` === rel)
-  const metrics = useMetrics(client, [...new Set(projects.map((p) => p.host))], met)
-  const rules = taken
-    .filter((x) => projects.some((p) => p.host === x.host && p.id === x.offer.project))
-    .map((x) =>
-      justTaken(x, () => {
-        const undone = answerOffer(client.call, x.host, x.offer, { do: 'undo' })
-        void act(
-          x.host,
-          undone.then(() => setTaken((xs) => xs.filter((y) => y !== x))),
-        )
-      }),
+  useEffect(() => {
+    if (!item || !found) return
+    setOpen(item)
+    const has = (xs: readonly { k: string }[]) => xs.some((x) => x.k === item)
+    setFolds((f) => ({ off: f.off || has([...page.off, ...page.ideas]), done: f.done || has(page.done) }))
+    const x = setTimeout(() =>
+      [...(box.current?.querySelectorAll('[data-k]') ?? [])]
+        .find((e) => e.getAttribute('data-k') === item)
+        ?.scrollIntoView({ block: 'nearest' }),
     )
-  const cards = (
-    <>
-      {cur
-        && ticketCard({
-          client,
-          p: cur.p,
-          i: cur.i,
-          f: cur.f,
-          form: formOf(cur),
-          acts: actsOf(cur, true),
-          chat: (id) => chatOf(cur.p.host, cur.i, id ?? null),
-          openChat: (s) => openChat(cur.p.host, s),
-          openTalk: openTicket && (() => openTicket(ticketIdOf(cur.p.host, cur.i.project, cur.i.key))),
-          close: () => setOpen(''),
-          more,
-          setMore,
-          tab,
-          setTab,
-        })}
-      {entry
-        && drawer(
-          entry.key,
-          () => setOpen(''),
-          `${entry.key} · ${entry.where}`,
-          entry.key,
-          <div
-            className="decision"
-            {...entry.attr}
+    return () => clearTimeout(x)
+  }, [item, found])
+
+  const halt = (on: boolean) =>
+    void run('halt', () =>
+      haltLine((host, project, on) => client.call(host, 'factory.halt', { project, on }), projects, on),
+    ).catch(() => {})
+  const home = projects.find((p) => p.config) ?? projects[0],
+    settings = () => (home ? setUp(home.host, home.id) : up[0] && setUp(up[0]))
+  const fields = pre?.project
+    ? every.filter((p) => p.id === pre.project && (!pre.host || p.host === pre.host))
+    : projects
+  const give = (f: Given, p: ScreenProject) => {
+    let key = ''
+    return run(
+      'ask',
+      async () =>
+        (key = await giveTask(client.call, f, p, (d, origin) => client.tickets.create(d, origin).then((r) => r.key))),
+      '',
+      p.host,
+    ).then(() => setTold({ ok: t('factory.page.took', { key }), err: '' }))
+  }
+  const fold = (id: 'off' | 'done', title: string, n: number, body: () => ReactNode) =>
+    n > 0 && (
+      <section className="fp-sec">
+        <h2>
+          <button
+            type="button"
+            className="fp-fold"
+            aria-expanded={folds[id]}
+            onClick={() => setFolds({ ...folds, [id]: !folds[id] })}
           >
-            <div>{entry.why}</div>
-            {entry.body()}
-          </div>,
-        )}
-    </>
-  )
-  const over = (
-    <>
-      {relP && (
-        <ReleaseInspect
-          p={relP}
-          acts={relP.signoff ? [signoff(relP)] : []}
-          close={() => setRel('')}
-        />
-      )}
-      {ctx && (
-        <Menu
-          anchor={ctx.at}
-          items={ctx.items}
-          close={() => setCtx(null)}
-        />
-      )}
-      {live && (
-        <ConfirmDialog
-          text={live.text}
-          label={live.label}
-          act={live.act}
-          close={asks.close}
-        />
-      )}
-    </>
-  )
-  // no line anywhere, but for the hosts whose older hostd says nothing: where the first one is set up
-  const old = (h: string) => state.hosts.find((x) => x.name === h)?.outdated === 'hostd',
-    blank = up.every((h) => lists[h] || old(h)) ? up.find((h) => lists[h]) : undefined
-  if (boss)
-    return (
-      <section
-        ref={box}
-        className="work factory bot-page"
-        aria-label={t('foreman.name')}
-      >
-        <ForemanPage
-          client={client}
-          hosts={up}
-          empty={projects.length ? undefined : blank ? () => setUp(blank) : 'reads'}
-          card={!!(open || rel)}
-          rev={projects.map((p) => `${p.id}/${notesAt(p)}/${JSON.stringify(p.config?.foreman)}`).join()}
-          nav={nav}
-          projects={projects}
-          toks={toks}
-          asks={yous.map((y) => {
-            const x = byK.get(y.k),
-              e = s.others.find((e) => e.k === y.k),
-              plain = x && foremanOf(x.i)?.plain,
-              rel = s.signoffs.find((p) => `${p.host}/${p.id}/signoff` === y.k),
-              of = x?.p ?? e ?? rel,
-              name = projects.length > 1 && of && projectName(projects, of)
-            return {
-              k: y.k,
-              key: y.key,
-              title: [x ? titleOf(x.i) : y.key, name !== y.key && name].filter(Boolean).join(' · '),
-              q: x ? (plain ? plain.question : feedQuestion(x.i)) : e ? otherQuestion(e) : signoffQuestion(y.key),
-              open: x ? () => setOpen(x.k) : y.k.endsWith('/signoff') ? y.open : undefined,
-            }
-          })}
-          picked={open || rel ? undefined : top} // the drawer has the one form of the screen
-          pick={(k) => (setOpen(''), setRel(''), setPicked(k))}
-          form={feedForm}
-          open={setOpen}
-          queueAll={({ p, keys }) => act(p.host, enqueueAll(client.call, p.host, p.id, keys))}
-          kept={[
-            ...rules,
-            ...projects.map((p) => (
-              <JustKept
-                key={`${p.host}/${p.id}`}
-                client={client}
-                p={p}
-                again={notesAt(p)}
-                task={(key) => {
-                  const x = toks.find((y) => y.p === p && y.i.key === key)
-                  return (
-                    x && {
-                      title: titleOf(x.i),
-                      word: placeWord(placeOf(x.i), x.i.steps),
-                      open: () => setOpen(x.k),
-                    }
-                  )
-                }}
-                changed={touched}
-              />
-            )),
-          ]}
-          aside={cards}
-          notesAt={notesAt}
-          err={err}
-          setUp={(p) => setUp(p.host, p.id)}
-          merges={(p) => openProject(p.host, p.id, 'merge')}
-          changed={() => (touched(), reread())}
-          openChat={openChat}
-        />
-        {over}
+            {title} <span className="fp-count">{n}</span>
+            <Chev />
+          </button>
+        </h2>
+        {folds[id] && body()}
       </section>
     )
+  const empty = !up.length ? t('foreman.noHosts') : s.none ? t('factory.emptyHow') : ''
   return (
     <section
-      ref={box}
-      className="work factory ff"
+      className="work factory"
       aria-label={t('factory.title')}
     >
       <header
         className="topbar gap-3"
         data-tauri-drag-region
       >
-        <div className="hrow gap-2">
-          {nav}
-          <h1 className="title">{t('factory.title')}</h1>
+        {nav}
+        <h1 className="title">{t('factory.title')}</h1>
+        {every.length > 1 && (
           <Select
             label={t('factory.projects')}
-            value={lining && lineP ? `${lineP.host}/${lineP.id}` : proj}
+            value={proj}
             onChange={setProj}
-            options={(lining && lineP ? every : [null, ...every]).map((p) => {
-              const mine = p ? [p] : every,
-                n = mine.reduce((n, q) => n + q.items.filter((i) => placeOf(i) !== 'dropped').length, 0),
-                pk = p ? `${p.host}/${p.id}` : '',
-                you = p ? yous.some((y) => y.k.startsWith(`${pk}/`)) : yous.length > 0
-              return { value: pk, label: `${p ? p.name : t('factory.projects.all')} ${n}${you ? ' ●' : ''}` }
-            })}
+            options={[
+              { value: '', label: t('factory.page.all') },
+              ...every.map((p) => ({ value: `${p.host}/${p.id}`, label: projectName(every, p) })),
+            ]}
           />
-          <Tabs
-            className="bare"
-            style={{ marginLeft: 'var(--sp-2)' }}
-          >
-            {(['floor', 'board', 'line'] as const).map((v) => (
-              <button
-                key={v}
-                role="tab"
-                className={`tab${fv === v ? ' on' : ''}`}
-                aria-selected={fv === v}
-                onClick={() => go(v)}
-              >
-                {t(`factory.tab.${v}`)}
-              </button>
-            ))}
-          </Tabs>
-        </div>
-        <div className="hrow gap-2 ff-acts ml-auto">
-          <button
-            className="btn ghost sm"
-            aria-label={t('factory.legend.open')}
-            aria-haspopup="dialog"
-            aria-expanded={legend}
-            onClick={() => setLegend((v) => !v)}
-          >
-            ?
-          </button>
-          {legend && vocab(() => setLegend(false))}
-          <button
-            className="btn ghost sm"
-            title={t('factory.met.open')}
-            aria-haspopup="dialog"
-            aria-expanded={met}
-            data-met-open
-            onClick={() => setMet((v) => !v)}
-          >
-            {t('factory.met.button')}
-          </button>
-          {every.length > 0 && (
-            // the whole line: halt the running projects, else resume the halted ones
-            <button
-              className="btn sm"
+        )}
+        <span className="grow" />
+        {lines.length > 0 && (
+          <>
+            <span className="fp-money">{page.week}</span>
+            <IconButton
+              icon={page.stopped ? 'play' : 'pause'}
+              label={t(page.stopped ? 'factory.page.resumeAll' : 'factory.page.pause')}
+              disabled={busy.has('halt')}
               data-pause
-              onClick={() =>
-                running.length
-                  ? halt(running, true)
-                  : halt(
-                      every.filter((p) => p.halted),
-                      false,
-                    )
-              }
-            >
-              {t(running.length ? 'factory.pause' : 'factory.resume')}
-            </button>
-          )}
-          <IconButton
-            icon="more"
-            label={t('menu.more')}
-            aria-haspopup="menu"
-            data-line-menu
-            onClick={(e) => setCtx({ at: e.currentTarget.getBoundingClientRect(), items: lineItems() })}
-          />
-          <button
-            className="btn solid sm"
-            aria-expanded={form}
-            onClick={() => setForm((f) => !f)}
-          >
-            {t('factory.enqueue')}…
-          </button>
-        </div>
-        <IconButton
-          icon="x"
-          label={`${t('settings.close')} (esc)`}
-          onClick={close}
-        />
-      </header>
-      <div className="ff-body">
-        <div className="floor-wrap">
-          {broken.map((b) =>
-            // the line's own error is in its view
-            lining && b.host === lineP?.host && b.id === lineP.id ? null : (
-              <div
-                key={`${b.host}/${b.id}`}
-                className="banner err"
-                role="alert"
-                data-broken={b.id}
-              >
-                <b className="hstack flex-none">
-                  {b.pc && (
-                    <i
-                      className="pc"
-                      style={{ ['--pc' as string]: b.pc }}
-                    />
-                  )}
-                  {b.name}
-                </b>
-                <span className="grow">{t('factory.settingsBroken', { error: b.error })}</span>
-                <button
-                  className="btn sm"
-                  onClick={() => openProject(b.host, b.id)}
-                >
-                  {t('factory.settingsOpen')}
-                </button>
-              </div>
-            ),
-          )}
-          {youStrip({ yous, all: allYou }, { open: setOpen, toggle: () => setAllYou((v) => !v) })}
-          {rules}
-          {form && (
-            <EnqueueForm
-              client={client}
-              pre={pre}
-              lists={lists}
-              setUp={setUp}
-              done={reread}
+              onClick={() => halt(!page.stopped)}
             />
-          )}
-          {err && (
-            <div
-              className="err"
-              role="alert"
-            >
-              {err}
+          </>
+        )}
+        {up.length > 0 && (
+          <IconButton
+            icon="settings"
+            label={t('factory.settings')}
+            onClick={settings}
+          />
+        )}
+      </header>
+      {page.stopped && (
+        <div
+          className="fp-stop"
+          role="status"
+        >
+          <span className="grow">{t('factory.page.paused')}</span>
+          <button
+            type="button"
+            className="btn sm solid"
+            disabled={busy.has('halt')}
+            onClick={() => halt(false)}
+          >
+            {t('factory.page.resumeAll')}
+          </button>
+        </div>
+      )}
+      <div className="fp-body">
+        <div
+          className="fp-page"
+          ref={box}
+        >
+          {empty ? (
+            <div className="fp-quiet">
+              <p>{empty}</p>
+              {s.none && (
+                <button
+                  type="button"
+                  className="btn solid"
+                  onClick={settings}
+                >
+                  {t('factory.setUpLine')}
+                </button>
+              )}
             </div>
-          )}
-          {unset.length > 0 && (
-            // items on the line, but hostd applies no factory settings for the project (an untrusted or broken file)
-            <div className="vstack items-start">
-              <span>{t('factory.unset', { names: unset.map((p) => p.name).join(', ') })}</span>
-              <button
-                className="btn sm"
-                onClick={() => setUp(unset[0]!.host, unset[0]!.id)}
-              >
-                {t('factory.settings')}
-              </button>
-            </div>
-          )}
-          {none ? (
-            // hostd's lists are in: no project has the factory on, nor anything on a line
-            <div className="vstack items-start">
-              <b>{t('factory.empty')}</b>
-              <span className="muted">{t('factory.emptyHow')}</span>
-              <button
-                className="btn sm"
-                onClick={() => setUp(up[0]!)}
-              >
-                {t('factory.settings')}
-              </button>
-            </div>
-          ) : fv === 'floor' ? (
-            floor({
-              ui: floorUi,
-              setUi: setFloorUi,
-              toks,
-              projects: projects.map((p) => ({ p, pc: pc.get(p)! })),
-              open: openUsageChat,
-              sel: open,
-              menu,
-              openRelease: (p) => setRel(`${p.host}/${p.id}`),
-              rank,
-              stopped,
-            })
-          ) : lining ? (
-            lineScreen(line, () => lineP && openProject(lineP.host, lineP.id))
           ) : (
-            boardView({
-              ui: boardUi,
-              setUi: setBoardUi,
-              toks,
-              backlog,
-              rows: projects.map((p) => ({
-                p,
-                pc: pc.get(p)!,
-                you: yous.some((y) => y.k.startsWith(`${p.host}/${p.id}/`)),
-              })),
-              open: openUsageChat,
-              menu,
-              rank,
-              enqueue: (p, key, before) => enqueueAt(client, act, p, key, before),
-              backMenu: (b, at) =>
-                setCtx({
-                  at,
-                  items: chipMenu(
-                    { key: b.x.key, projects: fitting(projects, b.origin, b.x.key) },
-                    { put: (p) => enqueueAt(client, act, p, b.x.key, null) },
-                  ),
-                }),
-            })
+            <>
+              <Ask
+                first={pre?.key}
+                projects={fields}
+                busy={busy.has('ask') || talk.busy}
+                mute={mute}
+                give={give}
+                ask={(text) => {
+                  setTold({ ok: '', err: '' })
+                  return talk.ask(text).then((ok) => ok || Promise.reject(new Error(talk.err)))
+                }}
+                setUp={() => (pre?.project ? setUp(pre.host || up[0]!, pre.project) : settings())}
+              />
+              <div
+                className="fp-told ok"
+                role="status"
+              >
+                {told.ok}
+              </div>
+              {(told.err || talk.err) && (
+                <div
+                  className="err"
+                  role="alert"
+                >
+                  {told.err || talk.err}
+                </div>
+              )}
+              {last && Date.now() - last.ts < SAID && (
+                <Said
+                  x={last}
+                  far={
+                    isRemote
+                    && !!keepers(
+                      talk.v!.by.map((x) => x.host),
+                      last,
+                    ).length
+                  }
+                  off={!!mute}
+                  busy={talk.busy}
+                  again={() => void talk.ask(last.ask, last)}
+                  answer={(a) => {
+                    const p = every.find((y) => y.id === a.project)
+                    if (p) setOpen(`${p.host}/${p.id}/${a.key}`)
+                  }}
+                  scope={
+                    lines.length > 1
+                      ? ((p) => (p ? `${projectName(lines, p)}.` : t('factory.chat.keep.all')))(
+                          lines.find((p) => p.id === last.order?.project),
+                        )
+                      : ''
+                  }
+                  act={(a) => void talk.act(last, a)}
+                />
+              )}
+              {page.needs.length > 0 ? (
+                <section className="fp-sec">
+                  <h2>
+                    {t('factory.page.needs')} <span className="fp-count">{page.needs.length}</span>
+                  </h2>
+                  {page.needs.map((n) => needCard(n, model(n.k), acts))}
+                </section>
+              ) : (
+                <div className="fp-quiet">
+                  <h2>{quiet.title}</h2>
+                  {quiet.text && <p>{quiet.text}</p>}
+                </div>
+              )}
+              {page.doing.length + page.queue.length > 0 && (
+                <section className="fp-sec">
+                  <h2>
+                    {t(page.stopped ? 'factory.page.stopped' : 'factory.page.doing')}{' '}
+                    <span className="fp-count">{page.doing.length}</span>
+                  </h2>
+                  {rows(page.doing)}
+                  {page.queue.length > 0 && <h3 className="fp-sub">{t('factory.page.next')}</h3>}
+                  {rows(page.queue)}
+                </section>
+              )}
+              {fold('off', t('factory.page.off'), page.off.length + page.ideas.length, () => (
+                <>
+                  {rows(page.off)}
+                  {page.ideas.length > 0 && <h3 className="fp-sub">{t('factory.page.ideas')}</h3>}
+                  {rows(page.ideas)}
+                </>
+              ))}
+              {fold('done', t('factory.page.done'), page.done.length, () => rows(page.done))}
+            </>
           )}
         </div>
-        {cards}
       </div>
-      {met
-        && metricsPanel({
-          data: metrics,
-          projects: projects.map((p) => ({ ...p, pc: pc.get(p)! })),
-          title: `${t('factory.met.title')} · ${proj ? (projects[0]?.name ?? '') : t('factory.projects.all')}`,
-          pc: proj && projects[0] ? pc.get(projects[0]) : undefined,
-          checks: Object.fromEntries(
-            Object.entries(lists)
-              .filter(([h]) => up.includes(h))
-              .map(([h, r]) => [h, r.items.find((i) => placeOf(i) === 'check')?.key]),
-          ),
-          settings: () => (settingsOf ? setUp(settingsOf.host, settingsOf.id) : setUp(up[0]!)),
-          close: () => setMet(false),
-        })}
-      <footer className="ff-foot">
-        <span>
-          {t('factory.week.kept')}: <b className="mono ink">{s.kept}</b> · {t('factory.week.failed')}:{' '}
-          <button
-            className={`link mono${failed.length ? ' err' : ''}`}
-            onClick={() => go('board')}
-          >
-            {failed.length}
-          </button>
-          {failed.length > 0 && ' '}
-          {failed.length > 0 && (
-            // the failed tickets: a click opens a card
-            <span
-              className="hstack gap-2"
-              data-tray
-            >
-              {failed.map((x) => (
-                <button
-                  key={x.k}
-                  className="link mono"
-                  data-tok={x.k}
-                  data-key={x.i.key}
-                  data-state={placeOf(x.i)}
-                  onClick={() => openUsageChat(x.k)}
-                  onContextMenu={(e) => (e.preventDefault(), menu(x.k, { x: e.clientX, y: e.clientY }))}
-                >
-                  {x.i.key}
-                </button>
-              ))}
-            </span>
-          )}
-        </span>
-        {toastOf(toast.text)}
-        <span className="hrow gap-2">
-          {cells
-            .filter((c) => c.agent)
-            .map((c) => (
-              // a provider out: its next probe as the tip; a click brings it back (factory.providerResume)
-              <button
-                key={c.agent}
-                className="link mono warn"
-                data-cell={c.id}
-                title={outs
-                  .filter((p) => p.agent === c.agent)
-                  .map((p) => providerOut(p).text)
-                  .join('\n')}
-                onClick={() =>
-                  act(
-                    null,
-                    Promise.all(
-                      outs
-                        .filter((p) => p.agent === c.agent)
-                        .map((p) => client.call(p.host, 'factory.providerResume', { key: p.key })),
-                    ),
-                  )
-                }
-              >
-                {c.text}
-              </button>
-            ))}
-          <span className="mono">{t('factory.slots', { n: `${s.slots.work}/${s.slots.wip ?? '–'}` })}</span>
-        </span>
-      </footer>
-      {over}
+      {menu && (
+        <Menu
+          anchor={menu.at}
+          items={withChat(menu.x)}
+          close={() => setMenu(null)}
+        />
+      )}
+      {sure && (
+        <ConfirmDialog
+          text={sure.act.sure!.text}
+          label={sure.act.sure!.label}
+          act={() => void go(sure.x, sure.act, sure.act.go('')).catch(() => {})}
+          close={() => setSure(null)}
+        />
+      )}
     </section>
   )
 }
-
-// ? : the board's vocabulary, each code and what it means.
-const vocab = (close: () => void) => (
-  <Popover
-    anchor={(el) => el.parentElement!.getBoundingClientRect()}
-    close={close}
-    role="dialog"
-    aria-label={t('factory.legend.title')}
-    className="fac-key vstack"
-  >
-    <b>{t('factory.legend.title')}</b>
-    <table className="table">
-      <tbody>
-        {[...PHASES, ...CONDS].map((c) => (
-          <tr
-            key={c}
-            data-code={c}
-          >
-            <td>
-              <span className={(CONDS as readonly string[]).includes(c) ? condClass(c) : 'badge'}>{c}</span>
-            </td>
-            <td className="muted">{t(`factory.vocab.${c}`)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  </Popover>
-)

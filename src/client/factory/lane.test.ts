@@ -3,21 +3,8 @@ import { expect, test } from 'bun:test'
 import { because, landed, type FactoryItem, type Place } from '../../protocol.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../protocol/ids.ts'
 import { mainAct } from './foreman.ts'
-import { factoryItem, fmtText, item as pageItem, type LineItem, log, tk, view, stand } from './lane-fixture.ts'
-import {
-  actsFor,
-  type CardAct,
-  backlogOf,
-  blockersOf,
-  critsOf,
-  needsYou,
-  openBlockers,
-  itemOf,
-  railOf,
-  rankBefore,
-  runsOf,
-  shownNeed,
-} from './lane.ts'
+import { factoryItem, item as pageItem, type LineItem, log, view, stand } from './lane-fixture.ts'
+import { blockersOf, critsOf, needsYou, openBlockers, itemOf, railOf, runsOf, shownNeed } from './lane.ts'
 
 const now = 1_000_000_000
 const item = (key: string, state: Place, o: Partial<LineItem> = {}): FactoryItem =>
@@ -49,7 +36,7 @@ test('needsYou: one rule for what needs you', () => {
 
 // The human's decisions O1 and O2 (2026-11-23): Needs you counts a merge-PR sign, a release's sign-off once a project
 // and chats awaiting approval, everywhere; a busy item (its To PR under way) needs nothing.
-test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt says YOU for the same items', () => {
+test('needsYou: a merge sign, one sign-off a project, none for a busy item', () => {
   const p = asProjectId('p1'),
     q = asProjectId('p2'),
     sha = 'a'.repeat(40)
@@ -90,24 +77,6 @@ test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt 
     { ...rel[1]!, chats: built('r3') },
   ]
   expect(needsYou({ items: relChats, offers: [], projects }, chats2)).toBe(3)
-  const you = (i: FactoryItem) => fmtText(i, { now }).includes('YOU')
-  expect([you(merge), you(signed), you(rel[0]!), you(busy)]).toEqual([true, false, false, false])
-})
-
-test("a queued row's moves follow its project's queue, by rank, then as put on", () => {
-  const items = [
-    item('Q1', 'queued', { rank: 6 }),
-    item('Q2', 'queued', { createdAt: now + 1 }),
-    item('B1', 'queued', { blocked: true, blockedBy: ['X-1'], createdAt: now - 1 }),
-    item('Q3', 'queued'),
-  ]
-  const [q1, q2, b1, q3] = items as [FactoryItem, FactoryItem, FactoryItem, FactoryItem]
-  expect([rankBefore(items, q3, 1), rankBefore(items, q2, -1), rankBefore(items, q2, 1)]).toEqual(['Q1', 'Q3', null])
-  expect([rankBefore(items, q3, -1), rankBefore(items, q1, 1), rankBefore(items, b1, -1)]).toEqual([
-    undefined,
-    undefined,
-    undefined,
-  ]) // an end, or blocked: off the queue
 })
 
 // The ticket page's model.
@@ -218,18 +187,6 @@ test('landed, by the place and the done of an item; an accepted document blocks 
   expect(openBlockers(blocked, [blocked, item('D', 'accepted', { doc: true }), item('C', 'accepted')])).toEqual(['C'])
 })
 
-test("the backlog: the tracker's todo tickets not on the line (a dropped item's back), newest updated first, n of all", () => {
-  const at = (key: string, day: number, category: 'todo' | 'started' = 'todo') => ({
-    ...tk(key, key, 'To Do', category),
-    updatedAt: `2026-11-0${day}T00:00:00.000Z`,
-  })
-  const tickets = [at('DD-1', 1), at('DD-2', 3), at('DD-3', 2), at('DD-4', 4, 'started'), at('DD-5', 5), at('DD-6', 6)]
-  const items = [item('DD-5', 'queued'), item('DD-3', 'dropped')]
-  expect(backlogOf(tickets, items).rows.map((x) => x.key)).toEqual(['DD-6', 'DD-2', 'DD-3', 'DD-1'])
-  const b = backlogOf(tickets, items, 2)
-  expect([b.rows.map((x) => x.key), b.of]).toEqual([['DD-6', 'DD-2'], 4])
-})
-
 // One rule for a key's item over the hosts' lists (the Work page, the TUI's ticket page): its card's own project beats a
 // later item elsewhere; with none of its own, the latest.
 test("a key's item: the card's own project first, else the latest", () => {
@@ -253,103 +210,24 @@ test("a key's item: the card's own project first, else the latest", () => {
   expect(itemOf(lists, { key: 'DD-2' })).toBeUndefined()
 })
 
-// One set of a card's acts for the app and the TUI, by the TUI's rules (the human, 2026-11-29): a row a case.
-test("a factory card's acts (actsFor) and its main one: one row a case", () => {
+// The one act that a stop offers first: the accept only where nothing failed the work.
+test('the main act of each stop (mainAct)', () => {
   const p = asProjectId('p1'),
-    now = 1_000_000,
-    sid = asSessionId('c1'),
+    chat = { session: asSessionId('c1'), workspace: asWorkspaceId('w1') },
     failed = { run: 1, pass: false, criteria: [] } as never
   const i = (state: Place, o: Partial<LineItem> = {}) => factoryItem(p, 'DD-1', state, 0, o)
-  const write = (changed: boolean) => ({ changed }) as never
-  const rows: [string, FactoryItem, Parameters<typeof actsFor>[1], CardAct[]][] = [
-    ['a proposal', i('proposed'), {}, ['go', 'kill', 'defer']],
-    ['a deferred one', i('deferred'), {}, ['go', 'kill']],
-    ['a write batch', i('proposed', { writes: [write(false), write(true)] }), {}, ['go', 'goAll', 'kill', 'defer']],
-    ['all rows changed', i('proposed', { writes: [write(true)] }), {}, ['goAll', 'kill', 'defer']],
-    ['queued', i('queued'), {}, []],
-    ['build', i('build'), {}, ['stop']],
-    ['its builder asks you', i('build', { asking: { question: 'q?', ts: 0 } }), {}, ['answer', 'stop']],
-    ['a PR to accept', i('pr', { sha: 'abc', merges: true }), {}, ['sign', 'drop']],
-    ['a PR, no merge rule', i('pr', { sha: 'abc' }), {}, ['drop']],
-    ['its release to sign', i('kept'), { signoff: true }, ['signoff']],
+  const rows: [string, FactoryItem, ReturnType<typeof mainAct>][] = [
     [
       'a failed review',
-      i('hold', {
-        why: because('reviewFailed', { ids: '' }),
-        session: sid,
-        verdict: failed,
-        workspace: asWorkspaceId('w1'),
-        sha: 'abc',
-      }),
-      {},
-      ['requeue', 'accept', 'drop'],
+      i('hold', { ...chat, why: because('reviewFailed', { ids: '' }), verdict: failed, sha: 'abc' }),
+      'requeue',
     ],
-    [
-      'done already',
-      i('hold', { why: because('already', { ref: '' }), workspace: asWorkspaceId('w1'), sha: 'abc' }),
-      {},
-      ['requeue', 'accept', 'drop'],
-    ],
-    [
-      'its builder chat failed for good',
-      i('hold', { why: because('chat', { status: 'error' }), session: sid, workspace: asWorkspaceId('w1') }),
-      {},
-      ['requeue', 'drop'],
-    ],
-    [
-      'stopped, its commits and chat there',
-      i('hold', {
-        why: because('stopped', {}),
-        session: sid,
-        sha: 'abc',
-        workspace: asWorkspaceId('w1'),
-      }),
-      {},
-      ['requeue', 'accept', 'drop'],
-    ],
-    [
-      'a document handed in, its chat gone',
-      i('hold', { why: because('stopped', {}), doc: true, result: 'r', workspace: asWorkspaceId('w1') }),
-      {},
-      ['requeue', 'drop'],
-    ],
-    ['going to PR', i('hold', { busy: true }), {}, []],
-    ['a document for you', i('accept'), {}, ['choose']],
-    [
-      'a document with its own words',
-      {
-        ...i('accept'),
-        waits: [{ kind: 'step', by: 'human', id: '1', outcomes: ['ok', 'redo'], question: 'Fits?' }],
-      },
-      {},
-      ['choose'],
-    ],
-    ['held: its window open', i('window', { heldUntil: now + 1 }), {}, ['escape']],
-    ['held: its window shut', i('window', { heldUntil: now - 1 }), {}, []],
-    ['unsettled', i('window', { heldUntil: now + 1, unsettled: true }), {}, ['settle']],
-    [
-      "at a project's step before its merge, yours",
-      i('pr', { step: 'pr/e2e', hold: 1, workspace: asWorkspaceId('w1'), sha: 'abc' }),
-      {},
-      ['requeue', 'accept', 'drop'],
-    ],
-    [
-      "landed, at a project's step, yours",
-      i('window', { step: 'window/staging', hold: 1, heldUntil: now + 1 }),
-      {},
-      ['requeue', 'accept', 'escape'],
-    ],
+    ['done already', i('hold', { ...chat, why: because('already', { ref: '' }), sha: 'abc' }), 'accept'],
+    ['its chat failed for good', i('hold', { ...chat, why: because('chat', { status: 'error' }) }), 'requeue'],
+    ['stopped, its commits there', i('hold', { ...chat, why: because('stopped', {}), sha: 'abc' }), 'requeue'],
+    ['a document handed in', i('hold', { ...chat, why: because('stopped', {}), doc: true, result: 'r' }), 'requeue'],
+    ["a project's step before its merge", i('pr', { ...chat, step: 'pr/e2e', hold: 1, sha: 'abc' }), 'requeue'],
+    ["landed, at a project's step", i('window', { step: 'window/staging', hold: 1, heldUntil: 1 }), 'requeue'],
   ]
-  for (const [name, item, o, want] of rows) expect([name, actsFor(item, o, now)]).toEqual([name, want])
-  // the main one, the same on each screen: the accept only where nothing failed the work
-  const main = rows.flatMap(([name, x]) => (mainAct(x) ? [[name, mainAct(x)]] : []))
-  expect(Object.fromEntries(main)).toEqual({
-    'a failed review': 'requeue',
-    'done already': 'accept',
-    'its builder chat failed for good': 'requeue',
-    'stopped, its commits and chat there': 'requeue',
-    'a document handed in, its chat gone': 'requeue',
-    "at a project's step before its merge, yours": 'requeue',
-    "landed, at a project's step, yours": 'requeue',
-  })
+  for (const [name, item, want] of rows) expect([name, mainAct(item)]).toEqual([name, want])
 })

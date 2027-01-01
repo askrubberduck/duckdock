@@ -7,7 +7,7 @@ import type { GatePicks } from '../domains/answers.ts'
 // turns changed or back loses the flip, so a write the human unchecked is never checked by the mark.
 export const flipId = (w: Pick<FactoryWrite, 'changed'>, n: number) => (w.changed ? -n - 1 : n)
 // The rows that Apply sends: those not changed since the proposal, but for the flipped ones.
-export const checkedRows = (i: FactoryItem, off: readonly number[] = []) =>
+const checkedRows = (i: FactoryItem, off: readonly number[] = []) =>
   (i.writes ?? []).flatMap((w, n) => (!w.changed !== off.includes(flipId(w, n)) ? [n] : []))
 
 // typed: the human's own words, undefined: not touched.

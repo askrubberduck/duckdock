@@ -60,7 +60,6 @@ type CommandItemsModel = {
   here: { h: HostState; p: Project } | undefined
   hereChats: boolean // here is a project of the chats layout: New chat starts there (main.tsx newChat)
   screens: boolean // the workspace's screen: its lab is on, and this is no paired device
-  foreman: boolean // there is one to talk to
   botHosts: string[] // where a bot can be made, the current host first; none on a paired device
   canAway: boolean // the open chat can be put away (protocol/away.ts canPutAway)
   canSplit: boolean // the focused group has another tab to keep (client/layout.ts split); never on a phone
@@ -69,7 +68,6 @@ type CommandItemsActions = {
   snooze: () => void
   markDone: () => void // done, or back when it is done already
   newBot: (host: string) => void
-  openForeman: () => void
   setScreen: SetScreen
   leaveScreen: LeaveScreen
   setDialog: SetDialog
@@ -134,14 +132,12 @@ export const commandItems = (
     screens,
     canAway,
     canSplit,
-    foreman,
     botHosts,
   }: CommandItemsModel,
   {
     snooze,
     markDone,
     newBot,
-    openForeman,
     setScreen,
     leaveScreen,
     setDialog,
@@ -408,7 +404,7 @@ export const commandItems = (
       id: 'factory',
       label: t('factory.cmd'),
       run: () => openFactory(),
-      keywords: 'line queue andon agents',
+      keywords: 'foreman factory questions queue agents мастер фабрика вопросы',
       off: !lab('factory'),
     },
     {
@@ -428,13 +424,6 @@ export const commandItems = (
       label: t('auto.title'),
       run: () => setScreen({ k: 'automations' }),
       keywords: 'routines automations schedule cron сценарии автоматизации расписание',
-    },
-    {
-      id: 'foreman',
-      label: t('foreman.name'),
-      off: !foreman,
-      run: () => openForeman(),
-      keywords: 'foreman factory questions мастер фабрика вопросы',
     },
     {
       id: 'newBot',
