@@ -439,6 +439,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         blocked_by: t.blockers.length ? JSON.stringify(t.blockers) : null,
         blocked: t.blockers.length ? 1 : 0,
       })
+      if (store.startedRun(r)) patch(r, { spec: t.spec, ticket_at: t.at }) // its start reads it no more (fresh)
     } catch (e) {
       w = because('notReady', { fact: (e as { fact?: string }).fact ?? 'ticket', text: (e as Error).message })
       why = whyText(w)
@@ -614,8 +615,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     const kind = p.kind === undefined ? null : kindIn(kindsOf(r.project), p.kind)
     if (kind && (p.verdict === 'research' || p.verdict === 'kill'))
       throw new Error(`kind goes with go, clarify or defer, not ${p.verdict}`)
-    if (p.verdict === 'go' && notReady(whyOf(r.why))) {
-      // a fact failed: the ticket read again first, and a kind that the project lacks is no bar to the human's word
+    if (p.verdict === 'go' && (notReady(whyOf(r.why)) || (store.startedRun(r) && !FP.test(r.key)))) {
+      // a fact failed, or its run began: the ticket read again first, and a kind that the project lacks is no bar to the human's word
       const v = await mods().specTicket(r.project, r.key, 'force')
       if (!v) throw new Error(`${r.key} is no ticket of this repo's mapped tracker here`)
       if (v.children?.length && current(r)) {

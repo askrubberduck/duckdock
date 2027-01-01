@@ -25,7 +25,6 @@ import {
   placeOf,
   isLive,
   isJudging,
-  hasPr,
   isOwn,
   prNumber,
   walkOf,
@@ -214,11 +213,12 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
   // A new builder chat's first message: made as it goes, on the likes of then.
   const briefOf = (r: ItemRow) => {
     const b = blocksOf(r),
-      moved = chainOf(r).at(-1)!.why
+      moved = chainOf(r).at(-1)!.why,
+      url = store.prOf(r)
     const before = moved
       ? `duckdock factory: another agent worked on this task on this branch before you; its ${isDoc(r) ? 'document is' : 'commits are'} here. Its review loop did not converge: ${moved}\nFind the cause before you change more; do not repeat its attempts.\n\n---\n`
-      : r.sha && store.prOf(r)
-        ? `duckdock factory: another agent did this task. Its work is on this branch, and its PR is open: ${store.prOf(r)}\nDo not start over. ${dueOf(r).length ? 'Read the branch, change nothing yet, then stop. The next message says what is left to do.' : 'Compare the branch with the task below and finish what is missing.'}\n\n---\n`
+      : r.sha && (url || (!isDoc(r) && !alreadyOf(r)))
+        ? `duckdock factory: another agent did this task. Its work is on this branch${url ? `, and its PR is open: ${url}` : '.'}\nDo not start over. ${dueOf(r).length ? 'Read the branch, change nothing yet, then stop. The next message says what is left to do.' : 'Compare the branch with the task below and finish what is missing.'}\n\n---\n`
         : ''
     return b.instruction + b.kind + b.why + before + r.prompt + amendNote(r) + goNote(r) + b.similar
   }
@@ -260,11 +260,9 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     if (o.code !== 0) throw new Error(`git merge: ${o.stderr.trim() || `exit ${o.code}`}`)
   }
   // Back to its builder with m on an outcome of its step: the move and the message as one, then sent. A document sent
-  // back is never delivered again unrevised. With its PR open, a builder that is gone is made again (start), and the new
-  // one gets m; before a PR, that is the human's.
+  // back is never delivered again unrevised. A builder that is gone is made again (start), and the new one gets m.
   async function sendBack(r: ItemRow, outcome: string, why: FactoryWhy, m: Due, f?: ItemPatch, w?: By) {
     const here = !!chat(r)
-    if (!here && !hasPr(placeOf(r))) return (patch(r, { doc: null }), gone(r))
     const moved = raw.transaction(() => {
       if (!advance(r, outcome, why, { stall: 0, doc: null, ...f, due: dueAdd(r, m) }, w)) return false
       if (!here) bindings.unbind(r)

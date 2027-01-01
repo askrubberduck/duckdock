@@ -775,8 +775,8 @@ describe('merge facts', () => {
   test.each<[string | null, Partial<Parameters<typeof acceptWait>[0]>]>([
     [null, small],
     [null, usual],
-    ['M1', { ...small, review: [] }], // no review judged it
-    ['M1unmet', { ...small, review: ['c3 x'], hit: because('protected', { paths: 'a' }) }], // one accept for both
+    ['M1', { ...small, reviewed: false }],
+    ['M1unmet', { ...small, unmet: 'c3 x', hit: because('protected', { paths: 'a' }) }], // a pass or not, one accept for both
     ['M5', { ...small, hit: because('protected', { paths: 'a' }) }],
     ['M5unlisted', { ...small, hit: because('unlisted', {}) }],
     ['M5unlisted', { ...small, lines: null }],
@@ -794,7 +794,8 @@ describe('merge facts', () => {
     ['M6rest', { ...small, rests: 9 }],
   ])("what waits for the human's accept: %s", (code, x) =>
     expect<string | null>(
-      acceptWait({ ...small, review: null, binary: false, bot: null, rests: undefined, ...x })?.code ?? null,
+      acceptWait({ ...small, unmet: null, reviewed: true, binary: false, bot: null, rests: undefined, ...x })?.code
+        ?? null,
     ).toBe(code),
   )
   test('two merges of a size undone in a row rest it for a week; a row of taken ones ends at one sent back', () => {
@@ -1381,7 +1382,16 @@ test("the foreman acts alone only on the human's own record, or on a task of the
 test('the ladder: each cause, and what is left of it', () => {
   const at = (code: FactoryWhyCode, x: Partial<Stop> = {}, args = {}) => {
     const { rungs, at } = ladderOf({
-      ...{ why: { code, args }, judged: false, work: false, agains: [], reworks: 0, swaps: 0, room: true },
+      ...{
+        why: { code, args },
+        judged: false,
+        early: false,
+        work: false,
+        agains: [],
+        reworks: 0,
+        swaps: 0,
+        room: true,
+      },
       ...x,
     })
     return `${rungs.join(' ')}${at ? ` @${at / 60_000}` : ''}`
@@ -1403,7 +1413,8 @@ test('the ladder: each cause, and what is left of it', () => {
     [at('factory', { ...work, agains: [1, 2, 3] }), 'present aside'],
     [at('chat', {}, { status: 'error' }), 'again aside'],
     [at('blocked', work), 'aside'],
-    [at('rejected', work), 'rework'],
+    [at('rejected', work), 'rework swap aside'],
+    [at('stepFailed', { early: true }), 'aside'], // no builder began: none is at fault
     // the human's
     [at('chat', {}, { status: 'needs-approval' }), ''],
     [at('stopped', work), ''],

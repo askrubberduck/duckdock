@@ -4,7 +4,7 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { needOf, waitOf } from '../../protocol.ts'
 import { openDb } from '../db.ts'
-import { act, cleanup, fakeGh, ids, line, until, seats } from '../hostd-harness.ts'
+import { act, cleanup, commit, fakeGh, ids, line, until, seats } from '../hostd-harness.ts'
 
 afterEach(cleanup)
 const { ghCalls, ghReset, prIs } = fakeGh()
@@ -69,6 +69,49 @@ test('two builders fail the review: the PR opens, and the human accepts it witho
   await act(l.c, l.p.id, 'ENG-1', { do: 'sign' })
   await until(() => merges()[0] ?? null, 15_000, 'the merge')
 }, 60_000)
+
+// Else a change that no one passed merges by the rule: its review's pass is on the commit, and CI is green.
+test.each([
+  ['a pass of a reviewer that made a commit is void', false, 'worktree changed'],
+  ['a step of the project that says no after the pass', true, 'scan'],
+] as const)(
+  '%s: the PR waits for the human, whatever the merge rule',
+  async (_, scan, what) => {
+    ghReset()
+    const l = await line('commit', { ...seats(1), ...merging, swaps: 0 })
+    await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
+    if (scan) {
+      const steps = { scan: { after: 'review', run: ['scan'], on: { fail: 'hold' } } }
+      const patch = { scripts: { run: { scan: { command: 'exit 1' } } }, factory: { steps } }
+      await l.c.call('settings.setLocal', { project: l.p.id, patch })
+    }
+    await l.enqueue('ENG-1', BODY)
+    const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0] : null), 10_000, 'the review')
+    if (!scan) await commit(i.cwd, 'the reviewer fixes it', '--allow-empty')
+    await judge(l, 1)
+    const it = await l.reach('ENG-1', 'merge')
+    green(it.sha!)
+    const need = await until(
+      async () => ((n) => (n?.kind === 'merge' ? n : null))(needOf(await l.item('ENG-1'))),
+      15_000,
+      'the accept asked',
+    )
+    expect(need.why).toMatchObject({ code: 'M1unmet', args: { what: expect.stringContaining(what) } })
+    expect(merges()).toEqual([])
+  },
+  60_000,
+)
+
+test('a builder chat removed while its work is judged: a new one gets what the review failed, and the commit is judged no second time', async () => {
+  const l = await line('commit', { ...seats(1) })
+  await l.enqueue('ENG-1', BODY)
+  await until(() => (l.a.revs[0]?.sends.length ? true : null), 10_000, 'the review')
+  const first = (await l.item('ENG-1')).session!
+  await l.c.call('session.remove', { session: first })
+  await judge(l, 1, ['c2'])
+  await until(() => l.a.sends.find((x) => x.includes('read c2 1')) ?? null, 15_000, 'the new builder told')
+  expect((await l.item('ENG-1')).session).not.toBe(first)
+}, 40_000)
 
 test("a builder that only the human can help puts its ticket off with why; the human's go starts a new builder on its branch", async () => {
   const l = await line('held')

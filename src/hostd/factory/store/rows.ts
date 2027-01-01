@@ -129,6 +129,7 @@ export type ItemRow = {
   parent_title: string | null
   seen_at: string | null
   signed: string | null
+  unmet: string | null
   writes: string | null
   rows: string | null
   class: string | null

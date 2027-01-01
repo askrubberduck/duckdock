@@ -164,7 +164,12 @@ export const needActs = (i: FactoryItem, n: WaitOf<Acted>): NeedAct[] =>
           ]
         return pick ? acts.toSorted((a, b) => Number(b[2].do === pick) - Number(a[2].do === pick)) : acts
       },
-      merge: ({ id }) => [['a', t('factory.accept.sha', { sha: short(id) }), { do: 'sign' }]],
+      // no accept mends it: the work is the human's to finish or to give up
+      merge: ({ id, sign }) => [
+        sign
+          ? ['a', t('factory.accept.sha', { sha: short(id) }), { do: 'sign' }]
+          : ['d', t('factory.drop'), { do: 'drop' }],
+      ],
     },
     n,
   )

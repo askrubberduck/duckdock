@@ -256,7 +256,7 @@ export type Ctx = Deps & {
   ): Promise<(TicketView & { desc: string; wait?: TicketWait | null }) | null>
   asks(r: ItemRow, q: Extract<TicketWait, { to: 'ask' }>): void
   canSwap(r: ItemRow, c: FactoryConfig): Promise<boolean>
-  swapAt(r: ItemRow, outcome: string, why: string): Promise<boolean> // from its PR's step, once a run
+  swapAt(r: ItemRow, outcome: string, why: FactoryWhy, text: string): Promise<boolean> // from its PR's step, once a run
   maySwap(r: ItemRow): boolean
   liveBuilder(r: ItemRow): Session | null
   chainMark(r: ItemRow): string
@@ -317,7 +317,7 @@ export type Ctx = Deps & {
   weekSpent(project: ProjectId): number
   modelEnv(project: ProjectId, title: string): ReturnType<typeof gateEnv>
   // factory/release.ts: the PR, its ticket's status, held windows, escape, the poll.
-  pr(r: ItemRow, v?: FactoryVerdict): Promise<void>
+  pr(r: ItemRow, v?: FactoryVerdict, unmet?: { what: string; tell: boolean }): Promise<void>
   owed(r: ItemRow): Promise<void>
   ticket(r: ItemRow, state: 'started' | 'done'): void
   status(project: ProjectId, key: string): void

@@ -97,13 +97,14 @@ The factory goes on by itself. Each cause takes the same way:
 
 1. The same builder gets the work back with what failed, twice at most in a task (`retries`).
 2. Another builder continues on the same branch, once.
-3. If there is a commit, its PR opens. The PR says which criteria are not met. With `[factory.merge]`, you get one
-   question: accept it without them, or not. CI must still pass. A document comes to you in the same way.
+3. If there is a commit, its PR opens. The PR says what is not met, and no rule merges it. With `[factory.merge]`, you
+   get one question: accept it as it is, or not. CI must still pass. A document comes to you in the same way.
 4. If there is no commit, the ticket is put off with the reason. Its branch stays. Start it again when you want.
 
 - A builder that changes no file for several turns gets one reminder first.
 - If a step broke for a reason outside the work, such as a lost chat or a failed `git push`, that step runs again: at
   once, after 5 minutes and after 30 minutes.
+- If a step of yours before the build fails, the ticket is put off. No builder starts past that step.
 - Another builder starts only if the week's dollars allow it.
 - A builder can say that only you can do what is left: an account, a payment, a device. The ticket is put off with its
   words.
@@ -295,8 +296,8 @@ protected = [
 ### Outcomes
 
 `outcomes` names the words that the command can write, beside `pass` and `fail`. With each word except `fail`, the
-task goes on. `on` gives a word another goal: a step, `"hold"` or `"end"`. `"hold"` gives the task to you. `"end"` drops
-the task.
+task goes on. `on` gives a word another goal: a step, `"hold"` or `"end"`. `"hold"` stops the task: see
+[When the work stops](#when-the-work-stops). `"end"` drops the task.
 
 A word has 1 to 24 lowercase letters, digits or `-`. A step takes one to six words. The line keeps `merged`, `moved`,
 `closed`, `off`, `kept` and `escaped` for itself. A goal cannot pass over the build, the review, the PR or the merge.

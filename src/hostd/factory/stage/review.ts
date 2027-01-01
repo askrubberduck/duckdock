@@ -16,6 +16,7 @@ import {
   type AgentConfig,
   type AgentKind,
   type FactoryVerdict,
+  type FactoryWhy,
   type Params,
   type Result,
   type Session,
@@ -342,13 +343,17 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     setTimeout(mods().tick) // its new chat (start)
   }
   // Another builder for a PR whose own one has no attempt left, once a run; false: none, its wait is the human's.
-  async function swapAt(r: ItemRow, outcome: string, why: string) {
+  async function swapAt(r: ItemRow, outcome: string, why: FactoryWhy, text: string) {
     const c = config(r.project)
     if (!c || !mods().maySwap(r)) return false
     const { next, steps } = await otherBuilder(r, c),
       now = cx.current(r)
     if (!next || !now || halted(r.project)) return false
-    await handTo(now, steps, next, why, FOREMAN_BY, outcome)
+    store.putRuled(now, {
+      ...{ kind: 'review', act: 'swap', about: null, words: null, proof: null },
+      stop: JSON.stringify(why),
+    })
+    await handTo(now, steps, next, text, FOREMAN_BY, outcome)
     return true
   }
   const canSwap = async (r: ItemRow, c: FactoryConfig) => !!(await otherBuilder(r, c)).next

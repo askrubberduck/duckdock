@@ -192,7 +192,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
       })
   }
   function requeueBy(r: ItemRow, by: string) {
-    const lost = !chat(r) // its chat gone: start makes a new one
+    const lost = !live(r) // its chat gone, or failed (start reads its effort, then lets it go): a new one comes
     const mine = by === FOREMAN_BY // the ladder's: its tries count on
     const f = {
       ...(!mine && { attempts: 0, chain: chainMark(r) }),
@@ -206,7 +206,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
     }
     // what its lost builder never heard goes to the next one
     const moved = transition(r, 'queued', because('by', { by }), { ...f, ...(lost && { due: r.due }) }, { by })
-    if (moved && lost) bindings.unbind(r)
+    if (moved && !chat(r)) bindings.unbind(r)
     setTimeout(mods().tick)
   }
   return {

@@ -66,15 +66,13 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
       x = await mods().sizeFacts(r, `${settings.remote(r.project)}/${base}`, sha, Math.max(small, usual)),
       size = sizeOf(x.binary ? Infinity : (x.lines ?? Infinity), m)
     if (r.signed === sha) return { size, wait: null }
-    const v1 = verdictOf(r)
     const by = r.bot && helpers.get(r.bot),
       now = Date.now()
     const wait = acceptWait({
       ...{ ...x, sha, rule: m, deep: r.class === 'deep' },
+      unmet: r.unmet,
       // a pass is this round's last seat's: an earlier seat's is not every reviewer's, nor is an earlier round's
-      review: reviewPassed(sha, verdictOf(r, r.round, lastSeat(r, config(r.project)!)))
-        ? null
-        : (v1?.sha === sha && v1.criteria.filter((y) => !y.pass).map((y) => `${y.id} ${y.text}`)) || [],
+      reviewed: reviewPassed(sha, verdictOf(r, r.round, lastSeat(r, config(r.project)!))),
       // one that is paused, or gone, merges nothing
       bot: r.bot && { name: by?.name ?? 'its helper', up: by ? helpers.merges(by.id) : 'none' },
       rests:
@@ -241,7 +239,8 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     text: string,
     head?: string,
   ) {
-    if (leads(r, outcome) === 'hold') return void ((await mods().swapAt(r, outcome, text)) || setWait(r, why, head))
+    if (leads(r, outcome) === 'hold')
+      return void ((await mods().swapAt(r, outcome, why, text)) || setWait(r, why, head))
     const f = { merge_why: null, ...(outcome === 'behind' && { stall: r.stall }) }
     await mods().sendBack(r, outcome, why, { note: 'rework', text }, f)
   }

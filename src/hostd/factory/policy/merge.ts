@@ -47,14 +47,15 @@ export const mergeFirstWait = (
   if (fail || pending) return because('M3', { sha: at, failing: fail, pending })
   return null
 }
-// What of a change with every fact before it met waits for the human's accept (M1, M5, M6), else null. review: null, it
-// passed; else what its last review failed, none: no review judged it. hit: seats.ts touched;
+// What of a change with every fact before it met waits for the human's accept (M1, M5, M6), else null. unmet: what the
+// line could not finish, whatever its review says; reviewed: its review passed. hit: seats.ts touched;
 // lines: null, git cannot tell; binary: they leave a file out. bot: the one that put it on the line, up to what size it may merge. rests: till when the
 // merges of its size rest.
 export const acceptWait = (x: {
   sha: string
   rule: FactoryMerge
-  review: readonly string[] | null
+  unmet: string | null
+  reviewed: boolean
   hit: FactoryWhy | null
   lines: number | null
   binary: boolean
@@ -65,10 +66,8 @@ export const acceptWait = (x: {
 }): FactoryWhy | null => {
   const sha = x.sha.slice(0, 12),
     up = x.rule.alone ?? 'none'
-  if (x.review)
-    return x.review.length
-      ? because('M1unmet', { sha, what: x.review.join('; ').slice(0, 300) })
-      : because('M1', { sha })
+  if (x.unmet) return because('M1unmet', { sha, what: x.unmet })
+  if (!x.reviewed) return because('M1', { sha })
   if (x.hit?.code === 'protected') return because('M5', { paths: x.hit.args.paths!, sha })
   if (x.hit || x.lines === null) return because('M5unlisted', { sha })
   if (up === 'none') return because('M6', { sha })

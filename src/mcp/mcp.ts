@@ -930,7 +930,7 @@ const TOOLS = [
     name: 'factory_dispute',
     for: 'builder',
     method: 'factory.dispute_open',
-    description: `Dispute one criterion your last review failed, if it is wrong for this task: the next review reads your reason and judges the criterion again. Then meet the other criteria, or stop if they are met. Never the two criteria every task of its kind has. Up to 2 per run, one at a time.`,
+    description: `Dispute one criterion your last review failed, if it is wrong for this task: the next review reads your reason and judges the criterion again. Then meet the other criteria, or stop if they are met. Hand a document in again with factory_result, unchanged too: a review needs it. Never the two criteria every task of its kind has. Up to 2 per run, one at a time.`,
     args: PARAMS['factory.dispute_open'].omit(noToken),
     send: (a, token) => ({ token, criterion: a.criterion, why: a.why }),
     text: () => 'Recorded: the next review weighs it.',

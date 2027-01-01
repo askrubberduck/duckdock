@@ -21,12 +21,15 @@ const FELL: readonly FactoryWhyCode[] = [
   'usd',
   'stall',
 ]
+// The stop says what the work lacks; any other may tell of this host.
+export const ofWork = (why: FactoryWhy) => FELL.includes(why.code)
 // A repeat waits: what broke (a network, a full disk) may need the time.
 const WAITS = [0, 5, 30]
 
 export interface Stop {
   why: FactoryWhy | null
   judged: boolean // it stands at a step that judges its work, not at its build
+  early: boolean // it stands at a project's step before its build
   work: boolean // there is work that a human can read: a claimed commit, a document
   agains: readonly number[] // when a step was repeated since the human's last word, and since another builder came
   reworks: number // those sent back to the same builder by the ladder, as agains
@@ -38,19 +41,19 @@ export interface Stop {
 export function ladderOf(x: Stop): { rungs: readonly Rung[]; at: number } {
   const { why } = x,
     now = (...rungs: Rung[]) => ({ rungs, at: 0 }),
+    swap: Rung[] = x.room && x.swaps < FACTORY_LOOP.swaps ? ['swap'] : [],
     end: Rung[] = x.work ? ['present', 'aside'] : ['aside']
   if (!why) return now()
   if (why.code === 'blocked') return now('aside')
-  if (why.code === 'rejected' || why.code === 'rejectedNote') return now('rework')
+  if (why.code === 'rejected' || why.code === 'rejectedNote') return now('rework', ...swap, 'aside')
   // past a limit while its work is judged: no builder is at fault, and its review takes fresh limits once
   const spent = x.judged && (why.code === 'turns' || why.code === 'usd')
   if (spent) return x.agains.length ? now(...end) : now('again', ...end)
   if (FELL.includes(why.code))
-    return now(
-      ...(why.code === 'stall' && !x.reworks ? (['rework'] as const) : []),
-      ...(x.room && x.swaps < FACTORY_LOOP.swaps ? (['swap'] as const) : []),
-      ...end,
-    )
+    // a builder would start past the step that said no
+    return x.early
+      ? now('aside')
+      : now(...(why.code === 'stall' && !x.reworks ? (['rework'] as const) : []), ...swap, ...end)
   if (BROKE.includes(why.code) || isFault(why) || (why.code === 'chat' && why.args.status === 'error')) {
     const n = x.agains.length
     return n < WAITS.length

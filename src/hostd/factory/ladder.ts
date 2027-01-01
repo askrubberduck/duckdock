@@ -8,6 +8,7 @@ import {
   FOREMAN_BY,
   HUMAN_BY,
   isJudging,
+  isOwn,
   isReviewFail,
   midTurn,
   placeOf,
@@ -15,9 +16,10 @@ import {
   type FactoryWhy,
   type Params,
   type Result,
+  whyText,
 } from '../../protocol.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { ladderOf, type Rung } from './policy/ladder.ts'
+import { ladderOf, ofWork, type Rung } from './policy/ladder.ts'
 import { limitsOf, overWeek } from './policy/line.ts'
 import { stopsPush } from './policy/verdict.ts'
 import { isDoc } from './store/rows.ts'
@@ -28,7 +30,23 @@ const STALLED =
   'You ended several turns with no change to a file. Do the work now. If only the human can do what is left (an account, a payment, a device), call the factory_blocked tool.'
 
 export function createLadder(cx: Deps, mods: () => Ctx) {
-  const { bindings, config, db, get, gitEnv, halted, logHere, on, patch, sessions, settings, store, transition } = cx
+  const {
+    bindings,
+    config,
+    current,
+    db,
+    get,
+    gitEnv,
+    halted,
+    logHere,
+    on,
+    patch,
+    sessions,
+    settings,
+    stepsIn,
+    store,
+    transition,
+  } = cx
   // Another builder fits the week's dollars, counted as a ticket's start is.
   const roomFor = (r: ItemRow) => {
     const c = config(r.project)
@@ -46,17 +64,20 @@ export function createLadder(cx: Deps, mods: () => Ctx) {
     const acts = store.ruledOn(r).filter((x) => !store.movedSince(r, HUMAN_BY, x.ts))
     // an act that failed on this very stop: the human's
     if (acts.some((x) => x.result === 'failed' && x.ts >= (r.step_at ?? 0))) return ladderOf({ ...NONE, why: null })
+    const swapped = acts.findLast((x) => x.act === 'swap')?.ts ?? 0,
+      at = (id: string | null) => stepsIn(r).findIndex((s) => s.id === id)
     return ladderOf({
       why: whyOf(r.why),
       judged: !!r.step && isJudging(r.step),
+      early: !!r.step && isOwn(r.step) && at(r.step) < at('build'),
       work: isDoc(r) ? !!r.doc : !!r.sha && !!r.workspace && !alreadyOf(r),
-      agains: acts.filter((x) => x.kind === 'fault').map((x) => x.ts),
+      agains: acts.filter((x) => x.kind === 'fault' && x.ts >= swapped).map((x) => x.ts),
       reworks: acts.filter((x) => x.act === 'rework' && x.kind === 'review').length,
       swaps: swapsOf(r),
       room: roomFor(r),
     })
   }
-  const NONE = { judged: false, work: false, agains: [], reworks: 0, swaps: 0, room: false }
+  const NONE = { judged: false, early: false, work: false, agains: [], reworks: 0, swaps: 0, room: false }
   // The line still goes on by itself with the parked r: the human owes nothing.
   const climbing = (r: ItemRow) => !!r.hold && !halted(r.project) && ladder(r).rungs.length > 0
 
@@ -79,8 +100,9 @@ export function createLadder(cx: Deps, mods: () => Ctx) {
     else if (put()) mods().requeueBy(r, FOREMAN_BY)
     return true
   }
-  // The work as it stands, to the human's accept: its PR, which says what is not met, or the document. false: there is
-  // none after all.
+  // The work as it stands, to the human's accept: its PR, which says what is not met, or the document. An earlier accept
+  // of the commit was of another PR state, and what the human accepts now goes on with fresh limits. false: there is none
+  // after all.
   async function present(r: ItemRow) {
     const why = whyOf(r.why)
     if (isDoc(r)) return transition(r, 'accept', why, { wait_until: null }, BY)
@@ -90,17 +112,22 @@ export function createLadder(cx: Deps, mods: () => Ctx) {
       base = st.baseSha ?? st.baseBranch
     if (!base || (await gitRun(w.dir, ['merge-base', '--is-ancestor', r.sha!, base], gitEnv())).code === 0) return false
     const hit = await mods().touched(r, base, r.sha, config(r.project)?.protected ?? FACTORY_PROTECTED)
+    if (!current(r)) return true // the human's act came first
     if (hit && stopsPush(hit)) {
       // a push would run its own CI files with the repository's secrets: the human's first
       patch(r, said(hit))
       logHere(r, hit)
       return true
     }
-    const v = cx.verdictOf(r)
-    await mods().going(r, () => mods().pr(r, v?.sha === r.sha ? v : undefined))
+    // a voided pass is no pass: only what its review failed is said of it
+    const v = cx.verdictOf(r),
+      failed = v && !v.pass && v.sha === r.sha ? v : undefined,
+      what = failed?.criteria.flatMap((x) => (x.pass ? [] : [`${x.id} ${x.text}`])).join('; ') ?? whyText(why!)
+    patch(r, { turns: 0, cost_usd: 0, signed: null })
+    await mods().going(r, () => mods().pr(r, failed, { what: what.slice(0, 300), tell: !!failed || ofWork(why!) }))
     return true
   }
-  // Put off: its branch stays, and a go of the human's, or an edit of its ticket, starts a builder on it with new limits.
+  // Put off: its branch stays, and a go of the human's starts a builder on it with new limits.
   function aside(r: ItemRow) {
     const fresh = { attempts: 0, turns: 0, cost_usd: 0, stall: 0, wait_until: null, due: null }
     return transition(r, 'deferred', whyOf(r.why), { ...fresh, chain: mods().chainMark(r) }, BY)
@@ -149,6 +176,7 @@ export function createLadder(cx: Deps, mods: () => Ctx) {
             let on: Rung | undefined
             try {
               for (on of ladder(r).rungs) if (await take(r, on)) return
+              throw new Error('no way on is open')
             } catch (e) {
               const now = cx.down ? null : get(r.project, r.key)
               // moved meanwhile (the human's act): theirs goes

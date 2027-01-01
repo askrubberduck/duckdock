@@ -74,6 +74,8 @@ and merge), `factory-foreman.md` (the foreman) and `factory-screens.md` (what th
 - No rung left means that the stop is the human's: their own stop, a CI file before its push, a missing setting.
 - The end of the ladder is work for the human's accept (`present`), or a ticket put off with why (`aside`). `present`
   never merges: an unmet criterion is the merge's wait `M1unmet`, asked after CI is green.
+- What a presented work lacks is stored with its PR (`unmet`), whatever its review said. No rule merges it. Never infer it
+  from a verdict: a void pass and a failed project step leave a pass on the commit.
 - A rung counts from the human's last move of the item. A rung that fails gives the stop to the human (`failed`).
 - A builder whose work only the human can finish says so (`factory.blocked`): the ticket is put off.
 
