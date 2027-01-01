@@ -13,7 +13,7 @@ duckdock.
 | `review` | Other agents judge the work: 1 for the class `light`, 2 for `standard`, 3 for `deep`, more with risk |
 | `pr` | The branch goes to a PR |
 | `merge` | duckdock merges the PR. Without `[factory.merge]`, the line has no such step, and you merge the PR |
-| `window` | duckdock watches the merged commit for a revert, for `heldDays` days (7 by default) |
+| `window` | duckdock watches the merged commit for a revert, for `heldDays` days (7 by default). It archives the task's workspace, unless work goes on there or changes are not committed |
 | `accept` | A task that makes a document has no PR. A document that passed its review is accepted by that. You can return it to its builder |
 
 ## Make a first line

@@ -184,6 +184,9 @@ export const isStarted = (p: Place) => isLive(p) || p === 'accept'
 export const isEnd = (p: Place) => isEndId(p)
 // The key is free for a new run.
 export const isOffLine = (p: Place) => baseOf(p) === 'window' || isEndId(p)
+// The line works in the item's worktree, so an archive of it asks first. A PR is followed without one: a rework restores
+// it. A project's own step runs there till the merge. A parked item: by its step (step ?? place).
+export const needsTree = (p: Place) => !isOffLine(p) && (isOwn(p) || !hasPr(p))
 // It ended with none of its code kept.
 export const isDead = (p: Place) => isEndId(p) && 'dead' in ENDS[p]
 // Its held window may be open (the act escape).

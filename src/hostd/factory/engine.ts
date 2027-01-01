@@ -21,6 +21,7 @@ import {
   readsSteps,
   isOffLine,
   hasPr,
+  needsTree,
 } from '../../protocol.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { limitsOf, overOf, overWeek, seatsOf } from './policy/line.ts'
@@ -273,9 +274,11 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
       // A chat an item on the line works or reviews with: session.archive refuses it.
       onLine: (session: SessionId) => !!mods().byChat(session) || !!mods().byReviewer(session),
       named: (session: SessionId) => store.namesChat(session), // a chat whose events a prune keeps (server/server.ts)
-      // A workspace an item still on the line works in: session.start never puts a user's chat there, and an archive or a
-      // remove of it asks first.
+      // A workspace an item still on the line works in: session.start never puts a user's chat there, and a remove of it
+      // asks first.
       busy: (workspace: string) => store.inWorkspace(workspace).some((r) => !isOffLine(placeOf(r))),
+      // One whose worktree the line still works in: an archive asks first.
+      needsTree: (workspace: string) => store.inWorkspace(workspace).some((r) => needsTree(r.step ?? placeOf(r))),
     },
     midChats,
     tick,

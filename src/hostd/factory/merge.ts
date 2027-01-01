@@ -121,8 +121,9 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     if (v.mergeable !== 'mergeable') return because('M9', { state: v.mergeable ?? 'unknown' })
     return null
   }
-  // Its rule's facts all met and its turn in its project's queue (head): ready, then merged at its sha alone; GitHub's merge then comes in as any (prPoll). Not met:
-  // its ticket says which fact it waits for. A gh failure: said so, tried again at the next poll.
+  // Its rule's facts all met and its turn in its project's queue (head): ready, then merged at its sha alone. Its PR is
+  // then read once: a merge that the forge has not made yet, or has no sha of, comes in by prPoll. Not met: its ticket says which fact it
+  // waits for. A gh failure: said so, tried again at the next poll.
   async function mergeStep(r: ItemRow, m: FactoryMerge, v: ForgePr, dir: string, fetched: Fetched, head?: string) {
     const h = settings.hostEnv(),
       { f, cx } = mods().forge(r.project, dir, h.env),
@@ -176,6 +177,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     }
     if (!wait && head && head !== r.key) wait = because('mergeQueue', { key: head })
     // by the rule and the bot's right as they are now: the test took minutes
+    let sent = false
     const rule = config(r.project)?.merge,
       last = !wait && rule && (await sized(r, rule, v))
     if (last && last.wait) wait = redacted(last.wait)
@@ -183,6 +185,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
       try {
         if (v.draft !== false) await f.ready(cx, r.reason!)
         await f.merge(cx, r.reason!, { squash: true, sha: r.sha!, admin: m.admin })
+        sent = true
         const by = r.signed === r.sha ? HUMAN_BY : 'rule merge'
         logHere(r, because(MERGED[last.size], { sha: r.sha! }), { by })
       } catch (e) {
@@ -190,6 +193,8 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
       }
     }
     setWait(r, wait, head)
+    const now = sent ? await f.pr(cx, r.reason!, 'poll').catch(() => null) : null
+    if (now?.state === 'merged' && now.mergeSha) mods().merged(r, now)
   }
   // [factory.merge] test on the head's sha, on the base's head now (behind said so first): once a sha, in a checkout of
   // its own after the setup, a flake rerun once (runCheck). null: passed; else the failed step and the output's tail;

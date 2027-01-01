@@ -29,9 +29,11 @@ export function workspaceHandlers({
   trusted,
   checkModel,
 }: WorkspaceDeps) {
-  // The line still needs the worktree until its item merges; a move (movedTo) made its copy already.
+  // An archive asks while the line works in the worktree, a remove till its item leaves the line; a move (movedTo) made
+  // its copy already.
   const ofLine = (p: Params<'workspace.archive'> | Params<'workspace.remove'>, to: 'archive' | 'remove') => {
-    if (!p.force && !('movedTo' in p && p.movedTo) && line.busy(p.id))
+    const held = to === 'archive' ? line.needsTree : line.busy
+    if (!p.force && !('movedTo' in p && p.movedTo) && held(p.id))
       throw new HostError('busy', `workspace busy: a factory item works in it; pass force to ${to} anyway`)
   }
   return {

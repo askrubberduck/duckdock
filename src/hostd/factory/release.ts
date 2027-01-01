@@ -27,6 +27,8 @@ import {
   isJudging,
   type Place,
   isOffLine,
+  midTurn,
+  type Session,
   HUMAN_BY,
 } from '../../protocol.ts'
 import { KEY } from '../../schema/params/base.ts'
@@ -127,20 +129,20 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       )
       .slice(0, COMMENT_MAX)
   // The review rounds on the PR of the item's current run (its log's move to pr names the URL): GitHub's reviews, each
-  // round's changed paths since the previous round's sha by git in its worktree. Cached REVIEWS_MS by URL; GitHub
-  // failing, the last rounds read, if any. Rounds changed since the last read: the status comment says them.
+  // round's changed paths since the previous round's sha by git in the project's checkout. Cached REVIEWS_MS by URL;
+  // GitHub failing, the last rounds read, if any. Rounds changed since the last read: the status comment says them.
   const reviewsOf = async (project: ProjectId, key: string): Promise<FactoryReview[]> => {
     const r = must(project, key)
     const url = store.prOf(r)
     const n = prNumber(url),
-      w = r.workspace ? db.workspace(r.workspace) : null
-    if (!n || !w) return []
+      dir = db.project(project)?.path // not its worktree: that may be archived
+    if (!n || !dir) return []
     const k = `${project}\n${key}`,
       had = kept.get(k),
       hit = had && had.url === url ? had.v : undefined
     if (hit && fresh.get(url!)) return hit
     const h = settings.hostEnv()
-    const { f, cx } = forge(project, w.dir, h.env)
+    const { f, cx } = forge(project, dir, h.env)
     const rounds = await f
       .reviews(cx, n)
       .catch((e) => (hit ? null : Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets)))))
@@ -150,7 +152,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       const prev = v.at(-1)?.sha
       const changed =
         prev && x.sha
-          ? await git(w.dir, ['diff', '--name-only', `${prev}..${x.sha}`]).then(
+          ? await git(dir, ['diff', '--name-only', `${prev}..${x.sha}`]).then(
               (s) => s.split('\n').filter(Boolean),
               () => null,
             )
@@ -404,7 +406,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       n = r && prNumber(store.prOf(r) ?? '')
     if (!r?.closes || !n || !hasPr(placeOf(r)) || halted(r.project)) return
     const h = settings.hostEnv(),
-      { f, cx } = forge(r.project, db.workspace(r.workspace!)!.dir, h.env),
+      { f, cx } = forge(r.project, db.mustProject(r.project).path, h.env),
       line = `Closes #${r.key.split('-')[1]}`
     try {
       const body = (await f.view(cx, n)).body.trim()
@@ -422,7 +424,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const h = settings.hostEnv(),
       body: string = r.comment!
     patch(r, { comment: null }) // once: a failure is not retried
-    const { f, cx } = forge(r.project, db.workspace(r.workspace!)!.dir, h.env)
+    const { f, cx } = forge(r.project, db.mustProject(r.project).path, h.env)
     await f
       .comment(cx, r.reason!, body)
       .catch((e) => logHere(r, `pr comment: ${settings.redact(String(e?.message ?? e), h.secrets)}`))
@@ -693,6 +695,35 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       return
     ticket(now, 'done')
     for (const s of chats) await sessions.interrupt({ session: s.id }).catch(() => {})
+    void putAway(now, chats)
+  }
+  // Its own PR, read as merged by the poll or right after the line merged it.
+  function merged(r: ItemRow, v: ForgePr) {
+    const went = advance(r, 'merged', v.mergeSha !== null ? because('landed', { sha: v.mergeSha }) : null, {
+      // From the merge itself, not from when hostd saw it (a hostd down for days).
+      merged_at: Date.parse(v.mergedAt ?? '') || Date.now(),
+      pr_base: v.base || null,
+    })
+    if (!went) return
+    ticket(r, 'done')
+    void putAway(r)
+  }
+  // A landed item's workspace archived, once: one that the human restores stays. Work that goes on there or uncommitted
+  // changes keep it, and the log says so. cut: its chats just interrupted, whose turns end a moment later.
+  async function putAway(r: ItemRow, cut: Session[] = []) {
+    const id = r.workspace
+    if (!id || db.workspace(id)?.archivedAt) return
+    const by = Date.now() + 30_000
+    while (!cx.down && Date.now() < by && cut.some((s) => midTurn(db.get(s.id)?.status ?? 'idle'))) await Bun.sleep(100)
+    if (cx.down) return
+    try {
+      if ((await sessions.workspaceStatus({ id })).dirty) throw new Error('uncommitted changes')
+      if (!cx.down) await sessions.workspaceArchive({ id })
+    } catch (e) {
+      const now = cx.down ? null : get(r.project, r.key)
+      if (now?.run === r.run)
+        logHere(now, `workspace not archived: ${settings.redact(String((e as Error)?.message ?? e)).slice(0, 300)}`)
+    }
   }
   function prPoll() {
     if (cx.down) return
@@ -758,15 +789,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           && GIT_SHA.test(v.headSha)
           && v.headSha !== r.sha
           && !halted(r.project)
-        // From the merge itself, not from when hostd saw it (a hostd down for days).
-        const at = Date.parse(v.mergedAt ?? '') || Date.now()
-        if (v.state === 'merged')
-          return void (
-            advance(r, 'merged', v.mergeSha !== null ? because('landed', { sha: v.mergeSha }) : null, {
-              merged_at: at,
-              pr_base: v.base || null,
-            }) && ticket(r, 'done')
-          )
+        if (v.state === 'merged') return merged(r, v)
         if (halted(r.project)) return // its own closed one too: landed or closed once the line resumes
         // git's origin off the approved one: no landing read, no merge, said as its wait till the human confirms
         if (settings.isMoved(r.project)) return mods().setWait(r, because('originChanged', {}))
@@ -821,6 +844,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     pr,
     ticket,
     status,
+    merged,
     prPoll,
   }
 }
