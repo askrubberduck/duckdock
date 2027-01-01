@@ -652,6 +652,12 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   }
   // The human's verdict at the gate, journaled.
   async function human(r: ItemRow, { do: verdict, ...a }: Extract<FactoryAct, { do: GateVerdict }>) {
+    if (!atGate(placeOf(r))) {
+      // a defer alone comes from past the gate (ACTS)
+      const note = a.note?.trim(),
+        why = note ? because('deferredNote', { by: HUMAN_BY, note }) : because('deferred', { by: HUMAN_BY })
+      return mods().halting(r, () => mods().aside(must(r.project, r.key), why, HUMAN_BY))
+    }
     const i = await gate({ ...a, project: r.project, key: r.key, verdict })
     const now = must(i.project, i.key)
     store.journalHuman(now, 'gate', titleOf(i.prompt), verdict, a.note?.trim() || null, null, '', Date.now())

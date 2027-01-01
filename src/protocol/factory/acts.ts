@@ -29,7 +29,8 @@ const asksHuman = (i: FactoryItem) => waitOf(i, 'question')?.by === 'human'
 // A go wait is open in other places too (a ticket's fact failed): only the gate takes a verdict.
 const gate = { on: 'go', from: atGate, only: 'only a proposed or deferred item is at the gate' } as const
 const gated = (i: FactoryItem) => atGate(placeOf(i))
-const isProposed = (i: FactoryItem) => i.phase === 'proposed'
+// Queued, at work or parked.
+const beforePr = (p: Place) => p === 'queued' || p === 'hold' || takesWip(p)
 const parked = (i: FactoryItem) => placeOf(i) === 'hold'
 // In the order that a card shows them.
 export const ACTS: Record<ActId, ActRow> = {
@@ -43,21 +44,28 @@ export const ACTS: Record<ActId, ActRow> = {
   },
   go: { ...gate, offer: gated },
   kill: { ...gate, offer: gated },
-  defer: { ...gate, offer: isProposed },
+  // put off for later, whatever it does before its PR: its chats stop
+  defer: {
+    ...gate,
+    from: (p) => atGate(p) || beforePr(p),
+    only: 'only an item before its PR is put off',
+    when: (i) => !waitOf(i, 'push'),
+    offer: (i) => i.phase !== 'deferred',
+  },
   sign: { on: 'merge', when: (i) => !!waitOf(i, 'merge')?.sign },
   // The work as it stands, over what stopped it: the PR of its branch, the end of a task that was done already, or on past
   // a project's step. Offered where a claim stands.
   accept: { on: 'hold', offer: (i) => standsFast(placeOf(i)) || isDone(i) || (!!i.workspace && !!i.sha && !i.doc) },
   // Once more: from the queue, in its builder's chat where it lives; a project's step past the PR by itself.
-  requeue: { on: 'hold' },
+  requeue: { on: 'hold', from: takesWip, only: 'only an item at work or a parked one starts once more' },
   // hasPr: its PR taken over outside the line.
   drop: {
     on: 'hold',
-    from: (p) => p === 'queued' || hasPr(p),
+    from: (p) => p === 'queued' || takesWip(p) || hasPr(p),
     // queued: it waits for another task. No screen offers it by itself.
-    when: (i) => parked(i) || hasPr(placeOf(i)) || !!waitOf(i, 'blockers'),
-    only: 'only a parked item, a blocked one or one with an open PR is dropped',
-    offer: (i) => hasPr(placeOf(i)) || parked(i),
+    when: (i) => parked(i) || takesWip(placeOf(i)) || hasPr(placeOf(i)) || !!waitOf(i, 'blockers'),
+    only: 'only an item at work, a parked one, a blocked one or one with an open PR is dropped',
+    offer: (i) => takesWip(placeOf(i)) || hasPr(placeOf(i)) || parked(i),
   },
   stop: { from: takesWip, only: 'only an item between its start and its PR is stopped' },
   // an escaped or a held run may be an older one of the key: hostd finds it
