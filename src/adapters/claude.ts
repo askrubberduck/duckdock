@@ -1,5 +1,5 @@
 // Claude Code through its SDK: a chat's process, models, usage, sign-in and MCP. claude-events.ts maps its messages.
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 
 import {
   forkSession,
@@ -25,6 +25,7 @@ import { compactText } from '../agents.ts'
 import { words } from '../lib/shell-words.ts'
 import { Duration } from '../lib/time.ts'
 import { mcpServer } from '../mcp/server.ts'
+import { gitDirs } from '../node/git.ts'
 import { claudeJson } from '../node/proc.ts'
 import {
   MCP_UNASKED,
@@ -49,6 +50,7 @@ import {
   type SubagentAnswer,
   type SubagentStart,
   type UsageWindow,
+  type AgentMcp,
   type AgentModule,
 } from '../protocol.ts'
 import { claudeAskInput, claudeAskWhy, claudeSettingsEnv, subagentInput } from '../schema/external/external.ts'
@@ -391,16 +393,31 @@ const inProcess = (name: string, { args, env }: NonNullable<AdapterStart['mcp']>
   } as unknown as McpSdkServerConfigWithInstance['instance'],
 })
 
-// The human's own stdio servers that the chat's relayed ones (AdapterStart.servers) stand for. claude starts its own of a
-// name and drops the one given beside it, so each chat had a process of its own. Denied by command: a name could deny the
-// relayed one too.
+// The commands of the human's own stdio servers that the chat's relayed ones (AdapterStart.servers) stand for. claude
+// starts its own of a name and drops the one given beside it, so each chat had a process of its own. Denied by command: a
+// name would deny the relayed one too. A command that a server of another name runs as well stays: denied, both would go.
 type Start = AdapterStart & { twins?: [string, ...string[]][] }
 async function withTwins<T extends AdapterStart>(o: T): Promise<T & Start> {
-  if (!o.servers) return o
-  const own = await mcpServers({ env: { ...process.env, ...o.env }, projects: o.trusted ? [o.cwd] : [] })
+  const { servers } = o
+  if (!servers) return o
+  const c = await readConfig(claudeJson({ ...process.env, ...o.env }), JSON.parse, claudeMcpConfig),
+    git = gitDirs(o.cwd)?.common
+  const own = [
+    c?.mcpServers,
+    // its local scope: a worktree has its repo's
+    ...[...new Set([o.cwd, ...(git ? [dirname(git)] : [])])].map((p) => c?.projects?.[p]?.mcpServers),
+    // approved or not: claude asks nobody here, and runs them
+    o.trusted ? (await readConfig(join(o.cwd, '.mcp.json'), JSON.parse, claudeProjectMcp))?.mcpServers : null,
+  ].flatMap((x) => stdioOf('', x))
+  const argv = (x: AgentMcp): [string, ...string[]] => [x.command, ...(x.args ?? [])],
+    relayed = (x: AgentMcp) => Object.hasOwn(servers, x.name),
+    kept = new Set(own.filter((x) => !relayed(x)).map((x) => JSON.stringify(argv(x))))
   return {
     ...o,
-    twins: own.filter((x) => Object.hasOwn(o.servers!, x.name)).map((x) => [x.command, ...(x.args ?? [])]),
+    twins: own
+      .filter(relayed)
+      .map(argv)
+      .filter((x) => !kept.has(JSON.stringify(x))),
   }
 }
 

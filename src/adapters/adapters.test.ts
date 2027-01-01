@@ -360,7 +360,13 @@ test("each agent's own stdio MCP servers in its files: http, duckdock and unappr
   )
   await Bun.write(
     join(proj, '.mcp.json'),
-    JSON.stringify({ mcpServers: { figma: { type: 'stdio', command: 'figma-mcp' }, unasked: { command: 'x' } } }),
+    JSON.stringify({
+      mcpServers: {
+        figma: { type: 'stdio', command: 'figma-mcp' },
+        unasked: { command: 'x' },
+        db2: { command: 'db-mcp' },
+      },
+    }),
   )
   await Bun.write(
     join(home, '.codex/config.toml'),
@@ -393,7 +399,7 @@ test("each agent's own stdio MCP servers in its files: http, duckdock and unappr
     env: { CLAUDE_CONFIG_DIR: home },
     binary,
     mcp,
-    servers: { github: mcp, figma: mcp },
+    servers: { github: mcp, figma: mcp, unasked: mcp, db: mcp },
   }
   const a = await claude.start({ ...o, emit: () => {}, beforeTool: async () => {} })
   await until(() => existsSync(log), 5000, 'the CLI starts')
@@ -402,6 +408,7 @@ test("each agent's own stdio MCP servers in its files: http, duckdock and unappr
   expect(JSON.parse(argv[argv.indexOf('--settings') + 1]!).deniedMcpServers).toEqual([
     { serverCommand: ['npx', '-y', '@mcp/github'] },
     { serverCommand: ['figma-mcp'] },
+    { serverCommand: ['x'] }, // not db's: db2, which no relayed one replaces, runs the same command
   ])
 })
 
