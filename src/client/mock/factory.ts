@@ -755,7 +755,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const mine = fDid.some((d) => d.project === p.project)
       return {
         alone: mine
-          ? { small: { n: 21, undone: 0 }, usual: { n: 9, undone: 2 } }
+          ? { small: { n: 21, undone: 0 }, usual: { n: 9, undone: 2, rests: Date.now() + 6 * Duration.Day } }
           : { small: { n: 0, undone: 0 }, usual: { n: 0, undone: 0 } },
         week: weekOf(p.project),
       }

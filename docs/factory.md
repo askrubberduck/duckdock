@@ -285,8 +285,8 @@ A word has 1 to 24 lowercase letters, digits or `-`. A step takes one to six wor
 `closed`, `off`, `kept` and `escaped` for itself. A goal cannot pass over the build, the review, the PR or the merge.
 After the merge, a goal is a later step or `"hold"`.
 
-After a failed push, use **To PR** on the task to keep the outcomes. To PR means that you accept the commit yourself,
-and the line opens its PR.
+After a failed push, accept the task to keep the outcomes. You then accept the commit yourself, and the line opens its
+PR.
 
 ## A built-in step
 

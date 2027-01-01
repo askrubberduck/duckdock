@@ -12,6 +12,7 @@ import {
   whyText,
   mayAlone,
   type MergesAlone,
+  MERGE_REST,
   sizeLines,
   sizeOf,
 } from '../../../protocol.ts'
@@ -47,7 +48,8 @@ export const mergeFirstWait = (
 }
 // What of a change with every fact before it met waits for the human's accept (M1, M5, M6), else null. unmet: what the
 // line could not finish, whatever its review says; reviewed: its review passed. hit: seats.ts touched;
-// lines: null, git cannot tell; binary: they leave a file out. bot: the one that put it on the line, up to what size it may merge.
+// lines: null, git cannot tell; binary: they leave a file out. bot: the one that put it on the line, up to what size it may merge. rests: till when the
+// merges of its size rest.
 export const acceptWait = (x: {
   sha: string
   rule: FactoryMerge
@@ -59,6 +61,7 @@ export const acceptWait = (x: {
   near: boolean
   deep: boolean
   bot: { name: string; up: MergesAlone } | null | undefined
+  rests: number | undefined
 }): FactoryWhy | null => {
   const sha = x.sha.slice(0, 12),
     up = x.rule.alone ?? 'none'
@@ -73,7 +76,15 @@ export const acceptWait = (x: {
   const size = sizeOf(x.lines, x.rule)
   if (!mayAlone(size, up)) return because('M6big', { sha, lines: x.lines, most: sizeLines(x.rule)[up] })
   if (x.bot && !mayAlone(size, x.bot.up)) return because('M6bot', { sha, name: x.bot.name })
-  return null
+  return x.rests ? because('M6rest', { sha, till: x.rests }) : null
+}
+// Till when the human merges a size, from its merges without them, the newest first (undone, kept: when their window ended
+// so); undefined: the rule holds.
+export const aloneRests = (xs: readonly { undone: number | null; kept: number | null }[], now: number) => {
+  const last = xs.filter((x) => x.undone || x.kept).slice(0, MERGE_REST.bad),
+    bad = last.length === MERGE_REST.bad && last.every((x) => x.undone),
+    till = bad ? last[0]!.undone! + MERGE_REST.days * Duration.Day : 0
+  return till > now ? till : undefined
 }
 // The small merges of a bot's tasks in a row that the human took as they were, by when (xs: the newest first): one that
 // they sent back or gave up, or that was undone, ends the row.

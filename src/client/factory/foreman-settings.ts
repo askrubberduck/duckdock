@@ -19,6 +19,7 @@ import type { FactorySettings } from '../../schema/settings.ts'
 import { configName } from '../agents/models.ts'
 import { trimDollars } from '../look.ts'
 import { tasksUnder } from '../tasks.ts'
+import { dayText } from '../time.ts'
 import type { From } from './keys.ts'
 
 // A key as the edited layer sees it. own: the layer's; under: what it gets without one; from: the layer whose value the
@@ -177,7 +178,10 @@ export const factName = (id: ForemanTab['facts'][number]['id']): string => t(`fo
 export const keySet = <T>(k: Key<T>, x: T | null) => patchAt((x === null && k.clears) || k.path, x)
 // How the merges of a size without the human went, in the row of that size.
 export function aloneWords(x: AlonePast[keyof AlonePast] | undefined) {
-  return { text: x?.n ? t('merge.past', { n: x.n, undone: x.undone }) : '' }
+  return {
+    text: x?.n ? t('merge.past', { n: x.n, undone: x.undone }) : '',
+    ...(x?.rests && { over: t('merge.rests', { date: dayText(x.rests) }) }),
+  }
 }
 // What of the line keeps the rule from the merges; none: nothing.
 export const mergeNote = ({ merge: m }: ForemanTab) => (m.off ? t('merge.off') : m.when ? t('merge.when') : '')

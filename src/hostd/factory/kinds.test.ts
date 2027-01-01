@@ -1,5 +1,5 @@
-// A ticket's kind (factory/factory.ts kindsOf, result, accept, routeOf, causeOf): a document kind's path, the route's pick of
-// a builder model, and the causes of failed runs. Scripted agents, a fake gh, Linear's HTTP as recorded.
+// A ticket's kind (factory/factory.ts kindsOf, result, accept, routeOf): a document kind's path, and the route's pick of
+// a builder model. Scripted agents, a fake gh, Linear's HTTP as recorded.
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from 'bun:test'
 
 import * as claude from '../../adapters/claude-oneshot.ts'

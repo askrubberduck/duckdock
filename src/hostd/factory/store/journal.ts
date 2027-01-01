@@ -21,6 +21,8 @@ import {
 } from './rows.ts'
 
 // The line's memory: search, tickets, the decision journal.
+const SAID: readonly TalkSaid[] = ['ask', 'answer', 'dispute', 'done', 'said']
+const RULE = "coalesce(json_extract(body, '$.kind'), 'rule') = 'rule'" // an older row may hold another kind of proposal
 const HOST_FOREMAN = 'host' // the one foreman of every project of the host
 export function journalStore({ raw, whereOf }: StoreCtx) {
   const before = (a: AdviceRow) =>
@@ -47,9 +49,9 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
     talkOf: (project: string, key: string): Talk[] => {
       const all = <T>(table: string) =>
         raw.query<T, Bind>(`SELECT * FROM ${table} WHERE project = ? AND key = ? ORDER BY rowid`).all(project, key)
-      // plan: a kind that a stored thread may hold and no reader knows
-      const said = all<{ run: number; ts: number; kind: TalkSaid | 'plan'; body: string }>('factory_talk').flatMap(
-        (x) => (x.kind === 'plan' ? [] : [{ ...JSON.parse(x.body), kind: x.kind, run: x.run, ts: x.ts } as Talk]),
+      // a stored thread may hold a kind that no reader knows
+      const said = all<{ run: number; ts: number; kind: TalkSaid; body: string }>('factory_talk').flatMap((x) =>
+        !SAID.includes(x.kind) ? [] : [{ ...JSON.parse(x.body), kind: x.kind, run: x.run, ts: x.ts } as Talk],
       )
       const verdicts = all<VerdictRow>('factory_verdicts').map(
         ({ run, ts, round, seat, agent, model, pass, criteria, notes }): Talk => ({
@@ -114,15 +116,15 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
       raw.query('INSERT OR REPLACE INTO factory_seq (project, n) VALUES (?, ?)').run(project, n),
 
     // factory_offers: the foreman's own proposals.
-    offer: (id: number) => raw.query<OfferRow, Bind>('SELECT * FROM factory_offers WHERE id = ?').get(id),
+    offer: (id: number) => raw.query<OfferRow, Bind>(`SELECT * FROM factory_offers WHERE id = ? AND ${RULE}`).get(id),
     offersOf: (project: string) =>
-      raw.query<OfferRow, Bind>('SELECT * FROM factory_offers WHERE project = ? ORDER BY id').all(project),
+      raw.query<OfferRow, Bind>(`SELECT * FROM factory_offers WHERE project = ? AND ${RULE} ORDER BY id`).all(project),
     offersOpen: (project: string | undefined) => {
       const w = whereOf(project)
       return raw
         .query<OfferRow, Bind>(`
           SELECT * FROM factory_offers
-          ${w[0] ? `${w[0]} AND` : 'WHERE'} state = 'open'
+          ${w[0] ? `${w[0]} AND` : 'WHERE'} state = 'open' AND ${RULE}
           ORDER BY id
         `)
         .all(...w[1])
@@ -215,7 +217,9 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
     adviceOn: (r: Run) =>
       raw
         .query<AdviceRow, Bind>(
-          'SELECT * FROM factory_advice WHERE project = ? AND key = ? AND run = ? ORDER BY id DESC LIMIT 1',
+          `SELECT * FROM factory_advice
+          WHERE project = ? AND key = ? AND run = ? AND (act IS NULL OR act = 'answer')
+          ORDER BY id DESC LIMIT 1`,
         )
         .get(r.project, r.key, r.run),
     // The last one that stood on the wait before the row a: what an answer that fails goes back to.
@@ -297,7 +301,7 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
       raw
         .query<RuledRow, Bind>(`
           SELECT * FROM factory_ruled
-          WHERE project = ? AND ts >= ? AND result IS NOT 'failed'
+          WHERE project = ? AND ts >= ? AND result IS NOT 'failed' AND kind IN ('question', 'review', 'fault')
           ORDER BY id DESC
         `)
         .all(project, since),

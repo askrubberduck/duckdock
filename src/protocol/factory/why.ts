@@ -98,6 +98,7 @@ export const FACTORY_WHY = {
   M6binary: ['sha'], // its lines do not tell its size
   M6near: ['sha'], // where it changes files, a change was undone not long ago
   M6deep: ['sha'],
+  M6rest: ['sha', 'till'],
   M6bot: ['sha', 'name'],
   mergedSmall: ['sha'], // its merge by hostd, by its size (size.ts); whose word it was: the row's by
   mergedUsual: ['sha'],
@@ -254,6 +255,10 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
     ),
   M6near: (a) => waitsFor(`M6 (a change next to it was undone lately: the human's accept on ${a.sha})`),
   M6deep: (a) => waitsFor(`M6 (a deep task: the human's accept on ${a.sha})`),
+  M6rest: (a) => {
+    const till = typeof a.till === 'number' ? new Date(a.till).toISOString().slice(0, 10) : a.till
+    return waitsFor(`M6 (the last merges of this size were undone, till ${till}: the human's accept on ${a.sha})`)
+  },
   M6bot: (a) => waitsFor(`M6 (${a.name} may not merge it: the human's accept on ${a.sha})`),
   mergedSmall: (a) => `merged by rule at ${a.sha}: a small change`,
   mergedUsual: (a) => `merged by rule at ${a.sha}: a usual change`,

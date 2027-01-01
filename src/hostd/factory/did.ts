@@ -15,6 +15,7 @@ import {
   HUMAN_BY,
 } from '../../protocol.ts'
 import type { Ctx, Deps } from './factory.ts'
+import { aloneRests } from './policy/merge.ts'
 import type { RuledRow } from './store/store.ts'
 
 const DAYS = 7 // how long an act shows
@@ -59,11 +60,13 @@ export function createDid(cx: Deps, mods: () => Ctx) {
       ),
     api: {
       foreman_past(p: Params<'factory.foreman_past'>): Result<'factory.foreman_past'> {
-        const since = Date.now() - FOREMAN_PAST_DAYS * Duration.Day
+        const now = Date.now(),
+          since = now - FOREMAN_PAST_DAYS * Duration.Day
         const alone = Object.fromEntries(
           (['small', 'usual'] as const).map((size) => {
-            const xs = store.aloneSince(p.project, MERGED[size], since)
-            return [size, { n: xs.length, undone: xs.filter((x) => x.undone).length }]
+            const xs = store.aloneSince(p.project, MERGED[size], since),
+              rests = aloneRests(xs, now)
+            return [size, { n: xs.length, undone: xs.filter((x) => x.undone).length, ...(rests && { rests }) }]
           }),
         ) as AlonePast
         return { alone, week: mods().weekSpent(p.project) }

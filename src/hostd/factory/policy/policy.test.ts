@@ -46,6 +46,7 @@ import { ladderOf, type Stop } from './ladder.ts'
 import { limitsOf, overOf, seatOf, seatsOf, risksOf, overWeek } from './line.ts'
 import {
   acceptWait,
+  aloneRests,
   takenRow,
   blockerWhy,
   mergeFirstWait,
@@ -784,12 +785,26 @@ describe('merge facts', () => {
     ['M6bot', { ...usual, ...bot('small') }],
     [null, { ...usual, ...bot('usual') }],
     ['M6big', { ...usual, rule: { alone: 'small' }, ...bot('usual') }], // the project's rule goes over the bot's
+    ['M6rest', { ...small, rests: 9 }],
   ])("what waits for the human's accept: %s", (code, x) =>
     expect<string | null>(
-      acceptWait({ ...small, unmet: null, reviewed: true, binary: false, bot: null, ...x })?.code ?? null,
+      acceptWait({ ...small, unmet: null, reviewed: true, binary: false, bot: null, rests: undefined, ...x })?.code
+        ?? null,
     ).toBe(code),
   )
-  test('a row of taken merges ends at one sent back', () => {
+  test('two merges of a size undone in a row rest it for a week; a row of taken ones ends at one sent back', () => {
+    const day = 86_400_000,
+      [bad, good, open] = [
+        [9, null],
+        [null, 8],
+        [null, null],
+      ].map(([undone, kept]) => ({ undone: undone!, kept: kept! }))
+    const rests = (...xs: { undone: number | null; kept: number | null }[]) => aloneRests(xs, 7 * day)
+    expect([rests(open!, bad!, bad!), rests(bad!, good!, bad!), rests(bad!)]).toEqual([
+      9 + 7 * day,
+      undefined,
+      undefined,
+    ])
     const took = (ts: number, taken = 1, undone: number | null = null) => ({ ts, taken, undone })
     expect(takenRow([took(5), took(4), took(3, 0), took(2)])).toEqual([5, 4])
     expect(takenRow([took(5), took(4, 1, 6)])).toEqual([5])

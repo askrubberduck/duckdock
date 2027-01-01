@@ -60,7 +60,8 @@ export function foremanItems(
     },
     ...sizes.map((k) => {
       const own = k.own === undefined ? '' : String(k.own),
-        word = [String(k.value), aloneWords(past?.alone[k.id]).text].filter(Boolean).join(' · ')
+        { text, over } = aloneWords(past?.alone[k.id]),
+        word = [String(k.value), over ?? text].filter(Boolean).join(' · ')
       return typed(k, t(`merge.size.${k.id}`), word, t('merge.linesAsk'), own, limitOf)
     }),
     still(t('merge.big'), t('foreman.level.human')),

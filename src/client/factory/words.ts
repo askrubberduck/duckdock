@@ -2,6 +2,8 @@
 // (hostd/bots/cards.ts). No store and no call.
 import { t } from '../../i18n/index.ts'
 import {
+  FACTORY_WHY,
+  whyText,
   type ActId,
   ACTS,
   actsOf,
@@ -18,6 +20,7 @@ import {
   waitOf,
   HUMAN_BY,
 } from '../../protocol.ts'
+import { dayText } from '../time.ts'
 
 // Its title: the prompt's first line (draftOf's "KEY: title"), its key off.
 export const titleOf = (i: FactoryItem) => {
@@ -30,14 +33,17 @@ export const failedReview = (i: FactoryItem) =>
 // A why (FactoryItem.why, a wait's) as the screens say it: its code's phrase with its args, those hostd
 // words by a fixed set in the language too (by the human, how done or canceled).
 export const whyLine = (w: FactoryWhy | null | undefined) =>
-  w
-    ? t(`factory.why.${w.code}`, {
-        ...w.args,
-        ...(w.args.by === HUMAN_BY && { by: t('factory.why.who.human') }),
-        ...(w.args.by === 'foreman' && { by: t('foreman.name') }),
-        ...((w.args.how === 'done' || w.args.how === 'canceled') && { how: t(`factory.why.how.${w.args.how}`) }),
-      })
-    : ''
+  w && !Object.hasOwn(FACTORY_WHY, w.code)
+    ? whyText(w) // a stored code that this build no longer has
+    : w
+      ? t(`factory.why.${w.code}`, {
+          ...w.args,
+          ...(typeof w.args.till === 'number' && { till: dayText(w.args.till) }),
+          ...(w.args.by === HUMAN_BY && { by: t('factory.why.who.human') }),
+          ...(w.args.by === 'foreman' && { by: t('foreman.name') }),
+          ...((w.args.how === 'done' || w.args.how === 'canceled') && { how: t(`factory.why.how.${w.args.how}`) }),
+        })
+      : ''
 // A held item's answers.
 export type ResolveAct = Extract<ActId, 'accept' | 'requeue' | 'drop'>
 const isResolve = (a: ActId): a is ResolveAct => ACTS[a].on === 'hold'

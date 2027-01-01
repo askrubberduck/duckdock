@@ -290,7 +290,7 @@ const tasks = z.record(
   TABLE,
 )
 const gateModel = z.union([z.literal(false), gateConfig])
-// The foreman's model: its answer is free text, so claude alone, called without tools; false: no advice and no causes of failed reviews.
+// The foreman's model: its answer is free text, so claude alone, called without tools; false: no advice.
 const foremanModel = z.union([
   z.literal(false),
   agentConfig.extend({ agent: rule<'claude'>('"claude"', (v) => v === 'claude', 'set') }),
