@@ -82,6 +82,7 @@ import { isDoc } from './store/rows.ts'
 import { adviceOf, askingOf, closing, disputeOf, keysOf, whyOf, type AdviceRow, type ItemRow } from './store/store.ts'
 import { clarifying, holdId } from './waits.ts'
 
+const SPEC_AGAIN = Duration.Hour
 const READS_MS = 5 * Duration.Minute // a call that reads files takes several turns
 const EARLIER = 5,
   NEAR = 3 // the open tasks most like a ticket, read with their text
@@ -583,13 +584,13 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
   })
   // A ticket with its kind and criteria, those it lacks as the foreman wrote them for this very text; fill: written now,
   // when it can go on the line. No model, no answer or the day's dollars spent: the ticket as it is. An answer that does
-  // not parse is kept as one without criteria: the same text never pays again. desc: the hash of the tracker's own text.
+  // not parse is kept as one without criteria, and a read after SPEC_AGAIN may ask again. desc: the hash of the tracker's own text.
   const writing = flights<void>()
   async function specTicket(
     project: ProjectId,
     key: string,
     fill = false,
-  ): Promise<(TicketView & { desc: string }) | null> {
+  ): Promise<(TicketView & { desc: string; unsaid?: string | null }) | null> {
     const v = await cx.ticketOf(project, key)
     if (!v) return null
     const ks = cx.kindsOf(project),
@@ -599,17 +600,29 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       model = foremanModel(config(project)?.foreman)
     const own = kindOfBody(v.body)
     if ((!lacks.kind && !lacks.criteria) || (own && !Object.hasOwn(ks, own))) return { ...v, desc }
-    if (fill && model && ticketOpen(v.ticket) && !v.children?.length && !store.specOn(...at) && !spent(project))
+    // an answer with neither criteria nor a reason was no answer: a read after SPEC_AGAIN may ask again
+    const was = store.specOn(...at),
+      again = was && lacks.criteria && was.criteria === '[]' && !was.why && Date.now() - was.ts > SPEC_AGAIN
+    if (fill && model && ticketOpen(v.ticket) && !v.children?.length && (!was || again) && !spent(project))
       await writing.run(at.join('\n'), async () => {
         const out = await backendOf(model, mods().modelEnv(project, 'factory: foreman'))
           .call(SPEC_SYSTEM, specAsk(settings.redact(draftOf(v)), ks), [])
           .catch(() => null)
         if (!out || cx.down) return
-        const x = specSays(out.text, ks, settings.redact) ?? { kind: 'code', criteria: '[]' }
-        store.putSpec({ project, key: at[1], desc, ...x, usd: out.usd, ts: Date.now() })
+        const x = specSays(out.text, ks, settings.redact) ?? { kind: 'code', criteria: '[]', why: null }
+        // with the earlier ask's dollars: the day's sum loses none
+        store.putSpec({ project, key: at[1], desc, ...x, usd: out.usd + (was?.usd ?? 0), ts: Date.now() })
       })
     const x = !cx.down && store.specOn(...at)
-    return { ...v, desc, ...(x && { body: specBody(v.body, lacks, x) }) }
+    // unsaid: it read the ticket and found nothing to build, which is no list that the human forgot. null: it was asked,
+    // or would be, and gave no answer (a failed call, the day's dollars)
+    const empty = lacks.criteria && (x ? x.criteria === '[]' : fill && !!model)
+    return {
+      ...v,
+      desc,
+      ...(x && { body: specBody(v.body, lacks, x) }),
+      ...(empty && { unsaid: (x && x.why) || null }),
+    }
   }
   // What the ticket needs that only the human can give, asked once for its very text, right before its first start; none:
   // []. No model, no answer or the day's dollars spent: none, and it starts.

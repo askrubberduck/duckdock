@@ -467,6 +467,7 @@ export function factoryTables(raw: Database) {
       desc TEXT NOT NULL,
       kind TEXT NOT NULL,
       criteria TEXT NOT NULL,
+      why TEXT,
       usd REAL NOT NULL,
       ts INTEGER NOT NULL,
       PRIMARY KEY (project, key, desc)

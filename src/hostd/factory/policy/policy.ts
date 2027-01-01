@@ -250,7 +250,7 @@ export const specNow = (ks: Kinds, r: Pick<ItemRow, 'kind' | 'prompt'>, body: st
 // A ticket as the line reads it (protocol.ts factory.enqueue): what the item, and its run, keep of it. Throws when it
 // is not open, an epic, of a kind that the project does not have, or it has no criteria: each with what to fix in the
 // ticket and its fact (FactoryFact's id).
-export const readOf = (ks: Kinds, v: TicketView & { desc?: string }) => {
+export const readOf = (ks: Kinds, v: TicketView & { desc?: string; unsaid?: string | null }) => {
   const key = v.ticket.key,
     kind = kindOfBody(v.body) ?? 'code',
     own = acceptanceOf(v.body)
@@ -269,7 +269,11 @@ export const readOf = (ks: Kinds, v: TicketView & { desc?: string }) => {
   if (!own.length)
     throw no(
       'criteria',
-      `${key} has no list under an "Acceptance criteria" heading in its description: add its criteria`,
+      v.unsaid
+        ? `${key} does not say what to build, as the foreman reads it: ${v.unsaid}`
+        : v.unsaid === null
+          ? `the foreman could not write the criteria of ${key}: add them to its description, or ask again later`
+          : `${key} has no list under an "Acceptance criteria" heading in its description: add its criteria`,
     )
   return {
     prompt: draftOf(v),
@@ -321,7 +325,7 @@ export const unready = (r: Pick<ItemRow, keyof Standing | 'hold'>, w: FactoryWhy
     : null
 // The ticket's whole life in one comment, edited in place: the item as stored (its run, turns and dollars, the last
 // review's verdict per criterion, its PR, merge, held window, release) and its earlier runs' ends. Only the
-// journal's own facts: the criteria's text (the ticket's), no evidence or notes (agents' text); unredacted (the caller
+// journal's own facts: the criteria's text (the ticket's), no evidence or notes (agents' text), but the foreman's reason for a ticket with nothing to build; unredacted (the caller
 // redacts it whole). edited: the ticket's description changed since the run's first start read it (the run goes on with
 // what it read). pr, merged: its log's last moves there.
 export const statusText = (f: {

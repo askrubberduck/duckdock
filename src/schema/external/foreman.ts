@@ -5,7 +5,7 @@ import { str as s } from '../settings.ts'
 import { n, obj } from './external.ts'
 
 // What the foreman's model writes for a ticket that lacks it (hostd/factory/foreman.ts): its kind and its criteria.
-export const foremanSpec = obj({ kind: s, criteria: z.array(s) })
+export const foremanSpec = obj({ kind: s, criteria: z.array(s), why: s.nullish() })
 // What a ticket needs that only the human can give or do.
 export const foremanNeeds = obj({ needs: z.array(s) })
 // Whether the human's words at one task hold for the project's others: till when (a date), which earlier ones they replace.

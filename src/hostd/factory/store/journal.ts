@@ -314,9 +314,9 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
     putSpec: (x: SpecRow) =>
       raw
         .query(
-          'INSERT OR REPLACE INTO factory_specs (project, key, desc, kind, criteria, usd, ts) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          'INSERT OR REPLACE INTO factory_specs (project, key, desc, kind, criteria, why, usd, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         )
-        .run(x.project, x.key, x.desc, x.kind, x.criteria, x.usd, x.ts),
+        .run(x.project, x.key, x.desc, x.kind, x.criteria, x.why, x.usd, x.ts),
     // The last n that the human acted on, oldest first.
     adviceTaken: (project: string, n: number) =>
       raw

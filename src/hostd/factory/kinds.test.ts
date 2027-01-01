@@ -973,6 +973,15 @@ describe('causes', () => {
     await act(l.c, l.p.id, 'ENG-1', { do: 'go' })
     expect(await first(l, 'Fix the login.')).toContain('- the login works')
     expect(bodies).toHaveLength(asked) // the start reads the ticket again: the same text, no second call
+    // nothing to build in it: the human gets the foreman's reason, not an order to write a list
+    advises = () => JSON.stringify({ kind: 'code', criteria: [], why: 'It only says to wait.' })
+    expect((await l.enqueue('ENG-3', 'Wait for now.', none)).reason).toBe(
+      'not ready: criteria: ENG-3 does not say what to build, as the foreman reads it: It only says to wait.',
+    )
+    advises = () => 'no JSON' // no answer is the foreman's failure, never a list that the human forgot
+    expect((await l.enqueue('ENG-4', 'Do it.', none)).reason).toStartWith(
+      'not ready: criteria: the foreman could not write the criteria of ENG-4',
+    )
   }, 30_000)
 
   test('a ticket that needs what only the human has: asked once for its text before any work; its part for an agent is split off', async () => {

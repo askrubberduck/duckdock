@@ -247,7 +247,11 @@ export type Ctx = Deps & {
   leading(r: ItemRow): boolean // factory/foreman.ts
   act(p: Params<'factory.act'>): FactoryItem | Promise<FactoryItem> // factory/acts.ts
   // a ticket with the kind and the criteria that the foreman wrote for its text; fill: it writes what is missing now
-  specTicket(project: ProjectId, key: string, fill?: boolean): Promise<(TicketView & { desc: string }) | null>
+  specTicket(
+    project: ProjectId,
+    key: string,
+    fill?: boolean,
+  ): Promise<(TicketView & { desc: string; unsaid?: string | null }) | null>
   ownerNeeds(r: ItemRow, v: TicketView & { desc: string }): Promise<string[]>
   canSwap(r: ItemRow, c: FactoryConfig): Promise<boolean>
   parked(r: ItemRow): ItemRow // throws unless it is parked still, with nothing under way on it

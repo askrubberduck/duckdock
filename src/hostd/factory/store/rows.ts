@@ -254,6 +254,7 @@ export type SpecRow = {
   desc: string
   kind: string
   criteria: string // a JSON list
+  why: string | null // with no criteria: why the ticket gives none, in the foreman's words
   usd: number
   ts: number
 }
