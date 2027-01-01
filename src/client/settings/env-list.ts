@@ -16,6 +16,7 @@ import {
   TYPESAFE_KEY,
   type VaultEntry,
   type VaultHostState,
+  type HostSettings,
 } from '../../protocol.ts'
 import { groupList, kitSource, vaultLook, type VaultLook } from '../kits/look.ts'
 import { AGENT_NAME, TYPESAFE_NAME } from '../look.ts'
@@ -325,6 +326,21 @@ export const foundRows = (perHost: readonly (readonly [string, readonly FoundMcp
       agents: [...new Set(r.all.map((x) => x.agent))],
     }),
   )
+
+// The agents' own servers as their switches show them. on: it starts in a chat of one of its hosts at least; relayed: the
+// relay gives each chat on its hosts a server of the name, which takes its place (no switch).
+export const ownRows = (
+  found: ReturnType<typeof foundRows>,
+  offOn: (host: string) => HostSettings['mcpOff'],
+  relayed: (host: string, name: string) => boolean,
+) =>
+  found.map((r) => ({
+    ...r,
+    on: r.hosts.some((h) => !Object.hasOwn(offOn(h) ?? {}, r.name)),
+    relayed: r.hosts.every((h) => relayed(h, r.name)),
+  }))
+// A server's switch as settings.setHost's patch: its name alone, so two switches turned at a time both hold.
+export const mcpOffPatch = (name: string, on: boolean) => ({ mcpOff: { [name]: on ? null : true } })
 
 // A server into its groups, by name (group.put patches), and out of the groups it left; was: its name and groups before
 // (a rename takes the old name out). def null: out of was's groups.

@@ -33,6 +33,7 @@ import {
   type HostSystem,
   screenSettings,
   termAgents,
+  type FoundMcp,
 } from '../../protocol.ts'
 import { type Nav } from './use-nav.ts'
 
@@ -116,6 +117,8 @@ export function useHostInfo(m: HostInfoModel) {
     own?: HostSettings['mcp']
     app?: HostSettings['mcp']
     missing?: Record<string, string[]>
+    off?: HostSettings['mcpOff']
+    kits?: HostSettings['mcp']
     fromHub?: HostSettings['mcp']
     members?: NonNullable<Info['hub']>
     since?: number // the hub's hubSince
@@ -123,7 +126,13 @@ export function useHostInfo(m: HostInfoModel) {
     sysHost && (sv || hubSv)
       ? {
           host: sysHost,
-          ...(sv && { own: sv.host.mcp ?? {}, app: sv.app?.mcp ?? {}, missing: sv.mcpMissing ?? {} }),
+          ...(sv && {
+            own: sv.host.mcp ?? {},
+            app: sv.app?.mcp ?? {},
+            missing: sv.mcpMissing ?? {},
+            off: sv.host.mcpOff,
+            kits: sv.kitMcp,
+          }),
           ...(hubSv && { fromHub: hubSv.host.mcp ?? {} }),
         }
       : null
@@ -142,6 +151,8 @@ export function useHostInfo(m: HostInfoModel) {
       () => {},
     )
   const [mcpOpen, setMcpOpen] = useState(false)
+  // the agents' own MCP servers there, and whether the popup lists them
+  const [found, setFound] = useState<{ host: string; servers: FoundMcp[]; open: boolean } | null>(null)
   const [hubArm, setHubArm] = useState(false)
   // The host popup's resources rows (⏎ lists them): host.procs every 2 s while listed; the view, the folded rows.
   const [rows, setProcs] = useState<Pick<Procs, 'open' | 'view' | 'closed'>>({
@@ -212,6 +223,11 @@ export function useHostInfo(m: HostInfoModel) {
     void readKits(call, sysHost).catch(() => {})
     void loadUpdates(client, sysHost)
     void loadSignin(sysHost)
+    setFound(null)
+    void client.call(sysHost, 'mcp.found', {}).then(
+      (r) => setFound({ host: sysHost, servers: r.servers, open: false }),
+      () => {},
+    )
   }, [sysHost, again])
 
   return {
@@ -250,6 +266,8 @@ export function useHostInfo(m: HostInfoModel) {
         : mcp,
     mcpOpen,
     setMcpOpen,
+    found: found?.host === sysHost ? found : null,
+    setFound,
     hubArm,
     setHubArm,
     procs,

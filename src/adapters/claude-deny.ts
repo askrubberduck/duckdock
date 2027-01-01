@@ -6,15 +6,17 @@ import type { AdapterStart, AgentMcp } from '../protocol.ts'
 import { claudeMcpConfig, claudeProjectMcp } from '../schema/external/plugin.ts'
 import { readConfig, stdioOf } from './agent-mcp.ts'
 
-// The commands of the human's own stdio servers that the chat's relayed ones (AdapterStart.servers) stand for. claude
-// starts its own of a name and drops the one given beside it, so each chat had a process of its own. Denied by command: a
-// name would deny the relayed one too. A command that a server of another name runs as well stays: denied, both would go.
-export type Start = AdapterStart & { twins?: [string, ...string[]][] }
-export async function twin<T extends Pick<AdapterStart, 'cwd' | 'env' | 'trusted' | 'servers'>>(
+// The human's own stdio servers that the chat's relayed ones (AdapterStart.servers) stand for, by command. claude starts its
+// own of a name and drops the one given beside it, so each chat had a process of its own. A name would deny the relayed one
+// too. A command that a server of another name runs as well stays: denied, both would go. mcpOff's are denied by name.
+type Denied = { serverName: string } | { serverCommand: [string, ...string[]] }
+export type Start = AdapterStart & { deniedMcp?: Denied[] }
+export async function denyOwn<T extends Pick<AdapterStart, 'cwd' | 'env' | 'trusted' | 'servers' | 'mcpOff'>>(
   o: T,
-): Promise<T & Pick<Start, 'twins'>> {
-  const { servers } = o
-  if (!servers) return o
+): Promise<T & Pick<Start, 'deniedMcp'>> {
+  const { servers = {}, mcpOff = [] } = o
+  const named = mcpOff.filter((n) => !Object.hasOwn(servers, n)).map((serverName) => ({ serverName }))
+  if (!o.servers) return named.length ? { ...o, deniedMcp: named } : o
   const c = await readConfig(claudeJson({ ...process.env, ...o.env }), JSON.parse, claudeMcpConfig),
     git = gitDirs(o.cwd)?.common
   const own = [
@@ -27,11 +29,9 @@ export async function twin<T extends Pick<AdapterStart, 'cwd' | 'env' | 'trusted
   const argv = (x: AgentMcp): [string, ...string[]] => [x.command, ...(x.args ?? [])],
     relayed = (x: AgentMcp) => Object.hasOwn(servers, x.name),
     kept = new Set(own.filter((x) => !relayed(x)).map((x) => JSON.stringify(argv(x))))
-  return {
-    ...o,
-    twins: own
-      .filter(relayed)
-      .map(argv)
-      .filter((x) => !kept.has(JSON.stringify(x))),
-  }
+  const twins = own
+    .filter(relayed)
+    .map(argv)
+    .filter((x) => !kept.has(JSON.stringify(x)))
+  return { ...o, deniedMcp: [...named, ...twins.map((serverCommand) => ({ serverCommand }))] }
 }

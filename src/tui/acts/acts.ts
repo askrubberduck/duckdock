@@ -53,6 +53,8 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
     | 'terms'
     | 'mcp'
     | 'mcpOpen'
+    | 'found'
+    | 'setFound'
     | 'setMcpOpen'
     | 'hubArm'
     | 'setHubArm'
@@ -113,6 +115,8 @@ export function acts(m: ActsModel) {
     wsACT,
     mcp,
     mcpOpen,
+    found,
+    setFound,
     setMcpOpen,
     procs,
     setProcs,
@@ -259,6 +263,7 @@ export function acts(m: ActsModel) {
         lab: labOn('factory'),
         mcp,
         mcpOpen,
+        found,
         hubArm,
         update,
         procs,
@@ -279,6 +284,7 @@ export function acts(m: ActsModel) {
         setHub,
         setHubArm,
         setMcpOpen,
+        setFound,
         selfUpdate,
         check,
         setProcs,

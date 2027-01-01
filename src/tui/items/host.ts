@@ -12,6 +12,7 @@ import { AGENT_NAME, autoUpdateWord, daysWord, termLabel } from '../../client/lo
 import { notify, run } from '../../client/notices.ts'
 import { cpuText, procNames, procRows } from '../../client/procs.ts'
 import { peekUpdates } from '../../client/scope.ts'
+import { foundRows, mcpOffPatch, ownRows } from '../../client/settings/env-list.ts'
 import { fixRoot, type RootFix } from '../../client/settings/rules-edit.ts'
 import { dockHub, hubOf, state } from '../../client/store.ts'
 import { loadRows, systemRows } from '../../client/system.ts'
@@ -164,6 +165,58 @@ function mcpItems(
           ...app.map(line),
           ...Object.entries(hub ? (mcp.fromHub ?? {}) : {}).map(line),
           { left: `  ${t('tui.mcp.editHint', { host: hub ?? host })}`, right: '', fg: C.dim, keep: true },
+        ]
+      : []),
+  ]
+}
+
+// The agents' own MCP servers (⏎ lists them below): a ⏎ on one turns it off or on for the chats there.
+export function ownMcpItems(
+  { host, mcp, found }: { host: string } & Pick<HostInfo, 'mcp' | 'found'>,
+  { call, run, reread, setFound }: { call: Client['call']; run: Run } & Pick<HostInfo, 'reread' | 'setFound'>,
+): Item[] {
+  if (mcp?.host !== host || !found?.servers.length) return []
+  const relay = { ...mcp.fromHub, ...mcp.kits, ...mcp.app, ...mcp.own }
+  const all = ownRows(
+    foundRows([[host, found.servers]]),
+    () => mcp.off,
+    (_, n) => !!relay[n]?.repos.includes('*') && !mcp.missing?.[n],
+  )
+  // the switch goes by name: one row for the name, with the agents of each server of it
+  const rows = [...Map.groupBy(all, (r) => r.name).values()].map((xs) => ({
+    ...xs[0]!,
+    agents: [...new Set(xs.flatMap((x) => x.agents))],
+  }))
+  const mine = rows.filter((r) => !r.relayed),
+    names = (on: boolean) =>
+      mine
+        .filter((r) => r.on === on)
+        .map((r) => r.name)
+        .join(', ')
+  const said = [names(true), names(false) && `${t('tui.mcp.ownOff')}: ${names(false)}`].filter(Boolean)
+  return [
+    {
+      id: 'mcp-own',
+      left: `${t('mcp.agents')}: ${said.join(' · ') || t('tui.mcp.none')}`,
+      right: `⏎ ${t('tui.mcp.list')}`,
+      keep: true,
+      run: () => setFound({ ...found, open: !found.open }),
+    },
+    ...(found.open
+      ? [
+          ...rows.map((r): Item => {
+            const left = `  ${r.name.padEnd(14)} ${r.agents.map((a) => AGENT_NAME[a]).join(', ')}`
+            if (r.relayed) return { left, right: t('mcp.byRelay'), fg: C.dim, keep: true }
+            return {
+              id: `mcp-own/${r.name}`,
+              left,
+              right: `⏎ ${t(r.on ? 'tui.mcp.ownOn' : 'tui.mcp.ownOff')}`,
+              keep: true,
+              run: () =>
+                run(call(host, 'settings.setHost', { patch: mcpOffPatch(r.name, !r.on) }).then(() => reread(host))),
+            }
+          }),
+          { left: `  ${t('tui.mcp.ownHint')}`, right: '', fg: C.dim, keep: true },
         ]
       : []),
   ]
@@ -466,9 +519,12 @@ export function hostItems(
     screen,
     agentTerms,
     boxes,
+    found = null,
   }: { host: string; lab?: boolean; procs?: Procs } & Pick<Ver, 'update'>
     & Pick<HostInfo, 'sys' | 'keep' | 'missing' | 'signin' | 'mcp' | 'mcpOpen' | 'hubArm'>
-    & Partial<Pick<HostInfo, 'blocked' | 'group' | 'terms' | 'autoUpdate' | 'screen' | 'agentTerms' | 'boxes'>>,
+    & Partial<
+      Pick<HostInfo, 'blocked' | 'group' | 'terms' | 'autoUpdate' | 'screen' | 'agentTerms' | 'boxes' | 'found'>
+    >,
   {
     call,
     run,
@@ -484,6 +540,7 @@ export function hostItems(
     setHub,
     setHubArm,
     setMcpOpen,
+    setFound = () => {},
     selfUpdate,
     check,
     setProcs,
@@ -494,6 +551,7 @@ export function hostItems(
     setPop: SetPop
     loadSignin: HostInfo['loadSignin']
     setProcs?: HostInfo['setProcs']
+    setFound?: HostInfo['setFound']
     run: Run
     reread: HostInfo['reread']
     setGroup?: HostInfo['setGroup']
@@ -609,6 +667,7 @@ export function hostItems(
           : []),
         ...hubItems({ host, mcp, hubArm }, { run, setHub, setHubArm }),
         ...mcpItems({ host, mcp, mcpOpen }, { setMcpOpen }),
+        ...ownMcpItems({ host, mcp, found }, { call, run, reread, setFound }),
         ...(lab
           ? [{ id: 'factory', left: t('factorySettings.open'), right: '', run: () => openFacSettings(host) }]
           : []),
