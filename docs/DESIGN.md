@@ -1021,6 +1021,7 @@ The factory is one page (`app/factory/factory.tsx`) and the TUI's `/factory`. Bo
 - A setting row: a label column of minmax(220px, 320px), then the control. The hint goes under the label.
 - An inherited value shows its source as text, with one act to set the host's own value. A host's own value has a
   2px `--accent` left rule (`.scope-own`).
+- General: the language, then the sections Links and browser, Chat and files, Editor and About. A paired device has no Editor.
 - Agents: a tab for each agent, then its hosts. Each agent over ACP has a tab after the
   built-in ones, with no logo. The last tab, "Add" with a beta tag, opens the catalog: the provider picker's dialog (`.prov-modal`).
 - Models: a 260px catalog and the model set. Slots show where a model drops: a 2px accent line.

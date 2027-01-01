@@ -1154,6 +1154,9 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.app.themeSystem': 'Как в системе',
   'settings.app.themeLight': 'Светлая',
   'settings.app.themeDark': 'Тёмная',
+  'settings.app.browsing': 'Ссылки и браузер',
+  'settings.app.reading': 'Чат и файлы',
+  'settings.app.editing': 'Редактор',
   'settings.app.openLinks': 'Ссылки',
   'settings.app.openLinksNote':
     'Чаты, логи, входы и dev-серверы, здесь и в TUI. Через хост: отдельный браузер, его трафик идёт через хост ссылки. Ссылка этой машины откроется в вашем браузере.',
