@@ -1,7 +1,7 @@
 import { afterEach, expect, spyOn, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
-import { act, createElement, Fragment } from 'react'
+import { act, createElement, type ReactNode } from 'react'
 
 import { asProjectId } from '../../protocol/ids.ts'
 import { until } from '../../test-hostd.ts'
@@ -36,37 +36,31 @@ async function mock() {
   return { c, reads, failing: (on: boolean) => void (fail = on) }
 }
 const answer = (host: string, project: string) => scope.read('hosts').by[host]?.reads[`factory/${project}`]
+// Mounts readers; they unmount as the test ends.
+async function mount(readers: ReactNode) {
+  const s = await act(() => testRender(readers, { width: 20, height: 2 }))
+  return { [Symbol.dispose]: () => act(() => s.renderer.destroy()) }
+}
 const n = (reads: string[], x: string) => reads.filter((r) => r === x).length
 
 // One copy of a project's factory.list for every reader (the human, 2026-11-29): two readers read it once on one
 // timer; a push re-reads only its host's lists.
 test('readers of one list share one read and one timer, and a push re-reads only its host', async () => {
   const { c, reads } = await mock()
-  const timers = spyOn(globalThis, 'setInterval')
+  using timers = spyOn(globalThis, 'setInterval')
   const fallbacks = () => timers.mock.calls.filter((x) => x[1] === FACTORY_FALLBACK_MS).length
   const Reader = ({ host, project }: { host: string; project: typeof p1 }) => (useFactoryList(c, host, project), null)
-  const Host = () =>
-    createElement(
-      Fragment,
-      null,
-      createElement(Reader, { host: 'local', project: p1 }),
-      createElement(Reader, { host: 'local', project: p1 }),
-      createElement(Reader, { host: 'server-1', project: p2 }),
-    )
-  const s = await act(() => testRender(createElement(Host), { width: 20, height: 2 }))
-  try {
-    await until(() => answer('local', 'p1')?.v && answer('server-1', 'p2')?.v, 5000, 'both lists')
-    expect([n(reads, 'local p1'), n(reads, 'server-1 p2'), fallbacks()]).toEqual([1, 1, 2])
+  const p = { host: 'local', project: p1 },
+    readers = [p, p, { host: 'server-1', project: p2 }]
+  using _ = await mount(readers.map((x, key) => createElement(Reader, { key, ...x })))
+  await until(() => answer('local', 'p1')?.v && answer('server-1', 'p2')?.v, 5000, 'both lists')
+  expect([n(reads, 'local p1'), n(reads, 'server-1 p2'), fallbacks()]).toEqual([1, 1, 2])
 
-    // server-1's line changes: its push re-reads server-1's list alone
-    await c.call('server-1', 'factory.halt', { project: p2, on: true })
-    await until(() => n(reads, 'server-1 p2') === 2, 5000, "server-1's read again")
-    await until(() => answer('server-1', 'p2')?.v?.projects[p2]?.halted, 5000, 'the halt shown')
-    expect(n(reads, 'local p1')).toBe(1)
-  } finally {
-    act(() => s.renderer.destroy())
-    timers.mockRestore()
-  }
+  // server-1's line changes: its push re-reads server-1's list alone
+  await c.call('server-1', 'factory.halt', { project: p2, on: true })
+  await until(() => n(reads, 'server-1 p2') === 2, 5000, "server-1's read again")
+  await until(() => answer('server-1', 'p2')?.v?.projects[p2]?.halted, 5000, 'the halt shown')
+  expect(n(reads, 'local p1')).toBe(1)
 })
 
 // #831 (the human): a failed read keeps the list beside its error till FAILS in a row; a drop keeps it marked down
@@ -74,31 +68,27 @@ test('readers of one list share one read and one timer, and a push re-reads only
 test('a failure keeps the list till FAILS, a host drop marks it down and its return reads it again', async () => {
   const { c, reads, failing } = await mock()
   const Reader = () => (useFactoryList(c, 'local', p1), null)
-  const s = await act(() => testRender(createElement(Reader), { width: 20, height: 2 }))
-  try {
-    await until(() => answer('local', 'p1')?.v, 5000, 'the list')
-    failing(true)
-    await readFactory(c.call, 'local', p1).catch(() => {})
-    expect(answer('local', 'p1')).toMatchObject({ err: 'boom', fails: 1 })
-    expect(answer('local', 'p1')?.v?.items.length).toBeGreaterThan(0)
-    for (let i = 1; i < FAILS; i++) await readFactory(c.call, 'local', p1).catch(() => {})
-    expect(answer('local', 'p1')?.v).toBeNull()
-    failing(false)
-    await readFactory(c.call, 'local', p1)
-    const kept = answer('local', 'p1')?.v
-    expect(kept).not.toBeNull()
+  using _ = await mount(createElement(Reader))
+  await until(() => answer('local', 'p1')?.v, 5000, 'the list')
+  failing(true)
+  await readFactory(c.call, 'local', p1).catch(() => {})
+  expect(answer('local', 'p1')).toMatchObject({ err: 'boom', fails: 1 })
+  expect(answer('local', 'p1')?.v?.items.length).toBeGreaterThan(0)
+  for (let i = 1; i < FAILS; i++) await readFactory(c.call, 'local', p1).catch(() => {})
+  expect(answer('local', 'p1')?.v).toBeNull()
+  failing(false)
+  await readFactory(c.call, 'local', p1)
+  const kept = answer('local', 'p1')?.v
+  expect(kept).not.toBeNull()
 
-    const h = c.hosts().find((x) => x.name === 'local')!
-    await scope.emit('hosts.snapshot', { host: { ...h, connected: false }, at: Date.now() })
-    expect(answer('local', 'p1')).toMatchObject({ err: 'local is disconnected', stale: true })
-    expect(answer('local', 'p1')?.v).toBe(kept)
-    const before = n(reads, 'local p1')
-    await scope.emit('hosts.snapshot', { host: { ...h, connected: true }, at: Date.now() })
-    await until(() => !answer('local', 'p1')?.err, 5000, 'the list again')
-    expect(n(reads, 'local p1')).toBe(before + 1)
-  } finally {
-    act(() => s.renderer.destroy())
-  }
+  const h = c.hosts().find((x) => x.name === 'local')!
+  await scope.emit('hosts.snapshot', { host: { ...h, connected: false }, at: Date.now() })
+  expect(answer('local', 'p1')).toMatchObject({ err: 'local is disconnected', stale: true })
+  expect(answer('local', 'p1')?.v).toBe(kept)
+  const before = n(reads, 'local p1')
+  await scope.emit('hosts.snapshot', { host: { ...h, connected: true }, at: Date.now() })
+  await until(() => !answer('local', 'p1')?.err, 5000, 'the list again')
+  expect(n(reads, 'local p1')).toBe(before + 1)
 })
 
 // A list wanted before its host first connects (the app starting) is read again once the host is up: the read sent
@@ -106,15 +96,11 @@ test('a failure keeps the list till FAILS, a host drop marks it down and its ret
 test("a list asked before its host's first connect is read again as it connects", async () => {
   const { c, reads } = await mock()
   const Reader = () => (useFactoryList(c, 'late', p1), null)
-  const s = await act(() => testRender(createElement(Reader), { width: 20, height: 2 }))
-  try {
-    await until(() => n(reads, 'late p1') === 1, 5000, 'the first read')
-    const h = c.hosts().find((x) => x.name === 'local')!
-    await scope.emit('hosts.snapshot', { host: { ...h, name: 'late', connected: true }, at: Date.now() })
-    await until(() => n(reads, 'late p1') === 2, 5000, 'the read on connect')
-  } finally {
-    act(() => s.renderer.destroy())
-  }
+  using _ = await mount(createElement(Reader))
+  await until(() => n(reads, 'late p1') === 1, 5000, 'the first read')
+  const h = c.hosts().find((x) => x.name === 'local')!
+  await scope.emit('hosts.snapshot', { host: { ...h, name: 'late', connected: true }, at: Date.now() })
+  await until(() => n(reads, 'late p1') === 2, 5000, 'the read on connect')
 })
 
 // One copy of a run's review rounds and a key's readiness for every reader (the human, 2026-11-29): reviews at open and
@@ -122,20 +108,16 @@ test("a list asked before its host's first connect is read again as it connects"
 test("readiness reads again on its project's push alone", async () => {
   const { c, reads } = await mock()
   const Ready = () => (useReady(c, 'local', p1, 'ENG-142'), null)
-  const s = await act(() => testRender(createElement(Ready), { width: 20, height: 2 }))
+  using _ = await mount(createElement(Ready))
   const ready = () => scope.read('hosts').by.local?.reads['ready/p1/ENG-142']
-  try {
-    await until(() => ready()?.v, 5000, 'the read')
-    expect(n(reads, 'factory.ready local ENG-142')).toBe(1)
-    // a push's readers read as it lands
-    const pushes: string[] = []
-    c.on((u) => void (u.type === 'factory' && pushes.push(`${u.host} ${u.project}`)))
-    await c.call('local', 'factory.halt', { project: p3, on: true })
-    expect(pushes).toEqual(['local p3'])
-    expect(n(reads, 'factory.ready local ENG-142')).toBe(1)
-    await c.call('local', 'factory.halt', { project: p1, on: true })
-    await until(() => n(reads, 'factory.ready local ENG-142') === 2, 5000, 'the readiness on its push')
-  } finally {
-    act(() => s.renderer.destroy())
-  }
+  await until(() => ready()?.v, 5000, 'the read')
+  expect(n(reads, 'factory.ready local ENG-142')).toBe(1)
+  // a push's readers read as it lands
+  const pushes: string[] = []
+  c.on((u) => void (u.type === 'factory' && pushes.push(`${u.host} ${u.project}`)))
+  await c.call('local', 'factory.halt', { project: p3, on: true })
+  expect(pushes).toEqual(['local p3'])
+  expect(n(reads, 'factory.ready local ENG-142')).toBe(1)
+  await c.call('local', 'factory.halt', { project: p1, on: true })
+  await until(() => n(reads, 'factory.ready local ENG-142') === 2, 5000, 'the readiness on its push')
 })

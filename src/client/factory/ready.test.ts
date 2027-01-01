@@ -3,27 +3,22 @@ import { expect, test } from 'bun:test'
 import { type FactoryReadyRow } from '../../protocol.ts'
 import { fixesOf } from './ready.ts'
 
-const row = (
-  key: string,
-  o: Partial<
-    Record<'tracker' | 'factory' | 'open' | 'criteria' | 'kind' | 'blockers' | 'line' | 'epic', [boolean, string]>
-  > = {},
-): FactoryReadyRow => {
-  const facts = (['tracker', 'factory', 'open', 'criteria', 'kind', 'blockers', 'line', 'epic'] as const).map((id) => ({
+const DETAIL = {
+  tracker: 'linear',
+  factory: '',
+  open: 'Todo',
+  criteria: '3',
+  kind: 'code',
+  blockers: '',
+  line: '',
+  epic: '0',
+}
+type Fact = keyof typeof DETAIL
+const row = (key: string, o: Partial<Record<Fact, [boolean, string]>> = {}): FactoryReadyRow => {
+  const facts = (Object.keys(DETAIL) as Fact[]).map((id) => ({
     id,
     ok: o[id]?.[0] ?? true,
-    detail:
-      o[id]?.[1]
-      ?? {
-        tracker: 'linear',
-        factory: '',
-        open: 'Todo',
-        criteria: '3',
-        kind: 'code',
-        blockers: '',
-        line: '',
-        epic: '0',
-      }[id],
+    detail: o[id]?.[1] ?? DETAIL[id],
   }))
   return {
     key,
