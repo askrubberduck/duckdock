@@ -9,7 +9,7 @@ import { t } from '../../i18n/index.ts'
 import { type DockSettings, secretRef } from '../../protocol.ts'
 import type { Away } from '../hooks/use-away.ts'
 import type { HostInfo } from '../hooks/use-host-info.ts'
-import { hostItems, updateItems } from './host.ts'
+import { hostItems, ownMcpItems, updateItems } from './host.ts'
 import { newChatItems } from './new-chat.ts'
 import { paletteItems } from './palette.ts'
 import type { Item, Pop } from './pop.ts'
@@ -411,6 +411,41 @@ test("the host popup's hub row: two ⏎ to stop a hub or to make one; a missing 
   expect(hubs).toEqual([null, 'a'])
   const gh = rows('a', { mcpOpen: true }).find((r) => r.left.startsWith('  gh '))!
   expect(gh.right).toBe('secret GH_TOKEN missing on a')
+})
+
+test("the host popup's own MCP servers: a ⏎ turns one off by name, the other names stay; one the relay gives to every chat has no switch", async () => {
+  const d = demo()
+  const patches: unknown[] = []
+  const all = { command: 'x', repos: ['*'] }
+  const found = (...names: string[]) =>
+    names.map((name) => ({ name, agent: 'codex' as const, from: '', command: name }))
+  const rows = ownMcpItems(
+    {
+      host: 'a',
+      // some: for one repo alone; lost: its secret is missing. Neither runs in every chat, so the agent's own one does
+      mcp: {
+        host: 'a',
+        own: { rea: all, some: { ...all, repos: ['github.com/a/b'] }, lost: all },
+        missing: { lost: ['K'] },
+        off: ['gone'],
+      },
+      found: { host: 'a', open: true, servers: found('rea', 'some', 'lost', 'gone') },
+    },
+    {
+      call: (async (_h: string, _m: string, p: unknown) => void patches.push(p)) as unknown as typeof d.call,
+      run: d.run,
+      reread: async () => {},
+      setFound: none,
+    },
+  )
+  expect(rows[0]!.left).toBe('Agents’ own servers: some, lost · off: gone')
+  expect(rows.filter((r) => r.run).map((r) => r.id)).toEqual([
+    'mcp-own',
+    ...['some', 'lost', 'gone'].map((n) => `mcp-own/${n}`),
+  ])
+  await by(rows, '  some').run!()
+  await by(rows, '  gone').run!()
+  expect(patches).toEqual([{ patch: { mcpOff: ['gone', 'some'] } }, { patch: { mcpOff: null } }])
 })
 
 // The help and host popups' duckdock row: a check now while none is known, else the newer one's brew update.

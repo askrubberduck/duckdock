@@ -4934,6 +4934,17 @@ export const en = {
   'tui.hub.stops': 'stops {hub}',
   'mcp.remove': 'Remove server',
   'mcp.removeAsk': 'Remove MCP server {name}? Agents lose its tools.',
+  'mcp.agents': 'Agents’ own servers',
+  'mcp.agentsIntro':
+    'MCP servers from your agents’ own settings. Each chat starts a process of its own. One that is off does not start in new duckdock chats. Outside duckdock it works as before.',
+  'mcp.agentsOf': 'Agents',
+  'mcp.byRelay': 'from MCP Relay',
+  'mcp.ownSwitch': '{name} in duckdock chats',
+  'mcp.agentsNot':
+    'Antigravity, Grok and your own agents start all their servers: they cannot turn one off for one run.',
+  'tui.mcp.ownHint': 'Off: it does not start in new duckdock chats. Outside duckdock it works as before.',
+  'tui.mcp.ownOn': 'on',
+  'tui.mcp.ownOff': 'off',
   'mcp.how':
     'One process a server and host, started at its first call and shared by every chat. Only tools pass through. A chat gets its servers when its agent starts.',
   'tui.hub.this': 'Hub: this host · {members}',

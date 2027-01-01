@@ -791,7 +791,16 @@ export const codex: AdapterFactory = async (from) => {
     const command = opts.denied?.hook ?? opts.subagent?.hook,
       hook = command !== undefined && { command, all: !!opts.denied }
     const trust = hook && (await hookTrust(call, p.pid, hook, opts.cwd).catch(() => undefined))
-    const config = codexConfig(opts, opts.readOnly || opts.noShell ? await userServers(call, opts.cwd) : [])
+    // a relayed one of the name is in its place already; a name that makes no dotted key starts, as without the setting
+    const off = (ns: string[]) => ns.filter((n) => opts.mcpOff?.includes(n) && !Object.hasOwn(opts.servers ?? {}, n))
+    const config = codexConfig(
+      opts,
+      opts.readOnly || opts.noShell
+        ? await userServers(call, opts.cwd)
+        : opts.mcpOff?.length
+          ? off(await userServers(call, opts.cwd).catch(() => []))
+          : [],
+    )
     const settings = {
       model: opts.model ?? null,
       ...(tier && { serviceTier: tier }),

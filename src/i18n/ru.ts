@@ -4949,6 +4949,17 @@ export const ru: Record<keyof typeof en, string> = {
   'tui.hub.stops': 'снимет {hub}',
   'mcp.remove': 'Удалить сервер',
   'mcp.removeAsk': 'Удалить MCP-сервер {name}? Агенты потеряют его инструменты.',
+  'mcp.agents': 'Серверы агентов',
+  'mcp.agentsIntro':
+    'MCP-серверы из настроек самих агентов. Каждый чат запускает свой процесс. Выключенный не стартует в новых чатах duckdock. Вне duckdock он работает как раньше.',
+  'mcp.agentsOf': 'Агенты',
+  'mcp.byRelay': 'из MCP Relay',
+  'mcp.ownSwitch': '{name} в чатах duckdock',
+  'mcp.agentsNot':
+    'Antigravity, Grok и свои агенты запускают все свои серверы: отключить один на один запуск они не умеют.',
+  'tui.mcp.ownHint': 'Выключенный не стартует в новых чатах duckdock. Вне duckdock он работает как раньше.',
+  'tui.mcp.ownOn': 'вкл',
+  'tui.mcp.ownOff': 'выкл',
   'mcp.how':
     'Один процесс на сервер и хост: стартует при первом вызове, общий для всех чатов. Проходят только tools. Чат получает серверы при старте агента.',
   'tui.hub.this': 'Хаб: этот хост · {members}',

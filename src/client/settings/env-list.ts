@@ -326,6 +326,25 @@ export const foundRows = (perHost: readonly (readonly [string, readonly FoundMcp
     }),
   )
 
+// The agents' own servers as their switches show them. on: it starts in a chat of one of its hosts at least; relayed: the
+// relay gives each chat on its hosts a server of the name, which takes its place (no switch).
+export const ownRows = (
+  found: ReturnType<typeof foundRows>,
+  offOn: (host: string) => readonly string[] | undefined,
+  relayed: (host: string, name: string) => boolean,
+) =>
+  found.map((r) => ({
+    ...r,
+    on: r.hosts.some((h) => !offOn(h)?.includes(r.name)),
+    relayed: r.hosts.every((h) => relayed(h, r.name)),
+  }))
+// A server's switch on one host, as settings.setHost's patch.
+export const mcpOffPatch = (off: readonly string[] | undefined, name: string, on: boolean) => {
+  const rest = (off ?? []).filter((n) => n !== name)
+  const next = on ? rest : [...rest, name]
+  return { mcpOff: next.length ? next : null }
+}
+
 // A server into its groups, by name (group.put patches), and out of the groups it left; was: its name and groups before
 // (a rename takes the old name out). def null: out of was's groups.
 export async function putMcp(

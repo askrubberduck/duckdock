@@ -163,6 +163,19 @@ export const oc = {
     },
     { error: 'an object' },
   ),
+  // opencode.json(c)'s own servers: a local one has a command, a remote one a url
+  mcpFile: obj({
+    mcp: z
+      .record(
+        z.string(),
+        obj({
+          command: list(s).nullish(),
+          environment: z.record(z.string(), s).nullish(),
+          enabled: z.boolean().nullish(),
+        }),
+      )
+      .nullish(),
+  }),
   // OpenRouter's GET /api/v1/key, for a key in duckdock's env
   openrouter: obj({ data: obj({ limit: n.nullable(), limit_remaining: n.nullable(), usage: n }) }),
 }

@@ -243,6 +243,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
         ...(heavy && { heavy }),
         ...(server && { mcp: server }),
         ...(servers && { servers }),
+        ...(settings.host().mcpOff?.length && { mcpOff: settings.host().mcpOff }),
         // a bot's conversation looks and asks, with the human's services too; what changes a file is a task's work
         ...(readsOnly(o)
           ? { disallowedTools: READ_DENIED_TOOLS, readOnly: true }
