@@ -86,7 +86,8 @@ Merge these into the same file:
 
 ## If something is wrong
 
-- **The model is not in the menu.** Check that the server runs, and refresh the list. A server that takes more than about a
+- **The model is not in the menu.** Check that the server runs. duckdock keeps the list for 10 minutes, so a new model can
+  come later. A server that takes more than about a
   third of a second for an answer can be missing.
 - **"Model unavailable".** opencode did not get the model from the server within 5 seconds.
 - **The answer does not come.** See `ollama ps`. If a part of the model is on the CPU, take a smaller model.
