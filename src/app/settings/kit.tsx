@@ -162,6 +162,9 @@ export const Field = ({
   </label>
 )
 
+// Over's «Same as all hosts» was pressed: the text of the field that it takes away is dropped, never saved as it goes.
+const Dropped = createContext<{ current: boolean } | null>(null)
+
 // One-line field saved on blur or Enter when its trimmed text (raw: as typed, an env value) differs from the saved value.
 // A failed save leaves the text unsaved (marked; blur, Enter or unmount try again); an edit still pending when
 // the screen closes or the page changes is saved on unmount, with a toast if that fails too.
@@ -184,6 +187,7 @@ export function AutoField({
 } & React.InputHTMLAttributes<HTMLInputElement>) {
   const [v, setV] = useState(value)
   const [bad, setBad] = useState(false)
+  const dropped = useContext(Dropped)
   const sent = useRef<string | null>(null) // in flight or saved, so blur and unmount do not send it twice
   useEffect(() => (setV(value), void (sent.current = null)), [value]) // a reset value takes the same text again
   const commit = () => {
@@ -196,7 +200,7 @@ export function AutoField({
   const flush = useRef(() => {})
   flush.current = () => {
     const x = raw ? v : v.trim()
-    if (x !== value && x !== sent.current)
+    if (x !== value && x !== sent.current && !dropped?.current)
       void save(x).then(
         (ok) => ok || notify(`${label || rest['aria-label'] || rest.name}: ${t('settings.failed')}`, 'error'),
       )
@@ -481,15 +485,20 @@ export function Over({
   label?: string
   children: ReactNode
 }) {
+  const dropped = useRef(false)
   return (
     <ScopeControl
       own={own}
       inherited={inherited}
       act={own ? words.inherit : words.own}
       label={label}
-      onAct={own ? onInherit : onOwn}
+      onAct={() => {
+        dropped.current = own
+        if (own) onInherit()
+        else onOwn()
+      }}
     >
-      {children}
+      <Dropped.Provider value={dropped}>{children}</Dropped.Provider>
     </ScopeControl>
   )
 }

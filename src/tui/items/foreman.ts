@@ -13,6 +13,7 @@ import {
   mergeNote,
   mergeWord,
 } from '../../client/factory/foreman-settings.ts'
+import { layerWord } from '../../client/factory/keys.ts'
 import { t } from '../../i18n/index.ts'
 import { MERGES_ALONE, type Result } from '../../protocol.ts'
 import { C } from '../views.tsx'
@@ -23,9 +24,9 @@ import { note, type Item, type Run, type SetPop } from './pop.ts'
 export function foremanItems(
   tab: ForemanTab,
   past: Result<'factory.foreman_past'> | null | undefined,
-  { write, run, setPop }: { write: (patch: object) => Promise<unknown>; run: Run; setPop: SetPop },
+  { copy, write, run, setPop }: { copy: string; write: (patch: object) => Promise<unknown>; run: Run; setPop: SetPop },
 ): Item[] {
-  const right = (word: string, k: Pick<Key<unknown>, 'from'>) => `${word} · ${t(`factorySettings.from.${k.from}`)}`
+  const right = (word: string, k: Pick<Key<unknown>, 'from'>) => `${word} · ${layerWord(k.from, copy)}`
   const still = (left: string, word: string): Item => ({ left, right: word, fg: C.dim, keep: true })
   // A value that is typed. ask: its question; q: what it is now.
   const typed = <T>(

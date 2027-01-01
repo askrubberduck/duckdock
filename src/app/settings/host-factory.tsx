@@ -5,7 +5,7 @@
 // group. A project's own factory keys, merge and the rest of the pools are the repo settings
 // file's alone.
 import { configOf, slotOf } from '../../client/agents/models.ts'
-import { type From, OWN_CLEAR, policyOf } from '../../client/factory/keys.ts'
+import { type From, layerWord, OWN_CLEAR, policyOf } from '../../client/factory/keys.ts'
 import { FAC_ON, type FacOn, putHosts, setOnHosts, useCapacity, useOwnPolicy } from '../../client/factory/reads.ts'
 import { usePageRead } from '../../client/scope.ts'
 import type { Client, HostState } from '../../client/types.ts'
@@ -16,15 +16,17 @@ import { Seg } from '../ui/menu.tsx'
 import { Switch } from '../ui/ui.tsx'
 import { Err, Mark, Row, Sec, useSave } from './kit.tsx'
 
-export const chip = (f: From) => (
-  <span
-    key={f}
-    className={`src ${f}`}
-    title={t(`factorySettings.fromTip.${f}`)}
-  >
-    {t(`factorySettings.from.${f}`)}
-  </span>
-)
+// The layer that set a value, beside its setting's title; none for the built-in default.
+export const chip = (f: From, copy: string) =>
+  f !== 'default' && (
+    <span
+      key={f}
+      className={`src ${f}`}
+      title={t(`factorySettings.fromTip.${f}`)}
+    >
+      {layerWord(f, copy)}
+    </span>
+  )
 // a Seg's choices and the current value, if a file sets one outside them: it shows picked, not blank
 const withCur = (xs: readonly string[], n?: number) =>
   n === undefined || xs.includes(String(n)) ? xs : [...xs, String(n)].toSorted((a, b) => Number(a) - Number(b))

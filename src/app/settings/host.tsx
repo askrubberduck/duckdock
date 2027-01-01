@@ -46,7 +46,6 @@ import { Seg } from '../ui/menu.tsx'
 import { ConfirmDialog, IconButton, Switch, Loading } from '../ui/ui.tsx'
 import { Version } from '../ui/version.tsx'
 import { AutoUpdateRow } from './auto-update.tsx'
-import { chip } from './host-factory.tsx'
 import {
   useLoad,
   useSave,
@@ -148,6 +147,18 @@ export function GitPage({
     && [t('settings.git.signingKey', { format: SIGN_FORMAT[sign.format] ?? sign.format }), sign.key]
       .filter(Boolean)
       .join(' ')
+  const commonPrefix = (!app && v?.app?.branchPrefix) || 'duckdock/'
+  const prefix = (
+    <AutoField
+      label=""
+      aria-label={t('settings.project.branchPrefix')}
+      value={own?.branchPrefix ?? ''}
+      placeholder={commonPrefix}
+      className="mono"
+      name="branchPrefix"
+      save={(x) => s.go(() => set({ branchPrefix: x || null }))}
+    />
+  )
   return (
     <>
       <Sec
@@ -166,18 +177,25 @@ export function GitPage({
         />
         <Loading on={loading} />
         {v && (
-          <>
-            <AutoField
-              label={t('settings.project.branchPrefix')}
-              value={own?.branchPrefix ?? ''}
-              placeholder={(!app && v.app?.branchPrefix) || 'duckdock/'}
-              className="mono"
-              name="branchPrefix"
-              hint={t('settings.git.hint')}
-              save={(x) => s.go(() => set({ branchPrefix: x || null }))}
-            />
-            {chip(v.from?.branchPrefix ?? 'default')}
-          </>
+          <Row
+            id="branchPrefix"
+            title={t('settings.project.branchPrefix')}
+            desc={t(app ? 'settings.git.hint' : 'settings.project.branchPrefixHint')}
+          >
+            {app ? (
+              prefix
+            ) : (
+              <Over
+                own={!!own?.branchPrefix}
+                label={t('settings.project.branchPrefix')}
+                inherited={commonPrefix}
+                onOwn={() => void s.go(() => set({ branchPrefix: commonPrefix }))}
+                onInherit={() => void s.go(() => set({ branchPrefix: null }))}
+              >
+                {prefix}
+              </Over>
+            )}
+          </Row>
         )}
       </Sec>
       {app && v && (
@@ -185,7 +203,6 @@ export function GitPage({
           id="autoArchive"
           title={t('settings.project.autoArchive')}
           desc={t('settings.project.autoArchiveHint')}
-          mark={chip(v.from?.autoArchiveOnMerge ?? 'default')}
         >
           <Switch
             name="autoArchiveOnMerge"
@@ -200,7 +217,6 @@ export function GitPage({
           id="deleteBranch"
           title={t('settings.project.deleteBranch')}
           desc={t('settings.project.deleteBranchHint')}
-          mark={chip(v.from?.deleteBranchOnArchive ?? 'default')}
         >
           <Switch
             name="deleteBranchOnArchive"
@@ -215,7 +231,6 @@ export function GitPage({
           id="pushUpstream"
           title={t('settings.project.pushUpstream')}
           desc={t('settings.project.pushUpstreamHint')}
-          mark={chip(v.from?.pushUpstream ?? 'default')}
         >
           <Switch
             name="pushUpstream"

@@ -178,7 +178,7 @@ export function LocalForm({
   // A row's source chip, then its save's mark if it carries it.
   const src = (k: string, m?: boolean) => (
     <>
-      {chip(from?.[k] ?? 'default')}
+      {chip(from?.[k] ?? 'default', copy)}
       {m && mark}
     </>
   )

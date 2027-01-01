@@ -1,5 +1,6 @@
 // Settings › Factory's one policy, for the app's page and the TUI's popup. Values come from settings.get (SettingsView);
 // nothing here merges the layers again.
+import { t } from '../../i18n/index.ts'
 import {
   type AgentConfig,
   type LineModel,
@@ -11,6 +12,9 @@ import {
 import { taskPatch, tasksUnder } from '../tasks.ts'
 
 export type From = SettingsLayer | 'default'
+// The layer a value comes from, in words. copy: the project copy's name, whose own layer is local.
+export const layerWord = (f: From, copy: string) =>
+  f === 'local' ? t('factorySettings.from.local', { copy }) : t(`factorySettings.from.${f}`)
 
 // A host's own policy values, which win over the app layer's on that host: the line's lists, the
 // matrix rows they fall back to. OWN_CLEAR drops them from the host's layer.
