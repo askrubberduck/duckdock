@@ -434,7 +434,16 @@ export function Settings({
     ),
   ]
   const ql = q.trim().toLowerCase()
-  const found = ql ? all.filter((x) => (x.only ? x.terms : `${x.path} ${x.terms}`).toLowerCase().includes(ql)) : []
+  // A title that starts with the query comes first, then one that holds it, then a match in the terms alone.
+  const rank = (x: (typeof all)[number]) => {
+    const i = x.path.toLowerCase().indexOf(ql)
+    return i < 0 ? 2 : i && 1
+  }
+  const found = ql
+    ? all
+        .filter((x) => (x.only ? x.terms : `${x.path} ${x.terms}`).toLowerCase().includes(ql))
+        .sort((a, b) => rank(a) - rank(b))
+    : []
   const pick = (x: (typeof all)[number]) => (
     setListing(false),
     x.sec && (sec.current = x.sec),
