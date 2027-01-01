@@ -1148,6 +1148,9 @@ export const en = {
   'settings.app.themeSystem': 'System',
   'settings.app.themeLight': 'Light',
   'settings.app.themeDark': 'Dark',
+  'settings.app.browsing': 'Links and browser',
+  'settings.app.reading': 'Chat and files',
+  'settings.app.editing': 'Editor',
   'settings.app.openLinks': 'Links',
   'settings.app.openLinksNote':
     "Chats, logs, logins and dev servers, here and in the TUI. Through the host: a separate browser, its traffic goes through the link's host. A link of this machine opens in your browser.",

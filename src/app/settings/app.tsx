@@ -54,130 +54,145 @@ export function GeneralPage({
           options={PREF_LANGS.map((value) => ({ value, label: langLabel(value) }))}
         />
       </Row>
-      <Row
-        id="links"
-        title={t('settings.app.openLinks')}
-        desc={t('settings.app.openLinksNote')}
+      <Sec
+        id="browsing"
+        title={t('settings.app.browsing')}
       >
-        <Seg
-          name="openLinks"
-          value={l.openLinks}
-          onChange={(openLinks) => setLinks({ openLinks })}
-          options={OPEN_LINKS.map((value) => ({ value, label: linksLabel(value) }))}
-        />
-      </Row>
-      <Row
-        id="gitLinks"
-        title={t('settings.app.openGitLinks')}
-        desc={t('settings.app.openGitLinksNote')}
-      >
-        <Seg
-          name="openGitLinks"
-          value={l.openGitLinks}
-          onChange={(openGitLinks) => setLinks({ openGitLinks })}
-          options={OPEN_LINKS.map((value) => ({ value, label: linksLabel(value) }))}
-        />
-      </Row>
-      <Row
-        id="hostBrowser"
-        title={t('settings.app.hostBrowser')}
-        desc={t('settings.app.hostBrowserNote')}
-      >
-        {l.browsers.length ? (
-          <Select
-            label={t('settings.app.hostBrowser')}
-            name="hostBrowser"
-            value={l.browsers.some((b) => b.id === l.hostBrowser) ? l.hostBrowser! : l.browsers[0]!.id}
-            onChange={(hostBrowser) => setLinks({ hostBrowser })}
-            options={l.browsers.map((b) => ({ value: b.id, label: b.name }))}
+        <Row
+          id="links"
+          title={t('settings.app.openLinks')}
+          desc={t('settings.app.openLinksNote')}
+        >
+          <Seg
+            name="openLinks"
+            value={l.openLinks}
+            onChange={(openLinks) => setLinks({ openLinks })}
+            options={OPEN_LINKS.map((value) => ({ value, label: linksLabel(value) }))}
           />
-        ) : (
-          <small className="muted">{t('settings.app.noHostBrowser')}</small>
-        )}
-      </Row>
-      <Row
-        id="browserProfile"
-        title={t('settings.app.browserProfile')}
-        desc={t('settings.app.browserProfileNote')}
+        </Row>
+        <Row
+          id="gitLinks"
+          title={t('settings.app.openGitLinks')}
+          desc={t('settings.app.openGitLinksNote')}
+        >
+          <Seg
+            name="openGitLinks"
+            value={l.openGitLinks}
+            onChange={(openGitLinks) => setLinks({ openGitLinks })}
+            options={OPEN_LINKS.map((value) => ({ value, label: linksLabel(value) }))}
+          />
+        </Row>
+        <Row
+          id="hostBrowser"
+          title={t('settings.app.hostBrowser')}
+          desc={t('settings.app.hostBrowserNote')}
+        >
+          {l.browsers.length ? (
+            <Select
+              label={t('settings.app.hostBrowser')}
+              name="hostBrowser"
+              value={l.browsers.some((b) => b.id === l.hostBrowser) ? l.hostBrowser! : l.browsers[0]!.id}
+              onChange={(hostBrowser) => setLinks({ hostBrowser })}
+              options={l.browsers.map((b) => ({ value: b.id, label: b.name }))}
+            />
+          ) : (
+            <small className="muted">{t('settings.app.noHostBrowser')}</small>
+          )}
+        </Row>
+        <Row
+          id="browserProfile"
+          title={t('settings.app.browserProfile')}
+          desc={t('settings.app.browserProfileNote')}
+        >
+          <Select
+            label={t('settings.app.browserProfile')}
+            name="browserProfile"
+            value={l.browserProfile}
+            onChange={(browserProfile) => setLinks({ browserProfile })}
+            options={BROWSER_PROFILES.map((value) => ({ value, label: profileLabel(value) }))}
+          />
+        </Row>
+      </Sec>
+      <Sec
+        id="reading"
+        title={t('settings.app.reading')}
       >
-        <Select
-          label={t('settings.app.browserProfile')}
-          name="browserProfile"
-          value={l.browserProfile}
-          onChange={(browserProfile) => setLinks({ browserProfile })}
-          options={BROWSER_PROFILES.map((value) => ({ value, label: profileLabel(value) }))}
-        />
-      </Row>
-      <Row
-        id="chat"
-        title={t('settings.app.showCost')}
-        desc={t('settings.app.showCostHint')}
-      >
-        <Switch
-          name="showCost"
-          aria-label={t('settings.app.showCost')}
-          checked={p.showCost}
-          onChange={(e) => setPrefs({ showCost: e.target.checked })}
-        />
-      </Row>
+        <Row
+          id="chat"
+          title={t('settings.app.showCost')}
+          desc={t('settings.app.showCostHint')}
+        >
+          <Switch
+            name="showCost"
+            aria-label={t('settings.app.showCost')}
+            checked={p.showCost}
+            onChange={(e) => setPrefs({ showCost: e.target.checked })}
+          />
+        </Row>
+        <Row
+          id="lineNumbers"
+          title={t('settings.app.lineNumbers')}
+          desc={t('settings.app.lineNumbersHint')}
+        >
+          <Switch
+            name="lineNumbers"
+            aria-label={t('settings.app.lineNumbers')}
+            checked={p.lineNumbers}
+            onChange={(e) => setPrefs({ lineNumbers: e.target.checked })}
+          />
+        </Row>
+        <Row
+          id="htmlFull"
+          title={t('settings.app.htmlFull')}
+          desc={t('settings.app.htmlFullHint')}
+        >
+          <Switch
+            name="htmlFull"
+            aria-label={t('settings.app.htmlFull')}
+            checked={p.htmlFull}
+            onChange={(e) => setPrefs({ htmlFull: e.target.checked })}
+          />
+        </Row>
+      </Sec>
       {!isRemote && ( // the Mac's editor
-        <Row
-          id="editor"
-          title={t('settings.app.openWith')}
+        <Sec
+          id="editing"
+          title={t('settings.app.editing')}
         >
-          <Select
-            label={t('settings.app.openWith')}
-            name="editor"
-            value={p.editor}
-            onChange={(editor) => setPrefs({ editor })}
-            options={[
-              { value: 'code', label: 'VS Code' },
-              { value: 'zed', label: 'Zed' },
-              { value: 'custom', label: t('settings.app.customCommand') },
-            ]}
-          />
-        </Row>
+          <Row
+            id="editor"
+            title={t('settings.app.openWith')}
+          >
+            <Select
+              label={t('settings.app.openWith')}
+              name="editor"
+              value={p.editor}
+              onChange={(editor) => setPrefs({ editor })}
+              options={[
+                { value: 'code', label: 'VS Code' },
+                { value: 'zed', label: 'Zed' },
+                { value: 'custom', label: t('settings.app.customCommand') },
+              ]}
+            />
+          </Row>
+          {p.editor === 'custom' && (
+            <Row
+              id="editorTemplate"
+              title={t('common.command')}
+              desc={t('settings.app.commandHint')}
+            >
+              <input
+                className="input mono"
+                name="editorTemplate"
+                aria-label={t('common.command')}
+                value={p.editorTemplate}
+                spellCheck={false}
+                onChange={(e) => setPrefs({ editorTemplate: e.target.value })}
+              />
+            </Row>
+          )}
+        </Sec>
       )}
-      {!isRemote && p.editor === 'custom' && (
-        <Row
-          id="editorTemplate"
-          title={t('common.command')}
-          desc={t('settings.app.commandHint')}
-        >
-          <input
-            className="input mono"
-            name="editorTemplate"
-            aria-label={t('common.command')}
-            value={p.editorTemplate}
-            spellCheck={false}
-            onChange={(e) => setPrefs({ editorTemplate: e.target.value })}
-          />
-        </Row>
-      )}
-      <Row
-        id="lineNumbers"
-        title={t('settings.app.lineNumbers')}
-        desc={t('settings.app.lineNumbersHint')}
-      >
-        <Switch
-          name="lineNumbers"
-          aria-label={t('settings.app.lineNumbers')}
-          checked={p.lineNumbers}
-          onChange={(e) => setPrefs({ lineNumbers: e.target.checked })}
-        />
-      </Row>
-      <Row
-        id="htmlFull"
-        title={t('settings.app.htmlFull')}
-        desc={t('settings.app.htmlFullHint')}
-      >
-        <Switch
-          name="htmlFull"
-          aria-label={t('settings.app.htmlFull')}
-          checked={p.htmlFull}
-          onChange={(e) => setPrefs({ htmlFull: e.target.checked })}
-        />
-      </Row>
       <Sec
         id="about"
         title={t('settings.about')}
