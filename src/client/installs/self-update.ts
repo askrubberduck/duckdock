@@ -4,7 +4,7 @@
 import { existsSync } from 'node:fs'
 
 import pkg from '../../../package.json'
-import { SITE } from '../../lib/product.ts'
+import { RELEASES, SITE } from '../../lib/product.ts'
 import { Duration } from '../../lib/time.ts'
 import { newer } from '../../lib/versions.ts'
 import { UA, viaOf } from '../../node/versions.ts'
@@ -23,6 +23,10 @@ export function brewOf(exe = process.execPath, prefixes = ['/opt/homebrew', '/us
   return null
 }
 
+// The dmg of version v, when this binary is inside the macOS app.
+export const dmgOf = (v: string, exe = process.execPath) =>
+  exe.includes('.app/Contents/MacOS/') ? `${RELEASES}/download/duckdock-${v}/duckdock-macos-arm64.dmg` : undefined
+
 // Each source's latest version; undefined: it failed or said nothing readable (a captive portal's page, say).
 async function read(get: typeof fetch, url: string, version: (body: string) => string | undefined) {
   try {
@@ -38,7 +42,9 @@ const fromCask = (body: string) => /^\s*version "([^"]+)"/m.exec(body)?.[1]
 // The latest version when newer than this build's, else null; both sources failed is null too (asked again next time).
 export async function selfUpdate(get: typeof fetch = fetch, have = pkg.version): Promise<SelfUpdate | null> {
   const v = (await read(get, LATEST, fromSite)) ?? (await read(get, CASK, fromCask))
-  return v && newer(v, have) ? { latest: v, brew: brewOf() } : null
+  if (!v || !newer(v, have)) return null
+  const brew = brewOf()
+  return { latest: v, brew, dmg: brew ? undefined : dmgOf(v) }
 }
 
 // Asks now and each SELF_UPDATE_MS, a compiled build only (one from source is a checkout: git pull updates it); found

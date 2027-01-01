@@ -49,12 +49,16 @@ export function updateBox(
     o.k === 'wait'
       ? t('tui.selfUpdate.waiting')
       : o.k === 'hand'
-        ? byHand(latest)
+        ? byHand(o)
         : o.k === 'busy'
           ? `${t('selfUpdate.toastNew')} ${tn('selfUpdate.toastBusy', chats.length)}`
           : t('selfUpdate.toastNew')
+  const dmg = o.k === 'hand' && o.dmg
   const buttons = !now
-    ? [btn(t('chat.copy'), () => copyOut(HAND_CMD)), x]
+    ? [
+        dmg ? btn(t('selfUpdate.download'), () => openLink(dmg), 'pri') : btn(t('chat.copy'), () => copyOut(HAND_CMD)),
+        x,
+      ]
     : o.k === 'wait'
       ? [btn(t('selfUpdate.now'), now), btn(t('selfUpdate.unwait'), unwait, 'dim')]
       : o.k === 'busy'

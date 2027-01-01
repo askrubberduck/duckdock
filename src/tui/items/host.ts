@@ -19,6 +19,7 @@ import { loadRows, systemRows } from '../../client/system.ts'
 import { fmtTime } from '../../client/time.ts'
 import { type Client, type SelfUpdate } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
+import { RELEASES } from '../../lib/product.ts'
 import {
   type AcpId,
   AGENTS,
@@ -67,7 +68,8 @@ export function updateItems({ update }: Ver, { selfUpdate, check }: VerActs): It
     id: 'update',
     left: t('tui.selfUpdate.row', { version: latest }),
     right: '⏎',
-    run: () => (brew ? run(selfUpdate(latest, brew)) : notify(byHand(latest))),
+    run: () =>
+      brew ? run(selfUpdate(latest, brew)) : notify(update.dmg ? `${byHand(update)}: ${RELEASES}` : byHand(update)),
   }
   if (!brew) return [row]
   // The update box's wait (client/installs/update-offer.ts): once no chat works, or called off.

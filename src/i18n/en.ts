@@ -159,6 +159,8 @@ export const en = {
   'selfUpdate.failed': 'The duckdock update failed (exit {code})',
   'selfUpdate.restartServe': 'duckdock {version} is installed: restart duckdock serve to run it',
   'selfUpdate.byHand': 'duckdock {version} is out. Run {cmd} (add --cask on macOS), then restart',
+  'selfUpdate.byDmg': 'duckdock {version} is out. Download the dmg and replace the app',
+  'selfUpdate.download': 'Download',
   'tui.selfUpdate.row': 'update duckdock → {version}',
   'tui.selfUpdate.done': 'duckdock {version} is installed. Run duckdock again.',
   'selfUpdate.running': 'Updating to {version}',
