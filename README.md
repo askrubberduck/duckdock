@@ -119,6 +119,7 @@ shell command. In an unsafe project, permission mode defaults to `ask`. Every ag
 
 - [Architecture](docs/architecture.md) — processes, data and main flows
 - [Hosts](docs/hosts.md) — remote hosts, hub, tools, logins, upgrading and uninstalling
+- [Local models](docs/local-models.md) — opencode chats on Ollama, LM Studio or vLLM
 - [MCP servers](docs/mcp.md) — built-in `duckdock` MCP tools and project MCP relay
 - [Containers (beta)](docs/containers.md) — running chat commands in containers and sandboxes, and the pool of hosts
 - [Factory (Labs)](docs/factory.md) — configuring a project's factory line
