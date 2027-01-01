@@ -336,6 +336,13 @@
   padding-block: var(--sp-1);
   font-family: var(--font-mono);
 }
+/* an item's own font, over the note's and the aside's (layout/shell.css) */
+.mi .mi-label[data-font="mono"] {
+  font-family: var(--font-mono);
+}
+.mi .mi-label[data-font="sans"] {
+  font-family: var(--font-sans);
+}
 /* a note that must show whole */
 .mi-wrap {
   white-space: normal;

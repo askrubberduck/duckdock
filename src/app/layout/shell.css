@@ -313,6 +313,7 @@ html:not(.phone, .tablet) .side.rail {
 .crumb-open {
   min-width: 0;
   font-size: var(--t-sm);
+  line-height: var(--lh-sm); /* room for descenders: .trunc clips */
   display: inline-flex;
   align-items: center;
   height: 100%;
@@ -871,7 +872,7 @@ html.phone .quick-term {
 .menu:has(.mi-aside) {
   min-width: 280px;
 }
-.mi:has(.mi-aside) .mi-label {
+.mi:has(.mi-aside) .mi-label:not([data-font]) {
   font-family: var(--font-sans);
 }
 .chat-tab,
@@ -1087,7 +1088,7 @@ html.phone .quick-term {
   color: var(--fg-muted);
 }
 
-.rail .nav-it.on > .meta,
+.rail .nav-it.on > .meta:not(.ok, .warn, .err, .accent),
 .rail .ws.on .ws-open .muted {
   color: var(--fg-hover);
 }

@@ -529,7 +529,8 @@ html:is(.phone, .tablet) .run-details {
 }
 .status-pane .ctx-row.xs {
   grid-template-columns: minmax(0, 1fr) fit-content(55%);
-  text-align: left; /* the row is a button, and a button centres its text */
+  padding-inline: 0; /* the row is a button: the browser pads it and centres its text */
+  text-align: left;
 }
 .status-pane .section-label {
   color: var(--fg);

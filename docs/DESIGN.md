@@ -662,8 +662,8 @@ menu row, 0.4 for a switch, checkbox and segment, and 0.5 for a pick-list row.
 turns `--err` on hover.
 
 **Field** (`.input`, `.textarea`, `.dd-sel-btn`, `.combo`): `--h-md`, `--bg`, 1px `--border-strong`, `--r-0`, 400
-`--t-sm`. Hover: `--fg-muted` edge. Focus: `--fg` edge. Invalid: `--err` edge. Placeholder `--fg-faint`. Only a select
-and a combo have `--shadow-cap`. A select (`Select`, `.dd-sel-btn`) draws `--chev-svg` at its right. It opens a menu, or
+`--t-sm`. Hover: `--fg-muted` edge. Focus: `--fg` edge. Invalid: `--err` edge. Placeholder `--fg-faint`, cut with «…».
+Only a select and a combo have `--shadow-cap`. A select (`Select`, `.dd-sel-btn`) draws `--chev-svg` at its right. It opens a menu, or
 a pick list from 8 options. A textarea is 56–180px high. `.combo` adds a unit or a 26px side button on `--surface-1`.
 
 **Switch** (`.switch`): 36×20, `--surface-2` track, a 14px `--bg` cap. On: the track is `--fg`, the cap slides 16px,
@@ -682,8 +682,8 @@ over a dotted line.
 
 **Menu and popover** (`.pop`, `.menu`, `.mi`): `--bg`, `--r-float`, `--shadow-pop`, 210–360px. Items are `--h-md`
 with padding 0 `--sp-3`. Hover or keyboard target: `--hover`. `.on`: `--selected`, 600. `.danger`: `--err`. `.off`:
-opacity 0.45. `.mi-note` adds a muted second line, whole with `.mi-wrap` inside. `.mi-foot` is
-a muted line under the items, `.mi-head` a bold title and a muted text over them. An item with `toggle` has the
+opacity 0.45. A label with a note is mono, one with an aside is sans; an item's `font` overrides both. `.mi-note`
+adds a muted second line, whole with `.mi-wrap` inside. `.mi-foot` is a muted line under the items, `.mi-head` a bold title and a muted text over them. An item with `toggle` has the
 switch at its end and leaves the menu open. `.mi-sep` is a 1px `--border` rule. A submenu opens only after the
 pointer moves.
 

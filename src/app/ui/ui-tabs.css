@@ -43,7 +43,7 @@
   margin-bottom: -1px;
   background: transparent;
   color: var(--fg-muted);
-  font: 400 var(--t-sm) / 1 var(--font-sans);
+  font: 400 var(--t-sm) / var(--lh-sm) var(--font-sans); /* room for descenders: .trunc clips */
   cursor: pointer;
   text-decoration: none;
   white-space: nowrap;
