@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { brewOf, selfUpdate } from './self-update.ts'
+import { brewOf, dmgOf, selfUpdate } from './self-update.ts'
 
 const cask = (v: string) => `cask "duckdock" do\n  version "${v}"\n  sha256 "x"\nend\n`
 
@@ -44,4 +44,11 @@ test('brew installed it: a Cellar binary is the formula, a Caskroom on macOS the
   expect(brewOf(plain, [d])).toBeNull()
   mkdirSync(join(d, 'Caskroom/duckdock'), { recursive: true })
   expect(brewOf(plain, [d])).toBe(process.platform === 'darwin' ? 'cask' : null)
+})
+
+test('the dmg is for the app alone: a bare CLI has none', () => {
+  expect(dmgOf('0.19.0', '/Applications/duckdock.app/Contents/MacOS/duckdock')).toBe(
+    'https://github.com/askrubberduck/homebrew-tap/releases/download/duckdock-0.19.0/duckdock-macos-arm64.dmg',
+  )
+  expect(dmgOf('0.19.0', '/usr/local/bin/duckdock')).toBeUndefined()
 })

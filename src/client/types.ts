@@ -134,7 +134,8 @@ export type ClientUpdate =
   | { type: 'ptyExit'; pty: number } // ws.ts only: serve's PTY pty ended (its login's asks are moot)
 
 // A newer duckdock (installs/self-update.ts); brew: how this one was installed, null when not by brew (no install button).
-export type SelfUpdate = { latest: string; brew: 'cask' | 'formula' | null }
+// dmg: the new version's, when this is the macOS app and not by brew.
+export type SelfUpdate = { latest: string; brew: 'cask' | 'formula' | null; dmg?: string }
 
 export type TerminalOpts = {
   host: string

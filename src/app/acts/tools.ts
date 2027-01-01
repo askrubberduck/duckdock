@@ -21,6 +21,7 @@ import { t } from '../../i18n/index.ts'
 import type { Updatable } from '../../install-cmd.ts'
 import { type AcpId, isAcpId, type Session, type ToolStatus } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
+import { links } from '../chat/markdown.tsx'
 import type { OpenSettings, SetDialog, SetScreen } from '../overlay.ts'
 import { hostBrowsing } from '../shared-prefs.ts'
 import { isRemote, tauri } from '../tauri.ts'
@@ -177,7 +178,9 @@ export function toolActs(deps: ToolDeps) {
         const text = t('sbar.updateTip', { version: u.latest })
         if (u.brew && !isRemote)
           notify(text, 'info', { act: { label: t('selfUpdate.install'), run: () => selfUpdate(u.latest, u.brew!) } })
-        else notify(byHand(u.latest))
+        else if (u.dmg && !isRemote)
+          notify(byHand(u), 'info', { act: { label: t('selfUpdate.download'), run: () => links.app(u.dmg!) } })
+        else notify(byHand({ latest: u.latest }))
       }),
     )
   }

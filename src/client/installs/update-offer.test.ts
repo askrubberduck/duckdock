@@ -50,6 +50,8 @@ test("the offer: none, by hand (no brew, a paired device), the wait, chats at wo
   expect(offerOf(null, false, quiet)).toBeNull()
   expect(offerOf({ ...u, brew: null }, false, quiet)?.k).toBe('hand')
   expect(offerOf(u, true, quiet)?.k).toBe('hand')
+  expect(offerOf({ ...u, brew: null, dmg: 'x' }, false, quiet)).toMatchObject({ dmg: 'x' })
+  expect(offerOf({ ...u, brew: null, dmg: 'x' }, true, quiet)).toMatchObject({ dmg: undefined }) // another machine's app
   expect(offerOf(u, false, quiet)?.k).toBe('now')
   expect(offerOf(u, false, working)).toMatchObject({ k: 'busy', brew: 'cask', chats: [{ host: 'h' }] })
   wait('1.0.0')

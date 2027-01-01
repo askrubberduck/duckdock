@@ -27,19 +27,21 @@ export function due(hosts: HostState[] = state.hosts) {
 // What the offer shows for a newer duckdock: none (no update, or this version hidden); 'hand' (not by brew, or a paired
 // device: what to do, by hand); else 'wait' (waiting for quiet), 'busy' (chats at work: offer the wait) or 'now'.
 type Offer = { latest: string; chats: ReturnType<typeof busyChats> } & (
-  | { k: 'hand' }
+  | { k: 'hand'; dmg?: string }
   | { k: 'now' | 'busy' | 'wait'; brew: 'cask' | 'formula' }
 )
 export function offerOf(u: SelfUpdate | null | undefined, remote: boolean, hosts = state.hosts): Offer | null {
   if (!u || offer.hidden === u.latest) return null
   const { latest, brew } = u,
     chats = busyChats(hosts)
-  if (!brew || remote) return { k: 'hand', latest, chats }
+  if (!brew || remote) return { k: 'hand', latest, chats, dmg: remote ? undefined : u.dmg }
   return { k: offer.waiting === latest ? 'wait' : chats.length ? 'busy' : 'now', latest, brew, chats }
 }
 
-// The update by hand (not by brew, a paired device): the command the toast's Copy takes, and its line.
+// The update by hand (not by brew, a paired device): the command the toast's Copy takes, and its line. With a dmg the
+// toast has Download instead.
 export const HAND_CMD = 'brew update && brew upgrade duckdock'
-export const byHand = (version: string) => t('selfUpdate.byHand', { version, cmd: HAND_CMD })
+export const byHand = ({ latest: version, dmg }: Pick<SelfUpdate, 'latest' | 'dmg'>) =>
+  dmg ? t('selfUpdate.byDmg', { version }) : t('selfUpdate.byHand', { version, cmd: HAND_CMD })
 // The version's notes on the site's changelog, by its anchor.
 export const notesUrl = (version: string) => `${SITE}/changelog#v${version.split('+')[0]}`

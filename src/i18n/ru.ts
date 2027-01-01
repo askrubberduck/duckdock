@@ -159,6 +159,8 @@ export const ru: Record<keyof typeof en, string> = {
   'selfUpdate.failed': 'Обновление duckdock не удалось (код {code})',
   'selfUpdate.restartServe': 'duckdock {version} установлена: перезапустите duckdock serve',
   'selfUpdate.byHand': 'Вышла duckdock {version}. Выполните {cmd} (на macOS с --cask) и перезапустите',
+  'selfUpdate.byDmg': 'Вышла duckdock {version}. Скачайте dmg и замените приложение',
+  'selfUpdate.download': 'Скачать',
   'tui.selfUpdate.row': 'обновить duckdock → {version}',
   'tui.selfUpdate.done': 'duckdock {version} установлена. Запустите duckdock снова.',
   'selfUpdate.running': 'Обновление до {version}',

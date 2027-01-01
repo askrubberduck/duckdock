@@ -10,7 +10,7 @@ import { dismiss, hold, noticeActs } from '../../client/notices.ts'
 import { useDomainValue } from '../../client/scope.ts'
 import type { SelfUpdate } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
-import { Link } from '../chat/markdown.tsx'
+import { Link, links } from '../chat/markdown.tsx'
 import { shown as shownNotices } from '../notices.ts'
 import { copy, isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
@@ -27,6 +27,7 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
   const o = offerOf(update, isRemote)
   if (!o) return null
   const { latest, chats } = o
+  const dmg = o.k === 'hand' && o.dmg
   const now = o.k === 'hand' ? null : () => selfUpdate(latest, o.brew)
   return (
     <Toast
@@ -55,7 +56,7 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
               isRemote ? (
                 t('selfUpdate.toastRemote')
               ) : (
-                byHand(latest)
+                byHand(o)
               )
             ) : o.k === 'busy' ? (
               <>
@@ -76,9 +77,9 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
           <div className="hrow gap-2">
             <button
               className="btn"
-              onClick={() => void copy(HAND_CMD)}
+              onClick={() => (dmg ? links.app(dmg) : void copy(HAND_CMD))}
             >
-              {t('chat.copy')}
+              {t(dmg ? 'selfUpdate.download' : 'chat.copy')}
             </button>
           </div>
         )}
