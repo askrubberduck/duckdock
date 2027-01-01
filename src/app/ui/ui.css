@@ -463,6 +463,11 @@ kbd {
 .combo input::placeholder {
   color: var(--fg-faint);
 }
+/* on the field: browsers ignore it on ::placeholder, and cut a focused field's without «…» */
+.input:placeholder-shown,
+.combo input:placeholder-shown {
+  text-overflow: ellipsis;
+}
 .combo-btn {
   display: inline-flex;
   align-items: center;

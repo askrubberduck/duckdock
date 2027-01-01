@@ -313,6 +313,7 @@ html:not(.phone, .tablet) .side.rail {
 .crumb-open {
   min-width: 0;
   font-size: var(--t-sm);
+  line-height: var(--lh-sm); /* room for descenders: .trunc clips */
   display: inline-flex;
   align-items: center;
   height: 100%;
@@ -867,12 +868,9 @@ html.phone .quick-term {
 .pane-host {
   display: contents;
 }
-/* the history's rows (chat/history.tsx): a title in the UI font; its kind, agent and age at the end */
+/* the history's rows (chat/history.tsx): a title; its kind, agent and age at the end */
 .menu:has(.mi-aside) {
   min-width: 280px;
-}
-.mi:has(.mi-aside) .mi-label {
-  font-family: var(--font-sans);
 }
 .chat-tab,
 .chat-tab > button {
@@ -1087,7 +1085,7 @@ html.phone .quick-term {
   color: var(--fg-muted);
 }
 
-.rail .nav-it.on > .meta,
+.rail .nav-it.on > .meta:not(.ok, .warn, .err, .accent),
 .rail .ws.on .ws-open .muted {
   color: var(--fg-hover);
 }

@@ -682,7 +682,7 @@ over a dotted line.
 
 **Menu and popover** (`.pop`, `.menu`, `.mi`): `--bg`, `--r-float`, `--shadow-pop`, 210–360px. Items are `--h-md`
 with padding 0 `--sp-3`. Hover or keyboard target: `--hover`. `.on`: `--selected`, 600. `.danger`: `--err`. `.off`:
-opacity 0.45. `.mi-note` adds a muted second line, whole with `.mi-wrap` inside. `.mi-foot` is
+opacity 0.45. A label is sans, a host's name is mono (`mono`). `.mi-note` adds a muted second line, whole with `.mi-wrap` inside. `.mi-foot` is
 a muted line under the items, `.mi-head` a bold title and a muted text over them. An item with `toggle` has the
 switch at its end and leaves the menu open. `.mi-sep` is a 1px `--border` rule. A submenu opens only after the
 pointer moves.

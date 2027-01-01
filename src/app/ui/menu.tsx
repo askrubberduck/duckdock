@@ -21,12 +21,13 @@ import { Icon, type IconName } from './icons.tsx'
 import { Empty, InBody, Switch } from './ui.tsx'
 
 // checked set: a radio item. toggle set: a switch at the row's end, which leaves the menu open. null in a list: separator. sub: a submenu (→ / hover opens it). glyph: before the label;
-// note: a second line under it; aside: muted text at the row's end, on its line; end: a control at the row's end (its clicks
+// mono: the label is a machine's name (a host); note: a second line under it; aside: muted text at the row's end, on its line; end: a control at the row's end (its clicks
 // stay its own; a button's closes the menu after its act). bare: the glyph alone shows,
 // the label is its name (a colour swatch). alt: what a ⌘-click (ctrl elsewhere) does in place of act. keep: its pick leaves
 // the menu open (an act that shows its progress in it).
 interface MenuItem {
   label: string
+  mono?: boolean
   bare?: boolean
   hint?: string
   title?: string
@@ -354,7 +355,7 @@ export function Menu({
             {radio && <span className="mi-check">{it.checked && <Icon name="check" />}</span>}
             {it.glyph}
             {!it.bare && (
-              <span className="mi-label">
+              <span className={`mi-label${it.mono ? ' mono' : ''}`}>
                 {it.label}
                 {it.hint && <span className="muted"> {it.hint}</span>}
                 {it.note && <span className="mi-note">{it.note}</span>}

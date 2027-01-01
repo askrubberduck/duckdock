@@ -65,6 +65,7 @@ function boxItems(
       : []),
     ...hosts.map((x) => ({
       label: x.host,
+      mono: true,
       glyph: <Icon name="server" />,
       ...(x.host === source && !form && { aside: t('box.m.this') }),
       note: x.note && <span className="mi-wrap">{x.note}</span>,

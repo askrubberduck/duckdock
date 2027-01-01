@@ -324,7 +324,7 @@
   display: inline-flex;
   color: var(--fg);
 }
-/* a second line under the label (the host switcher's state words); such a row's label is a host, in mono */
+/* a second line under the label (the host switcher's state words) */
 .mi-note {
   display: block;
   overflow: hidden;
@@ -334,7 +334,6 @@
 }
 .mi-label:has(.mi-note) {
   padding-block: var(--sp-1);
-  font-family: var(--font-mono);
 }
 /* a note that must show whole */
 .mi-wrap {
