@@ -39,6 +39,7 @@ import {
   shelved,
 } from '../../protocol.ts'
 import { unfence } from '../../protocol/handoff.ts'
+import type { BoardMethods } from '../../protocol/rpc/board.ts'
 import { RELAY_TAGS } from '../../schema/params/params.ts'
 import { sessionTicket } from '../../trackers/shared.ts'
 import { boardYou, createBoardStore } from '../board-store.ts'
@@ -62,6 +63,22 @@ const toolPost = (method: string, p: object) =>
       .filter(([k]) => k !== 'token')
       .map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`),
   ].join('\n')
+
+// Characters of the posts in one read. An agent's client puts a longer tool result in a file: Claude Code takes 25k
+// tokens, and a token holds two or three Cyrillic characters. It is over MAX_MESSAGE, so each post fits.
+const READ_CHARS = 32 << 10
+const POST_HEAD = 200 // a post's line of id, ts and author, about
+// The posts one read gives: BOARD_PAGE and READ_CHARS at most, from the newest back or from the oldest on; always one.
+function fitting(ps: Post[], newest: boolean): Post[] {
+  const out: Post[] = []
+  let size = 0
+  for (const p of newest ? ps.toReversed() : ps) {
+    size += p.text.length + POST_HEAD + (p.options ? JSON.stringify(p.options).length : 0)
+    if (out.length && (size > READ_CHARS || out.length === BOARD_PAGE)) break
+    out.push(p)
+  }
+  return newest ? out.toReversed() : out
+}
 
 // What a woken agent gets: one post, fenced as session.start's task is, the human's said to be the human's.
 const framed = (p: Post, unread: number) => {
@@ -609,17 +626,21 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     boardReplies: store.replies,
     // The human sent to the chat itself: its chain starts again.
     boardHuman: (id: SessionId) => store.setChain(id, 0),
-    boardRead(p: Params<'board.read'>): { posts: Post[]; chats: BoardChat[]; channels: Channel[] } {
+    boardRead(p: Params<'board.read'>): BoardMethods['board.read'] {
       const me = must(reader(p.token)),
         own = judgeTicket(me) // a judge's: its ticket's posts alone, whatever it asks
       const ticket = own ?? p.ticket?.toUpperCase()
-      const ps = store.since(me.workspace.projectId, p.since ?? store.seen(me.id), {
+      const after = p.since ?? store.seen(me.id)
+      const newest = p.since === undefined && !after // its first read: the feed's end, not its months of history
+      const found = store.since(me.workspace.projectId, after, {
         ...(ticket !== undefined && { ticket }),
         ...(p.mentions && { mention: me.id }),
         notBy: me.id,
         reader: me.id,
-        limit: BOARD_PAGE,
+        newest,
+        limit: BOARD_PAGE + 1,
       })
+      const ps = fitting(found, newest)
       const last = ps.at(-1) // a filtered read (the caller's filter), or one from a ts, leaves the cursor
       if (last && !p.ticket && !p.mentions && p.since === undefined) store.setSeen(me.id, last.ts)
       const chats = chatsOf(me.workspace.projectId)
@@ -637,6 +658,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
         posts: ps,
         chats: [...chats, ...store.remoteChats(me.workspace.projectId)],
         channels: store.channelsOf(me.id),
+        ...(ps.length < found.length && { more: newest ? ('older' as const) : ('newer' as const) }),
       }
     },
     // A chat's private channel: made with the chats (and the human) it calls in, who get its opening post (a tag each,
