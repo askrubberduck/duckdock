@@ -289,12 +289,20 @@ export function createBoardStore(raw: Database) {
         .all(project, before, limit)
         .map(postOf)
     },
-    // An agent's read: oldest first after a ts, hidden ones left out; ticket, mention: only posts tagging it.
+    // An agent's read: oldest first after a ts, hidden ones left out; ticket, mention: only posts tagging it; newest: the
+    // limit keeps the newest ones, not the oldest.
     since(
       project: ProjectId,
       after: number,
       // reader: a chat's read, the channels it is in alone (none: the human's, or a redrive's, every channel)
-      f: { ticket?: string; mention?: SessionId; notBy?: SessionId; reader?: SessionId; limit: number },
+      f: {
+        ticket?: string
+        mention?: SessionId
+        notBy?: SessionId
+        reader?: SessionId
+        newest?: boolean
+        limit: number
+      },
     ): Post[] {
       const tag = f.ticket !== undefined ? ['ticket', f.ticket] : f.mention ? ['chat', f.mention] : null
       const sql = `
@@ -302,13 +310,13 @@ export function createBoardStore(raw: Database) {
         WHERE p.project = ? AND p.ts > ? AND p.hidden = 0 AND p.by_chat != ? AND p.note NOT IN (${sqlIn(CHAT_NOTES)})
         ${tag ? 'AND EXISTS (SELECT 1 FROM post_tags t WHERE t.post = p.id AND t.kind = ? AND t.ref = ?)' : ''}
         ${f.reader ? `AND (p.channel = '' OR p.channel IN (${MEMBER_OF}))` : ''}
-        ORDER BY p.ts
+        ORDER BY p.ts ${f.newest ? 'DESC' : ''}
         LIMIT ?
       `
-      return raw
+      const rows = raw
         .query<PostRow, (string | number)[]>(sql)
         .all(project, after, f.notBy ?? '\u0000', ...(tag ?? []), ...(f.reader ? [f.reader] : []), f.limit)
-        .map(postOf)
+      return (f.newest ? rows.toReversed() : rows).map(postOf)
     },
     channel: (id: string) =>
       ((r) => (r ? channelOf(r) : null))(

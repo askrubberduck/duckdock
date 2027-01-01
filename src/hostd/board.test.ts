@@ -17,6 +17,7 @@ import {
   type SessionEvent,
   type Workspace,
 } from '../protocol.ts'
+import type { BoardMethods } from '../protocol/rpc/board.ts'
 import { cleanup, client, repo, servers, start, temp, until, waitStatus } from './hostd-harness.ts'
 
 afterEach(cleanup)
@@ -72,7 +73,7 @@ async function rig(perm: { a?: string; b?: string } = {}) {
 }
 
 test("a post is stored with its tags; board.read gives others' posts since the cursor, then none", async () => {
-  const { c, a, b, x, post } = await rig()
+  const { c, p, a, b, x, post, chat } = await rig()
   // a mail address (a@<id>) and an unknown id are no tags
   const mail = await post(a.token, `mail a@${b.id}, ask @unknown`)
   expect(mail.tags).toEqual([])
@@ -92,6 +93,19 @@ test("a post is stored with its tags; board.read gives others' posts since the c
   expect((await c.call<{ posts: Post[] }>('board.read', { token: b.token, since: 0, ticket: 'DD-8' })).posts).toEqual(
     [],
   )
+  // pages by size: the first read takes the newest posts, the next ones the rest in order, none skipped
+  const long = async (n: number) => (await post(a.token, `${n} ${'x'.repeat(15_000)}`)).id
+  const read = async (token: string, since?: number) => {
+    const r = await c.call<BoardMethods['board.read']>('board.read', { token, ...(since !== undefined && { since }) })
+    return { ids: r.posts.map((p) => p.id), more: r.more }
+  }
+  const ids = [await long(1), await long(2), await long(3)]
+  expect(await read(b.token)).toEqual({ ids: ids.slice(0, 2), more: 'newer' })
+  expect(await read(b.token)).toEqual({ ids: ids.slice(2), more: undefined })
+  const fresh = await chat(p, 'bypass', 'late-smew')
+  expect(await read(fresh.token)).toEqual({ ids: ids.slice(1), more: 'older' })
+  expect(await read(fresh.token)).toEqual({ ids: [], more: undefined })
+  expect((await read(fresh.token, 0)).ids.slice(0, 2)).toEqual([mail.id, r.id])
   // a reply is about its post's tickets too, beside a longer key that it names
   expect((await post(b.token, 'and #DD-78', r.id)).tags).toEqual([
     { kind: 'ticket', ref: 'DD-78' },

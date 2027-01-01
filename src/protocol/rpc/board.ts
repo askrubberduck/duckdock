@@ -8,7 +8,8 @@ export interface BoardMethods {
   'board.relay': {}
   // The project board. post: an agent's (its token), say: the human's (a project; never an agent's method, so no agent
   // posts as the human); parent a post of the same project; refused past MAX_MESSAGE. read: the caller's project's posts by others since its cursor (or since), and its live chats; a line's reviewer reads only between its calls, only its ticket's posts; at most
-  // BOARD_PAGE, hidden ones left out; moves the cursor. list: the human's page, newest first, hidden ones too, before a
+  // BOARD_PAGE and a size an agent's client takes whole (more: which posts it left out), hidden ones left out; moves the
+  // cursor. A chat's first read takes the newest posts, a later one the oldest unread. list: the human's page, newest first, hidden ones too, before a
   // ts. hide, mute: the human's; a hidden post, or one by a muted chat, wakes nobody.
   'board.post': Post
   'board.say': Post
@@ -19,7 +20,7 @@ export interface BoardMethods {
   'channel.list': Channel[]
   'channel.join': Channel
   'channel.close': Channel
-  'board.read': { posts: Post[]; chats: BoardChat[]; channels: Channel[] }
+  'board.read': { posts: Post[]; chats: BoardChat[]; channels: Channel[]; more?: 'older' | 'newer' }
   'board.list': Post[]
   'board.remote': BoardChat[] // the origin's chats on other hosts, for @ completion
   'board.hide': {}
