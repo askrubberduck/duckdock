@@ -1026,6 +1026,9 @@ The factory is one page (`app/factory/factory.tsx`) and the TUI's `/factory`. Bo
 - Git, Subchats, Permissions and Screen: a row for each host with its name, its status and what it has of its own. The row
   names up to two settings, then "and 2 more". With none it says "same as all hosts" in muted,
   on Screen "default". An offline host keeps its last known line, or says "no data".
+- Permissions: a line that says who answers a request, then the all-hosts part. It starts with each agent's mode of a new
+  chat, the same setting as on Agents. A note under the modes says what `bypass` turns off, and that `auto` has no
+  reviewer. An open host has the same modes of its agents that are on.
 - General: the language, then the sections Links and browser, Chat and files, Editor and About. A paired device has no Editor.
 - Agents: a tab for each agent, then its hosts. Each agent over ACP has a tab after the
   built-in ones, with no logo. The last tab, "Add" with a beta tag, opens the catalog: the provider picker's dialog (`.prov-modal`).

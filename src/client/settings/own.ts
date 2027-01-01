@@ -1,6 +1,15 @@
 // What a host has of its own on a settings page with host rows (Git, Subchats, Permissions, Screen), named in its row.
 import { t } from '../../i18n/index.ts'
-import { FORGE_TOKENS, FORGES, screenSettings, TOKEN_FORGES, type SettingsView } from '../../protocol.ts'
+import {
+  agentOn,
+  AGENTS,
+  FORGE_TOKENS,
+  FORGES,
+  screenSettings,
+  TOKEN_FORGES,
+  type SettingsView,
+} from '../../protocol.ts'
+import { AGENT_NAME } from '../look.ts'
 import { SPAWN_KEYS } from '../spawn.ts'
 import { hostRulesOf, permOwn } from './rules-edit.ts'
 
@@ -23,7 +32,12 @@ const NAMES: Record<OwnPage, (v: View) => string[]> = {
     ),
     ...(Object.keys(h.tasks ?? {}).length ? [t('settings.own.tasks')] : []),
   ],
-  permissions: (v) => permOwn(hostRulesOf(v)).map((x) => x.name),
+  permissions: (v) => [
+    ...AGENTS.filter((a) => agentOn(v.host, a) && v.host.agents?.[a]?.defaultPermission !== undefined).map((a) =>
+      t('settings.own.mode', { agent: AGENT_NAME[a] }),
+    ),
+    ...permOwn(hostRulesOf(v)).map((x) => x.name),
+  ],
   screen: ({ host: h }) => {
     const own = screenSettings(h.screen),
       base = screenSettings(undefined)

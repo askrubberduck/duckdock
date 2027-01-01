@@ -1,11 +1,14 @@
 /** @jsxImportSource react */
-// Settings › Permissions: how the hosts answer their agents' approval requests. All hosts' form holds the
-// common rules, reviewer and review rounds (dock.json). A host's row holds its rules over them (the host layer, edited
+// Settings › Permissions: how the hosts answer their agents' approval requests. All hosts' form holds each agent's mode of
+// a new chat, the common rules, reviewer and review rounds (dock.json). A host's row holds its rules over them (the host layer, edited
 // in place), its repos' rules (their files', read only), a command to test them on, and the
 // reviewer that answers auto chats' asks next.
 import { useState, type ReactNode } from 'react'
 
+import { isAgent, traitsOf } from '../../agents.ts'
+import { agentsOf } from '../../client/agents/acp.ts'
 import { configLabel, typesafeOf } from '../../client/agents/models.ts'
+import { agentName } from '../../client/look.ts'
 import {
   DECISIONS,
   draftOf,
@@ -14,6 +17,7 @@ import {
   readHostRules,
   ruleOf,
   savable,
+  rootBlocked,
   rulePatch,
   reviewerPatch,
   roundsPatch,
@@ -28,7 +32,13 @@ import type { Client, HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { ruleText } from '../../lib/rules.ts'
 import {
+  type AgentId,
+  agentOn,
+  AGENTS,
+  defaultPermissionOf,
   type DockSettings,
+  type HostSettings,
+  type PermissionMode,
   REVIEW_AGENT_ROUNDS,
   REVIEW_MS,
   REVIEW_STOP,
@@ -38,28 +48,102 @@ import {
   termAgents,
 } from '../../protocol.ts'
 import type { PermissionRule } from '../../schema/settings.ts'
+import { permissions } from '../agents/body.tsx'
 import { gateMenu } from '../agents/models.tsx'
 import { isRemote } from '../tauri.ts'
+import { AgentGlyph } from '../ui/icons.tsx'
 import { Seg } from '../ui/menu.tsx'
 import { Loading } from '../ui/ui.tsx'
 import { useHostSettings } from './host.tsx'
 import { AutoField, Err, Leave, Mark, Over, Row, Sec, useLoad, useSave } from './kit.tsx'
 
-// The flow over the hosts: what a request passes through, each step a section of a host's row.
-export function PermFlow() {
+// The mode that a new chat of each agent starts in, the same setting as Settings › Agents', and under the rows what the
+// picked modes leave working. reviewer: a model answers auto chats' asks here.
+function ModesSec({
+  app,
+  agents,
+  dock,
+  hs,
+  reviewer,
+  write,
+}: {
+  app: boolean
+  agents: readonly AgentId[]
+  dock?: DockSettings
+  hs?: HostSettings // the host's own, over dock's; none: all hosts' form
+  reviewer: boolean
+  write: (patch: unknown) => Promise<unknown>
+}) {
+  const s = useSave()
+  const modes = agents.map((a) => [a, defaultPermissionOf(dock, hs, a, false)] as const)
+  const set = (a: AgentId, defaultPermission: PermissionMode | null) =>
+    void s.go(() => write({ agents: { [a]: { defaultPermission } } }))
+  const unseen = modes.filter(([a, m]) => m === 'bypass' && !traitsOf(a).deniesAll).map(([a]) => agentName(a))
   return (
-    <div className="flow">
-      {(['agent', 'rules', 'reviewer', 'you'] as const).map((k, i) => (
-        <div
-          key={k}
-          className="fstep"
-        >
-          <span className="meta">{String(i + 1).padStart(2, '0')}</span>
-          <b>{t(`perm.flow.${k}`)}</b>
-          <span className="xs muted">{t(`perm.flow.${k}Note`)}</span>
-        </div>
-      ))}
-    </div>
+    <Sec
+      id="modes"
+      title={t('perm.modes')}
+      note={t('perm.modesNote')}
+      head={
+        <>
+          <span className="grow" />
+          <Mark s={s} />
+        </>
+      }
+    >
+      <Err e={s.err} />
+      {modes.map(([a, mode]) => {
+        const label = `${t('perm.modes')}: ${agentName(a)}`
+        const seg = (
+          <Seg
+            name={`mode-${a}`}
+            label={label}
+            value={mode}
+            // all hosts' bypass is the default, so it is none of its own
+            onChange={(p) => set(a, app && p === 'bypass' ? null : p)}
+            options={permissions()}
+          />
+        )
+        return (
+          <Row
+            key={a}
+            id={`mode-${a}`}
+            title={
+              <span className="hstack gap-2">
+                {isAgent(a) && <AgentGlyph agent={a} />}
+                {agentName(a)}
+              </span>
+            }
+          >
+            {/* an agent over ACP has no value for all hosts */}
+            {app || !isAgent(a) ? (
+              seg
+            ) : (
+              <Over
+                own={hs?.agents?.[a]?.defaultPermission !== undefined}
+                inherited={t(`perm.${defaultPermissionOf(dock, undefined, a, false)}`)}
+                label={label}
+                onOwn={() => set(a, mode)}
+                onInherit={() => set(a, null)}
+              >
+                {seg}
+              </Over>
+            )}
+          </Row>
+        )
+      })}
+      {modes.some(([, m]) => m === 'bypass') && (
+        <p className="muted">
+          <b className="warn">{t('perm.bypass')}</b> {t('perm.bypassLeaves')}
+          {unseen.length > 0 && ` ${t('perm.bypassUnseen', { agents: unseen.join(', ') })}`}
+        </p>
+      )}
+      {!reviewer && modes.some(([, m]) => m === 'auto') && (
+        <p className="muted">
+          <b>{t('perm.auto')}</b> {t(app ? 'perm.autoNoCommon' : 'perm.autoNoReviewer')}
+        </p>
+      )}
+    </Sec>
   )
 }
 
@@ -211,6 +295,19 @@ export function PermissionsPage({
         on={!!edit && edit.d !== edit.was}
         discard={() => setEdit(null)}
       />
+      {!app && hs && h.root && rootBlocked(hs, v?.app?.env).length > 0 && (
+        <div className="banner warn">{t('host.root.banner')}</div>
+      )}
+      {hs && (!app || dock) && (
+        <ModesSec
+          app={!!app}
+          agents={app ? AGENTS : agentsOf(h.name).filter((a) => agentOn(hs, a))}
+          dock={app ? dock : v?.app}
+          hs={app ? undefined : hs}
+          reviewer={!!(own?.review?.model ?? inh.review)}
+          write={write}
+        />
+      )}
       <Sec
         id="rules"
         title={t('perm.rules')}

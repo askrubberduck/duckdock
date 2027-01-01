@@ -52,7 +52,7 @@ import { ConnectionPage, GitPage, HostWarning, hostTabOf, OverviewTab, useOwnSum
 import { HubPage } from './hub.tsx'
 import { Ctx, HostRows, Sec } from './kit.tsx'
 import { KitsPage } from './kits.tsx'
-import { PermFlow, PermissionsPage } from './permissions.tsx'
+import { PermissionsPage } from './permissions.tsx'
 import { PoolHosts } from './pool.tsx'
 import { ProjectPage, SUBS, subOf, type Sub } from './project.tsx'
 import { ScreenPage } from './screen.tsx'
@@ -968,7 +968,7 @@ export function Settings({
                 />
               ) : HOST_ROWS.includes(page.k) ? (
                 <>
-                  {page.k === 'permissions' && <PermFlow />}
+                  {page.k === 'permissions' && <div className="muted">{t('perm.flow')}</div>}
                   {page.k === 'screen' && <LabRow lab="browser" />}
                   {page.k === 'boxes' && <LabRow lab="boxes" />}
                   {/* the forge CLIs' sign-in on every host: tables above the app layer and the hosts' rows */}
@@ -983,7 +983,7 @@ export function Settings({
                   {APP_ROWS.includes(page.k) && !isRemote && (
                     <fieldset
                       className="host-page"
-                      disabled={locked}
+                      disabled={locked || !layer}
                     >
                       <Sec
                         id="all"

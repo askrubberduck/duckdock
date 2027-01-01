@@ -129,6 +129,9 @@ export interface AgentTraits {
   // Its next-message suggestion after a turn (Session.suggestion): free, its own and always on (claude's prompt
   // suggestions); paid, one more request, made only with the human's switch on (settings.suggest); null: none.
   suggest: 'free' | 'paid' | null
+  // hostd checks each of its calls against the deny rules before the call runs, in bypass too (AdapterStart.denied).
+  // false: only the calls that it asks about.
+  deniesAll: boolean
   // It writes a running command's output to a file and sends none of it: a client with the command's row open asks
   // hostd for its last lines (client/running.ts followCall).
   callFile: boolean
@@ -199,6 +202,7 @@ export const AGENT_TRAITS = {
     remote: true,
     channel: true,
     suggest: 'free',
+    deniesAll: true,
     callFile: true,
   },
   codex: {
@@ -260,6 +264,7 @@ export const AGENT_TRAITS = {
     remote: false,
     channel: false,
     suggest: 'paid',
+    deniesAll: true,
     callFile: false,
   },
   // homeEnv is its config dir; its history is under $XDG_DATA_HOME/opencode (node/proc.ts vendorData).
@@ -317,6 +322,7 @@ export const AGENT_TRAITS = {
     remote: false,
     channel: false,
     suggest: 'paid',
+    deniesAll: true,
     callFile: false,
   },
   // homeEnv is read off the agy binary's strings: no Antigravity doc names a home variable, and agy 1.5.2 keeps its
@@ -373,6 +379,7 @@ export const AGENT_TRAITS = {
     remote: false,
     channel: false,
     suggest: null,
+    deniesAll: false,
     callFile: false,
   },
   grok: {
@@ -424,6 +431,7 @@ export const AGENT_TRAITS = {
     remote: false,
     channel: false,
     suggest: null,
+    deniesAll: false,
     callFile: false,
   },
 } satisfies Record<AgentKind, AgentTraits>
@@ -475,6 +483,7 @@ const ACP_TRAITS: AgentTraits = {
   remote: false,
   channel: false,
   suggest: null,
+  deniesAll: false,
   callFile: false,
 }
 // A chat's agent's traits. AGENT_TRAITS itself is for the built-in ones.
