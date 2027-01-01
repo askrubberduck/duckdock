@@ -464,7 +464,7 @@ A routine starts a chat or a command by itself. None starts until you turn it on
 - A helper is a lasting participant with an instruction, a memory and limits of its own (`src/hostd/bots/helpers.ts`). Only
   you make, change or remove one. A paired device can only read it. duckdock sends it to no other host. A restore of
   the archive on another host brings the helpers too.
-- Helpers are off until you turn them on in Labs. Off, no helper starts a task, runs a routine or
+- Helpers are off until you turn on Flock in Labs. Off, no helper starts a task, runs a routine or
   adds to its memory. A chat that was open goes on without the helper's instruction. Their settings and memory stay.
 - A helper has one conversation with you, in a folder of its own. There its agent has the services
   of the agent's own settings and the servers of MCP Relay that serve all repos. A helper
@@ -573,7 +573,7 @@ A routine starts a chat or a command by itself. None starts until you turn it on
     code works for 10 minutes and for five tries. The helper stores and answers nothing of anybody else.
   - A message goes to the helper that it names, else to the helper of that thread, else to the last one that you wrote to. It
     is the same conversation as in duckdock. What you say in duckdock does not go to the messenger.
-  - While the helpers are off in Labs, the host listens to no messenger. What you write then starts nothing later. The
+  - While Flock is off in Labs, the host listens to no messenger. What you write then starts nothing later. The
     tokens stay until you disconnect the messenger.
   - A message that begins with "Foreman" is a question about the factory line. Your order can put a queued task first or
     make the foreman remember a rule. A button can also send a stopped task back, stop a task or defer a ticket. All

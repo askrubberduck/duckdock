@@ -557,7 +557,12 @@ export const releaseNotes = (p: ScreenProject) => candidateOf(p.items).map(title
 export const calm = (x: Pick<FactoryPage, 'doing' | 'queue' | 'stopped'>) =>
   x.doing.length + x.queue.length
     ? {
-        title: t('factory.feed.none'),
+        // the line copes: each task goes on, none on a halted project or a provider that is out
+        title: t(
+          x.doing.length && x.doing.every((r) => r.run && !waitOf(r.i, 'outage'))
+            ? 'factory.feed.calm'
+            : 'factory.feed.none',
+        ),
         text: x.stopped ? '' : x.doing.length ? tn('factory.page.calm', x.doing.length) : t('factory.page.calmQueue'),
       }
     : { title: t('factory.page.free'), text: t('factory.page.freeHow') }

@@ -34,7 +34,7 @@ runs inside hostd. Another agent starts it as a process (`duckdock mcp`) and tal
 | `mcp_relay_list` | the MCP servers that the host runs for its chats | no |
 | `mcp_relay_put` | add, replace or remove such a server | always, in each mode |
 
-A helper's chats get these tools too, while Helpers is on in Labs. They act within the rights and the projects that you gave the
+A helper's chats get these tools too, while Flock is on in Labs. They act within the rights and the projects that you gave the
 helper. [security.md](security.md) has the limits. The helper's conversation has no `session_start`, `session_options` or
 `automation_draft`: the helper works through its tasks.
 

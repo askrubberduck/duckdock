@@ -3,12 +3,12 @@ import { expect, test } from 'bun:test'
 import { appHarness } from './app-harness.tsx'
 
 // Else a new bot has no conversation, or starts without the word of the human.
-test('/helpers makes a bot by words, and the human allows it more', async () => {
+test('/flock makes a bot by words, and the human allows it more', async () => {
   const h = await appHarness({ prefs: { labs: ['bots'] } })
   await h.until('the workspaces', (s) => s.includes('Request logging'))
-  await h.type('/helpers')
+  await h.type('/flock')
   await h.keys('Enter')
-  await h.until('no helpers', (s) => s.includes('No helpers yet'))
+  await h.until('no helpers', (s) => s.includes('The flock is empty'))
   await h.keys('n')
   await h.until('the hosts', (s) => s.includes('1 local'))
   h.later(1000) // a choice takes no key that was typed ahead

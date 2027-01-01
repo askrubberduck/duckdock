@@ -16,10 +16,11 @@ const builtins = ({ btw, note }: Own): SlashCommand[] => [
 ]
 const BUILTIN = ['compact', 'btw']
 // A frontend's own command of a lab shows only with that lab on; /labs only once typed whole.
-// The helpers' page has the factory's foreman too, so either lab opens it. bots is its former name.
+// The helpers' page has the factory's foreman too, so either lab opens it. helpers and bots are its former names.
 const LAB_CMDS = new Map<string, Lab[]>([
   ['factory', ['factory']],
   ['board', ['board']],
+  ['flock', ['bots', 'factory']],
   ['helpers', ['bots', 'factory']],
   ['bots', ['bots', 'factory']],
 ])

@@ -72,7 +72,7 @@ export function createBotChats(o: {
 }) {
   const { db, sessions, helpers } = o
   const must = (id: HelperId) => {
-    if (!helpers.on()) throw new HostError('refused', 'the helpers are off: turn them on in Labs')
+    if (!helpers.on()) throw new HostError('refused', 'the flock is off: turn it on in Labs')
     const x = helpers.get(id)
     if (!x) throw new HostError('absent', `no helper ${id} on this host`)
     return x

@@ -189,7 +189,7 @@ export function wsActs(m: WsActsModel) {
     board: () => (at && labOn('board') ? openBoard(at.h.name, at.p.id) : false),
     automations: () => setPop({ k: 'menu', kind: 'automations', q: '', idx: 0, title: t('auto.title') }),
     helpers: () =>
-      labOn('bots') ? setPop({ k: 'menu', kind: 'helpers', q: '', idx: 0, title: t('helper.title') }) : false,
+      labOn('bots') ? setPop({ k: 'menu', kind: 'helpers', q: '', idx: 0, title: t('helper.flock') }) : false,
     aboutBot: () => {
       const s = cur?.session
       if (!cur || !s?.talk || !s.helper) return false

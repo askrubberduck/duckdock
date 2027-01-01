@@ -485,7 +485,7 @@ export function createBotMail(o: {
       return view(must(kind))
     },
     async connect(kind: BotKind, tokens: Record<string, string>, lang: string): Promise<Bot> {
-      if (!o.on()) throw new HostError('refused', 'the helpers are off: turn them on in Labs')
+      if (!o.on()) throw new HostError('refused', 'the flock is off: turn it on in Labs')
       const names: readonly string[] = BOTS[kind].tokens,
         given = Object.fromEntries(names.map((n) => [n, tokens[n]?.trim() ?? '']))
       if (names.some((n) => !given[n])) throw new HostError('refused', `${BOTS[kind].name} needs ${names.join(', ')}`)
