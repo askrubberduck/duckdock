@@ -67,6 +67,7 @@ test('two builders fail the review: the PR opens, and the human accepts it witho
   expect(need.why).toMatchObject({ code: 'M1unmet', args: { what: expect.stringContaining('a test covers it') } })
   expect(merges()).toEqual([])
   // returned with a note, the PR goes back to a builder; its next pass leaves nothing to ask
+  prIs(null) // else a poll takes the old head for a push on the new commit, and asks a fourth review
   await act(l.c, l.p.id, 'ENG-1', { do: 'return', note: 'keep the old name' })
   await until(
     () => l.a.sends.find((x) => x.includes('returned it: keep the old name')),
