@@ -5,6 +5,7 @@ import type { AwayRow } from '../../client/sidebar.ts'
 import { key } from '../../client/store.ts'
 import { ago } from '../../client/time.ts'
 import { t } from '../../i18n/index.ts'
+import { MarkGlyph } from '../marks.tsx'
 import { prefs, setPrefs } from '../prefs.ts'
 import { Chev } from '../ui/icons.tsx'
 import { IconButton } from '../ui/ui.tsx'
@@ -37,13 +38,16 @@ function Row({ x: { h, p, s, away }, chatKey, a }: { x: AwayRow } & Omit<Shelf, 
     menu = () => a.away.items(h, put)
   return (
     <div
-      className={`nav-it indent ws${k === chatKey ? ' on' : ''}${h.connected ? '' : ' off'}`}
+      className={`nav-it indent ws away${k === chatKey ? ' on' : ''}${h.connected ? '' : ' off'}`}
       onClick={pick}
       {...pressKeys(pick)}
       {...a.menuOn(menu)}
       title={`${title}\n${h.name} · ${p.name}`}
     >
-      <span className="trunc muted grow">{title}</span>
+      <span className="lead grow">
+        <MarkGlyph ring={false} />
+        <span className="trunc muted">{title}</span>
+      </span>
       <span className="ws-end">
         <span className="meta">{away.until === undefined ? p.name : untilText(away.until)}</span>
         <span className="ws-acts">

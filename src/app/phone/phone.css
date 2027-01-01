@@ -745,6 +745,11 @@ html:is(.phone, .tablet) .nav-it .ws-acts {
   padding: 0;
   background: none;
 }
+/* as tall as its 44px buttons, which fill the row over its padding: a press stays inside it */
+html:is(.phone, .tablet) .needs-row .ws-acts {
+  height: auto;
+  margin-block: calc(-1 * var(--sp-1));
+}
 html:is(.phone, .tablet) .reveal {
   visibility: inherit; /* shown, but not out of a closed drawer */
 }

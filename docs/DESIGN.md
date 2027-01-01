@@ -808,7 +808,8 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 - Snoozed (`Snoozed · n`): a fold under Needs you, open by default. A row is muted: the title, then the term in mono. On
   hover: change the term, bring back. The group shows also when nobody waits.
 - Done (`Done · n`): a fold before Archived, closed by default. A row is muted: the title, then the project. On hover:
-  bring back. A workspace with all its chats put away has no row of its own.
+  bring back. A workspace with all its chats put away has no row of its own. The titles of Snoozed and Done start in
+  the column of the chats' names.
 - Pinned workspaces and the human's groups come before the projects. A dragged row shows where it can drop.
 - Project: a 700 `--t-md` mono title with a chevron. Workspaces and chats indent under it.
 - Helper and terminal rows have the height and the selected look of a workspace row.
@@ -818,10 +819,11 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 - Selected: `--row-selected` with a 2px inset `--accent` bar at the left, 400 weight.
 - Unread: 600. Asking: the name in `--accent-text`. Released or off: `--fg-muted`.
 - Row actions (`.ws-acts`: age, pin, archive) cover `.ws-end` from the right on hover or focus. On touch, they always
-  show.
+  show. In Needs you, Snoozed and Done, the title ends with an ellipsis before them.
 - Drag a row to reorder. The drop line is 2px `--fg`.
 - Hover card (`.ws-peek`): 280px, `--shadow-pop`, the branch in mono, the name and the last line clamped to two lines.
-- Empty project: "No chats" or "No workspaces" in muted text. On hover it becomes the act that adds one.
+- Empty project: "No chats" or "No workspaces" in muted text. On hover it becomes the act that adds one,
+  its plus in the mark's place.
 - Loading: while the host connects, a line with a spinner and three `.skel-bar` lines (70%, 50% and 60% wide).
 - Rail foot (`.limits-bar`): each agent's limit windows as bars. A press opens a popover (`.limits-tip`, 23rem) with
   each window. The popover leads to accounts and limits. The foot also has the usage report, the processes, the keys and
