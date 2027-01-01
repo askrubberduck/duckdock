@@ -28,7 +28,7 @@ import type { Category, Ticket, TicketView } from '../../trackers/tickets.ts'
 import type { HostState } from '../types.ts'
 
 const T0 = Date.UTC(2026, 10, 3, 11, 0)
-export const tk = (key: string, title: string, state: string, category: Category): Ticket => ({
+const tk = (key: string, title: string, state: string, category: Category): Ticket => ({
   key,
   title,
   url: `https://example.atlassian.net/browse/${key}`,
@@ -68,7 +68,7 @@ export const view: TicketView = {
   related: [tk('DD-26', 'Red main', 'Done', 'done')],
 }
 
-export const logRow = (
+const logRow = (
   run: number,
   m: number,
   from: Place | null,

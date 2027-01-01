@@ -20,7 +20,6 @@ import type {
   FactoryReview,
   PrCheck,
   Project,
-  ProviderOut,
   ProgramStatus,
   ProjectId,
   PullRequest,
@@ -587,10 +586,6 @@ export function usageLimitText(limit: UsageLimit) {
         : time
   return t(limit.scheduled ? 'usageLimit.scheduled' : 'usageLimit.manual', { at })
 }
-// An out provider on the factory page (ProviderOut): who and its next probe.
-export const providerOut = (p: ProviderOut) => ({
-  text: t('factory.providerOut', { who: `${AGENT_NAME[p.agent]} ${p.label ?? p.account}`, at: fmtTime(p.until) }),
-})
 
 // The words of Settings › General's choices (lib/client-choices.ts) in the app and the TUI.
 export const langLabel = (l: PrefLang) =>

@@ -396,7 +396,7 @@ function ended(x: ScreenTok): string {
   return t(alone ? 'factory.page.end.alone' : 'factory.page.end.merged')
 }
 
-export type FactoryPage = ReturnType<typeof factoryPage>
+type FactoryPage = ReturnType<typeof factoryPage>
 export function factoryPage(s: ReturnType<typeof factoryScreen>, now: number) {
   const many = s.projects.length > 1,
     from = (...xs: (string | false | undefined)[]) => xs.filter(Boolean).join(' · '),

@@ -58,7 +58,7 @@ import { Seg, Toggles } from '../ui/menu.tsx'
 import { Dialog, DialogX, Switch } from '../ui/ui.tsx'
 import { BotMail } from './bots.tsx'
 
-export const Sec = ({ title, act, children }: { title: string; act?: ReactNode; children: ReactNode }) => (
+const Sec = ({ title, act, children }: { title: string; act?: ReactNode; children: ReactNode }) => (
   <section>
     <div className="hstack">
       <h3 className="grow">{title}</h3>
@@ -74,7 +74,7 @@ export const Fact = ({ name, value }: { name: string; value: string }) => (
     <span className="muted">{value}</span>
   </div>
 )
-export const Choice = ({
+const Choice = ({
   label,
   note,
   on,

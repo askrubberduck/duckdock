@@ -112,13 +112,6 @@ export async function mount(client: never, o: O = {}) {
       }),
   }
 }
-export const key = (k: string, mods: object = {}) =>
-  act(
-    async () =>
-      void dispatchEvent(
-        Object.assign(new Event('keydown'), { key: k, code: /^[a-z]$/.test(k) ? `Key${k.toUpperCase()}` : k, ...mods }),
-      ),
-  )
 
 // A frame later: the renderer drawn once after its async effects ran, inside act.
 export const settle = (r: { renderOnce(): Promise<void> }, ms = 20) =>

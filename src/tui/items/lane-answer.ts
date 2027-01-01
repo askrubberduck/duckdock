@@ -160,15 +160,15 @@ export const askOpt = (
 export const draftOf = (i: FactoryItem) => foremanOf(i)?.note?.replace(/\s+/g, ' ') ?? ''
 // The foreman's question as its card's head, and its answers on 1 and 2. A builder's question has none: a number there
 // is one of the builder's own options, and a types the answer, the foreman's draft in it.
-export const headOf = (f: Foreman) => f.plain?.question ?? f.head
+const headOf = (f: Foreman) => f.plain?.question ?? f.head
 const answersOf = (f: Foreman | null) =>
   f?.builder ? [] : (f?.plain?.answers ?? []).map((a, n): [string, string, Told] => [String(n + 1), a.label, a.send])
 const answerKeys = (f: Foreman | null) => keyWordsOf(answersOf(f))
 const keyWordsOf = (xs: [string, string, Told][]) => xs.map(([k, label]) => `${k} ${label}`).join(' · ')
-export const answerOpts = (f: Foreman | null, send: (x: Told) => () => unknown) =>
+const answerOpts = (f: Foreman | null, send: (x: Told) => () => unknown) =>
   Object.fromEntries(answersOf(f).map(([k, , x]) => [k, send(x)]))
 // The foreman's advice whole, what it rests on quoted.
-export const foremanDoc = (f: Foreman) =>
+const foremanDoc = (f: Foreman) =>
   [
     ...(f.plain?.answers ?? []).map((a, n) =>
       [

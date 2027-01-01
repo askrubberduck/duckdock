@@ -28,8 +28,8 @@ import { mockLimits, project as folder, rid, session, type Step, workspace } fro
 type HelperHandlers = Pick<Handlers, `helper.${string}` & keyof Handlers>
 type HelperSeed = { host: string; today: number; x: Helper }
 export const EDITOR = asHelperId('5e1f0000-0000-4000-8000-000000000001')
-export const SECURITY = asHelperId('5e1f0000-0000-4000-8000-000000000002')
-export const PRODUCT = asHelperId('5e1f0000-0000-4000-8000-000000000003')
+const SECURITY = asHelperId('5e1f0000-0000-4000-8000-000000000002')
+const PRODUCT = asHelperId('5e1f0000-0000-4000-8000-000000000003')
 const one = (host: string, today: number, x: Omit<Helper, 'agent'>): HelperSeed => ({
   ...{ host, today },
   x: { agent: 'claude', ...x },

@@ -38,7 +38,7 @@ import { downText, msg, type Client, type HostState, type RowChange } from '../t
 export type LoadKind = 'system' | 'procs' | 'hub' | 'ports' | 'terms' | 'folders' | 'boxes'
 // folders.status. here: local's own openings, which a paired device may not read.
 type FoldersLoad = Result<'folders.status'> & { here?: Result<'folders.allowed'> }
-export type HostEntry = {
+type HostEntry = {
   host: HostState | null // its rows and fields as the client last said; null: none said yet
   up: boolean // host.connected
   downSince: number // when this client saw it drop, while down; 0 while up or never up
