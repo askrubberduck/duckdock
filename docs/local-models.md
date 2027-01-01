@@ -80,7 +80,8 @@ Merge these into the same file:
 ```
 
 - **`title`:** opencode asks the model for a title while the first turn runs. A server that takes one request at a time
-  can make the turn wait for it. This setting stops that request.
+  can make the turn wait for it. This setting stops that request. The chat then keeps
+  the first words of your message as its title.
 - **`limit`:** opencode takes the largest context of the model, not the one that Ollama gives it. Set the same number as on the
   server. The context meter is then right, and opencode compacts the chat in time.
 
@@ -95,7 +96,5 @@ Merge these into the same file:
 
 ## What still leaves the machine
 
-A local model answers the chat. Other parts still use the network:
-
-- If Codex works on the host, duckdock asks it for a title of a new chat. Codex gets the start of your first message.
-- Trackers, pull requests, the other agents and the web tools work as before.
+A local model answers the chat, and opencode makes the title with the same model. Trackers, pull requests, the other agents
+and the web tools still use the network.
