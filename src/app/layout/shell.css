@@ -693,7 +693,20 @@ html.phone .quick-term {
 .ws-acts > .reveal {
   visibility: inherit;
 }
-/* a shelf's row (sidebar/away.tsx): the shown acts take their width in the row, over the term or the project's place,
+/* a done chat's project (sidebar/away.tsx) takes half of the row at most: a long one leaves room for the title */
+.ws.away {
+  container-type: inline-size;
+}
+.ws.away .ws-end > .meta.trunc {
+  max-width: 50cqw;
+}
+/* the narrowest sidebar: the acts without the age, so that the title keeps a few letters */
+@container (max-width: 170px) {
+  .ws.away .ws-acts > .meta {
+    display: none;
+  }
+}
+/* a shelf's row: the shown acts take their width in the row, over the term or the project's place,
    so the title ends before them */
 html:not(.phone, .tablet) .ws.away:is(:hover, :focus-within) .ws-end {
   display: grid;

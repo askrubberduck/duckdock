@@ -49,7 +49,11 @@ function Row({ x: { h, p, s, away }, chatKey, a }: { x: AwayRow } & Omit<Shelf, 
         <span className="trunc muted">{title}</span>
       </span>
       <span className="ws-end">
-        <span className="meta">{away.until === undefined ? p.name : untilText(away.until)}</span>
+        {away.until === undefined ? (
+          <span className="meta trunc">{p.name}</span>
+        ) : (
+          <span className="meta">{untilText(away.until)}</span>
+        )}
         <span className="ws-acts">
           {away.until === undefined ? (
             <span className="meta">{ago(Date.now() - away.at)}</span>
