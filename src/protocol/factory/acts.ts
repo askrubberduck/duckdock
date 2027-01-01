@@ -35,8 +35,12 @@ const parked = (i: FactoryItem) => placeOf(i) === 'hold'
 export const ACTS: Record<ActId, ActRow> = {
   answer: { on: 'question', when: asksHuman, offer: asksHuman },
   choose: { on: 'step' },
-  // a document whose review's pass accepted it goes back to its builder
-  return: { from: (p) => p === 'accepted', only: 'only an accepted document is returned' },
+  // back to its builder with the human's note: a document that its review's pass accepted, or a PR that waits for their accept
+  return: {
+    from: (p) => p === 'accepted' || p === 'merge',
+    only: 'only an accepted document or a PR that waits for your accept is returned',
+    when: (i) => placeOf(i) === 'accepted' || !!waitOf(i, 'merge')?.sign,
+  },
   go: { ...gate, offer: gated },
   kill: { ...gate, offer: gated },
   defer: { ...gate, offer: isProposed },

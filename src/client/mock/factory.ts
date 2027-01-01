@@ -282,7 +282,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     return: (_, i, { note }) => {
       const text = note?.trim() ?? ''
       fMove(i, 'build', because(text ? 'rejectedNote' : 'rejected', { by: HUMAN_BY, note: text }), HUMAN_BY)
-      Object.assign(i, { result: null, acceptedBy: null, attempts: 0 })
+      Object.assign(i, { result: null, acceptedBy: null, mergeWhy: null, attempts: 0 })
     },
     requeue: (_, i) => {
       if (standsFast(placeOf(i))) return fMove(i, i.step!, i.why, HUMAN_BY)

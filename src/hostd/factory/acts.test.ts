@@ -44,7 +44,7 @@ const rows: Row[] = [
   ['a question', on('build', { asking: ask }), ['answer', 'stop']],
   ['one answered', on('build', { asking: { ...ask, answered: true } }), ['stop']],
   ['a dispute', on('build', { dispute }), ['stop']],
-  ['a PR to sign', on('merge', { sha: 'abc', merges: true }), ['sign', 'drop']],
+  ['a PR to sign', on('merge', { sha: 'abc', merges: true }), ['return', 'sign', 'drop']],
   ['one signed', on('merge', { sha: 'abc', signed: 'abc', merges: true }), ['drop']],
   ['a To PR under way', on('hold', { busy: true }), []],
   ['a blocked one', on('queued', { blocked: true, blockedBy: ['DD-2'] }), ['drop']],

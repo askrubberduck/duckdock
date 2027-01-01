@@ -19,6 +19,7 @@ import type { Effects } from './acts.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { gist } from './policy/policy.ts'
 import { fixedCriterion } from './policy/verdict.ts'
+import { isDoc } from './store/rows.ts'
 import { askingOf, closing, dueAdd, type Due, type ItemPatch, type ItemRow } from './store/store.ts'
 
 const HUMAN = { by: HUMAN_BY }
@@ -96,13 +97,24 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
     )
   }
 
-  // The human returns an accepted document: its run goes on, with new limits. Its chat may be gone by now.
+  // The human returns an accepted document, or a PR that waits for their accept: its run goes on, with new limits. Its chat may be gone by now.
   function returned(r: ItemRow, note: string | null) {
     const here = !!mods().liveBuilder(r)
     raw.transaction(() => {
       const why = note ? because('rejectedNote', { by: HUMAN.by, note }) : because('rejected', HUMAN),
-        text = `duckdock factory: the human returned your document${note ? `: ${note}` : '.'}\n\nRevise it and hand it in again with the factory_result tool, then stop.`,
-        f = { attempts: 0, turns: 0, cost_usd: 0, stall: 0, doc: null, accepted_by: null, chain: mods().chainMark(r) }
+        text = isDoc(r)
+          ? `duckdock factory: the human returned your document${note ? `: ${note}` : '.'}\n\nRevise it and hand it in again with the factory_result tool, then stop.`
+          : `duckdock factory: the human read your PR and returned it${note ? `: ${note}` : '.'}\n\nChange the work so, run the checks, commit, leave the tree clean, then stop.`,
+        f = {
+          attempts: 0,
+          turns: 0,
+          cost_usd: 0,
+          stall: 0,
+          doc: null,
+          accepted_by: null,
+          merge_why: null,
+          chain: mods().chainMark(r),
+        }
       if (!transition(r, 'build', why, { ...f, due: dueAdd(r, { note: 'rework', text }) }, HUMAN)) return
       if (!here) bindings.unbind(r)
     })()

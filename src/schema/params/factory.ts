@@ -78,7 +78,7 @@ const act = z.discriminatedUnion(
   [
     z.strictObject({ do: z.literal('answer'), text: filled }),
     z.strictObject({ do: z.literal('choose'), outcome: str, note }),
-    z.strictObject({ do: z.literal('return'), note }), // an accepted document, back to its builder
+    z.strictObject({ do: z.literal('return'), note }), // an accepted document, or a PR that waits for the human's accept, back to its builder
     // rows: a write batch's checked rows
     z.strictObject({
       do: z.literal('go'),

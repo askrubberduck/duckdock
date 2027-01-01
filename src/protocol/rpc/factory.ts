@@ -103,6 +103,7 @@ export interface FactoryMethods {
   //   the one under way. A claim of done already ends the item. requeue: once more from the queue, in its builder's chat
   //   where it lives, with fresh limits. At a project's step past the PR, accept goes on as if it had passed, and requeue
   //   runs it again. drop: to dropped, a pr item too.
+  //   return: an accepted document, or a PR that waits for their accept, back to its builder with the note.
   //   stop: a running item to a hold, its chats interrupted. escape: the key's newest run still in its held window
   //   to escaped (the human saw it reverted or broken; it may be one the key was enqueued again over).
   //   settle: the key's newest escaped run settled (it no longer blocks a release). rank: a queued item's order within its project's queue (rerank): before
