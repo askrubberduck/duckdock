@@ -130,6 +130,9 @@ test('a bot agrees on its job, looks around by itself, works in tasks, answers a
     expect(await until(back)).toEqual(got)
   }
 
+  // no more its own: else a late move of theirs starts a look past the cheap model
+  edit('UPDATE factory_items SET bot = NULL WHERE bot = ?', id)
+
   // called in a chat: it answers there, and that chat's agent does not run
   await c.call('helper.call', { id, session: chat, text: 'write a note' })
   const said = await until(async () => (await events(chat)).find((e) => e.type === 'bot_said'))
