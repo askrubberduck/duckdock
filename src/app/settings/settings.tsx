@@ -186,6 +186,7 @@ export function Settings({
     file = dockFile.file
   const [q, setQ] = useState('')
   const [hit, setHit] = useState(0)
+  const byKey = useRef(false) // the arrows moved the hit: it scrolls into view, one under the pointer never does
   // a phone: the nav list fills the screen, a pick opens its page, the head's back goes to the list
   const phone = usePhone()
   const [listing, setListing] = useState(() => init.tab === 'general')
@@ -198,10 +199,19 @@ export function Settings({
   const row = useRef(init.row && init.host) // the first page's alone
   useEffect(() => void (row.current = undefined), [])
   const search = useRef<HTMLInputElement>(null)
+  const body = useRef<HTMLDivElement>(null)
   const guard = (go: () => void) => (dirty ? setLeaving(() => go) : go())
   const pickAgent = (a: AgentTab) => a !== agent && guard(() => setAgent(a)) // the draft is the open agent's
+  // A section scrolls into view as it mounts (useSecRef). One on the page that shows already scrolls here, after the
+  // render (a phone's list still covers the page before it).
+  const toSec = () => {
+    const id = sec.current
+    sec.current = undefined
+    if (id) setTimeout(() => body.current?.querySelector?.(`[id="sec-${id}"]`)?.scrollIntoView())
+  }
   const go = (to: Page, toHost = host, a?: AgentTab, row?: string, nextSub?: string) => {
     if (JSON.stringify(to) === JSON.stringify(page) && toHost === host) {
+      toSec()
       if (nextSub) setSubTab(nextSub)
       return HOST_ROWS.includes(to.k) && row && openHost !== row ? guard(() => setOpenHost(row)) : a && pickAgent(a)
     }
@@ -282,6 +292,7 @@ export function Settings({
   const locked = bad || (!!file && 'copy' in file) // a moved panel's copy: shown, not edited
   const layer = file && 'dock' in file ? file.dock : bad ? {} : undefined
   const upHosts = connectedHosts()
+  const own = page.k === 'repo' || page.k === 'host' // the host's own settings wait for it; the app layer's take edits
   const hostPage = page.k === 'repo' || page.k === 'host' || page.k === 'factory' || perHost
   const gone =
     hostPage
@@ -318,7 +329,7 @@ export function Settings({
   // Every page, a per-host one of every host, for search; a pick switches the host.
   // only: matched on its terms alone, not its path (a project's tab: its repo's name and its title match the copy's
   // own entry, its Overview, once).
-  // sec: the section a pick scrolls to.
+  // sec: the section a pick scrolls to. row: a host's own entry on a host-rows page, a pick opens that host's row.
   const all: {
     page: Page
     host: string
@@ -328,10 +339,11 @@ export function Settings({
     path: string
     terms: string
     only?: boolean
+    row?: boolean
   }[] = [
     // Environment: one shared page; each host's own values are its tab, listed through tabsOf
     ...shown(PAGES)
-      .filter((k) => !PER_HOST.includes(k) || k === 'env' || k === 'git')
+      .filter((k) => k !== 'agents') // one entry an agent and host, below
       .map((k) => ({ page: { k } as Page, host, path: pageTitle(k), terms: TERMS[k]().join(' ') })),
     ...shown(['archive']).map((k) => ({
       page: { k } as Page,
@@ -389,6 +401,7 @@ export function Settings({
         .map((k) => ({
           page: { k } as Page,
           host: x.name,
+          row: true,
           path: `${pageTitle(k)} · ${x.name}`,
           terms: (k === 'git' ? GIT_HOST_TERMS() : TERMS[k]()).join(' '),
         })),
@@ -422,11 +435,10 @@ export function Settings({
   ]
   const ql = q.trim().toLowerCase()
   const found = ql ? all.filter((x) => (x.only ? x.terms : `${x.path} ${x.terms}`).toLowerCase().includes(ql)) : []
-  // A found host's entry on a host-rows page opens that host's row.
   const pick = (x: (typeof all)[number]) => (
     setListing(false),
     x.sec && (sec.current = x.sec),
-    go(x.page, x.host, x.agent, !x.sec && !x.sub && HOST_ROWS.includes(x.page.k) ? x.host : undefined, x.sub),
+    go(x.page, x.host, x.agent, x.row ? x.host : undefined, x.sub),
     setQ('')
   )
   const navBtn = (
@@ -552,8 +564,12 @@ export function Settings({
             onChange={(e) => (setQ(e.target.value), setHit(0))}
             onKeyDown={(e) => {
               if (!found.length) return
-              if (e.key === 'ArrowDown') return (e.preventDefault(), setHit((i) => (i + 1) % found.length))
-              if (e.key === 'ArrowUp') return (e.preventDefault(), setHit((i) => (i - 1 + found.length) % found.length))
+              if (e.key === 'ArrowDown')
+                return (e.preventDefault(), (byKey.current = true), setHit((i) => (i + 1) % found.length))
+              if (e.key === 'ArrowUp')
+                return (
+                  e.preventDefault(), (byKey.current = true), setHit((i) => (i - 1 + found.length) % found.length)
+                )
               if (e.key === 'Enter') return (e.preventDefault(), pick(found[Math.min(hit, found.length - 1)]!))
             }}
           />
@@ -563,9 +579,11 @@ export function Settings({
             <div className="rail-group found">
               {found.map((x, i) => (
                 <button
-                  key={JSON.stringify([x.page, x.host, x.agent, x.sec])}
+                  key={JSON.stringify([x.page, x.host, x.agent, x.sec, x.sub, x.path])}
+                  ref={i === hit && byKey.current ? (el) => el?.scrollIntoView?.({ block: 'nearest' }) : undefined}
                   className={`nav-it${i === Math.min(hit, found.length - 1) ? ' is-hover' : ''}`}
-                  onMouseEnter={() => setHit(i)}
+                  // a real move only: the list that the arrows scroll under a still pointer keeps the hit
+                  onMouseMove={(e) => (e.movementX || e.movementY) && ((byKey.current = false), setHit(i))}
                   onClick={() => pick(x)}
                 >
                   <span className="trunc">{x.path}</span>
@@ -578,7 +596,7 @@ export function Settings({
               {group(t('settings.group.personal'), PERSONAL)}
               {group(t('settings.group.agents'), AGENTS_PAGES)}
               {group(t('settings.group.work'), WORK)}
-              {group(t('settings.group.fleet', { projects: repos.length, hosts: state.hosts.length }), FLEET)}
+              {group(t('settings.group.fleet'), FLEET)}
             </>
           )}
         </div>
@@ -616,7 +634,10 @@ export function Settings({
             copy: !!file && 'copy' in file,
           }}
         >
-          <div className="settings-body">
+          <div
+            ref={body}
+            className="settings-body"
+          >
             {repo && page.k === 'repo' && (
               <div className="info-strip flex-wrap">
                 <span className="mono">
@@ -673,11 +694,11 @@ export function Settings({
               <div className="banner warn">
                 <span className="grow">
                   {h.downSince
-                    ? t(page.k === 'repo' ? 'settings.repo.quiet' : 'settings.quiet', {
+                    ? t(own ? 'settings.repo.quiet' : 'settings.quiet', {
                         host,
                         at: fmtTime(h.downSince),
                       })
-                    : t(page.k === 'repo' ? 'settings.repo.offline' : 'settings.offline', { host })}
+                    : t(own ? 'settings.repo.offline' : 'settings.offline', { host })}
                   {h.error ? `\n${h.error}` : ''}
                 </span>
                 {(page.k === 'repo' || (page.k === 'host' && hostTab !== 'ssh')) && hostTabs.includes('ssh') && (
@@ -891,13 +912,13 @@ export function Settings({
                           toArchive={isRemote || locked ? undefined : () => go({ k: 'archive' })}
                           remove={() =>
                             client.removeHost(host).then(
-                              () => (setHost(state.hosts[0]?.name ?? ''), setPage({ k: 'general' })),
+                              () => (setHost(state.hosts[0]?.name ?? ''), setPage({ k: 'hosts' })),
                               (e) => notify(e),
                             )
                           }
                           disable={() =>
                             client.enableHost(host, false).then(
-                              () => (setHost(state.hosts[0]?.name ?? ''), setPage({ k: 'general' })),
+                              () => (setHost(state.hosts[0]?.name ?? ''), setPage({ k: 'hosts' })),
                               (e) => notify(e),
                             )
                           }
@@ -1098,7 +1119,7 @@ export function Settings({
                       copy={copies.find((o) => o.value === copyKey)?.label}
                       p={proj}
                       workspaces={h!.workspaces.filter((w) => w.projectId === proj.id).length}
-                      removed={() => setPage({ k: 'general' })}
+                      removed={() => setPage({ k: 'projects' })}
                       toEnv={() => hostEnv(host)}
                       dock={isRemote ? undefined : saveDock}
                       layer={layer}

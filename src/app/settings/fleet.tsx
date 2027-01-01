@@ -128,6 +128,7 @@ export function HostsPage({
   const rows = (only === 'down' ? down : hosts).filter(
     (h) => !ql || `${h.name} ${gname(h.name)}`.toLowerCase().includes(ql),
   )
+  const offRows = only === 'all' ? off.filter((x) => !ql || x.toLowerCase().includes(ql)) : []
   const chip = (k: 'all' | 'down', label: string) => (
     <button
       type="button"
@@ -200,43 +201,40 @@ export function HostsPage({
               </tr>
             )
           })}
-          {only === 'all'
-            && off
-              .filter((x) => !ql || x.toLowerCase().includes(ql))
-              .map((x) => (
-                <tr key={`off/${x}`}>
-                  <td className="mono muted">{x}</td>
-                  <td>—</td>
-                  <td className="xs">
-                    <ListStatus
-                      role="muted"
-                      word={t('settings.nav.off')}
-                      hollow
-                    />
-                  </td>
-                  <td className="num">
-                    <button
-                      type="button"
-                      className="btn sm"
-                      onClick={() => enable(x)}
-                    >
-                      {t('settings.hosts.enable')}
-                    </button>{' '}
-                    {x !== 'local' && (
-                      <button
-                        type="button"
-                        className="btn sm danger"
-                        onClick={() => remove(x)}
-                      >
-                        {t('settings.hosts.remove')}
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
+          {offRows.map((x) => (
+            <tr key={`off/${x}`}>
+              <td className="mono muted">{x}</td>
+              <td>—</td>
+              <td className="xs">
+                <ListStatus
+                  role="muted"
+                  word={t('settings.nav.off')}
+                  hollow
+                />
+              </td>
+              <td className="num">
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => enable(x)}
+                >
+                  {t('settings.hosts.enable')}
+                </button>{' '}
+                {x !== 'local' && (
+                  <button
+                    type="button"
+                    className="btn sm danger"
+                    onClick={() => remove(x)}
+                  >
+                    {t('settings.hosts.remove')}
+                  </button>
+                )}
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
-      {!rows.length && !off.length && <Empty>{t('settings.searchEmpty')}</Empty>}
+      {!rows.length && !offRows.length && <Empty>{t('settings.searchEmpty')}</Empty>}
     </>
   )
 }
