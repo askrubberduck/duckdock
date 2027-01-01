@@ -104,6 +104,7 @@ test('the field: a key or a link is a ticket, a question is the foreman’s, the
     [' eng-12 ', { is: 'ticket', key: 'ENG-12' }],
     ['https://x.atlassian.net/browse/ENG-12?a=1', { is: 'ticket', key: 'ENG-12' }],
     ['https://x.atlassian.net/jira/boards/1?selectedIssue=ENG-12', { is: 'ticket', key: 'ENG-12' }],
+    ['https://linear.app/team-1/issue/ENG-12/phase-2', { is: 'ticket', key: 'ENG-12' }],
     ['https://github.com/O/r/issues/12', { is: 'ticket', key: 'GH-12', repo: 'github.com/o/r' }],
     ['https://gitlab.com/g/s/p/-/issues/7', { is: 'ticket', key: 'GL-7', repo: 'gitlab.com/g/s/p' }],
     ['https://example.com/a', { is: 'link' }],

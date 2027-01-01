@@ -127,7 +127,7 @@ export function Factory({
   // Carries a press out; true: it went through.
   const go = (x: On, act: PageAct, d: PageDo) => {
     if ('open' in d) return Promise.resolve(places[d.open](x))
-    if (busy.has(x.k)) return Promise.resolve()
+    if (busy.has(x.k)) return Promise.reject(new Error('busy')) // typed words stay in their field
     return run(x.k, () => press(client.call, x, d), act.done, hostOf(x)).then(() => setSaying(null))
   }
   // a write batch goes with the rows that the human left checked

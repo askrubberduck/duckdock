@@ -23,7 +23,9 @@ function linked(s: string): Field {
     [, repo, lab, n] = /^(.+?)(\/-)?\/(?:issues|work_items)\/(\d+)\/?$/.exec(u.pathname) ?? []
   if (repo && n)
     return { is: 'ticket', key: `${ISSUE_PREFIX[lab ? 'gitlab' : 'github']}-${n}`, repo: originKey(u.origin + repo)! }
-  const key = [u.searchParams.get('selectedIssue') ?? '', ...u.pathname.split('/').reverse()].find((x) => KEY.test(x))
+  const parts = u.pathname.split('/'),
+    at = parts.findIndex((x) => x === 'issue' || x === 'browse'), // a title after it may look like a key
+    key = [u.searchParams.get('selectedIssue') ?? '', ...parts.slice(at + 1)].find((x) => KEY.test(x))
   return key ? { is: 'ticket', key: key.toUpperCase() } : { is: 'link' }
 }
 export function fieldOf(text: string): Field | null {
@@ -68,7 +70,12 @@ export async function giveTask(
   p: ScreenProject,
   create: (d: { title: string; body: string }, origin: string) => Promise<string>,
 ): Promise<string> {
-  if (f.is === 'ticket') return take(call, p, f.key)
+  if (f.is === 'ticket') {
+    await take(call, p, f.key)
+    // one made of a task before: those words are a new task again
+    for (const [id, ticket] of made) void ticket.then((key) => key === f.key && made.delete(id)).catch(() => {})
+    return f.key
+  }
   const { origin } = p
   if (!origin) throw new HostError('refused', t('factory.page.noTracker', { name: p.name }))
   const id = JSON.stringify([p.host, p.id, f.title, f.body]),
