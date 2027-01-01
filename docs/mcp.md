@@ -83,5 +83,7 @@ A hub (`duckdock host hub <alias>`) also serves its own servers to the chats of 
   servers of the old one until you confirm the change.
 - A chat gets its servers when its agent starts. If a server or a hub comes later, the chat gets the servers at
   the agent's next start.
-- In those chats, a server replaces the agent's own MCP server of the same name.
+- In those chats, a server replaces the agent's own MCP server of the same name. Claude Code, Codex and opencode do not
+  start their own copy. Antigravity and Grok still do. Claude Code also does if another of its servers has the same
+  command. The agent's settings do not change, so it starts the copy outside duckdock.
 - duckdock masks the secrets of a server's env in the server's answers.

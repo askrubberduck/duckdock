@@ -8,6 +8,7 @@ import { type AdapterEvent, type AdapterStart, ASK_CAP, askNote, fitAsk, secretA
 import { newAcpState } from './acp.ts'
 import { mapAgyUpdate } from './antigravity.ts'
 import { mapClaudeMessage } from './claude-events.ts'
+import { twin } from './claude-twins.ts'
 import { bashPrefix, claudeCommands, claudeContent, claudeMcp, claudeOptions, module as claude } from './claude.ts'
 import { approvalOf, decisionReply } from './codex-approvals.ts'
 import { codexConfig } from './codex-config.ts'
@@ -337,14 +338,10 @@ test("duckdock's MCP server: beside the user's own in each agent's start; its wr
 })
 
 test("each agent's own stdio MCP servers in its files: http, duckdock and unapproved .mcp.json ones skipped, secrets as refs", async () => {
-  const home = await temp(),
-    proj = await temp()
+  const [home, proj] = [await temp(), await temp()]
   const gh = { command: 'npx', args: ['-y', '@mcp/github'], env: { GITHUB_TOKEN: 'ghp_x', LOG: 'debug' } }
   const web = ['-y', 'mcp-remote', '--header', 'Authorization: Bearer sk-1'] // its secret in an argument: marked
-  const others = {
-    web: { type: 'http', url: 'https://mcp.example.com' },
-    duckdock: { command: 'duckdock', args: ['mcp'] },
-  }
+  const others = { web: { type: 'http', url: 'https://mcp.x' }, duckdock: { command: 'duckdock', args: ['mcp'] } }
   await Bun.write(
     join(home, '.claude.json'),
     JSON.stringify({
@@ -359,7 +356,7 @@ test("each agent's own stdio MCP servers in its files: http, duckdock and unappr
   )
   await Bun.write(
     join(proj, '.mcp.json'),
-    JSON.stringify({ mcpServers: { figma: { type: 'stdio', command: 'figma-mcp' }, unasked: { command: 'x' } } }),
+    JSON.stringify({ mcpServers: { figma: { type: 'stdio', command: 'figma-mcp' }, unasked: { command: 'db-mcp' } } }),
   )
   await Bun.write(
     join(home, '.codex/config.toml'),
@@ -379,6 +376,9 @@ test("each agent's own stdio MCP servers in its files: http, duckdock and unappr
   ])
   expect(await codex.mcpServers!({ env: { HOME: proj }, projects: [] })).toEqual([]) // no file: none
   expect([web, gh.args].map(secretArgs)).toEqual([true, false])
+  // claude ran its own of a relayed name beside hostd's copy. db stays: denied, unasked would go too, by the same command
+  const o = { cwd: proj, trusted: true, env: { CLAUDE_CONFIG_DIR: home }, servers: { github: gh, figma: gh, db: gh } }
+  expect((await twin(o)).twins).toEqual([['npx', '-y', '@mcp/github'], ['figma-mcp']])
 })
 
 test('approvals: adapters send their inputs whole; fitAsk fits them to ASK_CAP, paths and patterns whole, and says how much is cut', () => {
