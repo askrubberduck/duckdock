@@ -69,28 +69,29 @@ export function ArchivePage({
   const every = archiveEvery(a)
   const set = (archive: unknown) => s.go(() => save({ archive }))
   const setHost = (host: string, v: unknown) => set({ hosts: { [host]: v } })
-  const ds = useSave() // the defaults' fold
+  const ds = useSave(), // Cleanup's rows
+    cs = useSave() // the checkpoints' row
   const keep = dock?.retentionDays ?? RETENTION_DAYS
   const allOff = !!a?.on && state.hosts.every((h) => !archivedHost(a, h.name))
   return (
     <>
-      <span className="xs muted">{t('archive.intro')}</span>
       <Tabs>
         <Tab
           on={sub === 'backups'}
           onClick={() => setSub('backups')}
         >
-          {t('settings.page.archive')}
+          {t('archive.copies')}
         </Tab>
         <Tab
           on={sub === 'retention'}
           onClick={() => setSub('retention')}
         >
-          {t('archive.keepAll')}
+          {t('archive.cleanup')}
         </Tab>
       </Tabs>
       {sub === 'backups' && (
         <>
+          <span className="xs muted">{t('archive.intro')}</span>
           <Row
             id="archive-on"
             title={t('archive.on')}
@@ -157,6 +158,20 @@ export function ArchivePage({
               </Row>
             </>
           )}
+          <Row
+            id="archive-checkpoints"
+            title={t('archive.checkpoints')}
+            desc={t('archive.checkpointsHint')}
+            mark={<Mark s={cs} />}
+          >
+            <span className="hstack gap-2">
+              <CheckpointsField
+                value={dock?.checkpoints}
+                save={(c) => cs.go(() => save({ checkpoints: c }))}
+              />
+            </span>
+          </Row>
+          <Err e={cs.err} />
         </>
       )}
       {sub === 'retention' && (
@@ -205,18 +220,6 @@ export function ArchivePage({
                 first={30}
                 label={t('archive.workspaces')}
                 save={(x) => ds.go(() => save({ archivedDays: x === 'off' ? null : x }))}
-              />
-            </span>
-          </Row>
-          <Row
-            id="archive-checkpoints"
-            title={t('archive.checkpoints')}
-            desc={t('archive.checkpointsHint')}
-          >
-            <span className="hstack gap-2">
-              <CheckpointsField
-                value={dock?.checkpoints}
-                save={(c) => ds.go(() => save({ checkpoints: c }))}
               />
             </span>
           </Row>

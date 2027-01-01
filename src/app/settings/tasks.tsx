@@ -68,7 +68,6 @@ export function TasksSec({
     >
       <div className="hrow gap-2 items-baseline">
         <span className="xs muted">{t('task.note')}</span>
-        <span className="lab-tag">{t('settings.experimental')}</span>
         <Mark s={s} />
       </div>
       <Err e={s.err} />

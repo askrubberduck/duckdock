@@ -98,6 +98,14 @@ html:not(.phone) .settings-body .section > .setting-row:not(.compact) + .setting
   margin-bottom: var(--sp-1);
   border-bottom: 1px solid var(--border);
 }
+/* the strip's rule already parts the first section */
+.settings-body > .tabs + .section {
+  border-top: 0;
+  padding-top: 0;
+}
+.setting-label > b > .lab-tag {
+  margin-left: var(--sp-1);
+}
 /* a text setting: its title and chip, the field, the hint */
 .section.text-row {
   border: 0;

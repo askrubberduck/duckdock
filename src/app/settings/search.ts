@@ -7,6 +7,22 @@ import { isRemote } from '../tauri.ts'
 import type { HostTab } from './host.tsx'
 import type { Sub } from './project.tsx'
 import type { PageK } from './settings.tsx'
+// Agents' tab of every agent; an agent's own are TERMS.agents.
+export const ALL_AGENTS_TERMS = () => [
+  t('settings.plan'),
+  'plan mode',
+  t('settings.newChats'),
+  t('settings.inTurn'),
+  t('settings.onScreen'),
+  t('settings.steer'),
+  'steer queue',
+  t('settings.style'),
+  'writing style',
+  t('settings.stream'),
+  t('settings.suggest'),
+  t('settings.groupSteps'),
+  t('usageLimit.title'),
+]
 // Search terms per page beyond its title: its field labels, in the current language.
 export const TERMS: Record<PageK, () => string[]> = {
   general: () => [
@@ -117,12 +133,9 @@ export const TERMS: Record<PageK, () => string[]> = {
     t('archive.every'),
     t('archive.to'),
     t('archive.extra'),
-    t('archive.keepAll'),
-    t('archive.clean'),
-    t('archive.history'),
-    t('archive.workspaces'),
+    t('archive.copies'),
     t('archive.checkpoints'),
-    'checkpoints retention history cleanup',
+    'checkpoints',
   ],
   mcp: () => [
     t('mcp.agents'),
@@ -151,16 +164,6 @@ export const TERMS: Record<PageK, () => string[]> = {
   agents: () => [
     AGENTS.join(' '),
     'typesafe',
-    t('settings.plan'),
-    'plan mode',
-    t('settings.newChats'),
-    t('settings.steer'),
-    'steer queue',
-    t('settings.style'),
-    'writing style',
-    t('settings.stream'),
-    t('settings.suggest'),
-    t('settings.groupSteps'),
     t('agents.signin'),
     t('agents.cli'),
     t('agents.api'),
@@ -201,8 +204,11 @@ export const TERMS: Record<PageK, () => string[]> = {
   ],
   subchats: () => [
     t('spawn.title'),
+    t('spawn.bounds'),
     t('spawn.agents'),
+    t('spawn.write'),
     t('spawn.max'),
+    t('spawn.tasks'),
     t('task.title'),
     t('task.routing'),
     'subchats spawn subagents agents start tasks routing подчаты',

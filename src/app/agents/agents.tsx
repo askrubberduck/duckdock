@@ -50,7 +50,7 @@ import { AgentBody, channels, limitModes, permissions } from './body.tsx'
 import { HostsTable } from './hosts.tsx'
 import { TypeSafeHosts } from './typesafe.tsx'
 
-export type AgentTab = AgentId | 'typesafe'
+export type AgentTab = AgentId | 'typesafe' | 'all' // all: what holds for every agent
 
 // An agent's settings-file row: open it in an editor; "no file" once the host's status says there is none.
 function FileRow({
@@ -190,7 +190,6 @@ function EveryHost({
     <Sec
       id="all-hosts"
       title={t('settings.allHosts')}
-      head={<span className="badge mono">{t('accounts.scope')}</span>}
     >
       <fieldset
         className="host-page"
@@ -243,9 +242,9 @@ function EveryHost({
   )
 }
 
-// Settings › Agents: plan mode and answer style for every host (the app layer, dock.json), then a tab per
-// agent and TypeSafe. An agent's tab lists every host; a click on a row opens that host's sections under it, one host at
-// a time. TypeSafe lists every host too. A tool on no host, or an agent off on all of them, dims its tab.
+// Settings › Agents: a tab for what holds for every agent (the app layer, dock.json), then one for each agent and
+// TypeSafe. An agent's tab lists every host; a click on a row opens that host's sections under it, one host at a time.
+// TypeSafe lists every host too. A tool on no host, or an agent off on all of them, dims its tab.
 export function AgentsPage({
   client,
   h,
@@ -293,7 +292,10 @@ export function AgentsPage({
   // A tool on no host whose status is known, or an agent off on all of them, dims its tab.
   const known = state.hosts.flatMap((o) => sts[o.name]?.st ?? [])
   const off = (x: AgentTab) =>
-    x !== 'typesafe' && known.length > 0 && known.every((o) => !toolOn(o, x) || (isAgent(x) && o.agents[x].off))
+    x !== 'typesafe'
+    && x !== 'all'
+    && known.length > 0
+    && known.every((o) => !toolOn(o, x) || (isAgent(x) && o.agents[x].off))
   // The agents over ACP: their names and commands are in each host's settings, their sign-in in their models' listing.
   const acp = useDomainValue('hosts', acpAll)
   const agent = isAcpId(picked) && !acp.includes(picked) ? 'claude' : picked // removed from the last host
@@ -361,139 +363,8 @@ export function AgentsPage({
   )
   return (
     <>
-      <Sec
-        id="new-chats"
-        title={t('settings.newChats')}
-        head={<span className="badge mono">{t('accounts.scope')}</span>}
-      >
-        <fieldset
-          className="host-page"
-          disabled={!dock || dockBad}
-        >
-          <Row
-            id="plan"
-            title={t('settings.plan')}
-            desc={t('settings.planAll')}
-            mark={<Mark s={planS} />}
-          >
-            <Seg
-              name="plan"
-              label={t('settings.plan')}
-              value={planOn(dock?.plan) ? 'plan' : 'off'}
-              onChange={(v) => planS.go(() => saveDock({ plan: v === 'plan' ? null : false }))}
-              options={[
-                { value: 'off', label: t('settings.switchOff') },
-                { value: 'plan', label: t('settings.planOn') },
-              ]}
-            />
-          </Row>
-          <Err e={planS.err} />
-          <Row
-            id="steer"
-            title={t('settings.steer')}
-            desc={t('settings.steerAll')}
-            mark={<Mark s={steerS} />}
-          >
-            <Seg
-              name="steer"
-              label={t('settings.steer')}
-              value={steersOn(dock) ? 'steer' : 'queue'}
-              onChange={(v) => steerS.go(() => saveDock({ steer: v === 'steer' }))}
-              options={(['steer', 'queue'] as const).map((value) => ({ value, label: t(`settings.steer.${value}`) }))}
-            />
-          </Row>
-          <Err e={steerS.err} />
-          <Row
-            id="style"
-            title={t('settings.style')}
-            mark={<Mark s={styleS} />}
-          >
-            <Seg
-              name="style"
-              label={t('settings.style')}
-              value={dock?.style ?? STYLE_DEFAULT}
-              onChange={(v) => styleS.go(() => saveDock({ style: v === STYLE_DEFAULT ? null : v }))}
-              options={STYLES.map((v) => ({
-                value: v,
-                label: t(`settings.style.${v}`),
-                title: t(`settings.style.${v}Hint`),
-              }))}
-            />
-          </Row>
-          <Err e={styleS.err} />
-          <Row
-            id="usage-limit"
-            title={t('usageLimit.title')}
-            desc={t('usageLimit.all')}
-            mark={<Mark s={limitS} />}
-          >
-            <Seg
-              name="usage-limit"
-              label={t('usageLimit.title')}
-              value={dock?.limitMode ?? 'manual'}
-              onChange={(limitMode) => limitS.go(() => saveDock({ limitMode }))}
-              options={limitModes()}
-            />
-          </Row>
-          <Err e={limitS.err} />
-          <Row
-            id="stream"
-            title={t('settings.stream')}
-            desc={t('settings.streamAll')}
-            mark={<Mark s={streamS} />}
-          >
-            <Seg
-              name="stream"
-              label={t('settings.stream')}
-              value={dock?.stream ? 'on' : 'off'}
-              onChange={(v) => streamS.go(() => saveDock({ stream: v === 'on' || null }))}
-              options={[
-                { value: 'off', label: t('settings.switchOff') },
-                { value: 'on', label: t('settings.switchOn') },
-              ]}
-            />
-          </Row>
-          <Err e={streamS.err} />
-          <Row
-            id="suggest"
-            title={t('settings.suggest')}
-            desc={t('settings.suggestAll')}
-            mark={<Mark s={suggestS} />}
-          >
-            <Seg
-              name="suggest"
-              label={t('settings.suggest')}
-              value={dock?.suggest ? 'on' : 'off'}
-              onChange={(v) => suggestS.go(() => saveDock({ suggest: v === 'on' || null }))}
-              options={[
-                { value: 'off', label: t('settings.switchOff') },
-                { value: 'on', label: t('settings.switchOn') },
-              ]}
-            />
-          </Row>
-          <Err e={suggestS.err} />
-          <Row
-            id="group-steps"
-            title={t('settings.groupSteps')}
-            desc={t('settings.groupStepsAll')}
-            mark={<Mark s={groupS} />}
-          >
-            <Seg
-              name="group-steps"
-              label={t('settings.groupSteps')}
-              value={dock?.groupSteps === false ? 'off' : 'on'}
-              onChange={(v) => groupS.go(() => saveDock({ groupSteps: v === 'on' ? null : false }))}
-              options={[
-                { value: 'off', label: t('settings.switchOff') },
-                { value: 'on', label: t('settings.switchOn') },
-              ]}
-            />
-          </Row>
-          <Err e={groupS.err} />
-        </fieldset>
-      </Sec>
       <Tabs>
-        {[...AGENTS, ...acp, 'typesafe' as const].map((x) => (
+        {['all' as const, ...AGENTS, ...acp, 'typesafe' as const].map((x) => (
           <Tab
             key={x}
             on={agent === x}
@@ -511,6 +382,8 @@ export function AgentsPage({
               </>
             ) : isAcpId(x) ? (
               agentName(x)
+            ) : x === 'all' ? (
+              t('settings.allAgents')
             ) : (
               TYPESAFE_NAME
             )}
@@ -529,6 +402,148 @@ export function AgentsPage({
           {t('acp.addTab')} <span className="lab-tag beta">{t('settings.beta')}</span>
         </button>
       </Tabs>
+      {agent === 'all' && (
+        <fieldset
+          className="host-page"
+          disabled={!dock || dockBad}
+        >
+          <Sec
+            id="new-chats"
+            title={t('settings.newChats')}
+          >
+            <Row
+              id="plan"
+              title={t('settings.plan')}
+              desc={t('settings.planAll')}
+              mark={<Mark s={planS} />}
+            >
+              <Seg
+                name="plan"
+                label={t('settings.plan')}
+                value={planOn(dock?.plan) ? 'plan' : 'off'}
+                onChange={(v) => planS.go(() => saveDock({ plan: v === 'plan' ? null : false }))}
+                options={[
+                  { value: 'off', label: t('settings.switchOff') },
+                  { value: 'plan', label: t('settings.planOn') },
+                ]}
+              />
+            </Row>
+            <Err e={planS.err} />
+            <Row
+              id="style"
+              title={t('settings.style')}
+              mark={<Mark s={styleS} />}
+            >
+              <Seg
+                name="style"
+                label={t('settings.style')}
+                value={dock?.style ?? STYLE_DEFAULT}
+                onChange={(v) => styleS.go(() => saveDock({ style: v === STYLE_DEFAULT ? null : v }))}
+                options={STYLES.map((v) => ({
+                  value: v,
+                  label: t(`settings.style.${v}`),
+                  title: t(`settings.style.${v}Hint`),
+                }))}
+              />
+            </Row>
+            <Err e={styleS.err} />
+          </Sec>
+          <Sec
+            id="in-turn"
+            title={t('settings.inTurn')}
+          >
+            <Row
+              id="steer"
+              title={t('settings.steer')}
+              desc={t('settings.steerAll')}
+              mark={<Mark s={steerS} />}
+            >
+              <Seg
+                name="steer"
+                label={t('settings.steer')}
+                value={steersOn(dock) ? 'steer' : 'queue'}
+                onChange={(v) => steerS.go(() => saveDock({ steer: v === 'steer' }))}
+                options={(['steer', 'queue'] as const).map((value) => ({ value, label: t(`settings.steer.${value}`) }))}
+              />
+            </Row>
+            <Err e={steerS.err} />
+            <Row
+              id="usage-limit"
+              title={t('usageLimit.title')}
+              desc={t('usageLimit.all')}
+              mark={<Mark s={limitS} />}
+            >
+              <Seg
+                name="usage-limit"
+                label={t('usageLimit.title')}
+                value={dock?.limitMode ?? 'manual'}
+                onChange={(limitMode) => limitS.go(() => saveDock({ limitMode }))}
+                options={limitModes()}
+              />
+            </Row>
+            <Err e={limitS.err} />
+            <Row
+              id="suggest"
+              title={t('settings.suggest')}
+              desc={t('settings.suggestAll')}
+              mark={<Mark s={suggestS} />}
+            >
+              <Seg
+                name="suggest"
+                label={t('settings.suggest')}
+                value={dock?.suggest ? 'on' : 'off'}
+                onChange={(v) => suggestS.go(() => saveDock({ suggest: v === 'on' || null }))}
+                options={[
+                  { value: 'off', label: t('settings.switchOff') },
+                  { value: 'on', label: t('settings.switchOn') },
+                ]}
+              />
+            </Row>
+            <Err e={suggestS.err} />
+          </Sec>
+          <Sec
+            id="on-screen"
+            title={t('settings.onScreen')}
+          >
+            <Row
+              id="stream"
+              title={t('settings.stream')}
+              desc={t('settings.streamAll')}
+              mark={<Mark s={streamS} />}
+            >
+              <Seg
+                name="stream"
+                label={t('settings.stream')}
+                value={dock?.stream ? 'on' : 'off'}
+                onChange={(v) => streamS.go(() => saveDock({ stream: v === 'on' || null }))}
+                options={[
+                  { value: 'off', label: t('settings.switchOff') },
+                  { value: 'on', label: t('settings.switchOn') },
+                ]}
+              />
+            </Row>
+            <Err e={streamS.err} />
+            <Row
+              id="group-steps"
+              title={t('settings.groupSteps')}
+              desc={t('settings.groupStepsAll')}
+              mark={<Mark s={groupS} />}
+            >
+              <Seg
+                name="group-steps"
+                label={t('settings.groupSteps')}
+                value={dock?.groupSteps === false ? 'off' : 'on'}
+                onChange={(v) => groupS.go(() => saveDock({ groupSteps: v === 'on' ? null : false }))}
+                options={[
+                  { value: 'off', label: t('settings.switchOff') },
+                  { value: 'on', label: t('settings.switchOn') },
+                ]}
+              />
+            </Row>
+            <Err e={groupS.err} />
+          </Sec>
+        </fieldset>
+      )}
       {isAgent(agent) && (
         <EveryHost
           key={agent}
@@ -539,7 +554,7 @@ export function AgentsPage({
           saveDock={saveDock}
         />
       )}
-      {agent === 'typesafe' ? (
+      {agent === 'all' ? null : agent === 'typesafe' ? (
         <TypeSafeHosts
           client={client}
           open={open}

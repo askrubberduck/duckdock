@@ -1030,8 +1030,11 @@ The factory is one page (`app/factory/factory.tsx`) and the TUI's `/factory`. Bo
   chat, the same setting as on Agents. A note under the modes says what `bypass` turns off, and that `auto` has no
   reviewer. An open host has the same modes of its agents that are on.
 - General: the language, then the sections Links and browser, Chat and files, Editor and About. A paired device has no Editor.
-- Agents: a tab for each agent, then its hosts. Each agent over ACP has a tab after the
+- Agents: the tab "All agents" has what holds for every agent: New chat, During a turn, Answer on screen. Then comes a
+  tab for each agent: its all-hosts part, then its hosts. The page first opens on an agent's tab. Each agent over ACP has a tab after the
   built-in ones, with no logo. The last tab, "Add" with a beta tag, opens the catalog: the provider picker's dialog (`.prov-modal`).
+- Subchats: what may start, then the sections Bounds and Models by task. The switch of the task table stands over it.
+- Archive: the tabs Copies (with the checkpoints and the hosts) and Cleanup.
 - Models: a 260px catalog and the model set. Slots show where a model drops: a 2px accent line.
 - Screen: the switch, then a row for each host. A row has Chrome and adb with their install rings, agent access, the
   browser, the idle time, and the project profiles with their size.
