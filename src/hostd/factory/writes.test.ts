@@ -102,9 +102,6 @@ describe("a line chat's tracker writes", () => {
     await write('edit', { key: 'ENG-2', title: 'Better' })
     await expect(gate('FP-1', 'go', { rows: [3] })).rejects.toThrow('rows must be distinct rows of FP-1, 0 to 2')
     await expect(gate('FP-1', 'defer', { rows: [0] })).rejects.toThrow('unknown setting act.rows')
-    await expect(gate('FP-1', 'research')).rejects.toThrow(
-      'FP-1 is a batch of tracker writes, applied on go and never run',
-    )
     await gate('FP-1', 'go', { rows: [2, 0] })
     const fp = await reach('FP-1', 'applied')
     expect(fp.reason).toBe('commented ENG-1, edited ENG-2')

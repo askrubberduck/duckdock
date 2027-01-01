@@ -12,8 +12,6 @@ interface TalkData {
   ask: { text: string; options?: AskOption[] } // the builder's question to the human
   answer: { by: string; text: string }
   dispute: { criterion: string; text: string; why: string } // the builder's, of a criterion that a review failed
-  ruling: { by: string; criterion: string; verdict: 'keep' | 'drop'; note?: string }
-  amend: { criterion: string; from: string; to: string } // the human's new words for a criterion of the task's
   done: { text: string; agent: AgentKind; model: string | null } // the builder's last message as its work went on
   said: { to: ItemChat['role']; seat: number; text: string } // the human's message in one of the item's chats
   // a review seat's verdict; agent null: not known

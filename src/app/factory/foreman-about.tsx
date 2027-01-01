@@ -4,13 +4,14 @@
 import { useEffect, useState } from 'react'
 
 import { modelLabel, slotOf } from '../../client/agents/models.ts'
+import { mergeWord } from '../../client/factory/foreman-settings.ts'
 import { projectName, type ScreenProject } from '../../client/factory/screen.ts'
 import { agentName, trimDollars } from '../../client/look.ts'
 import { foremanOwner, notesView, useNotes } from '../../client/notes.ts'
 import { run } from '../../client/notices.ts'
 import { labOn, loadModels, peekModels, readHost, useDomainValue } from '../../client/scope.ts'
 import { t } from '../../i18n/index.ts'
-import { type Bot, BOTS, FOREMAN_KINDS, foremanLevel, type Result, type Session } from '../../protocol.ts'
+import { type Bot, BOTS, type Result, type Session } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
 import { Choice, Fact, Sec } from '../bots/about.tsx'
 import { NotesPanel } from '../notes.tsx'
@@ -25,7 +26,7 @@ export function ForemanAbout({
   projects,
   spent,
   notesAt,
-  levels,
+  merges,
   changed,
   openChat,
 }: {
@@ -34,7 +35,7 @@ export function ForemanAbout({
   projects: readonly ScreenProject[] // those with a line
   spent?: Pick<Result<'factory.chat'>, 'usd' | 'maxUsd'>
   notesAt: (p: ScreenProject) => string
-  levels: (p: ScreenProject) => void
+  merges: (p: ScreenProject) => void
   changed: () => void
   openChat: (host: string, s: Session) => void
 }) {
@@ -74,23 +75,17 @@ export function ForemanAbout({
               <button
                 type="button"
                 className="btn ghost sm"
-                onClick={() => levels(p)}
+                onClick={() => merges(p)}
               >
                 {t('helper.change')}
               </button>
             )
           }
         >
-          {FOREMAN_KINDS.map((k) => {
-            const l = foremanLevel(p.config!.foreman, k)
-            return (
-              <Fact
-                key={k}
-                name={t(`foreman.kind.${k}`)}
-                value={t(`foreman.level.${p.config!.foreman?.model === false && l === 'advise' ? 'human' : l}`)}
-              />
-            )
-          })}
+          <Fact
+            name={t('merge.alone')}
+            value={mergeWord(p.config?.merge?.alone ?? 'none')}
+          />
         </Sec>
       ))}
       {projects.map((p) => (

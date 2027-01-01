@@ -12,7 +12,6 @@ import {
   REMIND_MS,
   factOf,
   type AgentKind,
-  FACTORY_CLASSES,
   FACTORY_DEFAULTS,
   FACTORY_LOOP,
   type FactoryHalt,
@@ -72,9 +71,9 @@ import { msg, startChat, state, ticketIdOf } from '../store.ts'
 import { ago, fmtTime } from '../time.ts'
 import type { Client } from '../types.ts'
 import type { Card, WorkWs } from '../work.ts'
-import { type ResolveAct, whyLine } from './words.ts'
+import { whyLine } from './words.ts'
 
-export { failedReview, type ResolveAct, resolveActs, resolveLabel, titleOf, whyLine } from './words.ts'
+export { failedReview, opensPr, type ResolveAct, resolveActs, resolveLabel, titleOf, whyLine } from './words.ts'
 
 // A pip for each step of its line (FactoryItem.steps): d done, c current, w current and waiting for you, x failed, h
 // held (its window open), "" ahead.
@@ -113,8 +112,8 @@ export const pipText = (i: FactoryItem) =>
 // The facts waiting on the human: M1 (no review passed), M5, M6 (their accept), R5 (their sign-off).
 const HUMAN_FACTS: readonly string[] = ['M1', 'M5', 'M6', 'R5']
 // What needs you on a host, each thing once: the app's badge, serve's push, the open Factory, its YOU strip and the
-// TUI's board read this one list (the human's, 2026-11-22, 2026-11-23 and 2026-12-19). Proposed
-// causes, the foreman's own proposals, items the human owes (needsHuman), a project's release to sign off, its chats waiting for an approval, and a
+// TUI's board read this one list (the human's, 2026-11-22, 2026-11-23 and 2026-12-19). The
+// foreman's own proposals, items the human owes (needsHuman), a project's release to sign off, its chats waiting for an approval, and a
 // project whose settings do not read once (settingsError). A waiting item's own chats are that item's one entry.
 export function owedOf<R extends FactoryCounted, S extends Pick<Session, 'id' | 'status'>>(
   r: R,
@@ -129,7 +128,6 @@ export function owedOf<R extends FactoryCounted, S extends Pick<Session, 'id' | 
   return {
     items,
     signoffs: ids((p) => p.signoff),
-    causes: r.causes as R['causes'],
     offers: r.offers as R['offers'],
     chats: sessions.filter((s) => s.status === 'needs-approval' && !theirs.has(s.id)),
     settings: ids((p) => p.settingsError !== undefined),
@@ -185,7 +183,7 @@ export const refusalText = (key: string, e: unknown) =>
 export const short = (sha: string) => sha.slice(0, 12)
 // A ticket that does not start for its text: an agent can fix it with the human (refine). Its chat works in the project's folder workspace, with ticket_get and
 // ticket_edit, which asks the human before it writes.
-const UNFIT: readonly string[] = ['notReady', 'clarify', 'asks']
+const UNFIT: readonly string[] = ['notReady', 'asks']
 export const refinable = (i: FactoryItem) => atGate(placeOf(i)) && UNFIT.includes(i.why?.code ?? '')
 const refinePrompt = (i: FactoryItem) =>
   [
@@ -260,7 +258,6 @@ export const needText = (n: Shown): string =>
     {
       push: () => t('lane.need.push'),
       question: () => t('lane.need.question'),
-      dispute: (n) => t('lane.need.dispute', { id: n.criterion }),
       approval: () => t('lane.need.approval'),
       step: (n) => n.question ?? t('lane.need.step'),
       hold: ({ why }) =>
@@ -372,9 +369,8 @@ interface Crit {
   evidence?: string
 }
 const clean = (s: string) => s.replace(/^\[[ xX]\]\s*/, '').trim()
-// amended: the human's new words for the run (FactoryItem.amended), in place of the ticket's.
-export function critsOf(body: string, v?: FactoryVerdict, amended: FactoryItem['amended'] = []): Crit[] {
-  const own = acceptanceOf(body).map((x) => clean(amended.find((a) => a.from === x)?.to ?? x)),
+export function critsOf(body: string, v?: FactoryVerdict): Crit[] {
+  const own = acceptanceOf(body).map(clean),
     vs = v?.criteria ?? []
   const of = (c: FactoryVerdict['criteria'][number]): Crit => ({
     id: c.id,
@@ -497,8 +493,7 @@ const stationOf = (p: Place): StationKind | undefined =>
             ? 'window'
             : undefined
 
-// The classes in order (FACTORY_CLASSES); an item's class with its limits, as a tip.
-export const CLASS_NAMES = Object.keys(FACTORY_CLASSES)
+// An item's class with its limits, as a tip.
 export const classTip = (i: FactoryItem) =>
   t('factory.classTip', {
     cls: i.class ?? '',
@@ -512,8 +507,6 @@ export const classTip = (i: FactoryItem) =>
 export const GATE_KEYS: Record<string, Exclude<GateVerdict, 'go'>> = {
   k: 'kill',
   d: 'defer',
-  c: 'clarify',
-  r: 'research',
 }
 export const GATE_KEY = Object.fromEntries(Object.entries(GATE_KEYS).map(([k, v]) => [v, k]))
 export const gateVerdicts = (i: FactoryItem) => {
@@ -526,33 +519,21 @@ export const gateVerdicts = (i: FactoryItem) => {
 // no item: its release's sign-off (signoff), a chat to refine its ticket.
 const CARD = [
   'answer',
-  'keep',
-  'dropCriterion',
   'choose',
   'go',
   'goAll',
   'kill',
   'defer',
-  'clarify',
-  'research',
   'sign',
   'signoff',
   'refine',
   'return',
-  'rerun',
-  'skip',
-  'rework',
-  'swap',
-  'already',
-  'reviewAgain',
-  'amend',
   'requeue',
-  'toPr',
+  'accept',
   'drop',
   'stop',
   'settle',
   'escape',
-  'class',
 ] as const
 export type CardAct = (typeof CARD)[number]
 export function actsFor(i: FactoryItem, { signoff }: { signoff?: boolean }, now: number): CardAct[] {
@@ -571,8 +552,6 @@ const OUTCOME: Record<string, 'factory.accept' | 'factory.reject' | 'factory.pas
   fail: 'factory.fail',
 }
 export const outcomeText = (o: string) => (Object.hasOwn(OUTCOME, o) ? t(OUTCOME[o]!) : o)
-// Those that a button sends with nothing more to say.
-export type PlainAct = Exclude<ResolveAct, 'amend'>
 // Drop's confirm, on every screen: no call undoes it, the item comes back only as a new run.
 export const dropAsk = (key: string, act: () => unknown) => ({
   text: t('factory.dropAsk', { key }),
@@ -802,16 +781,13 @@ export const runsOf = (i?: FactoryItem, log: FactoryLog[] = []) =>
 export const byText = (by: string | null): string =>
   by === HUMAN_BY ? t('factory.by.human') : by === FOREMAN_BY ? t('foreman.name') : (by ?? '')
 
-// The gate's verdict a journal row says (hostd's gate): a move out of the gate; a kill of a queued item; research
-// (deferred "after <its FP key>", or logged where it stands); a clarify (it stays proposed); an epic's go (it leaves,
-// split into its tickets).
+// The gate's verdict a journal row says (hostd's gate): a move out of the gate; a kill of a queued item; an
+// epic's go (it leaves, split into its tickets).
 const VERDICT: Partial<Record<Place, GateVerdict>> = { queued: 'go', deferred: 'defer', dropped: 'kill' }
 export function verdictOf(r: FactoryLog): GateVerdict | undefined {
   if (!r.from) return undefined
   if (r.from === 'queued' && r.to === 'dropped') return 'kill'
-  if (!atGate(r.from)) return undefined
-  if (r.code === 'after' && (r.to === 'deferred' || r.from === r.to)) return 'research'
-  if (r.from === r.to) return r.to === 'proposed' && r.code === 'clarify' ? 'clarify' : undefined
+  if (!atGate(r.from) || r.from === r.to) return undefined
   if (r.to === 'dropped' && (r.code === 'split' || r.code === 'splitSkipped')) return 'go'
   return VERDICT[r.to]
 }
@@ -828,7 +804,7 @@ export function pathOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
     if (!r.from) return [{ kind: 'in', mark: 'd', ...who }]
     const verdict = verdictOf(r)
     if (!verdict) return []
-    return [{ kind: 'gate', mark: verdict === 'clarify' || verdict === 'kill' ? 'x' : 'd', gate: verdict, ...who }]
+    return [{ kind: 'gate', mark: verdict === 'kill' ? 'x' : 'd', gate: verdict, ...who }]
   })
   const now: Station[] = atGate(placeOf(i))
     ? [{ kind: 'gate', mark: needOf(i) ? 'w' : 'c', run: i.run }]

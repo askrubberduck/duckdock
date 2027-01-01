@@ -448,38 +448,20 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   }
   const runKey = (r: Pick<ItemRow, 'project' | 'key' | 'run'>) => `${r.project}\n${r.key}\n${r.run}`
   // A held run's outcome, on its item while the item is that run, else on its row in factory_runs.
-  // An escape has its cause (causeOf).
   const decide = (r: ItemRow | RunRow, to: 'kept' | 'escaped', why: FactoryWhy | null, w?: By) => {
     const reason = why && whyText(why)
     const decides = (p: Place) => hasWindow(p) && (p === 'window' || to === 'escaped')
-    const now = get(r.project, r.key),
-      sha = GIT_SHA.test(r.reason ?? '') ? r.reason : null // merged's: the landed SHA
-    const cause = () =>
-      to === 'escaped'
-      && void mods().causeOf(
-        r,
-        'escaped',
-        {
-          failed: [{ id: 'escaped', text: 'the merged work holds', evidence: `escaped: ${reason ?? 'reverted'}` }],
-          notes: '',
-        },
-        sha ? { dir: db.project(r.project)?.path, args: ['show', '--shortstat', '--format=', sha] } : null,
-      )
+    const now = get(r.project, r.key)
     if (now && now.run === r.run) {
       if (!decides(placeOf(now))) return
-      transition(now, to, why, {}, w)
-      return void cause()
+      return void transition(now, to, why, {}, w)
     }
     if (!decides(placeOf(r))) return
-    if (
-      raw.transaction(() => {
-        if (!store.setRunEnd(r, to)) return false
-        log(r, placeOf(r), to, why, w)
-        mods().indexEnd(r, to, reason)
-        return true
-      })()
-    )
-      cause()
+    raw.transaction(() => {
+      if (!store.setRunEnd(r, to)) return
+      log(r, placeOf(r), to, why, w)
+      mods().indexEnd(r, to, reason)
+    })()
   }
   // A project's remote fetched, and its default branch read, once a poll (fetched, heads: by dir).
   // o: the project's remote (settings.remote).

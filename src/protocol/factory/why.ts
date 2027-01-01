@@ -12,8 +12,6 @@ export const FACTORY_WHY = {
   other: ['text'],
   unreadable: ['text'],
   notReady: ['fact', 'text'],
-  clarify: ['note'],
-  after: ['key'],
   blocked: ['text'], // its builder: what is left is the human's alone to do
   aside: ['text'], // the foreman read the ticket and put it off: the one reason
   asks: ['text'], // a question of the product that the ticket leaves open
@@ -162,8 +160,6 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
   other: (a) => `${a.text}`,
   unreadable: (a) => `ticket unreadable: ${a.text}`,
   notReady: (a) => `not ready: ${a.fact}: ${a.text}`,
-  clarify: (a) => `clarify: ${a.note}`,
-  after: (a) => `after ${a.key}`,
   blocked: (a) => `needs the human: ${a.text}`,
   aside: (a) => `set aside: ${a.text}`,
   asks: (a) => `${a.text}`,

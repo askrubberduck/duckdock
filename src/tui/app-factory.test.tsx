@@ -92,9 +92,9 @@ test('/factory: A halts and resumes the whole line; R resumes a provider', async
 
 // A ticket's card and its act, one card after another on one screen. A delivered
 // document in the approval block, a accepts it; a gate proposal, g lets it go; a PR's accept on its sha (M6); the
-// release candidate's sign-off (R5); a builder's question, a answers it; c sets a queued ticket's
-// class; h halts its project alone, last.
-test("/factory: a card's act each: accept a document and a PR, go, sign off, answer, class, halt", async () => {
+// release candidate's sign-off (R5); a builder's question, a answers it; h halts
+// its project alone, last.
+test("/factory: a card's act each: accept a document and a PR, go, sign off, answer, halt", async () => {
   const h = await line()
   const back = () => h.until('back to the screen', (s) => !s.includes('i details ›') && s.includes('LINE RUN'))
   // the screen again (a card the act left open closed), k up to the ticket, else j down to it (to), its card
@@ -147,17 +147,6 @@ test("/factory: a card's act each: accept a document and a PR, go, sign off, ans
   did({ key: 'ENG-166', act: { do: 'answer', text: 'keep them' } })
 
   await card(/›ENG-162/)
-  await pick(h, 'c', 'c Class: standard')
-  await h.until('its classes', (s) => s.includes('1 light · 2 standard · 3 deep'))
-  h.later(400)
-  await h.keys('3')
-  await h.until('back to its card', (s) => !s.includes('1 light · 2 standard') && s.includes('i details ›'))
-  expect(h.calls).toContainEqual([
-    'local',
-    'factory.act',
-    expect.objectContaining({ key: 'ENG-162', act: { do: 'class', class: 'deep' } }),
-  ])
-  await card(/›ENG-162/) // opened again: its choices new, a letter right after ignored
   await pick(h, 'h', 'h Halt')
   await h.until('back to the screen', (s) => !s.includes('i details ›'))
   expect(h.calls.filter(([, m]) => m === 'factory.halt')).toEqual([

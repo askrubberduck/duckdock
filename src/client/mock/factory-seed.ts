@@ -1,4 +1,4 @@
-// The demo factory line's seed (p1): its items, journal, events, decisions and causes as it starts.
+// The demo factory line's seed (p1): its items, journal, events, decisions and proposal as it starts.
 import { Duration } from '../../lib/time.ts'
 import { because, loggedAs, atGate, hasPr, placeOf, titleOf, HUMAN_BY } from '../../protocol.ts'
 import type {
@@ -7,9 +7,6 @@ import type {
   FactoryLog,
   Place,
   FactoryVerdict,
-  CauseMark,
-  FactoryCause,
-  FactoryCauseSeen,
   FactoryOffer,
   ForemanDid,
   Talk,
@@ -17,15 +14,12 @@ import type {
 import { asProjectId, asSessionId, asWorkspaceId } from '../../protocol/ids.ts'
 import { lineItem, type LineItem } from '../factory/lane-fixture.ts'
 import { CANDIDATE } from './factory-release.ts'
-import { PRODUCT, SECURITY } from './helpers.ts'
 
 export function seedFactory(
   fItems: LineItem[],
   fLog: FactoryLog[],
   fEvents: FactoryEvent[],
   fDecisions: FactoryDecision[],
-  fCauses: FactoryCause[],
-  fSeen: FactoryCauseSeen[],
   fTalk: Map<string, Talk[]>,
   fOffers: FactoryOffer[],
   fDid: ForemanDid[],
@@ -92,38 +86,7 @@ export function seedFactory(
       attempts: 2,
       why: because('reviewRepeat', { ids: 'c2', id: 'c2', n: 2 }),
       sha: '9e1c2b7a',
-      own: verdict(2, false)
-        .criteria.slice(0, 3)
-        .map(({ id, text }) => ({ id, text })), // the last two always hold
       session: asSessionId('b161'), // its builder's, not listed here
-      advice: {
-        id: 1,
-        wait: '1-9e1c2b7a',
-        state: 'ready',
-        act: 'rework',
-        reason: 'The export of a large list takes almost two seconds. The task asks for one.',
-        note: 'Read the rows in one query, then time the export on the 10k fixture.',
-        say: {
-          question: 'Is a slow export good enough for now?',
-          label: 'No, make it fast',
-          other: { act: 'toPr', label: 'Yes, ship it slow' },
-        },
-        opinions: [
-          {
-            ...{ helper: PRODUCT, name: 'Product', act: 'toPr', usd: 0.01 },
-            text: 'Clients wait for the export. Two seconds do not stop them.',
-          },
-          {
-            ...{ helper: SECURITY, name: 'Security', act: 'rework', usd: 0.01 },
-            text: 'A slow export holds the database, and anyone can start many.',
-          },
-        ],
-        quotes: [
-          { from: 'review', round: 2, id: 'c2', text: 'timed 1.8 s on the fixture' },
-          { from: 'builder', text: 'The header is fixed. I did not measure the time.' },
-          { from: 'script', id: 'stats', text: 'Sign-in failed for 212 people this week.' },
-        ],
-      },
       reviewer: asSessionId('b004'),
       reviewerAgent: 'codex',
       verdict: verdict(2, false),
@@ -173,16 +136,15 @@ export function seedFactory(
         id: 4,
         wait: '1',
         state: 'ready',
-        act: 'clarify',
+        act: null,
         reason: 'The ticket does not say where the store goes. An agent would have to guess.',
-        note: 'Which module owns the session store after the change?',
-        say: { question: 'Where does the session store go?', label: 'Ask the author' },
-        opinions: [
-          {
-            ...{ helper: SECURITY, name: 'Security', act: 'clarify', usd: 0.01 },
-            text: 'Nobody says who may read the sessions there.',
-          },
-        ],
+        say: {
+          question: 'Where does the session store go?',
+          answers: [
+            { label: 'Into its own module', act: 'go' },
+            { label: 'Into the login module', act: 'go' },
+          ],
+        },
         quotes: [{ from: 'ticket', text: 'The /login fix needs the session store out of the router first.' }],
       },
       prompt:
@@ -340,111 +302,10 @@ export function seedFactory(
         verdict: 'kill',
         reason: "the same as ENG-164's recommendation, done there",
       }),
-      dec({
-        key: 'ENG-150',
-        subject: 'dispute',
-        matter: 'c3: the export streams rows',
-        verdict: 'keep',
-      }),
     ].map((d, n) => ({ ...d, id: n + 1, ts: at + n * Duration.Minute })),
   )
-  // two repeated causes of failed reviews for the human: a new one, and one that came back after its rule
-  const trail = (s: string) => [...s].map((x): CauseMark => (x === 'C' ? 'cause' : x === 'x' ? 'other' : 'pass'))
-  const fail = (key: string, days: number, title: string, what: string, quote: string) => ({
-    key,
-    title,
-    what,
-    quote,
-    ts: at - days * Duration.Day,
-  })
-  const cause = (
-    c: Pick<FactoryCause, 'id' | 'name' | 'question' | 'change' | 'was' | 'landed' | 'fails' | 'trail'>,
-    title: string,
-    text: string,
-    criteria: string,
-  ): FactoryCause => ({
-    ...c,
-    project: asProjectId('p1'),
-    form: 'check',
-    task: [
-      title,
-      text,
-      `## Why\n\n${c.fails.map((f) => `- ${f.title}: ${f.what}`).join('\n')}`,
-      `## Acceptance criteria\n\n- ${criteria}`,
-    ].join('\n\n'),
-    ts: at,
-    updatedAt: at,
-  })
-  fCauses.push(
-    cause(
-      {
-        id: 1,
-        name: 'Dependency changes that the task does not need',
-        question: 'Builders change dependencies that the task does not need. Add a check?',
-        change: 'A branch fails the check if it changes the shared dependencies and gives no reason.',
-        was: null,
-        landed: null,
-        fails: [
-          fail(
-            'ENG-151',
-            9,
-            'Export invoices as CSV',
-            'The builder also updated the router.',
-            'The router update is outside this ticket.',
-          ),
-          fail(
-            'ENG-157',
-            2,
-            'Log in by an email link',
-            'The builder replaced a package for an audit warning.',
-            'package.json gets an override that this ticket does not need.',
-          ),
-        ],
-        trail: { before: trail('...x...x..x......C.xx..x....x..x...x...C'), after: null },
-      },
-      'Check changes of the shared dependencies',
-      'Add a script to the check command. It fails if the branch changes the lockfile and no commit message has a line "Deps: reason".',
-      'A changed lockfile without the line fails the check, and with the line it passes.',
-    ),
-    cause(
-      {
-        id: 2,
-        name: 'An old address removed at once',
-        question: 'Old addresses still stop working after a move. Replace the rule with a check?',
-        change: 'The tests ask for each old address and fail if it does not lead to the new one.',
-        was: 'rule',
-        landed: at - 5 * Duration.Day,
-        fails: [
-          fail(
-            'ENG-158',
-            2,
-            'Rename the billing page',
-            'The builder removed the old address.',
-            'Saved links to the old page now fail.',
-          ),
-          fail(
-            'ENG-160',
-            1,
-            'Move the settings page',
-            'The old address gives an error page.',
-            'The old route answers 404.',
-          ),
-        ],
-        trail: { before: trail('.x..C....x.C..x....C...x....C..x........'), after: trail('...C..x....C...') },
-      },
-      'Test that old addresses lead to the new ones',
-      'Keep a list of the moved routes. A test asks for each one and expects a redirect.',
-      'A removed redirect fails the test.',
-    ),
-  )
-  // what the foreman did by the levels that the human set: an answer by their own words, a twin put off, a step again
+  // what the foreman did: an answer by the human's own words, a step again
   const p1 = asProjectId('p1')
-  fItems.push(
-    item('ENG-170', 'deferred', {
-      prompt: 'Letters go out two times\n\nThe second run of the mail step sends the letter again.',
-      why: because('deferredNote', { by: 'foreman', note: 'the same as ENG-165' }),
-    }),
-  )
   fDid.push(
     {
       id: 3,
@@ -454,23 +315,9 @@ export function seedFactory(
       kind: 'question',
       act: 'answer',
       ts: at + 28 * Duration.Minute,
-      result: null,
       words: 'CSV only.',
       proof: { from: 'memory', note: 'decision', text: 'We export to CSV alone. Nobody asked for PDF.' },
       undo: 'answer',
-    },
-    {
-      id: 2,
-      project: p1,
-      key: 'ENG-170',
-      title: titleIn('ENG-170'),
-      kind: 'twin',
-      act: 'defer',
-      ts: at - 2 * Duration.Hour,
-      result: 'good',
-      proof: { from: 'line', id: 'ENG-165', text: `open task: ${titleIn('ENG-165')}` },
-      of: titleIn('ENG-165'),
-      undo: 'return',
     },
     {
       id: 1,
@@ -480,131 +327,24 @@ export function seedFactory(
       kind: 'fault',
       act: 'reviewAgain',
       ts: at - 5 * Duration.Hour,
-      result: 'good',
       stop: because('noVerdict', {}),
     },
   )
-  // the foreman's own proposals: what the human keeps asking the agents, and a task that would stop what keeps stopping
-  fOffers.push(
-    {
-      id: 1,
-      project: asProjectId('p1'),
-      kind: 'rule',
-      question: 'Merge a PR on a green CI without asking you?',
-      rule: 'Agents in the chats of the project merge their own PRs when all checks pass.',
-      quotes: [
-        { from: 'human', text: 'merge on green', ts: at - 9 * Duration.Day },
-        { from: 'human', text: 'PR, merge on green', ts: at - 6 * Duration.Day },
-        { from: 'human', text: 'merge it when the CI is green', ts: at - 2 * Duration.Day },
-      ],
-      usd: 0.01,
-      ts: at,
-      updatedAt: at,
-    },
-    {
-      id: 2,
-      project: asProjectId('p1'),
-      kind: 'task',
-      question: 'Add a task so that no letter goes out twice?',
-      why: 'Two tasks stopped for one reason: when a step runs again, its letter goes out once more.',
-      task: [
-        'Send each letter one time',
-        'Keep the id of each letter that went out. The mail step skips an id that is there.',
-        '## Why\n\n- Invoices of the month: the second run sent the invoice again\n- Reminders: a letter went out twice after a crash',
-        '## Acceptance criteria\n\n- A second run of the mail step sends no letter.',
-      ].join('\n\n'),
-      quotes: [
-        {
-          from: 'line',
-          title: 'Invoices of the month',
-          text: 'The second run of the step sent the invoice again.',
-          ts: at - 4 * Duration.Day,
-        },
-        { from: 'line', title: 'Reminders', text: 'A letter went out twice after a crash.', ts: at - 2 * Duration.Day },
-      ],
-      usd: 0.03,
-      ts: at,
-      updatedAt: at,
-    },
-  )
-  // and those past an answer: the change holds, too few tasks since, a no
-  const seen = (
-    c: Pick<FactoryCauseSeen, 'id' | 'name' | 'state' | 'form' | 'landed' | 'fails' | 'trail'>,
-  ): FactoryCauseSeen => ({ ...c, project: asProjectId('p1'), item: null })
-  fSeen.push(
-    seen({
-      id: 3,
-      name: 'A stale answer shown after the filter changed',
-      state: 'landed',
-      form: 'check',
-      landed: at - 12 * Duration.Day,
-      fails: [
-        fail(
-          'ENG-140',
-          20,
-          'Filter the ticket list',
-          'The list showed the answer of the first filter.',
-          'Type fast: the old rows come back.',
-        ),
-        fail(
-          'ENG-144',
-          15,
-          'Search in the archive',
-          'The search showed an older answer.',
-          'The slow request wins over the new one.',
-        ),
-      ],
-      trail: { before: trail('..x....C...x.....C..'), after: trail('...x.........') },
-    }),
-    seen({
-      id: 4,
-      name: 'A test that passes without the fix',
-      state: 'landed',
-      form: 'rule',
-      landed: at - 2 * Duration.Day,
-      fails: [
-        fail(
-          'ENG-148',
-          8,
-          'Round the invoice total',
-          'The new test passed on the old code.',
-          'I reverted the fix, and the test still passes.',
-        ),
-        fail(
-          'ENG-152',
-          5,
-          'Keep the time zone in the export',
-          'The new test passed on the old code.',
-          'The test checks no time zone.',
-        ),
-      ],
-      trail: { before: trail('x....x..C.....C.....'), after: trail('...') },
-    }),
-    seen({
-      id: 5,
-      name: 'A text that only one language has',
-      state: 'declined',
-      form: null,
-      landed: null,
-      fails: [
-        fail(
-          'ENG-139',
-          22,
-          'Rename the export button',
-          'The Russian text stayed as it was.',
-          'ru.ts has the old label.',
-        ),
-        fail(
-          'ENG-146',
-          13,
-          'Add a hint to the login form',
-          'The hint has no Russian text.',
-          'The key is missing in ru.ts.',
-        ),
-      ],
-      trail: { before: trail('.C.....x....C...x...'), after: null },
-    }),
-  )
+  // the foreman's own proposal: what the human keeps asking the agents
+  fOffers.push({
+    id: 1,
+    project: asProjectId('p1'),
+    question: 'Merge a PR on a green CI without asking you?',
+    rule: 'Agents in the chats of the project merge their own PRs when all checks pass.',
+    quotes: [
+      { text: 'merge on green', ts: at - 9 * Duration.Day },
+      { text: 'PR, merge on green', ts: at - 6 * Duration.Day },
+      { text: 'merge it when the CI is green', ts: at - 2 * Duration.Day },
+    ],
+    usd: 0.01,
+    ts: at,
+    updatedAt: at,
+  })
   fLog.push(
     ...[
       'asked human: Keep the old /login route as a redirect, or drop it?',

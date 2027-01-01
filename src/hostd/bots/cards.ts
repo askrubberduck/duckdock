@@ -1,21 +1,13 @@
 // The foreman's questions in a messenger: a card when a task waits for the human with the foreman's advice, its answers
-// as buttons, and how it ended. Only what a later act undoes, or what goes on to a review, has a button there.
+// as buttons, and how it ended.
 import type { Database } from 'bun:sqlite'
 
 import { type Foreman, foremanOf, type Plain, type PlainAnswer, starts } from '../../client/factory/foreman.ts'
-import { actParams, askParams, titleOf, whyLine } from '../../client/factory/words.ts'
+import { actParams, askParams, titleOf } from '../../client/factory/words.ts'
 import { inLang, langOf, type MsgKey, t } from '../../i18n/index.ts'
 import { Duration } from '../../lib/time.ts'
 import type { Inbound, Outbound, Place } from '../../messengers/port.ts'
-import {
-  type BotKind,
-  type FactoryItem,
-  isKind,
-  isReviewFail,
-  needOf,
-  type Params,
-  type ProjectId,
-} from '../../protocol.ts'
+import { type BotKind, type FactoryItem, isKind, needOf, type Params, type ProjectId } from '../../protocol.ts'
 import { type Bind, table } from '../schema.ts'
 import { visible } from './asks.ts'
 import { plain, type Say } from './foreman.ts'
@@ -39,8 +31,6 @@ type Row = {
   root: number // the first card of its thread
   done: number // 2: its answer is on the way
 }
-// These stay in duckdock: to take the work over the review, its stop or a step, and to take the task off the line.
-const THERE: readonly string[] = ['toPr', 'skip', 'drop']
 const LOOK_MS = Duration.Minute // a look with nothing written: what moves by the clock alone
 const answerId = (a: PlainAnswer) => `a${Bun.hash(JSON.stringify(a.send)).toString(36)}`
 
@@ -90,21 +80,15 @@ export function createBotCards(o: {
   function shown(kind: BotKind, i: FactoryItem, f: Foreman, p: Plain, place: Place): Outbound {
     const s = (k: MsgKey, vars?: Record<string, string | number>) => say(kind, k, vars),
       { maxText, maxCode } = mail.max(kind),
-      here = p.answers.filter((a) => !THERE.includes(a.send.do)),
-      there = p.answers.filter((a) => THERE.includes(a.send.do)),
-      ticket = i.prompt && here.some((a) => starts(a.send)) ? visible(i.prompt) : '',
-      words = here.flatMap((a) =>
-        a.words ? [`${plain(a.label)}:\n${a.was ? `${visible(a.was)}\n=> ` : ''}${visible(a.words)}`] : [],
-      ),
+      ticket = i.prompt && p.answers.some((a) => starts(a.send)) ? visible(i.prompt) : '',
+      words = p.answers.flatMap((a) => (a.words ? [`${plain(a.label)}:\n${visible(a.words)}`] : [])),
       code = [...words, ...(ticket ? [`${s('foreman.from.ticket')}:\n${ticket}`] : [])].join('\n\n'),
       said = f.talk.findLast((x) => x.who === t('foreman.name'))?.text
     const text = [
         `**${plain(p.question)}**`,
         said && plain(said),
-        f.guard && `**${plain(f.guard)}**`,
         f.reason && plain(f.reason),
-        f.missing && plain(f.missing),
-        ...here.map((a) =>
+        ...p.answers.map((a) =>
           a.best
             ? `**${s('bot.advises', { act: plain(a.label) })}** ${plain(a.does)}`
             : `**${plain(a.label)}.** ${plain(a.does)}`,
@@ -117,16 +101,11 @@ export function createBotCards(o: {
     return {
       text: whole ? text : `**${plain(p.question)}**`,
       ...(whole && code && { code }),
-      note: [
-        by,
-        f.keeps && s('foreman.keeps'),
-        ...there.map((a) => s('bot.onlyThere', { act: plain(a.label) })),
-        whole ? f.asks && s(`bot.orWrite.${place.by}`) : s('bot.readThere'),
-      ]
+      note: [by, f.keeps && s('foreman.keeps'), whole ? f.asks && s(`bot.orWrite.${place.by}`) : s('bot.readThere')]
         .filter(Boolean)
         .join('\n'),
       buttons: [
-        ...(whole ? here.slice(0, 3).map((a) => ({ id: answerId(a), label: visible(a.label) })) : []),
+        ...(whole ? p.answers.slice(0, 3).map((a) => ({ id: answerId(a), label: visible(a.label) })) : []),
         { id: 'why', label: s('factory.feed.why') },
       ],
     }
@@ -134,18 +113,10 @@ export function createBotCards(o: {
   const nameOf = (id: ProjectId) => o.line.projects().find((p) => p.id === id)?.name
   function whyOf(kind: BotKind, i: FactoryItem, f: Foreman): Outbound {
     const n = needOf(i),
-      who = (name: string, text: string) => `**${plain(name)}:** ${plain(text)}`,
-      builder = t('foreman.from.builder')
+      who = (name: string, text: string) => `**${plain(name)}:** ${plain(text)}`
     const all = [
-      ...(n?.kind === 'question'
-        ? [who(builder, n.text)]
-        : n?.kind === 'dispute'
-          ? [who(builder, `${n.text} ${n.why}`)]
-          : n?.kind === 'hold' && !f.guard && !isReviewFail(n.why)
-            ? [who(t('foreman.from.line'), whyLine(n.why))]
-            : []),
+      ...(n?.kind === 'question' ? [who(t('foreman.from.builder'), n.text)] : []),
       ...f.quotes.map((q) => who(q.who, `«${q.text}»`)),
-      ...(f.views?.rows.map((v) => who([v.who, v.pick].filter(Boolean).join(' · '), v.text)) ?? []),
     ].join('\n\n')
     return {
       text: all.slice(0, mail.max(kind).maxText) || say(kind, 'foreman.past.none'),

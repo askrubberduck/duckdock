@@ -46,7 +46,7 @@ export interface FactoryItem extends Standing {
   pr?: { url: string; n?: number } // its PR, while its why is the PR; n: its number, absent when its URL has none
   waits: Wait[] // what it waits for and who holds it, the first the most important; none: it moves by itself
   // [factory.merge], [factory.release] (DD-38), absent when unset: sha, the commit its merge is on (its HEAD); signed, the
-  // one the human accepted (the acts sign and toPr);
+  // one the human accepted (the acts sign and accept);
   // unsettled: its key's newest escaped run blocks a release (R2) till settled (the act settle).
   sha?: string | null
   signed?: string | null
@@ -58,8 +58,7 @@ export interface FactoryItem extends Standing {
   // (tracker:<status>, [factory.intake]); all but the human's untrusted text, read, never run, till go. spawnedFrom: the proposing item's key, or "chat <its title>". acceptedBy: who
   // accepted its document ("human").
   // class: its class (FACTORY_CLASSES), set once: the default,
-  // and raised to FACTORY_PROTECTED_CLASS when its branch touches a protected path; classBy says which. The human's (the acts go and class)
-  // is never changed by the line. null: not set yet. limits: its class's.
+  // and raised to FACTORY_PROTECTED_CLASS when its branch touches a protected path; classBy says which. null: not set yet. limits: its class's.
   source: 'human' | 'agent' | 'chat' | 'bot' | `tracker:${string}`
   bot?: HelperId // the bot that put it on the line
   spawnedFrom: string | null
@@ -72,7 +71,6 @@ export interface FactoryItem extends Standing {
   // starts nor holds a wip place (checked with the PR poll).
   blockedBy: string[]
   acceptedBy: string | null
-  amended?: { id: string; from: string; to: string }[] // the ticket's criteria that the human changed for the run
   class: string | null
   classBy: FactoryClassBy | null
   rank: number // its place among its project's queued items: lower starts first, then createdAt (the act rank)
@@ -94,21 +92,19 @@ export const stepChatOf = (
 // The agent it is shown with: its run's builder, else the human's pick.
 export const agentOf = (i: Pick<FactoryItem, 'chats' | 'pick'>): AgentKind | null =>
   builderOf(i)?.agent ?? i.pick ?? null
-// What the Factory's counts read while it is closed (factory.counts): factory.list's items, causes and
+// What the Factory's counts read while it is closed (factory.counts): factory.list's items, offers and
 // projects cut to the fields that client/factory/lane.ts needsYou and serve's needsOf read. A factory.list result
 // is one too.
 type CountedItem = Pick<FactoryItem, 'project' | 'key' | 'run' | keyof Standing | 'waits' | 'chats' | 'review'>
 export type CountedProject = Pick<LineProject, 'signoff' | 'settingsError' | 'foreman'>
 export interface FactoryCounted {
   items: CountedItem[]
-  causes: Pick<FactoryCause, 'id'>[]
   offers: Pick<FactoryOffer, 'id'>[]
   projects: Record<ProjectId, CountedProject>
 }
 // A list cut to FactoryCounted: hostd's factory.counts, the mock's.
 export const counted = (r: {
   items: FactoryItem[]
-  causes: Pick<FactoryCause, 'id'>[]
   offers: Pick<FactoryOffer, 'id'>[]
   projects: Record<ProjectId, CountedProject>
 }): FactoryCounted => ({
@@ -123,7 +119,6 @@ export const counted = (r: {
     chats: i.chats,
     ...(i.review && { review: i.review }),
   })),
-  causes: r.causes.map((c) => ({ id: c.id })),
   offers: r.offers.map(({ id }) => ({ id })),
   projects: Object.fromEntries(
     Object.entries(r.projects).map(([id, { signoff, settingsError, foreman }]) => [
@@ -201,53 +196,19 @@ export interface FactoryRoute {
   minN: number
   kinds: { kind: FactoryKind; models: FactoryRouteModel[]; best: FactoryRouteModel | null }[]
 }
-// A cause that made the reviews of several tasks fail, with the change that the foreman's model proposes against it
-// (factory.cause): form, a check that the project runs or a rule for its agents; task: the text of the task that a yes
-// puts on the line. All words are a model's from agents' evidence: untrusted. was: the form of an earlier change that landed (landed: when)
-// and did not stop it. fails: the tasks that count, one entry each, oldest first; quote: the reviewer's evidence. trail:
-// the last tasks that a review judged, oldest first; after: those past the landed change. updatedAt: which text it is.
-export type CauseMark = 'cause' | 'other' | 'pass' // failed for it, failed for another cause, passed
-export interface FactoryCause {
+// What the foreman proposes by itself (factory.offer): a sentence that joins the instructions of the project's agents
+// (ProjectSettings.agentRules), for what the human keeps asking. question, rule: a model's words, untrusted. quotes: the
+// human's messages that it rests on, hostd's own copy, oldest first. updatedAt: which text it is.
+export interface FactoryOffer {
   id: number
   project: ProjectId
-  name: string
   question: string
-  form: 'check' | 'rule'
-  change: string
-  task: string
-  was: 'check' | 'rule' | null
-  landed: number | null
-  fails: { key: string; title: string; what: string; quote: string; ts: number }[]
-  trail: { before: CauseMark[]; after: CauseMark[] | null }
-  ts: number
-  updatedAt: number
-}
-// A cause that two tasks or more failed for, in the project's list (factory.causes). state: asks, its proposal waits for
-// the human; going, its change is on the line (item); landed, that change is in the project; declined, the human said
-// no; open, nothing was made against it. form, landed: the last change that landed, and when: the
-// trail starts anew from it. fails: every task that failed for it.
-export interface FactoryCauseSeen extends Pick<FactoryCause, 'id' | 'project' | 'name' | 'landed' | 'fails' | 'trail'> {
-  state: 'asks' | 'going' | 'landed' | 'declined' | 'open'
-  form: FactoryCause['form'] | null
-  item: string | null
-}
-// What the foreman proposes by itself (factory.offer): task, a new task for the line (its first line the title); rule, a
-// sentence that joins the instructions of the project's agents (ProjectSettings.agentRules), for what the human keeps
-// asking; first, a queued task (key) that others wait for goes to the head of its queue (waits: how many; place: its
-// own, from 1). question, why, task, rule: a model's words, untrusted. quotes: what it rests on, hostd's own copy, the
-// human's words or the line's (title: the task's), oldest first. updatedAt: which text it is.
-export type FactoryOffer = {
-  id: number
-  project: ProjectId
-  quotes: { from: 'human' | 'line'; title?: string; text: string; ts: number }[]
+  rule: string
+  quotes: { text: string; ts: number }[]
   usd: number
   ts: number
   updatedAt: number
-} & (
-  | { kind: 'task'; question: string; why: string; task: string }
-  | { kind: 'rule'; question: string; rule: string }
-  | { kind: 'first'; key: string; title: string; waits: number; place: number }
-)
+}
 // What hostd does to a task on the human's word in the talk, or on their button there: put a queued one first, or the
 // act of that name (ACTS) on its wait. Each has a way back, and none ends a task: a drop stays on the task's own card.
 export const TALK_DOES = ['first', 'requeue', 'stop', 'defer'] as const

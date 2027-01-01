@@ -12,14 +12,13 @@ import {
   whyText,
   mayAlone,
   type MergesAlone,
-  RULE_REST,
+  MERGE_REST,
   sizeLines,
   sizeOf,
 } from '../../../protocol.ts'
 import { type Ticket, blockerCleared } from '../../../trackers/tickets.ts'
 import { isDoc } from '../store/rows.ts'
 import type { ItemRow } from '../store/store.ts'
-import { restsTill } from './foreman.ts'
 import { FP } from './policy.ts'
 
 // [factory.merge]'s first facts on a pr item (protocol.ts FactoryMerge), from its candidate sha and GitHub's PR head and
@@ -79,15 +78,14 @@ export const acceptWait = (x: {
   if (x.bot && !mayAlone(size, x.bot.up)) return because('M6bot', { sha, name: x.bot.name })
   return x.rests ? because('M6rest', { sha, till: x.rests }) : null
 }
-// The merges without the human of one size, the newest first (undone, kept: when their window ended so).
-export const aloneRests = (xs: readonly { undone: number | null; kept: number | null }[], now: number) =>
-  restsTill(
-    xs
-      .filter((x) => x.undone || x.kept)
-      .slice(0, RULE_REST.bad)
-      .map((x) => ({ result: x.undone ? 'bad' : 'good', done: x.undone ?? x.kept })),
-    now,
-  )
+// Till when the human merges a size, from its merges without them, the newest first (undone, kept: when their window ended
+// so); undefined: the rule holds.
+export const aloneRests = (xs: readonly { undone: number | null; kept: number | null }[], now: number) => {
+  const last = xs.filter((x) => x.undone || x.kept).slice(0, MERGE_REST.bad),
+    bad = last.length === MERGE_REST.bad && last.every((x) => x.undone),
+    till = bad ? last[0]!.undone! + MERGE_REST.days * Duration.Day : 0
+  return till > now ? till : undefined
+}
 // The small merges of a bot's tasks in a row that the human took as they were, by when (xs: the newest first): one that
 // they sent back or gave up, or that was undone, ends the row.
 export const takenRow = (xs: readonly { ts: number; taken: number; undone: number | null }[]) => {

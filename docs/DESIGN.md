@@ -955,19 +955,9 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 
 ### 7.6 Factory
 
-The factory has four views: Floor, Board, Causes and Line. The foreman has its own page (7.16).
+The factory has three views: Floor, Board and Line. The foreman has its own page (7.16).
 
 - **Question** (`.fac-q`): an option (`.fac-opt`) is a framed row. The advised one has an `--accent` edge.
-- **Opinions** (`app/factory/views.tsx`): what the human's helpers think, over the options. Of one mind with the foreman,
-  they are one muted line, and their words are under Why. If they differ from each other or from it, the line is in
-  `--warn`, and each opinion is a quote with a 2px left border: `--warn` where it is not the foreman's act. A quote
-  names the helper and the option that it would take. An opinion that did not come says so. If they pick the same option
-  and its words matter (an answer, a new criterion), the card shows each opinion under a muted line and claims no
-  agreement.
-- **Trail** (`.trail`): the last tasks that a review judged, a 9×20 mark each. The card's cause: an `--err` fill. Another
-  cause: a `--border-strong` fill. Passed: a `--border-strong` edge. After a change landed, a second row starts.
-- **Causes** (`.fac-causes`): the causes that two tasks or more failed for, a row each, in a 760px column. A row has the
-  name, how it stands (`.xs`, `.warn` if it came back or waits for the human), the trail and the folded failures.
 - **Floor** (`.stations`): six columns, min 150px; three at 1100px, one at 600px. A station (`.stn`) has a 2px top
   rule: `--border` idle, `--fg` active, `--accent` at the gate, `--err` when the line halts. A halted line is grey at
   opacity 0.6.
@@ -1093,15 +1083,12 @@ The factory has four views: Floor, Board, Causes and Line. The foreman has its o
 - Just kept (`JustKept`), over the foreman's questions for a day, three at most: a card with the task and how it stands, the
   human's words, and Forget.
 - Done without you (`.fac-did`), a folded row in the foreman's conversation at its time: each act of 7 days. A row says what it
-  did, the task, the rule and its way back. An answer's way back opens a field with the right answer. An undone act says so.
-- What the foreman learns: a row of `Toggles`, one for each run script of the project. A script that gave nothing the last
-  time is named under the hint in `--warn`. In the card, its output is a quote named after the script.
-- The foreman's levels (`app/settings/foreman.tsx`): a row for each kind with its level, then a muted line (`.went`) with how
-  often the human agreed and how the acts went. Always yours: rows without a control.
+  did, the task and its way back. An answer's way back opens a field with the right answer. An undone act says so.
+- The project's tab Factory (`app/settings/foreman.tsx`) has the section Always yours: rows without a control.
 - The merge rule is a section of the same tab, Merge: a `Seg` with what merges without the human, the lines of a small and
   of a usual change with how their merges went (`.went`), the big change without a control, and the protected paths.
 - The foreman's proposal is a question on its page (`app/factory/offer.tsx`): the question, one line why, two options, own words,
-  the folded quotes. A task's text is folded under them. After a yes to a rule, a card with the rule and Undo stays
+  the folded quotes. After a yes to a rule, a card with the rule and Undo stays
   until the page closes.
 - Form (`.au-form`): a dialog up to 600px with three questions (`.au-part`) between hairlines: When, Where, What to do.
   Then the name, which has a default, and More: the time zone of a schedule and the check.
@@ -1183,7 +1170,7 @@ The factory has four views: Floor, Board, Causes and Line. The foreman has its o
   foreman's messages end with "Foreman · project" as a note. One message is one question. Once it is answered, its
   buttons go and the note says "You: …" with the time.
 - The foreman's card in the messenger is one question, the advice, at most two answers and "Why?". An answer that only
-  duckdock takes is a line of the note. "Why?" sends the quotes and the opinions as their own message. A newer advice is
+  duckdock takes is a line of the note. "Why?" sends the quotes as their own message. A newer advice is
   a new card in the thread of the first one. The old one loses its buttons.
 - TUI (`/helpers`): the list, two lines a row. Enter opens the conversation, `n` makes a helper, `o` is About. In the
   conversation (`talk.tsx`) the head has the name and what the helper does. A task is a line with its glyph. A
@@ -1202,11 +1189,11 @@ The factory has four views: Floor, Board, Causes and Line. The foreman has its o
   another. Open the task shows the whole ticket card.
 - An answer's steps are `.btn.sm`. An order to remember is an `AskCard` with Remember and Do not remember, and with its project.
   A phone has no Remember for an order that another host keeps too: its line sends the human to the computer.
-- About (`app/factory/foreman-about.tsx`): what it does by itself in each project, what it remembers of each, its projects, model and
+- About (`app/factory/foreman-about.tsx`): what merges without the human in each project, what it remembers of each, its projects, model and
   dollars today, and the switch "Write to me in …" of each connected messenger, with its host if there are several.
 - `@` with the foreman's name in a chat of a project with a foreman asks it there, as it asks a helper.
 - TUI: the first row of `/helpers`. Enter opens the page: the questions, what it did, what goes on. Its last row is the
-  talk. The levels, the notes and the messenger change only in the app.
+  talk. The merge rule, the notes and the messenger change only in the app.
 
 ## 8. Status language
 

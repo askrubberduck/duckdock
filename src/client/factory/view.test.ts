@@ -1,9 +1,8 @@
 import { expect, test } from 'bun:test'
 
-import { type AdvisedAct, because, type FactoryItem, type NeedKind, type Result } from '../../protocol.ts'
-import { asHelperId, asProjectId } from '../../protocol/ids.ts'
+import { because, type FactoryItem, type NeedKind, type Result } from '../../protocol.ts'
+import { asProjectId } from '../../protocol/ids.ts'
 import { createMockClient } from '../mock.ts'
-import { foremanOf } from './foreman.ts'
 import { factoryItem, type LineItem, lineProject } from './lane-fixture.ts'
 import { needsYou, pipsOf, queueIn, shownNeed, standing } from './lane.ts'
 import { factoryScreen, failing, questionOf, type ScreenHosts, signoffText } from './screen.ts'
@@ -71,7 +70,6 @@ test('each kind of need: the pips, the line, the board, the strip and the count 
           items,
           log: [],
           events: [],
-          causes: [],
           offers: [],
           providers: [],
           projects: { [p1]: lineProject({ config: {} }) },
@@ -131,49 +129,4 @@ test('each kind of need: the pips, the line, the board, the strip and the count 
   })
   expect([s.yous.length, s.signoffs.map(signoffText)]).toEqual([0, ['Sign off release v1.3.0 at abc1234?']])
   expect(s.cells.filter((c) => c.id === 'you' || c.id === 'wait').map((c) => c.text)).toEqual(['YOU 1', 'WAIT 2'])
-})
-
-// Else the card hides that the human's helpers do not agree, or that an opinion is missing.
-test('the card says how the helpers’ opinions stand to each other and to the foreman', async () => {
-  const mock = createMockClient(),
-    { items } = await mock.call('local', 'factory.list', {}),
-    i = items.find((x) => x.key === 'ENG-161')!
-  const views = (own: AdvisedAct | null, ...acts: (AdvisedAct | null | undefined)[]) =>
-    foremanOf({
-      ...i,
-      waits: i.waits.map((w) =>
-        'advice' in w && w.advice
-          ? {
-              ...w,
-              advice: {
-                ...w.advice,
-                act: own,
-                opinions: acts.map((act, n) => ({
-                  ...{ helper: asHelperId(crypto.randomUUID()), name: `h${n}` },
-                  ...(act !== undefined && { act, text: 'why' }),
-                })),
-              },
-            }
-          : w,
-      ),
-    })?.views
-  const said = [
-    views('rework', 'rework', 'rework'),
-    views('rework', 'toPr', 'rework'),
-    views('rework', 'toPr', 'toPr'),
-    views('rework', 'rework', null),
-    views('amend', 'amend', 'amend'), // each may mean other words
-    views(null, 'toPr'),
-    views('rework', undefined),
-  ]
-  expect(said.map((v) => [v?.open, v?.head])).toEqual([
-    [false, 'h0 and h1 agree with the foreman.'],
-    [true, 'The helpers do not agree with each other'],
-    [true, 'h0 and h1 advise something else'],
-    [false, 'h0 agrees with the foreman.'],
-    [true, 'What the helpers think'],
-    [true, 'The foreman picks nothing. h0 advises:'],
-    [false, undefined],
-  ])
-  expect(said.at(-1)!.rows[0]!.text).toContain('No opinion came')
 })

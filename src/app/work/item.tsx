@@ -45,9 +45,10 @@ import {
 } from '../../protocol.ts'
 import { onLineOf, otherRepo, ticketId, type Ticket } from '../../trackers/shared.ts'
 import type { WsClient } from '../app-types.ts'
-import { AskCard, Dispute, DocCard, LineQuestion, StatePip, Verdict } from '../chat/cards.tsx'
+import { AskCard, DocCard, LineQuestion, StatePip, Verdict } from '../chat/cards.tsx'
 import { LinkHost, links, Markdown, TicketScope } from '../chat/markdown.tsx'
-import { AdvisedAnswer, Answer } from '../factory/answer.tsx'
+import { Answer } from '../factory/answer.tsx'
+import { ForemanCard } from '../factory/foreman.tsx'
 import { classTag, Findings, Pips, TicketNeed } from '../factory/lane.tsx'
 import { useAsk } from '../hooks/use-ask.ts'
 import { MarkGlyph } from '../marks.tsx'
@@ -147,7 +148,7 @@ export function Item({
   const chatOf = (id: string | undefined) => state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === id)
   const log = f?.log ?? []
   const pips = pagePips(i, c.ticket ?? v?.ticket)
-  const crits = critsOf(v?.body ?? i?.prompt ?? '', i?.verdict, i?.amended),
+  const crits = critsOf(v?.body ?? i?.prompt ?? '', i?.verdict),
     passed = crits.filter((x) => x.mark === 'pass').length
   const reviews = useReviews(client, host, i, hasPr(i, log))?.v
   const bl = blockersOf(v ?? undefined, i),
@@ -449,15 +450,6 @@ export function Item({
                             return a
                           }}
                         />
-                      ) : need.kind === 'dispute' ? (
-                        <Dispute
-                          criterion={need.criterion}
-                          text={need.text}
-                          why={need.why}
-                          evidence={need.evidence}
-                          live
-                          foot={answer}
-                        />
                       ) : need.kind === 'step' ? (
                         <DocCard
                           head={need.question || t('page.need.step')}
@@ -469,7 +461,7 @@ export function Item({
                           head={t(`page.need.${need.kind}`)}
                           foot={
                             <>
-                              {!foreman?.act && answer}
+                              {answer}
                               {asking && (
                                 <ConfirmDialog
                                   text={asking.text}
@@ -500,11 +492,11 @@ export function Item({
                           ) : null}
                         </AskCard>
                       )}
-                      {foreman && cx && (
-                        <AdvisedAnswer
+                      {foreman && (
+                        <ForemanCard
                           key={foreman.id}
-                          {...cx}
                           f={foreman}
+                          i={i}
                           ask={(text) => {
                             const a = askForeman(client.call, host, i, text)
                             act(a)

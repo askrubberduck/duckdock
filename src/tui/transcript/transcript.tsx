@@ -78,7 +78,7 @@ export type StepLive = {
   dump: (seq: number) => void
 }
 export const StepsLive = createContext<StepLive | undefined>(undefined)
-// The open chat's factory item (its lane's): where a dispute stands (disputeState).
+// The open chat's factory item (its lane's): where a dispute stands (disputeWaits).
 export const LineItem = createContext<Pick<FactoryItem, 'waits'> | undefined>(undefined)
 // The Labs' artifacts, as App read them on the last prefs change: a context, so a memo'd entry follows a toggle.
 export const ArtifactsLab = createContext(false)

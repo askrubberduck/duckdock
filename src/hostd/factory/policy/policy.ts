@@ -22,7 +22,6 @@ import {
   type FactoryWhy,
   because,
   FACTORY_KINDS,
-  FACTORY_CLASSES,
   type AgentId,
   type AgentKind,
   whyText,
@@ -66,7 +65,7 @@ export const descOf = (v: Pick<TicketView, 'ticket' | 'body'>) =>
   sha256(JSON.stringify([v.ticket.title, v.body])).slice(0, 16)
 // The line under criteria that the ticket did not have.
 export const DRAFTED = '(Written by the foreman: the ticket had none.)'
-export const isDrafted = (prompt: string) => prompt.includes(DRAFTED)
+const isDrafted = (prompt: string) => prompt.includes(DRAFTED)
 // A ticket's text with criteria that it did not have on top: its own text whole below, so an empty heading or an open
 // fence of it hides nothing.
 export const withCriteria = (body: string, own: readonly string[]) =>
@@ -229,12 +228,6 @@ export const kindsFrom = (c: Pick<FactorySettings, 'kinds'> | null | undefined):
     ),
   }
 }
-// A class name checked against the built-in classes.
-export const classIn = (v: string) => {
-  const ks = Object.keys(FACTORY_CLASSES)
-  if (!ks.includes(v)) throw new Error(`class must be one of ${ks.join(', ')}`)
-  return v
-}
 // A kind name checked against the project's kinds: its kind and done, else what it must be.
 export const kindIn = (ks: Kinds, v: unknown, what = 'kind') => {
   if (typeof v !== 'string' || !Object.hasOwn(ks, v))
@@ -314,11 +307,11 @@ export const FP = /^FP-\d+$/ // a proposal's own key, till its ticket names it
 export const notReady = (w: FactoryWhy | null) => w?.code === 'notReady'
 
 // Why a ticket before its start does not go on until it is edited or the human lets it: a fact failed, the foreman put
-// it off or asks about it, or the human said clarify. Its text is on the ticket's status. w: its why, decoded.
-const BY_TICKET: readonly string[] = ['notReady', 'aside', 'blocked', 'asks', 'clarify']
+// it off or asks about it. Its text is on the ticket's status. w: its why, decoded.
+const BY_TICKET: readonly string[] = ['notReady', 'aside', 'blocked', 'asks']
 export const unready = (r: Pick<ItemRow, keyof Standing | 'hold'>, w: FactoryWhy | null) =>
   atGate(placeOf(r)) && w && BY_TICKET.includes(w.code)
-    ? `${w.code === 'asks' || w.code === 'clarify' ? 'not ready: ' : ''}${whyText(w)}`
+    ? `${w.code === 'asks' ? 'not ready: ' : ''}${whyText(w)}`
     : null
 // The ticket's whole life in one comment, edited in place: the item as stored (its run, turns and dollars, the last
 // review's verdict per criterion, its PR, merge, held window, release) and its earlier runs' ends. Only the

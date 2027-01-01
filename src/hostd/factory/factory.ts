@@ -26,9 +26,7 @@ import {
   type AgentUsage,
   type FactoryItem,
   type HelperId,
-  type FactoryCause,
   type FactoryOffer,
-  type FactFail,
   type ForemanDid,
   type FactoryNext,
   type FactoryNote,
@@ -70,7 +68,6 @@ import type { Settings } from '../settings/settings.ts'
 import { createActs } from './acts.ts'
 import { createAnswers } from './answers.ts'
 import { createBindings, type Bindings } from './bindings.ts'
-import { createCauses } from './causes.ts'
 import { createChats } from './chats.ts'
 import { createCut } from './cut.ts'
 import { createDid } from './did.ts'
@@ -86,7 +83,6 @@ import { createMerge } from './merge.ts'
 import { createMetrics } from './metrics.ts'
 import { createOffers } from './offers.ts'
 import { createOutage } from './outage.ts'
-import type { Failed } from './policy/causes.ts'
 import type { TicketWait } from './policy/foreman.ts'
 import { takenRow } from './policy/merge.ts'
 import { inRound, kindsFrom, type FactoryConfig, type Kinds } from './policy/policy.ts'
@@ -105,7 +101,6 @@ import {
   type Due,
   type ItemPatch,
   type ItemRow,
-  type CauseRow,
   type Out,
   type RunRow,
 } from './store/store.ts'
@@ -123,7 +118,7 @@ export type Deps = {
   settings: Settings
   sessions: Sessions
   memory: Pick<MemoryPort, 'recall' | 'save' | 'list'> // the foreman's
-  helpers: Pick<ReturnType<typeof createHelpers>, 'advisers' | 'paid' | 'get' | 'merges'>
+  helpers: Pick<ReturnType<typeof createHelpers>, 'paid' | 'get' | 'merges'>
   // createFactory's tracker callbacks; track, fileTicket, tell and released as mine (factory/writes.ts) wraps them.
   answered: () => void // the foreman, to the human's question about the line
   track: (project: ProjectId, key: string, state: 'started' | 'done') => Promise<unknown>
@@ -201,7 +196,7 @@ export type Ctx = Deps & {
   // factory/stage/review.ts: a claimed item's round, each seat's reviewer, the verdict settled, another builder.
   openRound(r: ItemRow, c: FactoryConfig): Promise<void>
   reviewStep(r: ItemRow, c: FactoryConfig): Promise<void>
-  unreviewed(r: ItemRow, c: FactoryConfig, check: boolean, refuse?: boolean): Promise<boolean>
+  unreviewed(r: ItemRow, c: FactoryConfig, check: boolean): Promise<boolean>
   reviewerOf(r: ItemRow): Session | null
   byReviewer(id: SessionId): ItemRow | null
   // factory/shown.ts: an item as shown (the wire's FactoryItem).
@@ -239,8 +234,10 @@ export type Ctx = Deps & {
   seat(r: ItemRow, c: FactoryConfig): Promise<(LineModel & { fallback: AgentKind | null }) | null>
   // factory/human.ts: the human's acts on a parked item, stop, rank and halt; the To PR calls under way.
   doneAlready(r: ItemRow, w?: By): void
-  reworkBy(r: ItemRow, note: string | undefined, by: string, may?: () => boolean): Promise<void>
-  swapBy(r: ItemRow, note: string | undefined, by: string, may?: () => boolean): Promise<void>
+  reworkBy(r: ItemRow, note: string | undefined, by: string, may: () => boolean): Promise<void>
+  swapBy(r: ItemRow, by: string, may: () => boolean): Promise<void>
+  stepAgain(r: ItemRow): void // factory/stage/run.ts
+  stepPast(r: ItemRow): Promise<void>
   requeueBy(r: ItemRow, by: string): void
   judgeAgainBy(r: ItemRow, by: string, may: () => boolean): Promise<void>
   answerBy(p: { project: ProjectId; key: string; text: string }, proof?: string): FactoryItem // factory/answers.ts
@@ -295,7 +292,6 @@ export type Ctx = Deps & {
   putOff(r: ItemRow, why: FactoryWhy): void
   sync(r: ItemRow, read: Deps['ticketOf']): Promise<void>
   fpKey(project: ProjectId): string
-  putMade(project: ProjectId, from: string, prompt: string, by: string): string
   // factory/writes.ts: a line chat's tracker writes, the write batch's go and its apply.
   applyBatch(r: ItemRow): Promise<void>
   goRows(r: ItemRow, picked: number[] | undefined): Promise<void>
@@ -341,24 +337,14 @@ export type Ctx = Deps & {
   // factory/similar.ts: the search of past tasks.
   similarOf(r: Pick<ItemRow, 'project' | 'key' | 'prompt'>): string
   indexEnd(r: ItemRow | RunRow, to: string, reason: string | null): void
-  // factory/causes.ts: why reviews fail, and the change proposed against a repeated cause.
-  causeOf(
-    r: ItemRow | RunRow,
-    what: string,
-    facts: { failed: Failed[]; notes: string },
-    stat: { dir?: string; args: string[] } | null,
-  ): Promise<void>
-  causeView(c: CauseRow): FactoryCause
   // factory/offers.ts: what the foreman proposes by itself.
   offersOpen(project: ProjectId | undefined): FactoryOffer[]
   offersLook(): Promise<void>
-  goFirst(project: ProjectId, key: string, reason?: string): boolean
   // factory/ladder.ts: what the line does by itself with a parked item.
   climb(r: ItemRow): void
   climbing(r: ItemRow): boolean
   // factory/foreman.ts: its model on a builder's question.
   foreman(r: ItemRow): void
-  factFails(project: ProjectId): FactFail[] // factory/scripts.ts, for the project's settings
   // factory/metrics.ts: what the line shows (list, metrics) and the router.
   routeOf(project: ProjectId): FactoryRoute
 }
@@ -403,7 +389,7 @@ export function createFactory({
   sessions,
   settings,
   memory,
-  helpers: advisers,
+  helpers: bots,
   answered,
   track,
   fileTicket,
@@ -565,7 +551,7 @@ export function createFactory({
     store,
     settings,
     memory,
-    helpers: advisers,
+    helpers: bots,
     sessions,
     answered,
     track,
@@ -601,7 +587,7 @@ export function createFactory({
   const { api: engine, ...en } = createEngine(deps, mods)
   const { api: build, ...bu } = createBuild(deps, mods)
   const ck = createCheck(deps, mods)
-  const { acts: stepActs, ...sr } = createStepRun(deps, mods)
+  const sr = createStepRun(deps, mods)
   const { api: review, ...rv } = createReview(deps, mods)
   const shown = createShown(deps, mods)
   const { api: chats, ...ch } = createChats(deps, mods)
@@ -617,7 +603,6 @@ export function createFactory({
   const { api: cut, acts: cutActs, ...ct } = createCut(deps, mods)
   const mg = createMerge(deps, mods)
   const ls = createSimilar(deps)
-  const { api: causes, ...cs } = createCauses(deps, mods)
   const { api: offers, ...of } = createOffers(deps, mods)
   const { api: lineTalk, lineAsk } = createLineTalk(deps, mods)
   const { api: metrics, ...m } = createMetrics(deps, mods)
@@ -626,7 +611,6 @@ export function createFactory({
   const { api: did, ...dd } = createDid(deps, mods)
   const acts = createActs(deps, mods, {
     ...humanActs,
-    ...stepActs,
     ...answerActs,
     ...gateActs,
     ...releaseActs,
@@ -651,7 +635,6 @@ export function createFactory({
     ...ct,
     ...mg,
     ...ls,
-    ...cs,
     ...of,
     ...m,
     ...fm,
@@ -733,7 +716,6 @@ export function createFactory({
     ...journal,
     ...release,
     ...cut,
-    ...causes,
     ...offers,
     ...lineTalk,
     lineAsk,

@@ -141,7 +141,7 @@ export function createLadder(cx: Deps, mods: () => Ctx) {
       }
     if (rung === 'swap') {
       if (!(await mods().canSwap(r, config(r.project)!))) return false
-      await mods().swapBy(r, undefined, FOREMAN_BY, row('review', 'swap'))
+      await mods().swapBy(r, FOREMAN_BY, row('review', 'swap'))
     } else if (rung === 'rework') {
       if (!mods().liveBuilder(r)) return false
       const note = why.code === 'stall' ? STALLED : undefined

@@ -1,21 +1,10 @@
 // What the human can do with a factory item: the one table of the acts, what opens each, and why one is refused. Free
 // of zod and node imports: the app bundles it.
 import type { ErrorKind, Params } from '../rpc/rpc.ts'
-import { builderOf, type FactoryItem } from './item.ts'
+import type { FactoryItem } from './item.ts'
 import { rankable } from './line.ts'
-import {
-  atGate,
-  hasPr,
-  hasWindow,
-  isOffLine,
-  placeOf,
-  type Place,
-  type Standing,
-  standsFast,
-  takesWip,
-} from './steps.ts'
-import { waitOf, type WaitBy, type WaitKind } from './waits.ts'
-import { isReviewFail } from './why.ts'
+import { atGate, hasPr, hasWindow, placeOf, type Place, type Standing, standsFast, takesWip } from './steps.ts'
+import { waitOf, type WaitKind } from './waits.ts'
 
 export type FactoryAct = Params<'factory.act'>['act']
 export type ActId = FactoryAct['do']
@@ -23,7 +12,6 @@ export type ActId = FactoryAct['do']
 // An item of a run held still: merged, in its window. A kept one is past it.
 export const inWindow = (i: Standing & Pick<FactoryItem, 'heldUntil'>, now: number) =>
   hasWindow(placeOf(i)) && !!i.heldUntil && i.heldUntil > now
-const by = (i: FactoryItem, kind: WaitKind): WaitBy | undefined => waitOf(i, kind)?.by
 const isDone = (i: FactoryItem) => i.why?.code === 'already'
 
 // on: the wait that the act answers: the call names its id. from: the places that open the act with no such wait; only:
@@ -36,64 +24,41 @@ interface ActRow {
   when?: (i: FactoryItem) => boolean
   offer?: (i: FactoryItem, now: number) => boolean
 }
-// The question or the dispute waits for the human; not one answered.
-const asksHuman = (kind: 'question' | 'dispute') => (i: FactoryItem) => by(i, kind) === 'human'
+// The builder's question waits for the human; not one answered.
+const asksHuman = (i: FactoryItem) => waitOf(i, 'question')?.by === 'human'
 // A go wait is open in other places too (a ticket's fact failed): only the gate takes a verdict.
 const gate = { on: 'go', from: atGate, only: 'only a proposed or deferred item is at the gate' } as const
 const gated = (i: FactoryItem) => atGate(placeOf(i))
 const isProposed = (i: FactoryItem) => i.phase === 'proposed'
-// A parked item's. A project's step past the PR that waits for the human has two of its own: its work is not built again.
-const parked = { on: 'hold', when: (i: FactoryItem) => placeOf(i) === 'hold' } as const
-const fast = { on: 'hold', when: (i: FactoryItem) => standsFast(placeOf(i)) } as const
+const parked = (i: FactoryItem) => placeOf(i) === 'hold'
 // In the order that a card shows them.
 export const ACTS: Record<ActId, ActRow> = {
-  answer: { on: 'question', when: asksHuman('question'), offer: (i) => by(i, 'question') === 'human' },
-  keep: { on: 'dispute', when: asksHuman('dispute'), offer: (i) => by(i, 'dispute') === 'human' },
-  dropCriterion: { on: 'dispute', when: asksHuman('dispute'), offer: (i) => by(i, 'dispute') === 'human' },
+  answer: { on: 'question', when: asksHuman, offer: asksHuman },
   choose: { on: 'step' },
   // a document whose review's pass accepted it goes back to its builder
   return: { from: (p) => p === 'accepted', only: 'only an accepted document is returned' },
   go: { ...gate, offer: gated },
   kill: { ...gate, offer: gated },
   defer: { ...gate, offer: isProposed },
-  clarify: { ...gate, offer: isProposed },
-  research: { ...gate, offer: (i) => gated(i) && !i.writes }, // a write batch never runs
   sign: { on: 'merge', when: (i) => !!waitOf(i, 'merge')?.sign },
-  rerun: fast, // the step again
-  skip: fast, // on past it, as if it had passed
-  // its builder chat still there, not failed for good (its park says so)
-  rework: {
-    ...parked,
-    offer: (i) => !!builderOf(i)?.session && !(i.why?.code === 'chat' && i.why.args.status === 'error'),
-  },
-  // after a failed review: another builder goes on, on the same branch
-  swap: { ...parked, when: (i) => parked.when(i) && isReviewFail(i.why), offer: (i) => !!i.workspace },
-  already: { ...parked, offer: isDone }, // its builder's claim that no reviewer judged
-  // in its workspace: its document handed in, or its branch's commits (sha: its last claim's); a done-already claim's
-  // sha is the base's
-  reviewAgain: { ...parked, offer: (i) => !!i.workspace && !!(i.doc ? i.result : i.sha) && !isDone(i) },
-  // a criterion of the task's own after a failed review: the same work judged by the new words, a document too
-  amend: {
-    ...parked,
-    when: (i) => parked.when(i) && !!waitOf(i, 'hold')?.criteria?.length,
-    offer: (i) => !!i.workspace && !!(i.doc ? i.result : i.sha),
-  },
-  requeue: parked,
-  toPr: { ...parked, offer: (i) => !!i.workspace && !i.doc && !isDone(i) },
-  // hasPr: its PR taken over outside the line. Not offered during a dispute (the human, 2026-12-07).
+  // The work as it stands, over what stopped it: the PR of its branch, the end of a task that was done already, or on past
+  // a project's step. Offered where a claim stands.
+  accept: { on: 'hold', offer: (i) => standsFast(placeOf(i)) || isDone(i) || (!!i.workspace && !!i.sha && !i.doc) },
+  // Once more: from the queue, in its builder's chat where it lives; a project's step past the PR by itself.
+  requeue: { on: 'hold' },
+  // hasPr: its PR taken over outside the line.
   drop: {
     on: 'hold',
     from: (p) => p === 'queued' || hasPr(p),
     // queued: it waits for another task. No screen offers it by itself.
-    when: (i) => parked.when(i) || hasPr(placeOf(i)) || !!waitOf(i, 'blockers'),
+    when: (i) => parked(i) || hasPr(placeOf(i)) || !!waitOf(i, 'blockers'),
     only: 'only a parked item, a blocked one or one with an open PR is dropped',
-    offer: (i) => hasPr(placeOf(i)) || (parked.when(i) && !waitOf(i, 'dispute')),
+    offer: (i) => hasPr(placeOf(i)) || parked(i),
   },
   stop: { from: takesWip, only: 'only an item between its start and its PR is stopped' },
   // an escaped or a held run may be an older one of the key: hostd finds it
   settle: { offer: (i) => !!i.unsettled },
   escape: { offer: (i, now) => !i.unsettled && inWindow(i, now) },
-  class: { from: (p) => !isOffLine(p), only: 'its class is settled', offer: (i) => !i.writes },
   rank: { from: (p) => p === 'queued', only: 'only a queued item is ordered', when: rankable },
 }
 const IDS = Object.keys(ACTS) as ActId[]
@@ -129,7 +94,6 @@ export function refusalOf(i: FactoryItem, act: FactoryAct, wait: string | undefi
   // a queued item out of the order waits on its blockers
   if (when && !when(i)) return on ? stale() : { kind: 'refused', text: `${i.key} is blocked: ${only}` }
   if (advice !== undefined && adviceFor(i, act.do) !== advice) return stale()
-  if (act.do === 'amend' && !waitOf(i, 'hold')!.criteria!.some((x) => x.id === act.criterion)) return stale()
   if (act.do === 'choose' && !waitOf(i, 'step')!.outcomes.includes(act.outcome))
     return { kind: 'refused', text: `outcome must be one of ${waitOf(i, 'step')!.outcomes.join(', ')}` }
   return null

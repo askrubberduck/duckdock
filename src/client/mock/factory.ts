@@ -2,17 +2,13 @@
 
 import { lineView, pathView, ticketReads, waysView } from '../../hostd/factory/path.ts'
 import { retryLeft } from '../../hostd/factory/policy/line.ts'
-import { classIn, cycleIn, gist, holds, kindsFrom, readOf } from '../../hostd/factory/policy/policy.ts'
+import { cycleIn, gist, holds, kindsFrom, readOf } from '../../hostd/factory/policy/policy.ts'
 import { wentSo } from '../../hostd/factory/policy/verdict.ts'
 import { Duration } from '../../lib/time.ts'
 import {
   didUndo,
-  FOREMAN_KINDS,
   FOREMAN_USD,
   type ForemanDid,
-  type ForemanKind,
-  type ForemanPast,
-  advisesOn,
   because,
   LINE,
   lineOf,
@@ -20,7 +16,6 @@ import {
   standsFast,
   talkMove,
   reaches,
-  actsOf,
   inWindow,
   refusalOf,
   queueOf,
@@ -31,8 +26,6 @@ import {
   type PlaceNote,
   type Result,
   rerank,
-  classLimits,
-  seatsFor,
   FACTORY_DEFAULTS,
   FACTORY_KINDS,
   FACTORY_PROTECTED,
@@ -49,7 +42,6 @@ import {
   waitOf,
   needOf,
   titleOf,
-  foremanKind,
   callsBots,
   shelved,
   placeOf,
@@ -62,7 +54,7 @@ import {
   hasWindow,
   takesWip,
   nameOf,
-  actOfAnswer,
+  goWith,
   askedBy,
   wordsIn,
   HUMAN_BY,
@@ -71,10 +63,8 @@ import type {
   ActId,
   FactoryAct,
   FactoryWhy,
-  FactoryCause,
   FactoryLineTalk,
   FactoryOffer,
-  FactoryCauseSeen,
   FactoryCounted,
   FactoryDecision,
   FactoryEvent,
@@ -99,11 +89,6 @@ import type { Ctx, Deps, Handlers } from './index.ts'
 import { MOCK_ACCOUNTS, mockOut } from './seed.ts'
 import { mockListed, mockView } from './tickets.ts'
 
-// A cause as hostd's list has it, past its proposal.
-const seenOf = (
-  { id, project, name, fails, trail }: FactoryCause,
-  x: Pick<FactoryCauseSeen, 'state' | 'form' | 'landed'> & { item?: string },
-): FactoryCauseSeen => ({ id, project, name, fails, trail, item: null, ...x })
 const HUMAN = because('by', { by: HUMAN_BY })
 
 export function createFactory(cx: Deps, mods: () => Ctx) {
@@ -119,12 +104,10 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     fEvents: FactoryEvent[] = [],
     fHalted = new Map<ProjectId, FactoryHalt>(),
     fDecisions: FactoryDecision[] = [],
-    fCauses: FactoryCause[] = [],
     fOffers: FactoryOffer[] = [],
     fChat = new Map<string, FactoryLineTalk[]>(), // by host
     fDid: ForemanDid[] = [], // what the foreman did without the human
     fTaken: FactoryOffer[] = [], // the rules that the human took
-    fSeen: FactoryCauseSeen[] = [], // the causes that wait for no answer
     fTalk = new Map<string, Talk[]>() // by key
   // hostd's weekSpent (goesSince), roughly: what an agent, a chat or the tracker put in and left the gate this week
   const weekOf = (p: ProjectId) =>
@@ -200,30 +183,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       line: stepsIn(i),
     })
   }
-  // hostd's putMade: a task that the human said yes to, queued
-  const putMade = (project: ProjectId, prompt: string, from: string) => {
-    const key = fpNext()
-    fItems.push(
-      lineItem(project, key, 'queued', Date.now(), {
-        prompt,
-        source: 'agent',
-        spawnedFrom: from,
-        why: HUMAN,
-      }),
-    )
-    fLog.push({
-      project: project,
-      key,
-      run: 1,
-      ts: Date.now(),
-      from: 'proposed',
-      to: 'queued',
-      reason: whyText(HUMAN),
-      by: HUMAN_BY,
-    })
-    return key
-  }
-  seedFactory(fItems, fLog, fEvents, fDecisions, fCauses, fSeen, fTalk, fOffers, fDid)
+  seedFactory(fItems, fLog, fEvents, fDecisions, fTalk, fOffers, fDid)
 
   const talk = <K extends TalkSaid>(i: LineItem, kind: K, body: TalkBody<K>) =>
     fTalk.set(i.key, [...(fTalk.get(i.key) ?? []), { kind, run: i.run, ts: Date.now(), ...body } as Talk])
@@ -259,35 +219,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       ...loggedAs(why),
       by,
     })
-  const setClass = (host: string, i: LineItem, cls: string) => {
-    classIn(cls)
-    const l = classLimits(cls, settingsOf(host, i).factory)
-    // as hostd's view: a document's at least one
-    Object.assign(i, { class: cls, classBy: 'human', limits: { ...l, reviewers: seatsFor(l.reviewers, !!i.doc) } })
-  }
-  // The verdict on the dispute: its builder told, the verdict on its user event (hostd's disputeBy).
-  const ruled = (host: string, i: LineItem, verdict: 'keep' | 'drop', text?: string) => {
-    const d = i.dispute!,
-      note = text?.trim()
-    said(i, `dispute ${verdict === 'keep' ? 'kept' : 'dropped'} by the human${note ? `: ${note}` : ''}`)
-    if (verdict === 'drop') said(i, `criterion dropped: ${d.text}`, null)
-    talk(i, 'ruling', { by: HUMAN_BY, criterion: d.criterion, verdict, ...(note && { note }) })
-    const s = H(host).sessions.find((x) => x.id === i.session)
-    if (s) {
-      const body =
-        verdict === 'drop'
-          ? `the human dropped criterion ${d.criterion} for this task: the next review leaves it out.${note ? ` The human's note: ${note}` : ''} Carry on with your task.`
-          : `the human keeps criterion ${d.criterion}: ${note || 'it stays'}. Carry on with your task: meet it.`
-      mods().push(host, s.id, {
-        type: 'user',
-        text: `duckdock factory: ${body}`,
-        origin: { kind: 'factory', note: 'answer', ticket: i.key, dispute: { criterion: d.criterion, verdict }, body },
-      })
-    }
-    if (verdict === 'drop' && i.own) i.own = i.own.filter((x) => x.id !== d.criterion)
-    Object.assign(i, { dispute: null, updatedAt: Date.now() })
-  }
-  const fpNext = () => `FP-${fItems.filter((x) => x.key.startsWith('FP-')).length + 1}`
   // The gate's fields that go with a verdict.
   const gateKind = (i: LineItem, a: { kind?: string; blockedBy?: string[] }) => {
     if ((a.kind || a.blockedBy) && !i.key.startsWith('FP-'))
@@ -325,8 +256,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       }
       Object.assign(i, { asking: null, updatedAt: Date.now() })
     },
-    keep: (host, i, { note }) => ruled(host, i, 'keep', note),
-    dropCriterion: (host, i, { note }) => ruled(host, i, 'drop', note),
     choose: (_, i, a) => {
       if (fHalted.has(i.project)) throw new Error(`the line is halted: ${i.key} waits for it to run again`)
       const note = a.note?.trim() ?? ''
@@ -339,56 +268,13 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         if (spends) i.attempts++
       }
     },
-    go: (host, i, a) => {
+    go: (_, i, a) => {
       gateKind(i, a)
-      if (a.class !== undefined) setClass(host, i, a.class)
       fMove(i, 'queued', noteWhy(a.note), HUMAN_BY)
       if (a.blockedBy?.length) Object.assign(i, { blockedBy: a.blockedBy, blocked: true })
     },
     kill: (_, i, { note }) => fMove(i, 'dropped', noteWhy(note), HUMAN_BY),
     defer: (_, i, a) => (gateKind(i, a), fMove(i, 'deferred', noteWhy(a.note), HUMAN_BY)),
-    clarify: (_, i, a) => {
-      if (placeOf(i) !== 'proposed') throw new Error(`${i.key} is deferred; go it first`)
-      const note = a.note?.trim()
-      if (!note) throw new Error('clarify needs a note: what to clarify')
-      gateKind(i, a)
-      i.why = because('clarify', { note })
-      i.advice = null // hostd shows none: it was on the text before
-      said(i, i.why)
-    },
-    research: (_, i) => {
-      if (i.writes)
-        throw new Error(
-          `${i.key} is a batch of tracker writes, applied on go and never run: no kind, blockers or research`,
-        )
-      const key = fpNext()
-      fItems.push({
-        ...i,
-        key,
-        ...stand('queued'),
-        kind: 'research',
-        doc: true,
-        limits: { ...i.limits, reviewers: seatsFor(i.limits.reviewers, true) }, // a document's, as hostd's view
-        source: 'human',
-        spawnedFrom: i.key,
-        why: null,
-        prompt: `Research: ${i.prompt.split('\n')[0]}\n\n${i.prompt}`,
-        url: null,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      })
-      fLog.push({
-        project: i.project,
-        key,
-        run: 1,
-        ts: Date.now(),
-        from: null,
-        to: 'queued',
-        reason: `research for ${i.key}`,
-        by: HUMAN_BY,
-      })
-      if (placeOf(i) === 'proposed') fMove(i, 'deferred', because('after', { key }), HUMAN_BY)
-    },
     sign: (_, i, { note }) => {
       said(i, `accepted by the human at ${i.sha!.slice(0, 12)}${noteText(note)}`)
       Object.assign(i, { signed: i.sha, mergeWhy: null })
@@ -398,54 +284,24 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       fMove(i, 'build', because(text ? 'rejectedNote' : 'rejected', { by: HUMAN_BY, note: text }), HUMAN_BY)
       Object.assign(i, { result: null, acceptedBy: null, attempts: 0 })
     },
-    rerun: (_, i) => fMove(i, i.step!, i.why, HUMAN_BY),
-    skip: (_, i) => {
-      // hostd's: its first outcome that goes forward
-      const line = stepsIn(i),
-        n = line.findIndex((s) => s.id === i.step)
-      const to = wordsIn(line[n]!)
-        .map((w) => nextOf(line, i.step!, w, factsOf(i)).to)
-        .find((x) => line.findIndex((s) => s.id === x) > n)
-      if (!to) throw new Error(`no outcome of the step ${nameOf(i.step!)} goes on`)
-      fMove(i, to, i.why, HUMAN_BY)
-    },
-    rework: (_, i) => {
-      if (!offers(i, 'rework')) throw new Error(`${i.key}'s builder chat is gone: queue it again`)
+    requeue: (_, i) => {
+      if (standsFast(placeOf(i))) return fMove(i, i.step!, i.why, HUMAN_BY)
       refuse(i)
-      fMove(i, 'build', HUMAN, HUMAN_BY)
+      fMove(i, 'queued', HUMAN, HUMAN_BY)
+      i.attempts = 0
     },
-    swap: (_, i) => (refuse(i), fMove(i, 'build', HUMAN, HUMAN_BY), (i.attempts = 0)),
-    already: (_, i) => {
-      if (i.why?.code !== 'already') throw new Error(`${i.key} claims nothing done already`)
-      fMove(i, 'already', HUMAN, HUMAN_BY)
-    },
-    reviewAgain: (_, i) => {
-      if (i.doc && !i.result) throw new Error(`${i.key} has no document handed in: queue it again`)
-      if (!i.workspace) throw new Error(`${i.key}'s workspace is gone: queue it again`)
-      if (!offers(i, 'reviewAgain')) throw new Error(`${i.key} has no commits ahead of the base branch`)
-      const { to } = nextOf(stepsIn(i), 'build', 'pass', factsOf(i)) // judged as its builder's claim is
-      if (to === 'pr') return openPr(i)
-      fMove(i, to, HUMAN, HUMAN_BY)
-      if (to === 'review') i.review = { round: (i.verdict?.round ?? 0) + 1, seat: 0, seats: 1 }
-    },
-    amend: (host, i, a) => {
-      const to = a.to.trim().replace(/\s+/g, ' '),
-        own = i.own!,
-        { id, text: from } = own.find((x) => x.id === a.criterion)!,
-        was = i.amended?.find((x) => x.id === id)
-      const kinds = (i.verdict?.criteria ?? []).filter((x) => !own.some((y) => y.id === x.id))
-      if ([...own, ...kinds].some((x) => x.text === to)) throw new Error(`${i.key} has this criterion already`)
-      effects.reviewAgain(host, i, { do: 'reviewAgain' })
-      i.own = own.map((x) => (x.id === id ? { id, text: to } : x))
-      i.amended = [
-        ...(i.amended ?? []).filter((x) => x !== was),
-        ...(was?.from === to ? [] : [{ id, from: was?.from ?? from, to }]),
-      ]
-      said(i, `criterion ${id} changed: ${to}`)
-      talk(i, 'amend', { criterion: id, from, to })
-    },
-    requeue: (_, i) => (refuse(i), fMove(i, 'queued', HUMAN, HUMAN_BY), (i.attempts = 0)),
-    toPr: (_, i) => {
+    accept: (_, i) => {
+      if (standsFast(placeOf(i))) {
+        // hostd's: its first outcome that goes forward
+        const line = stepsIn(i),
+          n = line.findIndex((s) => s.id === i.step)
+        const to = wordsIn(line[n]!)
+          .map((w) => nextOf(line, i.step!, w, factsOf(i)).to)
+          .find((x) => line.findIndex((s) => s.id === x) > n)
+        if (!to) throw new Error(`no outcome of the step ${nameOf(i.step!)} goes on`)
+        return fMove(i, to, i.why, HUMAN_BY)
+      }
+      if (i.why?.code === 'already') return fMove(i, 'already', HUMAN, HUMAN_BY)
       if (i.doc) throw new Error(`${i.key} is a ${i.kind} item: its document waits for your accept, not for a PR`)
       if (!i.workspace) throw new Error(`${i.key} has no workspace branch`)
       openPr(i)
@@ -464,14 +320,12 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         )
       fMove(i, 'escaped', because('other', { text: reason }), HUMAN_BY)
     },
-    class: (host, i, a) => setClass(host, i, a.class),
     rank: (_, i, { before }) => {
       const ranks = rerank(queueIn(i.project), i.key, before?.toUpperCase() ?? null)
       if (!ranks) throw new Error(`${before} is not queued in this project`)
       putRanks(i.project, ranks)
     },
   }
-  const offers = (i: LineItem, act: ActId) => actsOf(shown(i), Date.now()).includes(act)
   const run = <K extends ActId>(host: string, i: LineItem, a: Extract<FactoryAct, { do: K }>, id: K) =>
     effects[id](host, i, a)
 
@@ -499,7 +353,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
               ? 'full'
               : 'empty',
         },
-        causes: fCauses.filter((c) => ids.includes(c.project)),
         offers: fOffers.filter((o) => ids.includes(o.project)),
         did: fDid
           .filter((d) => ids.includes(d.project))
@@ -860,13 +713,11 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       run(host, i, p.act, p.act.do)
       return shown(i)
     },
-    // hostd's foreman_ask; its model's answer is canned: a question keeps the advice, and so does any word on
-    // another wait than a park; else To PR.
+    // hostd's foreman_ask; its model's answer is canned, and keeps the advice.
     'factory.foreman_ask': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key.toUpperCase()),
         was = i?.advice,
-        need = i && needOf(shown(i)),
-        kind = foremanKind(need)
+        need = i && needOf(shown(i))
       if (!i) throw new Error(`no factory item ${p.key} in project ${p.project}`)
       if (!was || was.wait !== p.wait || need?.id !== p.wait || was.id !== p.advice)
         throw new HostError('stale', `${i.key} is at ${placeOf(i)}: what this asks about is closed or has changed`)
@@ -875,12 +726,11 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         one = p.pick === undefined ? undefined : q?.answers?.[p.pick]
       if (p.pick !== undefined && one?.label !== p.text) throw new Error(`${i.key}: the question has no such answer`)
       if (q && one?.act) {
-        const act = actOfAnswer(q.question, { label: one.label, act: one.act })
+        const act = goWith(q.question, one.label)
         run(host, i, act, act.do)
         return shown(i)
       }
-      const c = settingsOf(host, i).factory
-      if (!c || !kind || !advisesOn(c.foreman, kind))
+      if (settingsOf(host, i).factory?.foreman?.model === false)
         throw new Error('the foreman does not advise on this in this project')
       if (fHalted.has(i.project)) throw new Error('the line is halted: the foreman answers once it runs')
       const ask = p.text.trim(),
@@ -894,61 +744,21 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       i.advice = { id, wait: was.wait, state: 'asked', act: null, reason: '', quotes: [], ask }
       setTimeout(() => {
         if (i.advice?.id !== id) return
-        const { answer: _, say: put, ...kept } = was
-        const keeps = ask.endsWith('?') || need?.kind !== 'hold'
-        const answer = keeps
-          ? 'The review measured 1.8 s after the last commit. That commit does not touch the query.'
-          : 'I advise to accept this commit. The export stays slow until a later task.'
-        i.advice = {
-          ...kept,
-          id,
-          at: Date.now(),
-          ask,
-          answer,
-          ...(keeps
-            ? put && { say: put }
-            : {
-                act: 'toPr',
-                reason: 'You take the slow export on yourself.',
-                say: { question: 'Ship the slow export?', label: 'Yes, ship it slow' },
-              }),
-        }
+        const answer = 'Two importers still read the old columns. The ticket does not name them.'
+        i.advice = { ...was, id, at: Date.now(), ask, answer }
         say('foreman', answer)
         cx.emit({ type: 'factory', host, project: i.project })
       }, 600)
       return shown(i)
     },
     'factory.foreman_past': (_host, p) => {
-      const mine = fDid.filter((d) => d.project === p.project),
-        // the demo's choices on its advice; what it did is counted from its acts
-        advised: Partial<Record<ForemanKind, [number, number]>> = mine.length
-          ? { question: [5, 7], fault: [6, 6], gate: [8, 9], dispute: [2, 2] }
-          : {}
-      const kinds = Object.fromEntries(
-        FOREMAN_KINDS.map((kind) => {
-          const ds = mine.filter((d) => d.kind === kind),
-            [agreed, of] = advised[kind] ?? [0, 0]
-          return [
-            kind,
-            {
-              agreed,
-              of,
-              did: ds.length,
-              helped: ds.filter((d) => d.result === 'good').length,
-              undone: ds.filter((d) => d.undone).length,
-            },
-          ]
-        }),
-      ) as Record<ForemanKind, ForemanPast>
-      const alone = {
-        small: { n: mine.length && 21, undone: 0 },
-        usual: {
-          n: mine.length && 9,
-          undone: mine.length && 2,
-          ...(mine.length && { rests: Date.now() + 6 * Duration.Day }),
-        },
+      const mine = fDid.some((d) => d.project === p.project)
+      return {
+        alone: mine
+          ? { small: { n: 21, undone: 0 }, usual: { n: 9, undone: 2, rests: Date.now() + 6 * Duration.Day } }
+          : { small: { n: 0, undone: 0 }, usual: { n: 0, undone: 0 } },
+        week: weekOf(p.project),
       }
-      return { kinds, alone, week: weekOf(p.project), fails: [] }
     },
     'factory.foreman_undo': (host, p) => {
       const n = fDid.findIndex((x) => x.id === p.id && x.project === p.project),
@@ -960,10 +770,9 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (d.undo === 'answer') {
         if (!p.text?.trim()) throw new Error('text is empty: it is the right answer')
         talk(i, 'answer', { by: HUMAN_BY, text: p.text.trim() })
-      } else if (d.undo === 'return') fMove(i, 'proposed', HUMAN)
-      else run(host, i, { do: 'stop' }, 'stop')
+      } else run(host, i, { do: 'stop' }, 'stop')
       const { undo: _, ...kept } = d
-      fDid[n] = { ...kept, result: 'bad', undone: true }
+      fDid[n] = { ...kept, undone: true }
       cx.emit({ type: 'factory', host, project: p.project })
       return {}
     },
@@ -1046,30 +855,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (n < 0) throw new Error(`no provider ${p.key.slice(0, 100)} out`) // as hostd: none of that key is
       mockOut.splice(n, 1)
       return {}
-    },
-    'factory.causes': (_, p) =>
-      [...fCauses.map((c) => seenOf(c, { state: 'asks', form: c.was, landed: c.landed })), ...fSeen].filter(
-        (c) => c.project === p.project,
-      ),
-    'factory.cause': (_, p) => {
-      const n = fCauses.findIndex((x) => x.id === p.id && x.project === p.project),
-        c = fCauses[n]
-      if (!c || c.updatedAt !== p.at) throw new HostError('stale', 'this proposal is answered or has changed')
-      if (p.do === 'ask') {
-        // hostd's model words it again; the demo has none and shows the human's words
-        if (!p.text?.trim()) throw new Error('say what to change')
-        fCauses[n] = { ...c, change: p.text.trim(), updatedAt: Math.max(Date.now(), c.updatedAt + 1) }
-        return {}
-      }
-      fCauses.splice(n, 1)
-      // a no leaves an earlier change as it stands
-      if (p.do === 'decline') {
-        fSeen.unshift(seenOf(c, { state: c.was ? 'landed' : 'declined', form: c.was, landed: c.landed }))
-        return {}
-      }
-      const key = putMade(c.project, c.task, c.fails.at(-1)!.key)
-      fSeen.unshift(seenOf(c, { state: 'going', form: c.was, landed: c.landed, item: key }))
-      return { key }
     },
     'factory.chat': (host) => {
       const n = linesOf(host).length
@@ -1175,7 +960,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           cx.call(host, 'settings.setLocal', { project: p.project, patch: { agentRules: xs.length ? xs : null } })
       if (p.do === 'undo') {
         const o = fTaken.find((x) => x.id === p.id && x.project === p.project)
-        if (o?.kind !== 'rule') throw new Error(`no taken rule ${p.id} in project ${p.project}`)
+        if (!o) throw new Error(`no taken rule ${p.id} in project ${p.project}`)
         fTaken.splice(fTaken.indexOf(o), 1)
         setRules(rules.filter((x) => x !== o.rule))
         return { did: 'undo' }
@@ -1188,17 +973,14 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         const text = p.text?.trim(),
           updatedAt = Math.max(Date.now(), o.updatedAt + 1)
         if (!text) throw new Error('say what to change')
-        if (o.kind !== 'first')
-          fOffers[n] = o.kind === 'rule' ? { ...o, rule: text, updatedAt } : { ...o, why: text, updatedAt }
+        fOffers[n] = { ...o, rule: text, updatedAt }
         return { did: 'ask' }
       }
       fOffers.splice(n, 1)
       if (p.do === 'decline') return { did: 'decline' }
-      if (o.kind === 'rule') {
-        fTaken.push(o)
-        setRules([...rules, o.rule])
-      }
-      return { did: 'take', ...(o.kind === 'task' && { key: putMade(o.project, o.task, 'ENG-151') }) }
+      fTaken.push(o)
+      setRules([...rules, o.rule])
+      return { did: 'take' }
     },
   } satisfies Partial<Handlers>
   return {

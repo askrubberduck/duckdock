@@ -118,7 +118,7 @@ describe('the merge facts', () => {
       const { c, p, view, waits, merges, reach, db, sha, fresh, item } = await atPr(merge, more)
       const at = sha.slice(0, 12)
       if ('protected' in more) {
-        await act(c, p.id, 'ENG-1', { do: 'toPr' })
+        await act(c, p.id, 'ENG-1', { do: 'accept' })
         await reach('ENG-1', 'merge')
         db.query('UPDATE factory_items SET signed = NULL').run() // as if accepted on another sha
         await fresh()
@@ -182,11 +182,11 @@ describe('the merge facts', () => {
     expect((await c.call<Result<'helper.list'>>('helper.list')).helpers[0]).toMatchObject({ maxUsd: 2 })
     const row = () => takenRow(store.signedOf(bot.id)).length
     expect(row()).toBe(8)
-    store.log({ project: p.id, key: 'FP-7', run: 1 }, 'hold', 'build', 'sent back', { by: 'the human' })
+    store.log({ project: p.id, key: 'FP-7', run: 1 }, 'hold', 'queued', 'sent back', { by: 'the human' })
     expect(row()).toBe(1)
   }, 30_000)
 
-  test('To PR signs only the commit that the card showed: one made after the park goes to its PR unsigned', async () => {
+  test('accept signs only the commit that the card showed: one made after the park goes to its PR unsigned', async () => {
     const { c, p, db, reach, item, sha } = await atPr({}, { protected: ['f*.txt'] })
     const { dir } = db.query('SELECT w.dir FROM workspaces w JOIN factory_items i ON i.workspace = w.id').get() as {
       dir: string
@@ -196,7 +196,7 @@ describe('the merge facts', () => {
     await commit(dir, 'late')
     expect(await item('ENG-1')).toMatchObject({ sha, waits: [{ kind: 'hold' }] })
     db.query("UPDATE factory_items SET check_out = 'ok'").run() // its check passed on that commit
-    await act(c, p.id, 'ENG-1', { do: 'toPr' })
+    await act(c, p.id, 'ENG-1', { do: 'accept' })
     const late = (await git(dir, ['rev-parse', 'HEAD'])).trim()
     expect(await reach('ENG-1', 'merge')).toMatchObject({ sha: late, signed: null })
     expect(late).not.toBe(sha)

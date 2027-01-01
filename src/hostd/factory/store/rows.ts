@@ -3,19 +3,15 @@ import type { Database } from 'bun:sqlite'
 
 import {
   type Advice,
-  type RuledKind,
-  type AdvisedAct,
-  type ForemanKind,
+  type ForemanDid,
   type ItemChat,
   type AgentKind,
   type AskOption,
-  type Disputed,
   type FactoryNote,
   type FactoryClassBy,
   type FactoryDecision,
   type FactoryItem,
   type FactoryKind,
-  type FactoryCause,
   type EndId,
   type Phase,
   type Place,
@@ -108,8 +104,6 @@ export type ItemRow = {
   asks_attempt: number
   dispute: string | null
   disputes: number
-  dropped_criteria: string | null
-  amended: string | null
   accepted_by: string | null
   done: string
   builder_agent: AgentKind | null
@@ -259,27 +253,11 @@ export type SpecRow = {
   usd: number
   ts: number
 }
-export type CauseRow = {
-  id: number
-  project: ProjectId
-  name: string
-  state: 'open' | 'proposed'
-  form: FactoryCause['form'] | null
-  question: string | null
-  change: string | null
-  task: string | null
-  item: string | null
-  was: FactoryCause['form'] | null
-  landed: number | null
-  since: number
-  ts: number
-  updated_at: number
-}
 export type OfferRow = {
   id: number
   project: ProjectId
   body: string
-  state: 'open' | 'taken' | 'declined' | 'gone'
+  state: 'open' | 'taken' | 'declined'
   usd: number
   ts: number
   updated_at: number
@@ -292,16 +270,6 @@ export type LineTalkRow = {
   say: string
   state: 'asked' | 'ready' | 'failed'
   body: string | null
-  ts: number
-}
-export type FailureRow = {
-  cause: number
-  project: ProjectId
-  key: string
-  run: number
-  title: string
-  what: string
-  quote: string
   ts: number
 }
 export type TicketRow = {
@@ -321,8 +289,7 @@ export type SearchRow = {
   why: string
   more: string
 }
-// An act that hostd took by the human's level rule (RULED). about: the criterion's text that a dispute kept, a question's
-// text. words: what the builder got. proof, stop: ForemanDid's, JSON. undone: when the human took it back.
+// What the line did by itself (ForemanDid). about: a question's text. words: what the builder got. proof, stop: ForemanDid's, JSON. undone: when the human took it back.
 // result: whether it helped, once its work was judged (done); none: what came next says nothing of it; failed: the act itself did, and
 // spent nothing.
 export type RuledRow = {
@@ -330,9 +297,9 @@ export type RuledRow = {
   project: ProjectId
   key: string
   run: number
-  kind: RuledKind
+  kind: ForemanDid['kind']
   about: string | null
-  act: AdvisedAct
+  act: ForemanDid['act']
   words: string | null
   proof: string | null
   stop: string | null
@@ -353,9 +320,7 @@ export type AdviceRow = {
   why: Advice['why'] | null
   act: Advice['act']
   reason: string | null
-  missing: string | null
   note: string | null
-  amend: string | null // Advice['amend'], JSON
   ask: string | null
   answer: string | null
   answered: number | null // when
@@ -364,9 +329,6 @@ export type AdviceRow = {
   usd: number
   did: string | null
   proof: string | null // Advice['proof'], JSON
-  kind: ForemanKind | null // what the human decided on, set with did
-  agreed: number | null // 1: they took the advice as it was
-  opinions: string | null // Opinion[], JSON
 }
 export const adviceOf = (a: AdviceRow): Advice & { wait: string } => ({
   id: a.id,
@@ -376,15 +338,12 @@ export const adviceOf = (a: AdviceRow): Advice & { wait: string } => ({
   reason: a.reason ?? '',
   quotes: JSON.parse(a.quotes ?? '[]'),
   ...(a.why && { why: a.why }),
-  ...(a.missing && { missing: a.missing }),
   ...(a.note && { note: a.note }),
-  ...(a.amend && { amend: JSON.parse(a.amend) }),
   ...(a.ask && { ask: a.ask }),
   ...(a.answer && { answer: a.answer }),
   ...(a.say && { say: JSON.parse(a.say) }),
   ...(a.usd && { usd: a.usd }),
   ...(a.proof && { proof: JSON.parse(a.proof) }),
-  ...(a.opinions && { opinions: JSON.parse(a.opinions) }),
   at: a.ts,
 })
 export type SeqRow = { project: ProjectId; n: number }
@@ -416,12 +375,12 @@ export type Dispute = {
   evidence: string
   ts: number
 }
-// A message that its builder is owed (ItemRow.due). reply: the human's answer to its question, its text alone; dispute:
-// the verdict on its dispute. closes: the ts of that question or dispute, open till the chat has the message.
-export type Due = { text: string; note: FactoryNote; reply?: string; dispute?: Disputed; closes?: number }
+// A message that its builder is owed (ItemRow.due). reply: the human's answer to its question, its text alone. closes: the ts of
+// that question, open till the chat has the message.
+export type Due = { text: string; note: FactoryNote; reply?: string; closes?: number }
 export const dueOf = (r: Pick<ItemRow, 'due'>) => JSON.parse(r.due ?? '[]') as Due[]
 export const dueAdd = (r: Pick<ItemRow, 'due'>, m: Due) => JSON.stringify([...dueOf(r), m])
-// The question or the dispute x has its answer, on its way.
+// The question x has its answer, on its way.
 export const closing = (r: Pick<ItemRow, 'due'>, x: { ts: number }) => dueOf(r).some((m) => m.closes === x.ts)
 // ItemRow's JSON columns decoded, each from its text as stored (own data: no checks).
 export const askingOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as Asking) : null)
@@ -451,9 +410,6 @@ export const wentAt = (s: string, from: string | null, to: string) =>
     Object.fromEntries(Object.entries(wentOf(s)).map(([k, x]) => [k, x.sha && x.sha === from ? { ...x, sha: to } : x])),
   )
 export const keysOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // blocked_by, gate_by
-export const droppedOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // dropped_criteria
-export const amendedOf = (s: string | null | undefined) =>
-  JSON.parse(s ?? '[]') as { id: string; from: string; to: string }[] // amended
 export const isDoc = (r: Pick<ItemRow, 'done'>) => r.done === 'document' // its kind's done, fixed as it was put on the line
 // The PR its why names (FactoryItem.pr).
 export const prOfWhy = (w: FactoryWhy | null): FactoryItem['pr'] =>

@@ -14,41 +14,40 @@ import {
 import { asProjectId } from '../../protocol/ids.ts'
 
 // What each act needs beside its name.
-const act = (id: ActId) => ({ do: id, outcome: 'accept', text: 'x', class: 'deep', before: null }) as FactoryAct
+const act = (id: ActId) => ({ do: id, outcome: 'accept', text: 'x', before: null }) as FactoryAct
 const p = asProjectId('p1'),
   on = (state: Place, o: Partial<LineItem> = {}) => factoryItem(p, 'DD-1', state, 0, o),
   IDS = Object.keys(ACTS) as ActId[]
 const ask = { question: 'q?', ts: 5 },
   dispute = { criterion: 'c1', text: 't', why: 'w', evidence: '', ts: 6 }
 const ANY: ActId[] = ['settle', 'escape'], // an older run of the key may take them: hostd finds it
-  HOLD: ActId[] = ['rework', 'already', 'reviewAgain', 'requeue', 'toPr', 'drop'],
-  GATE: ActId[] = ['go', 'kill', 'defer', 'clarify', 'research']
+  HOLD: ActId[] = ['accept', 'requeue', 'drop'],
+  GATE: ActId[] = ['go', 'kill', 'defer']
 
 // Every place bare, then each fact that opens or shuts a wait: the acts that hostd takes with the wait shown.
 const bare: Partial<Record<Place, ActId[]>> = {
-  proposed: [...GATE, 'class'],
-  deferred: [...GATE, 'class'],
-  queued: ['class', 'rank'],
-  build: ['stop', 'class'],
-  check: ['stop', 'class'],
-  review: ['stop', 'class'],
-  hold: [...HOLD, 'class'],
-  pr: ['drop', 'class'],
-  merge: ['drop', 'class'],
-  accept: ['choose', 'class'],
+  proposed: GATE,
+  deferred: GATE,
+  queued: ['rank'],
+  build: ['stop'],
+  check: ['stop'],
+  review: ['stop'],
+  hold: HOLD,
+  pr: ['drop'],
+  merge: ['drop'],
+  accept: ['choose'],
   accepted: ['return'],
 }
 type Row = [name: string, item: FactoryItem, taken: ActId[]]
 const rows: Row[] = [
   ...PLACES.map((s): Row => [s, on(s), bare[s] ?? []]),
-  ['a question', on('build', { asking: ask }), ['answer', 'stop', 'class']],
-  ['one answered', on('build', { asking: { ...ask, answered: true } }), ['stop', 'class']],
-  ['a dispute', on('build', { dispute }), ['stop', 'class']],
-  ['one ruled', on('build', { dispute: { ...dispute, ruled: true } }), ['stop', 'class']],
-  ['a PR to sign', on('merge', { sha: 'abc', merges: true }), ['sign', 'drop', 'class']],
-  ['one signed', on('merge', { sha: 'abc', signed: 'abc', merges: true }), ['drop', 'class']],
-  ['a To PR under way', on('hold', { busy: true }), ['class']],
-  ['a blocked one', on('queued', { blocked: true, blockedBy: ['DD-2'] }), ['class', 'drop']],
+  ['a question', on('build', { asking: ask }), ['answer', 'stop']],
+  ['one answered', on('build', { asking: { ...ask, answered: true } }), ['stop']],
+  ['a dispute', on('build', { dispute }), ['stop']],
+  ['a PR to sign', on('merge', { sha: 'abc', merges: true }), ['sign', 'drop']],
+  ['one signed', on('merge', { sha: 'abc', signed: 'abc', merges: true }), ['drop']],
+  ['a To PR under way', on('hold', { busy: true }), []],
+  ['a blocked one', on('queued', { blocked: true, blockedBy: ['DD-2'] }), ['drop']],
 ]
 test('the acts by place and wait: hostd takes each with the id of the wait shown, and no other', () => {
   for (const [name, i, want] of rows) {

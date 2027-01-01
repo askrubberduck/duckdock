@@ -30,7 +30,6 @@ const list = (items: FactoryItem[], o: Partial<Result<'factory.list'>> = {}): Re
   events: [],
   projects: { [p1]: lineProject({ config: {} }) },
   host: { wip: 3, next: 'empty' },
-  causes: [],
   offers: [],
   did: [],
   providers: [],
@@ -81,28 +80,17 @@ test('the Board: the phase columns, j/k down a column then the next', () => {
   expect(s.text.join('\n')).toMatch(/FAIL reverted|FAIL PR closed/)
 })
 
-// The board's YOU counts what the badge and serve's push count (client/factory/lane.ts needsYou): a repeated cause and a chat
+// The board's YOU counts what the badge and serve's push count (client/factory/lane.ts needsYou): a proposal and a chat
 // awaiting an approval too. The strip has an entry for each, folded to its first and +N.
 test("the board's YOU: Needs you whole, an entry each", async () => {
-  const trail = { before: ['cause', 'pass'], after: null }
-  const cause = {
-    id: 1,
-    project: p1,
-    name: 'Loose versions',
-    question: 'Pin it?',
-    form: 'check',
-    change: 'It is pinned.',
-    fails: [],
-    task: 'Pin it',
-    updatedAt: 5,
+  const offer = {
+    ...{ id: 1, project: p1, question: 'Pin it?', rule: 'Pin each version.' },
+    ...{ quotes: [], usd: 0, ts: 1, updatedAt: 5 },
   }
   const fac = {
     box: list([factoryItem(p1, 'DD-1', 'hold', 0)], {
       projects: { [p1]: lineProject({ config: {} }) },
-      causes: [
-        { ...cause, trail },
-        { ...cause, trail, id: 2, question: 'Test it?', task: 'Test it' },
-      ] as never,
+      offers: [offer, { ...offer, id: 2, question: 'Test it?' }],
     }),
   }
   const pops: Pop[] = [],
@@ -126,8 +114,8 @@ test("the board's YOU: Needs you whole, an entry each", async () => {
   const all = [
     expect.stringMatching(/^YOU DD-1 · resolve/),
     'YOU p1 · approval fix it',
-    'YOU Loose versions · cause Pin it?',
-    'YOU Loose versions · cause Test it?',
+    'YOU From the foreman · offer Pin it?',
+    'YOU From the foreman · offer Test it?',
   ]
   expect(strip(m).slice(0, 4)).toEqual([...all.slice(0, 3), t('factory.floor.more', { n: 1 })])
   expect(strip({ ...m, all: true })).toEqual([...all, t('factory.you.less')])
@@ -146,8 +134,7 @@ test("the board's YOU: Needs you whole, an entry each", async () => {
     'settings',
   ])
   // the foreman's own proposal: 1 says yes
-  const offer = { id: 7, project: p1, kind: 'first', key: 'DD-3', title: 'Log in', waits: 2, place: 4 }
-  const offered = { box: list([], { offers: [{ ...offer, quotes: [], usd: 0, ts: 1, updatedAt: 9 }] as never }) }
+  const offered = { box: list([], { offers: [{ ...offer, id: 7, updatedAt: 9 }] }) }
   const cards: Pop[] = [],
     said: unknown[][] = []
   factoryItems({ ...m, fac: offered, boss: true }, acts(cards, said)).at(-2)!.run!()
@@ -156,10 +143,10 @@ test("the board's YOU: Needs you whole, an entry each", async () => {
   card.opts['1']!()
   expect(said).toContainEqual(['box', 'factory.offer', { project: p1, id: 7, at: 9, do: 'take' }])
   // what it did without the human: u takes it back, an answer's with the right one
-  const act = { project: p1, key: 'DD-3', title: 'Log in', ts: 1, words: 'CSV', result: null }
+  const act = { project: p1, key: 'DD-3', title: 'Log in', ts: 1, words: 'CSV' }
   const did = [
     { ...act, id: 1, kind: 'question', act: 'answer', undo: 'answer' },
-    { ...act, id: 2, kind: 'twin', act: 'defer', of: 'Sign in', undo: 'return' },
+    { ...act, id: 2, kind: 'review', act: 'rework', undo: 'stop' },
   ]
   const undone: unknown[][] = []
   for (const [n, text] of ['PDF', undefined].entries()) {
@@ -220,13 +207,13 @@ test("the board's YOU: Needs you whole, an entry each", async () => {
   await rows[0]!.run!()
   expect(tabs).toEqual(['box/c1'])
   await rows[1]!.run!()
-  await opts()['a']!()
+  await opts()['w']!()
   await (pops.at(-1) as Extract<Pop, { k: 'rename' }>).save('pin the version')
   await rows[1]!.run!()
-  await opts()['y']!()
+  await opts()['1']!()
   expect(calls.filter(([, k]) => k !== 'factory.list')).toEqual([
-    ['box', 'factory.cause', { project: p1, id: 1, at: 5, do: 'ask', text: 'pin the version' }],
-    ['box', 'factory.cause', { project: p1, id: 1, at: 5, do: 'make' }],
+    ['box', 'factory.offer', { project: p1, id: 1, at: 5, do: 'ask', text: 'pin the version' }],
+    ['box', 'factory.offer', { project: p1, id: 1, at: 5, do: 'take' }],
   ])
 })
 
@@ -282,27 +269,17 @@ test("the card's document: accept or reject", async () => {
     { project: p1, key: 'DD-1', wait: expect.any(String), act: { do: 'choose', outcome: 'reject' } },
   ])
 })
-test("the card's gate: the app's verdict keys k d c r, c's note asked; its class on C (M18)", async () => {
-  const { c, calls, pops } = card(factoryItem(p1, 'DD-1', 'proposed', 0))
-  expect(Object.keys(c.opts)).toEqual(expect.arrayContaining(['g', 'k', 'd', 'c', 'r', 'C']))
+test("the card's gate: the app's verdict keys k d", async () => {
+  const { c, calls } = card(factoryItem(p1, 'DD-1', 'proposed', 0))
+  expect(Object.keys(c.opts)).toEqual(expect.arrayContaining(['g', 'k', 'd']))
   await pick(c, 'd')
-  await pick(c, 'c')
-  const r = pops.at(-1)!
-  if (r.k === 'rename') await r.save('which page?')
-  expect(calls.slice(0, 2)).toEqual([
-    ['box', 'factory.act', { project: p1, key: 'DD-1', wait: expect.any(String), act: { do: 'defer' } }],
-    [
-      'box',
-      'factory.act',
-      { project: p1, key: 'DD-1', wait: expect.any(String), act: { do: 'clarify', note: 'which page?' } },
-    ],
+  expect(calls[0]).toEqual([
+    'box',
+    'factory.act',
+    { project: p1, key: 'DD-1', wait: expect.any(String), act: { do: 'defer' } },
   ])
-  // deferred: only kill and research; a write batch never runs: no research
+  // deferred: go or kill alone
   expect(Object.keys(card(factoryItem(p1, 'DD-1', 'deferred', 0)).c.opts)).not.toContain('d')
-  const w: FactoryItem['writes'] = [{ op: 'comment', args: { key: 'DD-9', text: 'x' }, why: 'y' }]
-  expect(Object.keys(card(factoryItem(p1, 'FP-1', 'proposed', 0, { writes: w })).c.opts)).toEqual(
-    expect.not.arrayContaining(['r']),
-  )
   // kill, drop and stop ask first: no call goes out on the key alone
   for (const [st, k, ask] of [
     ['proposed', 'k', 'factory.killAsk'],
@@ -370,7 +347,7 @@ test("^a: the gate's and a merge's answers, on /factory's keys", async () => {
     return { c: pops[0] as Extract<Pop, { k: 'choose' }>, calls }
   }
   const rows: [FactoryItem, string[], string, unknown][] = [
-    [factoryItem(p1, 'DD-1', 'proposed', 0), ['g', 'k', 'd', 'c', 'r'], 'g', { do: 'go' }],
+    [factoryItem(p1, 'DD-1', 'proposed', 0), ['g', 'k', 'd'], 'g', { do: 'go' }],
     [
       factoryItem(p1, 'DD-1', 'pr', 0, { sha: 'abc', merges: true, mergeWhy: because('M6', { sha: 'abc' }) }),
       ['a'],
@@ -385,14 +362,28 @@ test("^a: the gate's and a merge's answers, on /factory's keys", async () => {
     const p = calls[0]![2] as { act?: unknown }
     expect(p.act ?? p).toMatchObject(sent as object)
   }
-  // the foreman's advice comes while the choice is open: its act goes first, and its draft with it
-  const { c } = ask(rows[0]![0]),
-    wait = shownNeed(rows[0]![0])!.id,
-    advice = { id: 1, wait, state: 'ready', act: 'clarify', reason: 'no store', note: 'Which store?', quotes: [] }
-  const items = [factoryItem(p1, 'DD-1', 'proposed', 0, { advice: advice as never })]
-  const next = (await c.relist!([{ h: 'box', r: { items } as never }])) as typeof c
-  expect(Object.keys(next.opts)).toEqual(['c', 'g', 'k', 'd', 'r', 'w'])
-  expect(next.note).toBeTruthy()
+  // the foreman's question on a proposal: its answers go first, and it is read again while the choice is open
+  const advice = {
+    id: 1,
+    wait: shownNeed(rows[0]![0])!.id,
+    state: 'ready',
+    act: null,
+    reason: 'no store',
+    quotes: [],
+    say: { question: 'Which store?', answers: [{ label: 'Its own', act: 'go' }] },
+  }
+  const i = (label: string) => {
+    const say = { ...advice.say, answers: [{ label, act: 'go' }] }
+    return factoryItem(p1, 'DD-1', 'proposed', 0, {
+      why: because('asks', { text: say.question }),
+      advice: { ...advice, say } as never,
+    })
+  }
+  const { c } = ask(i('Its own'))
+  const next = (await c.relist!([{ h: 'box', r: { items: [i('The cache')] } as never }])) as typeof c
+  expect(Object.keys(next.opts)).toEqual(['1', 'g', 'k', 'd', 'w'])
+  expect(next.hint).toContain('1 The cache')
+  expect(next.card).toBe('Which store?')
 })
 test("the card's refine: a ticket held for its text gets a chat that fixes it, in the project's folder", async () => {
   const { c, calls } = card(
@@ -420,7 +411,7 @@ test('the card: settle on a key of its own', async () => {
   await pick(settle.c, 'u')
   expect(settle.calls[0]).toEqual(['box', 'factory.act', { project: p1, key: 'DD-2', act: { do: 'settle' } }])
 })
-test('the card: r reworks a parked item with its builder chat, the note with it', async () => {
+test('the card: q queues a parked item again', async () => {
   const failed = {
     why: because('reviewFailed', { ids: 'c2' }),
     session: asSessionId('s1'),
@@ -434,17 +425,13 @@ test('the card: r reworks a parked item with its builder chat, the note with it'
       criteria: [{ id: 'c2', text: 'a test covers it', pass: false, evidence: 'none' }],
     },
   }
-  const { c, pops, calls } = card(factoryItem(p1, 'DD-1', 'hold', 0, failed))
-  await pick(c, 'r')
-  const r = pops.at(-1)!
-  expect(r.k).toBe('rename')
-  if (r.k === 'rename') await r.save('mind the edge')
+  const { c, calls } = card(factoryItem(p1, 'DD-1', 'hold', 0, failed))
+  await pick(c, 'q')
   expect(calls[0]).toEqual([
     'box',
     'factory.act',
-    { project: p1, key: 'DD-1', wait: expect.any(String), act: { do: 'rework', note: 'mind the edge' } },
+    { project: p1, key: 'DD-1', wait: expect.any(String), act: { do: 'requeue' } },
   ])
-  expect(Object.keys(card(factoryItem(p1, 'DD-1', 'hold', 0, { ...failed, session: null })).c.opts)).not.toContain('r')
 })
 test('the card: h halts its project, or resumes it', async () => {
   const run = card(factoryItem(p1, 'DD-1', 'queued', 0))

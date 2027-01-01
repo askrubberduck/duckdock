@@ -1,7 +1,7 @@
 // The settings search's terms beyond each page's and tab's title.
 import { FEEDBACK } from '../../client/feedback.ts'
 import { t } from '../../i18n/index.ts'
-import { AGENTS, FOREMAN_KINDS, FORGE_TOKENS, FORGES, TOKEN_FORGES } from '../../protocol.ts'
+import { AGENTS, FORGE_TOKENS, FORGES, TOKEN_FORGES } from '../../protocol.ts'
 import { lab } from '../shared-prefs.ts'
 import { isRemote } from '../tauri.ts'
 import type { HostTab } from './host.tsx'
@@ -287,10 +287,8 @@ export const SUB_TERMS: Record<Sub, () => string[]> = {
     'settings.toml conductor sandbox docker image setup teardown run variables env secret',
   ],
   factory: () => [
-    t('foreman.deciders'),
     t('foreman.yours'),
     t('foreman.name'),
-    ...FOREMAN_KINDS.map((k) => t(`foreman.kind.${k}`)),
     t('foreman.limits'),
     t('merge.title'),
     t('merge.alone'),

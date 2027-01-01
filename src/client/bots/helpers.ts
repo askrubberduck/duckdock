@@ -30,7 +30,6 @@ import {
   callsBots,
   defaultPermissionOf,
   hasJob,
-  kindsFor,
   LOOK_MINUTES,
   mergesOf,
   goesOn,
@@ -213,16 +212,6 @@ export const rhythmText = (m: number) =>
         : tn('helper.hours', m / 60)
 // It works in the name of a bot, and the bots are off in the Labs.
 export const asleep = (a: Automation) => !!actsAs(a) && !labOn('bots')
-
-// What it may advise the foreman on: every kind that the foreman asks about, or none. A broken step and a twin are not
-// asked about: hostd's own facts settle them.
-const ADVICE_KINDS = ['review', 'question', 'gate', 'dispute', 'hold'] as const
-export const canAdvise = (x: Helper) => labOn('factory') && x.agent === 'claude' // the foreman's one-shot calls are claude's
-export const advises = (x: Helper) => !!x.kinds?.length
-export const setAdvice = ({ kinds: _, ...x }: Helper, on: boolean): Helper => ({
-  ...x,
-  ...(on && { kinds: [...ADVICE_KINDS] }),
-})
 
 // The rights that a bot works with. before 0.18.1: a host's tasks took bypass as it is.
 export const permissionOf = (host: string, x: Pick<Helper, 'permission'>) =>
@@ -469,7 +458,6 @@ export function helperFrom(f: HelperForm): Helper | null {
     ...(effort && { effort }),
     ...(fast && { fast }),
     ...(max && { maxUsd: Number(max) }),
-    ...kindsFor({ agent, kinds: f.x.kinds }),
     ...(from && { from }),
   }
 }

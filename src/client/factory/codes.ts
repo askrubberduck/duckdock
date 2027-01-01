@@ -124,7 +124,6 @@ function youOf(i: FactoryItem): string | null {
     ? perKind(
         {
           question: () => 'answer',
-          dispute: (n) => `keep ${n.criterion}?`,
           approval: () => 'answer',
           step: (n) => (n.question ? 'answer' : `accept ${i.kind}`),
           hold: (n) => (n.why?.code === 'protected' ? 'protected paths' : 'resolve'),
@@ -224,7 +223,7 @@ export function fmt(i: FactoryItem, x: FmtCtx = {}): Fmt {
   const detail = (() => {
     switch (phase) {
       case 'GATE':
-        return i.why?.code === 'after' ? `after ${i.why.args.key}` : placeOf(i)
+        return placeOf(i)
       case 'QUEUE': {
         const n = queueIn(x.items ?? [i], i.project).indexOf(i)
         return n < 0 ? 'queued' : `#${n + 1} in queue`
@@ -274,7 +273,7 @@ export const YOU_N = 3,
 
 // The header's cells, always in this order: LINE RUN|STOP · WORK n/wip · YOU n · WAIT n · FAIL n, then <PROVIDER> OUT
 // for each provider out (only then). lit: shown at full strength (a zero is dim, never hidden). you: YOUs not on an item
-// (a repeated cause, a release to sign off) counted in.
+// (a proposal, a release to sign off) counted in.
 interface Cell {
   id: 'line' | 'work' | 'you' | 'wait' | 'fail' | 'out'
   text: string

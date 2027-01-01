@@ -66,7 +66,6 @@ export function DidCard({
             <div>{x.quote.text}</div>
           </blockquote>
         )}
-        <p className="xs muted">{x.rule}</p>
         {err && (
           <p
             className="err"

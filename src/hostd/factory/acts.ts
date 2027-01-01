@@ -1,9 +1,7 @@
 // The human's acts on an item (factory.act): one check (refusalOf), one effect an act.
 import {
   ACTS,
-  foremanKind,
   HostError,
-  needOf,
   refusalOf,
   type ActId,
   type FactoryAct,
@@ -29,19 +27,13 @@ export function createActs(cx: Pick<Deps, 'must' | 'store'>, mods: () => Ctx, ef
     act(p: Params<'factory.act'>): FactoryItem | Promise<FactoryItem> {
       const r = cx.must(p.project, p.key.toUpperCase()),
         now = () => mods().view(cx.must(r.project, r.key))
-      const going = p.act.do === 'toPr' ? mods().prGoing(r) : undefined // a repeat To PR joins the one under way
+      const going = p.act.do === 'accept' ? mods().prGoing(r) : undefined // a repeat accept joins the PR under way
       if (going) return going.then(now)
       const at = mods().view(r)
       // what the human did on the wait that the foreman advised on: its later advice reads it
       const advised = ACTS[p.act.do].on ? cx.store.adviceOn(r) : null,
         shown = () => {
-          if (advised && advised.wait === p.wait)
-            cx.store.setAdvice(advised.id, {
-              did: p.act.do,
-              kind: foremanKind(needOf(at)),
-              // an answer in other words is not the one advised
-              agreed: p.act.do === advised.act && (p.act.do !== 'answer' || !wordsIn(p.act, adviceOf(advised))) ? 1 : 0,
-            })
+          if (advised && advised.wait === p.wait) cx.store.setAdvice(advised.id, { did: p.act.do })
           return now()
         }
       const no = refusalOf(at, p.act, p.wait, p.advice)
@@ -49,10 +41,8 @@ export function createActs(cx: Pick<Deps, 'must' | 'store'>, mods: () => Ctx, ef
       const done = run(r, p.act, p.act.do),
         kept = () => {
           const i = shown(),
-            words = wordsIn(p.act, advised ? adviceOf(advised) : undefined),
-            dispute = p.act.do === 'keep' || p.act.do === 'dropCriterion' ? waitOf(at, 'dispute')?.text : undefined
-          if (words)
-            void mods().keepWords(r, (p.act.do === 'answer' && waitOf(at, 'question')?.text) || dispute || '', words)
+            words = wordsIn(p.act, advised ? adviceOf(advised) : undefined)
+          if (words) void mods().keepWords(r, (p.act.do === 'answer' && waitOf(at, 'question')?.text) || '', words)
           return i
         }
       return done ? done.then(kept) : kept()

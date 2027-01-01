@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // The Factory page's YOU strip: an entry for each item that waits for the human, one a project for a release's sign-off,
-// then the entries on no item (a repeated cause, a chat's approval, broken settings…): as many as Needs you counts. An
+// then the entries on no item (a proposal, a chat's approval, broken settings…): as many as Needs you counts. An
 // act that needs no words is the entry's button, else Answer opens its card. The foreman's page lists the same entries.
 import { short } from '../../client/factory/lane.ts'
 import { type factoryScreen, failing, questionOf, signoffText } from '../../client/factory/screen.ts'
@@ -26,7 +26,7 @@ type You = {
   q: string
   btn: { label: string; act: () => unknown }
   where?: string // project · host
-  fail?: boolean // it waits for you on a failure (a failed review, a dispute, a run back from its limits)
+  fail?: boolean // it waits for you on a failure (a failed review, a run back from its limits)
   ts?: number // since when
   open?: () => void // its key's click, else its card
 }
@@ -64,7 +64,6 @@ export function yousOf(
         && perKind(
           {
             question: card,
-            dispute: card,
             approval: card,
             step: card,
             hold: card,
@@ -116,7 +115,6 @@ export function yousOf(
         where: p ? where(p) : e.host,
         btn,
         open: btn.act,
-        ...(e.what === 'cause' && { ts: e.cause.updatedAt }),
         ...(e.what === 'offer' && { ts: e.offer.updatedAt }),
       }
     }),

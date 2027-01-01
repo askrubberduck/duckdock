@@ -26,7 +26,7 @@ import {
   HUMAN_BY,
 } from '../../../protocol.ts'
 import { runNamed } from '../../scripts.ts'
-import { still, type Effects } from '../acts.ts'
+import { still } from '../acts.ts'
 import type { Ctx, Deps } from '../factory.ts'
 import type { Fetched } from '../release.ts'
 import { OUT_MAX, outOf } from '../steps.ts'
@@ -64,7 +64,7 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
     if (to === 'build') setTimeout(mods().tick) // its builder starts
   }
   // A step's outcome recorded, and the item on from it: to the human, back with text to its builder or to a step that
-  // judges it again, off the line, or forward. by: the human's skip, which goes forward. The caller has checked that the
+  // judges it again, off the line, or forward. by: the human's accept, which goes forward. The caller has checked that the
   // item has not moved.
   async function take(
     r: ItemRow,
@@ -191,17 +191,17 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
   }
   const stepNow = (r: ItemRow) => stepsIn(r).find((s) => s.id === placeOf(r))!
   return {
-    acts: {
-      rerun(r) {
-        if (transition(r, placeOf(r), whyOf(r.why), {}, HUMAN)) mods().again(r)
-      },
-      async skip(r) {
-        const at = stepNow(r),
-          outcome = wordsIn(at).find((w) => ahead(r, at, leads(r, w)))
-        if (!outcome) throw new Error(`no outcome of the step ${nameOf(at.id)} goes on`)
-        await take(still(cx, r), at, outcome, { how: outcome, text: '', by: HUMAN })
-      },
-    } satisfies Partial<Effects>,
+    // The human's requeue of a parked step: the step again.
+    stepAgain(r: ItemRow) {
+      if (transition(r, placeOf(r), whyOf(r.why), {}, HUMAN)) mods().again(r)
+    },
+    // The human's accept of it: on past it, as if it had passed.
+    async stepPast(r: ItemRow) {
+      const at = stepNow(r),
+        outcome = wordsIn(at).find((w) => ahead(r, at, leads(r, w)))
+      if (!outcome) throw new Error(`no outcome of the step ${nameOf(at.id)} goes on`)
+      await take(still(cx, r), at, outcome, { how: outcome, text: '', by: HUMAN })
+    },
     // A failure of hostd's own at a step past the PR is the human's too (serial parks any item before it).
     async runStep(r: ItemRow, at: StepRow) {
       try {

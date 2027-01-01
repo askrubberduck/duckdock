@@ -26,16 +26,7 @@ import {
 } from '../../../protocol.ts'
 import type { Ctx, Deps } from '../factory.ts'
 import { chatNext, inRound, gist, type FactoryConfig } from '../policy/policy.ts'
-import {
-  checkCriteria,
-  failedRounds,
-  repeatOf,
-  settleOf,
-  stopsPush,
-  criteriaOf,
-  goneOf,
-  ownOf,
-} from '../policy/verdict.ts'
+import { checkCriteria, failedRounds, repeatOf, settleOf, stopsPush, criteriaOf, ownOf } from '../policy/verdict.ts'
 import { createPrompt, REMIND } from '../prompt.ts'
 import { claimOf, reviewOf } from '../steps.ts'
 import { isDoc } from '../store/rows.ts'
@@ -44,7 +35,6 @@ import {
   askedAt,
   chainOf,
   dueOf,
-  droppedOf,
   said,
   whyOf,
   type ChainStep,
@@ -93,8 +83,8 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     return { st, hit }
   }
   // Whether the claim of an item with no reviewer goes on to its check (check: it runs now) and its PR; not: the
-  // human's, or the item moved meanwhile. refuse: a human's act on a parked item asks, told why it does not.
-  async function unreviewed(r: ItemRow, c: FactoryConfig, check: boolean, refuse = false) {
+  // human's, or the item moved meanwhile.
+  async function unreviewed(r: ItemRow, c: FactoryConfig, check: boolean) {
     const x = await claimed(r, c)
     if (!x) return false
     const why = claimOf({
@@ -104,7 +94,6 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       dirty: check ? (x.st.dirty ?? 0) : 0,
       doc: isDoc(r),
     })
-    if (why && refuse) throw new HostError('refused', whyText(why))
     if (why) hold(r, why)
     return !why
   }
@@ -210,14 +199,10 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     sha: st.head?.sha ?? null,
     dirty: st.dirty ?? 0,
     base: st.baseSha ?? st.baseBranch,
-    criteria: JSON.stringify(
-      criteriaOf(ownOf(r), r.kind, kindsOf(r.project, c)[r.kind]?.criteria, isDoc(r)).filter(
-        (x) => !droppedOf(r.dropped_criteria).includes(x.text),
-      ),
-    ),
+    criteria: JSON.stringify(criteriaOf(ownOf(r), r.kind, kindsOf(r.project, c)[r.kind]?.criteria, isDoc(r))),
     seat: 0, // its reviewers' counts from none, seat 0's chat new unless it was the seat (bindings.round)
     check_out: r.sha === (st.head?.sha ?? null) ? r.check_out : null, // passed on this commit already: not again
-  }) // the human's drops out
+  })
 
   // The round's verdict, its turn over and counted: void if the worktree moved since the review began (a
   // document's: it cannot change, only a working builder hands one in); a pass gets the PR (a document: delivered), a
@@ -237,13 +222,6 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       return alreadyOf(r) ? mods().doneAlready(r) : mods().onward(r, v)
     }
     const { failed, what } = o
-    // its causes, from the item as it failed
-    void mods().causeOf(
-      { ...r },
-      whyText(what),
-      { failed, notes: v.notes },
-      isDoc(r) ? null : { dir: db.workspace(r.workspace!)?.dir, args: ['diff', '--shortstat', `${r.base}...${v.sha}`] },
-    )
     // The cap over every builder: past it each failed round is the human's, so a rework gives one more.
     const n = failedRounds(store.verdictsAfter(r, askedAt(r)))
     if (n >= FACTORY_LOOP.rounds) return hold(r, because('rounds', { n, ids: failed.map((x) => x.id).join(', ') }))
@@ -357,8 +335,8 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     return true
   }
   const canSwap = async (r: ItemRow, c: FactoryConfig) => !!(await otherBuilder(r, c)).next
-  // A failed review's park goes on with another builder (the act swap). by, note, may: as reworkBy's.
-  async function swapBy(r: ItemRow, note: string | undefined, by: string, may = () => true): Promise<void> {
+  // A failed review's park goes on with another builder. may: as reworkBy's.
+  async function swapBy(r: ItemRow, by: string, may: () => boolean): Promise<void> {
     const c = config(r.project)
     if (!c) throw new Error(`${r.key}'s project has no factory settings`)
     if (!r.workspace || !(await sessions.workspaceRevive(r.workspace)))
@@ -366,8 +344,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     const { next, steps } = await otherBuilder(r, c),
       now = mods().parked(r),
       why = whyOf(now.why),
-      gone = goneOf(now),
-      left = verdictOf(now)?.criteria.filter((x) => !x.pass && !gone.includes(x.text)) ?? []
+      left = verdictOf(now)?.criteria.filter((x) => !x.pass) ?? []
     if (!why || !next) throw new HostError('refused', `${r.key}: no other builder is left`)
     if (!may()) return
     await handTo(
@@ -378,7 +355,6 @@ export function createReview(cx: Deps, mods: () => Ctx) {
         `${whyText(why)}:`,
         ...left.map((x) => `- ${x.id}: ${gist(x.evidence) || '(no evidence given)'}`),
         ...dueOf(now).map((m) => m.text), // what its builder was not told yet
-        ...(note?.trim() ? [`The ${by === FOREMAN_BY ? "foreman's" : "human's"} note: ${note.trim()}`] : []),
       ].join('\n'),
       by,
     )

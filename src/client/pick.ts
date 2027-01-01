@@ -3,7 +3,6 @@ import { t } from '../i18n/index.ts'
 import {
   type AgentId,
   type Helper,
-  kindsFor,
   liveEvents,
   type PermissionMode,
   type Session,
@@ -23,9 +22,8 @@ export async function configure(call: Call, host: string, s: Session, p: Choice)
   if (!s.talk) return call(host, 'session.configure', { session: s.id, ...p })
   const x = helperAt(botRows(), host, s.helper)?.x
   if (!x) throw new Error(t('helper.gone'))
-  const own = Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v ?? undefined])) as Partial<Helper>,
-    { kinds, ...next } = { ...x, ...own }
-  return putHelper(call, host, { ...next, ...kindsFor({ agent: next.agent, kinds }) })
+  const own = Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v ?? undefined])) as Partial<Helper>
+  return putHelper(call, host, { ...x, ...own })
 }
 
 // The rights that a chat's field shows. In a bot's conversation they are the bot's own, which a pick there changes and

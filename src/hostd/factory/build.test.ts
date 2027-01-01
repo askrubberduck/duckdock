@@ -708,8 +708,8 @@ describe('enqueue to a PR and its end', () => {
     await until(async () => (await item('ENG-23')).session ?? null, 10_000, 'its chat')
     await act(c, p.id, 'ENG-23', { do: 'stop' })
     const it = await reach('ENG-23', 'hold')
-    const to = async () => worded(await act(c, p.id, 'ENG-23', { do: 'toPr' }))
-    // its chat is told at once: it owes nothing while the To PR runs, and owes again once it fails
+    const to = async () => worded(await act(c, p.id, 'ENG-23', { do: 'accept' }))
+    // its chat is told at once: it owes nothing while the accept runs, and owes again once it fails
     const owes: unknown[] = []
     c.on((m) => void (m.method === 'session' && m.params.id === it.session && owes.push(m.params.owes)))
     await expect(to()).rejects.toThrow('ENG-23 has no commits ahead of')
@@ -727,9 +727,9 @@ describe('enqueue to a PR and its end', () => {
     // a repeat click while the push runs is the same call: one log note, one gh pr create; others see it busy, and its
     // builder chat owes the human nothing meanwhile (O2: a busy item needs nothing; hostd's owes as the mock's)
     expect((await c.call<Session[]>('session.list')).find((s) => s.id === it.session)!.owes).toBe(true)
-    const wait = waitIdOf(await item('ENG-23'), 'toPr')
+    const wait = waitIdOf(await item('ENG-23'), 'accept')
     const click = async () =>
-      worded(await c.call<FactoryItem>('factory.act', { project: p.id, key: 'ENG-23', wait, act: { do: 'toPr' } }))
+      worded(await c.call<FactoryItem>('factory.act', { project: p.id, key: 'ENG-23', wait, act: { do: 'accept' } }))
     const [done, again, mid, chats] = await Promise.all([click(), click(), list(), c.call<Session[]>('session.list')])
     expect(mid.items.find((x) => x.key === 'ENG-23')!.waits).toMatchObject([{ kind: 'push' }])
     expect(chats.find((s) => s.id === it.session)!.owes).toBeUndefined()
@@ -1064,43 +1064,22 @@ describe('an act after an await', () => {
   }, 30_000)
 })
 
-// An item's class (factory/policy/line.ts limitsOf, factory/gate.ts fixClass): set once at go without a decide model (the default), the human's
-// kept, the built-in class's limits under the project's settings. Scripted agents.
+// An item's class (factory/policy/line.ts limitsOf, factory/gate.ts fixClass): set once at go, with its own limits under the
+// project's settings. Scripted agents.
 describe('the class at go', () => {
-  test("no decide: the default class at go; the human's class takes its built-in limits; an unknown one is refused", async () => {
-    const { c, p, item, enqueue } = await line('hang', {
-      classes: { standard: { reviewers: 2 }, deep: { reviewers: 3 } },
+  test('no decide: the default class at go, and its limits stop the item', async () => {
+    const { c, p, reach, item } = await line('dirty', {
+      retries: 9,
+      swaps: 0,
+      classes: { standard: { maxTurns: 2, reviewers: 2 } },
     })
-    await enqueue('ENG-1')
-    expect(await item('ENG-1')).toMatchObject({
+    await c.call('factory.enqueue', { project: p.id, key: 'ENG-3' })
+    expect(await item('ENG-3')).toMatchObject({
       class: 'standard',
       classBy: 'default',
-      limits: { maxUsd: 10, maxTurns: 30, reviewers: 2 }, // standard: the project's limits
+      limits: { maxUsd: 10, maxTurns: 2, reviewers: 2 },
     })
-    expect(await act(c, p.id, 'ENG-1', { do: 'class', class: 'deep' })).toMatchObject({
-      class: 'deep',
-      classBy: 'human',
-      limits: { maxUsd: 25, maxTurns: 60, reviewers: 3 },
-    })
-    await expect(act(c, p.id, 'ENG-1', { do: 'class', class: 'huge' })).rejects.toThrow(
-      'class must be one of light, standard, deep',
-    )
-  }, 30_000)
-
-  test("the class's limits stop the item; the human's class is kept across a new run, refused once the run is done", async () => {
-    const { c, p, reach, item } = await line('dirty', { retries: 9, swaps: 0, classes: { light: { maxTurns: 2 } } })
-    await c.call('factory.halt', { project: p.id, on: true }) // enqueued, its class set, then started
-    await c.call('factory.enqueue', { project: p.id, key: 'ENG-3' })
-    await act(c, p.id, 'ENG-3', { do: 'class', class: 'light' })
-    await c.call('factory.halt', { project: p.id, on: false })
     const t = await reach('ENG-3', 'deferred')
-    expect([t.reason, t.class]).toEqual(['2 turns', 'light'])
-    await act(c, p.id, 'ENG-3', { do: 'class', class: 'deep' })
-    await act(c, p.id, 'ENG-3', { do: 'kill' })
-    await expect(act(c, p.id, 'ENG-3', { do: 'class', class: 'light' })).rejects.toThrow(
-      'ENG-3 is at dropped: its class is settled',
-    )
-    await c.call('factory.enqueue', { project: p.id, key: 'ENG-3' })
-    expect(await item('ENG-3')).toMatchObject({ run: 2, class: 'deep', classBy: 'human' })
+    expect([t.reason, t.class]).toEqual(['2 turns', 'standard'])
   }, 30_000)
 })

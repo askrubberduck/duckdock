@@ -300,15 +300,6 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
         `)
         .run(project, key, prompt, url, run, source, spawned, now, ...Object.values(f))
     },
-    putResearch: (project: string, key: string, prompt: string, from: string, now: number) =>
-      raw
-        .query(`
-          INSERT INTO factory_items (
-            project, key, phase, prompt, run, spawned_from, kind, done, file, created_at, updated_at
-          )
-          VALUES (?, ?, 'queued', ?, 1, ?, 'research', 'document', 1, ?, ?)
-        `)
-        .run(project, key, prompt, from, now, now),
     putProposal: (
       project: string,
       key: string,
@@ -359,20 +350,12 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
         'factory_results',
         'factory_decisions',
         'factory_chats',
-        'factory_failures',
       ])
         raw.query(`UPDATE ${t} SET key = ? WHERE project = ? AND key = ? AND run = ?`).run(key, r.project, r.key, r.run)
       for (const c of ['blocked_by', 'gate_by'])
         raw
           .query(`UPDATE factory_items SET ${c} = replace(${c}, ?, ?) WHERE project = ? AND ${c} IS NOT NULL`)
           .run(JSON.stringify(r.key), JSON.stringify(key), r.project) // who waits for it waits for its new key
-      raw.query('UPDATE factory_causes SET item = ? WHERE project = ? AND item = ?').run(key, r.project, r.key)
-      for (const f of ['$.key', '$.from'])
-        raw
-          .query(
-            'UPDATE factory_offers SET body = json_set(body, ?, ?) WHERE project = ? AND json_extract(body, ?) = ?',
-          )
-          .run(f, key, r.project, f, r.key)
     },
     // The key's newest held run: its item's, else one its key was enqueued again over.
     heldOf: (project: string, key: string) =>
@@ -649,7 +632,7 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           SELECT l.project, l.ts,
             l.code IS 'mergedSmall' AND NOT EXISTS (
               SELECT 1 FROM factory_log e
-              WHERE ${sameRun('e')} AND e.by = '${HUMAN_BY}' AND e.from_state = 'hold' AND e.to_state = 'build'
+              WHERE ${sameRun('e')} AND e.by = '${HUMAN_BY}' AND e.from_state = 'hold' AND e.to_state = 'queued'
             ) AS taken,
             (SELECT max(ts) FROM factory_log e WHERE ${sameRun('e')} AND e.to_state = 'escaped') AS undone
           FROM factory_log l

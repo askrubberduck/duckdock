@@ -50,7 +50,7 @@ export function ForemanPage({
   notesAt,
   err,
   setUp,
-  levels,
+  merges,
   changed,
   openChat,
 }: {
@@ -73,7 +73,7 @@ export function ForemanPage({
   notesAt: (p: ScreenProject) => string
   err: string
   setUp: (p: ScreenProject) => void // the project's factory settings
-  levels: (p: ScreenProject) => void // where the human sets what it does by itself there
+  merges: (p: ScreenProject) => void // where the human sets what merges without them there
   changed: () => void
   openChat: (host: string, s: Session) => void
 }) {
@@ -290,7 +290,7 @@ export function ForemanPage({
         </div>
         {about && !card && (
           <ForemanAbout
-            {...{ client, hosts, projects: lines, notesAt, levels, changed, openChat }}
+            {...{ client, hosts, projects: lines, notesAt, merges, changed, openChat }}
             spent={v && !v.off ? v : undefined}
           />
         )}

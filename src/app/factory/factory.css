@@ -204,42 +204,15 @@
 .chat-row .name {
   flex: 1;
 }
-/* the foreman's draft for the builder: whole, on lines of its own over the buttons */
-.fac-foreman .decision-actions > textarea.input,
-.q-opt > textarea.input,
-.lane-need .decision-actions > textarea.input,
-.needs .decision-actions > textarea.input,
-[data-gate] > textarea.input,
-.fac-amend > textarea.input {
-  flex: 1 0 100%;
+/* an answer that the foreman drafted: whole */
+.q-opt > textarea.input {
+  flex: 1 1 0;
+  min-width: 0;
   height: auto;
   font: inherit;
   max-height: 200px;
   resize: none;
   field-sizing: content;
-}
-[data-gate] > textarea.input {
-  flex: none;
-}
-/* a criterion's new words: a block of its own among the buttons */
-.fac-amend {
-  display: flex;
-  flex: 1 0 100%;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--sp-2);
-  min-width: 0;
-}
-.fac-amend > textarea.input {
-  width: 100%;
-}
-/* an answer that the foreman drafted: whole */
-.q-opt > textarea.input {
-  flex: 1 1 0;
-  min-width: 0;
-}
-.fac-amend > .dd-sel {
-  max-width: 100%;
 }
 .fac-foreman blockquote {
   margin: 0;

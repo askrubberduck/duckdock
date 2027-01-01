@@ -113,14 +113,12 @@ The factory goes on by itself. Each cause takes the same way:
 
 ## The foreman
 
-For each kind of stop you pick a level in the project's settings: **You decide** or **Advises**. Beside
-the level you see how often you agreed with its advice in 30 days. A builder's
-question can have **Acts alone**: the foreman answers it with your own recorded decision and quotes it. This is on from
-the start. Without such a decision, the question is yours.
+The foreman reads each ticket before its start and answers the questions of the builders. It answers a builder with your
+own recorded decision and quotes it. Without such a decision, the question is yours, and the foreman adds its advice.
 
-- A merge, a release, work accepted over a review, a changed criterion, a removed task and the foreman's rights stay
+- A merge, a release, work accepted over a review, a removed task and the foreman's rights stay
   yours. You can let the line [merge](#who-merges) and release by a rule of its own.
-- The foreman's page shows each act for a week: what the foreman did, by which rule, and how to take it back. An answer has no way back: you send the builder another one.
+- The foreman's page shows each act for a week: what the foreman did and how to take it back. For a wrong answer, you send the builder another one.
 
 If the foreman lacks a fact that only you know, it asks you one question. It remembers your answer for the project and
 does not ask again. After a day with no answer it reminds your phone once.
@@ -128,25 +126,9 @@ does not ask again. After a day with no answer it reminds your phone once.
 When you add your own words to a choice, the foreman decides if they matter for other tasks too. If they do, it keeps
 them as your decision and shows them over its questions for a day. **Forget** there takes them out of its memory.
 
-Your helpers can advise the foreman, once you turn **Helpers** on in Labs. In a helper you pick the kinds of decision that it has an opinion on. The foreman
-asks at most three helpers about one decision, once, before its own advice. The card shows who thinks what, and says when
-they do not agree. Where the foreman may act alone, it asks no helper. An opinion decides nothing. It costs the helper's dollars, and a helper with none left is not asked.
-Only a helper on Claude can advise.
-
-The foreman can learn facts from your scripts. In the project's settings, on the **Factory** tab, pick scripts from
-`[scripts.run]`. Each one runs in the project's checkout on the host before an advice. The foreman gets the last 2000
-characters of its output as data. A script that fails or takes more than 30 seconds gives nothing, and the foreman
-advises without it. The project's file cannot pick them.
-
-The foreman also proposes by itself, three times a day at most:
-
-- A rule for the agents of the project, if you asked them for the same thing three times, on two days or more. It goes
-  to **Agent rules** in the project's settings. Your new chats follow it, the factory's builders and reviewers do not.
-- A new task, if two tasks or more stopped for one reason.
-- A task to put first, if others wait for it.
-
-Nothing changes before your yes. A new proposal needs new messages or stops: those of an earlier one do
-not count again. `foreman.model = false` stops all of it.
+The foreman also proposes a rule for the agents of the project, if you asked them for the same thing three times, on two
+days or more. It goes to **Agent rules** in the project's settings. Your new chats follow it, the factory's builders and
+reviewers do not. Nothing changes before your yes. A new proposal needs new messages. `foreman.model = false` stops it.
 
 The foreman can bring its questions to your messenger. Open **About** on its page and turn on **Write to me
 in …**. A helper must have the messenger, with the approvals from it on. You answer with a button or in your own words.
@@ -303,8 +285,8 @@ A word has 1 to 24 lowercase letters, digits or `-`. A step takes one to six wor
 `closed`, `off`, `kept` and `escaped` for itself. A goal cannot pass over the build, the review, the PR or the merge.
 After the merge, a goal is a later step or `"hold"`.
 
-After a failed push, use **To PR** on the task to keep the outcomes. To PR means that you accept the commit yourself,
-and the line opens its PR.
+After a failed push, accept the task to keep the outcomes. You then accept the commit yourself, and the line opens its
+PR.
 
 ## A built-in step
 

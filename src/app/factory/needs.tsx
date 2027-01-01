@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// Factory's answer forms: one entry per repeated cause and waiting item, its body the
+// Factory's answer forms: one entry per proposal and waiting item, its body the
 // form the human answers it with (the YOU strip's and the ticket card's).
 import type { ReactNode } from 'react'
 
@@ -13,7 +13,7 @@ import {
   PUSH,
   refinable,
   refine,
-  type PlainAct,
+  type ResolveAct,
   resolveActs,
   type Shown,
   titleOf,
@@ -28,16 +28,14 @@ import {
   type WaitKind,
   type FactoryAct,
   type FactoryItem,
-  type FactoryCause,
   type FactoryOffer,
   type Session,
   type SessionId,
 } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
-import { Dispute, DocCard, LineQuestion } from '../chat/cards.tsx'
+import { DocCard, LineQuestion } from '../chat/cards.tsx'
 import { QuestionCard } from '../chat/chat-composer.tsx'
-import { disputeActs, holdActs, rework, reworkField, stepActs } from './answer.tsx'
-import { causeForm } from './cause.tsx'
+import { holdActs, stepActs } from './answer.tsx'
 import { ForemanCard } from './foreman.tsx'
 import { offerForm, type TakenRule } from './offer.tsx'
 import { ItemVerdict, type FactoryProject } from './parts.tsx'
@@ -57,7 +55,6 @@ type NeedsModel = {
   drafts: Record<string, ItemDraft>
   going: string
   needs: { p: FactoryProject; i: FactoryItem; k: string; n: Shown }[] // n: its formNeed
-  causes: { p: FactoryProject; c: FactoryCause }[]
   offers: { p: FactoryProject; o: FactoryOffer }[]
 }
 type NeedsActions = {
@@ -65,13 +62,12 @@ type NeedsActions = {
   act: (host: string | null, p: Promise<unknown>) => Promise<void>
   send: (host: string, i: FactoryItem, a: FactoryAct) => Promise<void>
   sendNoted: (host: string, k: string, i: FactoryItem, a: FactoryAct) => Promise<void>
-  resolve: (host: string, k: string, i: FactoryItem, a: PlainAct) => unknown
+  resolve: (host: string, k: string, i: FactoryItem, a: ResolveAct) => unknown
   chatOf: (host: string, i: FactoryItem, id?: SessionId | null) => Session | undefined
   prim: (f: () => unknown) => () => unknown
   ask: (k: string, a: ReturnType<typeof dropAsk>) => void
   taken: (x: TakenRule) => void
   where: (p: FactoryProject) => string
-  openItem: (k: string) => (() => void) | undefined
 }
 
 // The need whose form is here: the first but those with a form of their own on the Factory screen (the gate's, the
@@ -81,25 +77,9 @@ export const formNeed = (i: FactoryItem): Shown | undefined =>
   waitOf(i, 'push') ?? needOf({ waits: i.waits.filter((w) => !OWN_FORM.includes(w.kind)) })
 
 export const inboxOf = (
-  { client, drafts, going, needs, causes, offers }: NeedsModel,
-  { openChat, act, send, sendNoted, resolve, chatOf, prim, ask, taken, where, openItem }: NeedsActions,
+  { client, drafts, going, needs, offers }: NeedsModel,
+  { openChat, act, send, sendNoted, resolve, chatOf, prim, ask, taken, where }: NeedsActions,
 ): NeedEntry[] => [
-  ...causes.map(({ p, c }) => ({
-    k: `${p.host}/${c.project}/cause/${c.id}`,
-    key: c.name,
-    where: where(p),
-    attr: { 'data-need': `cause/${c.id}` },
-    why: c.question,
-    body: () =>
-      causeForm({
-        client,
-        host: p.host,
-        c,
-        act: (q) => act(p.host, q),
-        prim,
-        open: (key) => openItem(`${p.host}/${p.id}/${key}`),
-      }),
-  })),
   ...offers.map(({ p, o }) => ({
     k: `${p.host}/${o.project}/offer/${o.id}`,
     key: t('factory.offer.name'),
@@ -124,7 +104,7 @@ export const inboxOf = (
           ...{ i, k, drafts, prim },
           confirm: (a: ReturnType<typeof dropAsk>) => ask(k, a),
           send: (a: FactoryAct, form?: string) =>
-            form ? sendNoted(p.host, form, i, a) : a.do === 'toPr' ? resolve(p.host, k, i, a.do) : send(p.host, i, a),
+            form ? sendNoted(p.host, form, i, a) : a.do === 'accept' ? resolve(p.host, k, i, a.do) : send(p.host, i, a),
         },
         advised = n === need ? foremanOf(i) : null // a To PR under way hides it
       return (
@@ -140,16 +120,6 @@ export const inboxOf = (
               head={n.question ?? titleOf(i)}
               doc={i.result}
               foot={stepActs(cx, n)}
-            />
-          )}
-          {n?.kind === 'dispute' && (
-            <Dispute
-              criterion={n.criterion}
-              text={n.text}
-              why={n.why}
-              evidence={n.evidence}
-              live
-              foot={disputeActs(cx, n)}
             />
           )}
           {n?.kind === 'question' && (
@@ -174,10 +144,6 @@ export const inboxOf = (
               key={advised.id}
               f={advised}
               i={i}
-              prim={prim}
-              note={reworkField(cx, true)}
-              amend={(a) => send(p.host, i, a)}
-              go={(a) => (a === 'rework' ? rework(cx) : resolve(p.host, k, i, a))}
               ask={(text) => {
                 // the field's the call itself (refused: its text stays), the error shown aside
                 const a = askForeman(client.call, p.host, i, text)
@@ -212,9 +178,8 @@ export const inboxOf = (
             {n?.kind === 'push' ? (
               <span className="muted">{t('page.need.push')}</span>
             ) : (
-              // a parked run's resolve, beside the form it owes first (a dispute, a chat's question)
-              !advised?.act
-              && parked.length > 0
+              // a parked run's resolve, beside the form it owes first (a chat's question)
+              parked.length > 0
               && holdActs(
                 cx,
                 refinable(i) && (

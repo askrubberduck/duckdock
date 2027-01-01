@@ -11,7 +11,6 @@ import { type Client } from '../../client/types.ts'
 import { type Card, workCards } from '../../client/work.ts'
 import { t } from '../../i18n/index.ts'
 import {
-  actsOf,
   builderOf,
   type FactoryAct,
   type FactoryItem,
@@ -26,7 +25,7 @@ import { type Nav } from '../hooks/use-nav.ts'
 import { type TicketOps } from '../hooks/use-tickets.ts'
 import { hasActs, type LaneData, needActs, stepKeys } from '../ticket-page.ts'
 import { askKey, askOpt, draftOf, needOpts, resolveOpts } from './lane-answer.ts'
-import { sure, type SetPop, type Run, type Pop } from './pop.ts'
+import { type SetPop, type Run, type Pop } from './pop.ts'
 import { talkPop } from './talk.ts'
 
 export type Lists = { h: string; r: Result<'factory.list'> }[]
@@ -133,13 +132,6 @@ export function lanePop(
                     )
                   : Promise.resolve(),
             }),
-        }),
-        ...(need.kind === 'dispute' && {
-          k: send({ do: 'keep' }),
-          d: send({ do: 'dropCriterion' }),
-          ...(actsOf(i, at).includes('stop') && {
-            s: () => sure(setPop, t('factory.stopAsk', { key: i!.key }), send({ do: 'stop' })),
-          }),
         }),
         ...(need.kind === 'step'
           && Object.fromEntries(stepKeys(need).map(([k, , outcome]) => [k, send({ do: 'choose', outcome })]))),
@@ -281,7 +273,7 @@ export function lanePop(
       `v ${t('tui.k.move')}`,
       `l ${t('tui.k.link')}`,
       `t ${t('tui.k.newTicket')}`,
-      start && !answers.s && `s ${t('tui.ticketStart')}`, // a dispute's s Stop wins (the needs-you bar's)
+      start && !answers.s && `s ${t('tui.ticketStart')}`, // an answer's s wins (the needs-you bar's)
       blocker && `b ${blocker.key}`,
       chat && !answers.c && `c ${t('work.openChat')}`,
       toLineKey && `f ${t('factory.toLine')}`,

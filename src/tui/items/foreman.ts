@@ -1,7 +1,6 @@
 import {
   aloneWords,
   factName,
-  failWords,
   fixedName,
   fixedWord,
   type ForemanTab,
@@ -9,20 +8,17 @@ import {
   globsWord,
   type Key,
   keySet,
-  levelWord,
   limitOf,
   limitWord,
   mergeNote,
   mergeWord,
-  pastWords,
 } from '../../client/factory/foreman-settings.ts'
-import { flip } from '../../client/kits/look.ts'
 import { t } from '../../i18n/index.ts'
-import { levelsOf, MERGES_ALONE, type Result } from '../../protocol.ts'
+import { MERGES_ALONE, type Result } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import { note, type Item, type Run, type SetPop } from './pop.ts'
 
-// The app's Factory tab in the project popup, over this copy's own settings: enter steps a level through its values, then
+// The app's Factory tab in the project popup, over this copy's own settings: enter steps a choice through its values, then
 // as the layers under it; a limit is typed. A row with nothing to change is dim.
 export function foremanItems(
   tab: ForemanTab,
@@ -56,17 +52,6 @@ export function foremanItems(
   return [
     ...(tab.on ? [] : [note(t('foreman.lineOff'))]),
     ...(tab.noModel ? [note(t('foreman.noModel'))] : []),
-    ...tab.levels.map((k): Item => {
-      const all = levelsOf(k.kind),
-        went = pastWords(k.kind, k.value, past?.kinds[k.kind], true),
-        next = all[k.own === undefined ? 0 : all.indexOf(k.own) + 1] ?? null
-      return {
-        left: t(`foreman.kind.${k.kind}`),
-        right: [right(levelWord(tab, k.value), k), went.rests ?? went.text].filter(Boolean).join(' · '),
-        ...(k.byFile ? { fg: C.dim } : { run: () => run(write(keySet(k, next))) }),
-        keep: true,
-      }
-    }),
     note(t('merge.title')),
     ...(mergeNote(tab) ? [note(mergeNote(tab))] : []),
     {
@@ -74,9 +59,9 @@ export function foremanItems(
       ...(alone.byFile ? { fg: C.dim } : { run: () => run(write(keySet(alone, nextAlone))) }),
     },
     ...sizes.map((k) => {
-      const { rests, text } = aloneWords(past?.alone[k.id]),
-        own = k.own === undefined ? '' : String(k.own),
-        word = [String(k.value), rests ?? text].filter(Boolean).join(' · ')
+      const own = k.own === undefined ? '' : String(k.own),
+        { text, over } = aloneWords(past?.alone[k.id]),
+        word = [String(k.value), over ?? text].filter(Boolean).join(' · ')
       return typed(k, t(`merge.size.${k.id}`), word, t('merge.linesAsk'), own, limitOf)
     }),
     still(t('merge.big'), t('foreman.level.human')),
@@ -90,16 +75,6 @@ export function foremanItems(
     ),
     note(t('foreman.yours')),
     ...tab.fixed.filter((x) => !x.line).map((x) => still(fixedName(x), fixedWord(x))),
-    ...(tab.scripts.names.length ? [note(t('foreman.scripts'))] : []),
-    ...tab.scripts.names.map((x): Item => ({
-      left: x,
-      right: right(t(tab.scripts.value.includes(x) ? 'tui.on' : 'tui.off'), tab.scripts),
-      ...(tab.scripts.byFile
-        ? { fg: C.dim }
-        : { run: () => run(write(keySet(tab.scripts, flip(tab.scripts.value, x)))) }),
-      keep: true,
-    })),
-    ...(past?.fails.length ? [note(failWords(past.fails)!)] : []),
     ...tab.limits.map((k) =>
       typed(
         k,

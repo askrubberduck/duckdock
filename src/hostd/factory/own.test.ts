@@ -199,15 +199,12 @@ test("factory.line: the project's line with where each part comes from and what 
     'pr now',
     'window ahead',
   ])
-  // once it ended it comes as any other ticket does, with the class that the human gave it
-  await act(l.c, l.p.id, 'ENG-1', { do: 'class', class: 'deep' })
+  // once it ended it comes as any other ticket does
   prIs({ state: 'CLOSED', mergeCommit: null })
   await l.reach('ENG-1', 'closed')
   prIs(null)
   expect((await see('ENG-1')).item).toMatchObject({
     at: null,
-    class: 'deep',
-    classBy: 'human',
   })
   expect(way(on)).toContainEqual(['review', 'no', 'when', 'paths'])
 
@@ -436,25 +433,24 @@ describe('a command', () => {
     prIs(null)
     await l.enqueue('ENG-2') // the one wip place is free
     await l.reach('ENG-2', 'pr')
-    await expect(act(l.c, l.p.id, 'ENG-1', { do: 'requeue' })).rejects.toThrow('is closed or has changed')
     await expect(l.enqueue('ENG-1')).rejects.toThrow('ENG-1 is still at its step staging after the merge')
 
-    await act(l.c, l.p.id, 'ENG-1', { do: 'rerun' })
+    await act(l.c, l.p.id, 'ENG-1', { do: 'requeue' })
     await until(async () => (l.runs().length === 2 && held(await l.item('ENG-1')) ? true : null), 15_000, 'run again')
     expect(l.runs()[1]!.id).not.toBe(l.runs()[0]!.id)
-    await act(l.c, l.p.id, 'ENG-1', { do: 'skip' })
+    await act(l.c, l.p.id, 'ENG-1', { do: 'accept' })
     const next = await until(
       async () => ((i) => (i.state === 'window/tell' && held(i) ? i : null))(await l.item('ENG-1')),
       15_000,
       'the next step',
     )
     expect(outcomes(next)).toMatchObject({ staging: 'pass' })
-    const done = await act(l.c, l.p.id, 'ENG-1', { do: 'skip' })
+    const done = await act(l.c, l.p.id, 'ENG-1', { do: 'accept' })
     expect([done.state, done.why, done.waits.filter((w) => w.kind === 'hold')]).toEqual(['window', at.why, []])
     await polls(2)
   }, 60_000)
 
-  test("the human's skip to a step with a slow command runs it once, whatever the ticks", async () => {
+  test("the human's accept to a step with a slow command runs it once, whatever the ticks", async () => {
     const go = join(await temp(), 'go')
     const l = await rig(
       { gate: 'exit 4', deploy: `for i in $(seq 100); do [ -f ${go} ] && exit 0; sleep 0.1; done; exit 1` },
@@ -468,7 +464,7 @@ describe('a command', () => {
     await l.reach('ENG-1', 'pr')
     prIs({ state: 'MERGED', mergeCommit: { oid: landed }, baseRefName: 'main' })
     await until(async () => held(await l.item('ENG-1')) ?? null, 15_000, 'the failure')
-    const skipped = act(l.c, l.p.id, 'ENG-1', { do: 'skip' })
+    const skipped = act(l.c, l.p.id, 'ENG-1', { do: 'accept' })
     await until(() => (l.runs().length === 2 ? true : null), 10_000, 'the deploy')
     for (let i = 0; i < 3; i++) await aTick()
     writeFileSync(go, '')

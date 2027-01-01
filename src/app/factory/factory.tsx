@@ -3,8 +3,8 @@
 // while open, again when hostd says it changed) as one screen. On top the board's cells (factory/codes.ts board: LINE, WORK,
 // YOU, WAIT, FAIL, a provider out), the project switcher (All or one: it filters everything below), the views and ? (the vocabulary), ⋯ (halt, resume, the enqueue form, a project's models) and ⚙ (its numbers and
 // settings, factory/metrics.tsx; M too). Then
-// the YOU strip: one entry per thing the human owes (a gate proposal, an agent's question, a document, a dispute, a
-// merge's accept M5/M6, a project's release to sign off, a repeated cause), a line of its question and
+// the YOU strip: one entry per thing the human owes (a gate proposal, an agent's question, a document, a
+// merge's accept M5/M6, a project's release to sign off, a proposal), a line of its question and
 // one button (factory/you.tsx). A chip, a card or an entry opens the ticket card (factory/card.tsx) with its answer form on top: the
 // forms are factory/needs.tsx's and factory/gate.tsx's. Each item's words are factory/codes.ts's: board codes, not translated.
 // Motion is a change of state only (motion.ts); a ticket the line dropped by itself (done or canceled outside) says
@@ -20,7 +20,8 @@ import { foremanOf } from '../../client/factory/foreman.ts'
 import { gateAct } from '../../client/factory/gate.ts'
 import {
   backlogOf,
-  type PlainAct,
+  opensPr,
+  type ResolveAct,
   dropAsk,
   GATE_KEYS,
   gateVerdicts,
@@ -61,7 +62,6 @@ import { JustKept } from '../notes.tsx'
 import { Menu, Popover, Select, type Anchor, type MenuItems } from '../ui/menu.tsx'
 import { ConfirmDialog, IconButton, Tabs } from '../ui/ui.tsx'
 import { drawer, ticketCard, type CardTab } from './card.tsx'
-import { Causes } from './cause.tsx'
 import { EnqueueForm } from './enqueue.tsx'
 import { QuestionForm } from './feed.tsx'
 import {
@@ -95,7 +95,7 @@ export type Lists = Record<string, Result<'factory.list'>> // by host
 
 export type SetUp = (host: string, project?: string) => void // no project: the host's and the app's factory settings
 
-export type FactoryView = 'floor' | 'board' | 'causes' | 'line'
+export type FactoryView = 'floor' | 'board' | 'line'
 // A project's colour (its stripe), by its place on the screen.
 const pcOf = (n: number) => `var(--series-${(n % 8) + 1})`
 const TOAST_MS = 4000
@@ -192,9 +192,9 @@ export function Factory({
   // A waiting item's To PR (a push and gh pr create): its buttons give way to a progress line till the call is back.
   const [going, setGoing] = useState('')
   const send = (host: string, i: FactoryItem, a: FactoryAct) => act(host, doAct(client.call, host, i, a))
-  const resolve = (host: string, k: string, i: FactoryItem, a: PlainAct) => {
+  const resolve = (host: string, k: string, i: FactoryItem, a: ResolveAct) => {
     const go = () => {
-      if (a === 'toPr') setGoing(k)
+      if (a === 'accept' && opensPr(i)) setGoing(k)
       return send(host, i, { do: a }).finally(() => setGoing((g) => (g === k ? '' : g)))
     }
     return a === 'drop' ? ask(k, dropAsk(i.key, go)) : go()
@@ -231,7 +231,7 @@ export function Factory({
   const chatOf = (host: string, i: FactoryItem, id: SessionId | null | undefined = builderOf(i)?.session) =>
     state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === id)
 
-  // The forms (factory/needs.tsx): a repeated cause, a waiting item. A busy
+  // The forms (factory/needs.tsx): a proposal, a waiting item. A busy
   // one (its To PR under way) shows its progress line, never counted.
   let primary: (() => unknown) | undefined
   const prim = (f: () => unknown) => ((primary ??= f), f)
@@ -247,7 +247,6 @@ export function Factory({
         const n = formNeed(i)
         return n ? [{ p, i, k, n }] : []
       }),
-      causes: projects.flatMap((p) => p.r.causes.filter((c) => c.project === p.id).map((c) => ({ p, c }))),
       offers: projects.flatMap((p) => p.r.offers.filter((o) => o.project === p.id).map((o) => ({ p, o }))),
     },
     {
@@ -261,7 +260,6 @@ export function Factory({
       ask,
       taken: (x) => setTaken((xs) => [...xs, x]),
       where,
-      openItem: (k) => (byK.has(k) ? () => setOpen(k) : undefined),
     },
   )
   // A project's release sign-off, on the candidate it shows.
@@ -351,11 +349,7 @@ export function Factory({
         plain={f.plain}
         i={x.i}
         prim={prim}
-        send={(a) =>
-          a.send.do === 'toPr' || a.send.do === 'drop'
-            ? resolve(x.p.host, k, x.i, a.send.do)
-            : act(x.p.host, sendTold(client.call, x.p.host, x.i, a.send))
-        }
+        send={(a) => act(x.p.host, sendTold(client.call, x.p.host, x.i, a.send))}
         ask={(text) => {
           // to the builder who asked, else to the foreman; the field's the call itself (refused: its text stays), the
           // error shown aside
@@ -735,7 +729,7 @@ export function Factory({
           notesAt={notesAt}
           err={err}
           setUp={(p) => setUp(p.host, p.id)}
-          levels={(p) => openProject(p.host, p.id, 'deciders')}
+          merges={(p) => openProject(p.host, p.id, 'merge')}
           changed={() => (touched(), reread())}
           openChat={openChat}
         />
@@ -771,7 +765,7 @@ export function Factory({
             className="bare"
             style={{ marginLeft: 'var(--sp-2)' }}
           >
-            {(['floor', 'board', 'causes', 'line'] as const).map((v) => (
+            {(['floor', 'board', 'line'] as const).map((v) => (
               <button
                 key={v}
                 role="tab"
@@ -931,31 +925,6 @@ export function Factory({
             })
           ) : lining ? (
             lineScreen(line, () => lineP && openProject(lineP.host, lineP.id))
-          ) : fv === 'causes' ? (
-            // each project's causes on the line, its name over them in All
-            <div className="vstack gap-4">
-              {projects
-                .filter((p) => p.config)
-                .map((p) => (
-                  <section
-                    key={`${p.host}/${p.id}`}
-                    data-causes-of={p.id}
-                  >
-                    {projects.length > 1 && <h2 className="section-label">{where(p)}</h2>}
-                    <Causes
-                      client={client}
-                      host={p.host}
-                      project={p.id}
-                      rev={p.r}
-                      open={(key) => {
-                        const k = `${p.host}/${p.id}/${key}`
-                        return byK.has(k) ? () => setOpen(k) : undefined
-                      }}
-                      answer={(id) => toForeman(`${p.host}/${p.id}/cause/${id}`)}
-                    />
-                  </section>
-                ))}
-            </div>
           ) : (
             boardView({
               ui: boardUi,

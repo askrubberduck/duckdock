@@ -4,7 +4,6 @@ import { z } from 'zod'
 
 import type { Method } from '../../protocol.ts'
 import { FORGE_AUTHORS, FORGE_EVENTS } from '../../protocol/automation.ts'
-import { FOREMAN_KINDS } from '../../protocol/factory/foreman.ts'
 import { SIZES } from '../../protocol/factory/size.ts'
 import {
   HELPER_CHARS,
@@ -18,30 +17,25 @@ import { bool, str } from '../settings.ts'
 import { automationId, forge, schedule } from './automation.ts'
 import { MAX_SEND, P, chars, chatAgent, helperId, overZero, permission, projectId, sessionId, token } from './base.ts'
 
-export const helper = z
-  .strictObject(
-    {
-      id: helperId,
-      name: chars(1, 100),
-      prompt: chars(1, HELPER_CHARS), // what it does and how
-      projects: z.array(projectId).max(100).optional(), // where it works; absent: every project of the host
-      agent: chatAgent,
-      permission,
-      model: str.optional(),
-      effort: str.optional(),
-      fast: bool.optional(),
-      maxUsd: overZero.optional(), // its dollars a day; absent: no limit
-      from: z // the kit's file that it was enabled from; sha: of the text that the human took last
-        .strictObject({ kit: chars(1, 100), file: chars(1, 64), sha: chars(64, 64) }, { error: 'a table' })
-        .optional(),
-      kinds: z // the kinds of decision that it gives the foreman an opinion on
-        .array(z.enum(FOREMAN_KINDS, { error: `one of ${FOREMAN_KINDS.join(', ')}` }))
-        .max(FOREMAN_KINDS.length)
-        .optional(),
-    },
-    { error: 'a table' },
-  )
-  .refine((x) => !x.kinds?.length || x.agent === 'claude', { error: 'claude, for a helper that advises the foreman' })
+export const helper = z.strictObject(
+  {
+    id: helperId,
+    name: chars(1, 100),
+    prompt: chars(1, HELPER_CHARS), // what it does and how
+    projects: z.array(projectId).max(100).optional(), // where it works; absent: every project of the host
+    agent: chatAgent,
+    permission,
+    model: str.optional(),
+    effort: str.optional(),
+    fast: bool.optional(),
+    maxUsd: overZero.optional(), // its dollars a day; absent: no limit
+    from: z // the kit's file that it was enabled from; sha: of the text that the human took last
+      .strictObject({ kit: chars(1, 100), file: chars(1, 64), sha: chars(64, 64) }, { error: 'a table' })
+      .optional(),
+    kinds: z.unknown().optional(), // before 0.19.0: what it gave the foreman an opinion on. Nobody reads it
+  },
+  { error: 'a table' },
+)
 export type Helper = z.infer<typeof helper>
 
 // When a bot starts by itself, and what it does then. project: where a forge's event happens.

@@ -442,8 +442,8 @@ test("a repo's tab saves to its repository's layer (dock.set's repos); \"on this
     // Factory saves at once, to the layer picked; this copy's own value is said on the repository's.
     await b.tab('factory', false)
     const foreman = () => b.el().find((e) => e.type === ForemanSec)!.props
-    const level = () => foreman().tab.levels.find((x: { kind: string }) => x.kind === 'review')
-    const put = (x: string | null) => act(async () => void (await foreman().write(keySet(level(), x))))
+    const limit = () => foreman().tab.limits.find((x: { id: string }) => x.id === 'maxUsd')
+    const put = (x: number | null) => act(async () => void (await foreman().write(keySet(limit(), x))))
     const layer = async (x: string) => {
       const seg = b.el().find((e) => e.props.name === 'layer')!
       await act(async () => seg.props.onChange(x))
@@ -451,21 +451,21 @@ test("a repo's tab saves to its repository's layer (dock.set's repos); \"on this
     }
     // the demo's local layer has a [factory]: the tab opens on it
     expect(b.el().find((e) => e.props.name === 'layer')!.props.value).toBe('here')
-    await put('human')
+    await put(4)
     await b.settle()
-    expect(level()).toMatchObject({ own: 'human', under: 'advise', value: 'human', from: 'local' })
+    expect(limit()).toMatchObject({ own: 4, under: 10, value: 4, from: 'local' })
     await layer('')
-    expect(level()).toMatchObject({ under: 'advise', value: 'human', over: 'human' })
-    expect(level().own).toBeUndefined()
-    await put('advise')
+    expect(limit()).toMatchObject({ under: 10, value: 4, over: 4 })
+    expect(limit().own).toBeUndefined()
+    await put(7)
     await b.settle()
     expect(sent.at(-1)).toEqual({
-      repos: { 'github.com/me/demo': { factory: { foreman: { levels: { review: 'advise' } } } } },
+      repos: { 'github.com/me/demo': { factory: { maxUsd: 7 } } },
     })
     await layer('here')
     await put(null)
     await b.settle()
-    expect(level()).toMatchObject({ under: 'advise', value: 'advise', from: 'repo' })
+    expect(limit()).toMatchObject({ under: 7, value: 7, from: 'repo' })
   } finally {
     b.r.renderer.destroy()
     state.hosts = was

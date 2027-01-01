@@ -174,42 +174,19 @@ export function Verdict({
   )
 }
 
-// A builder's dispute of a criterion: which (its text when known), its why and the reviewer's evidence (agents'
-// text, untrusted). In the builder's chat (its factory_dispute) and in Needs you, where foot is the human's keep or drop;
-// live: it waits for the human.
-export function Dispute({
-  criterion,
-  text,
-  why,
-  evidence,
-  live,
-  foot,
-}: {
-  criterion: string
-  text?: string
-  why: string
-  evidence?: string
-  live?: boolean
-  foot?: ReactNode
-}) {
+// A builder's dispute of a criterion in its chat (its factory_dispute), its why the agent's text: untrusted.
+export function Dispute({ criterion, why }: { criterion: string; why: string }) {
   return (
     <AskCard
       className="fac-dispute"
-      done={!live}
+      done
       label={t('factory.disputes', { id: criterion })}
-      foot={foot}
-      head={`${DISPUTE_GLYPH} ${text === undefined ? t('factory.disputes', { id: criterion }) : t('factory.dispute', { id: criterion, text })}`}
+      head={`${DISPUTE_GLYPH} ${t('factory.disputes', { id: criterion })}`}
     >
       <div>
         <span className="fac-untrusted">{t('factory.why')}</span>
         <pre>{why}</pre>
       </div>
-      {evidence !== undefined && (
-        <div>
-          <span className="fac-untrusted">{t('factory.evidence')}</span>
-          <pre>{evidence}</pre>
-        </div>
-      )}
     </AskCard>
   )
 }

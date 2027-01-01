@@ -141,7 +141,7 @@ export const retryLeft = (r: Pick<ItemRow, 'attempts'>) => r.attempts < FACTORY_
 // The class that a branch touching a protected path gives an item: none over the human's, nor over its own.
 export const raisedTo = (r: Pick<ItemRow, 'class' | 'class_by'>) => {
   const order = Object.keys(FACTORY_CLASSES)
-  return r.class_by !== 'human' && order.indexOf(FACTORY_PROTECTED_CLASS) > order.indexOf(r.class ?? FACTORY_CLASS)
+  return order.indexOf(FACTORY_PROTECTED_CLASS) > order.indexOf(r.class ?? FACTORY_CLASS)
     ? FACTORY_PROTECTED_CLASS
     : null
 }

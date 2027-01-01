@@ -27,10 +27,10 @@ export const providerOf = (d: HostSettings['decision'], name: string): DecisionP
 }
 // ponytail: the Builder pack's rate ($19.99 / 20,000 credits); another pack prices a credit apart.
 export const TYPESAFE_CREDIT_USD = 0.001
-// What a decision is on: a proposal at the gate, a builder's dispute or question.
-type FactorySubject = 'gate' | 'dispute' | 'question'
+// What a decision is on: a proposal at the gate, a builder's question.
+type FactorySubject = 'gate' | 'question'
 // What the human gives the gate.
-export const GATE_VERDICTS = ['go', 'clarify', 'defer', 'kill', 'research'] as const
+export const GATE_VERDICTS = ['go', 'defer', 'kill'] as const
 export type GateVerdict = (typeof GATE_VERDICTS)[number]
 // One decision, journaled (factory.decisions). key, run: the item it is on; matter: what it was on (the proposal, the
 // criterion and why, the question: agents' text, untrusted); verdict, reason, text (a question's answer, a step's

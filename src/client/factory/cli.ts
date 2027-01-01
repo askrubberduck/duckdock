@@ -1,12 +1,9 @@
 // `duckdock factory`: the factory line of one host (factory.* in protocol.ts). enqueue names a ticket: hostd reads it
 // (text, kind, criteria, blockers), the human having read it in the tracker.
-import { t } from '../../i18n/index.ts'
 import {
   AGENTS,
   type AgentKind,
   type FactoryAct,
-  type FactoryCause,
-  type FactoryCauseSeen,
   type FactoryItem,
   type FactoryLineView,
   type FactoryOffer,
@@ -27,43 +24,33 @@ import {
 import { HIDDEN } from '../../schema/settings.ts'
 import { termText } from '../board/board.ts'
 import { decisionLine } from './decisions.ts'
-import { causeCount, causeNow } from './foreman-feed.ts'
 import { offerText } from './offer.ts'
+import type { ResolveAct } from './words.ts'
 
 const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] line <project> [KEY-1]
        duckdock factory [--host H] enqueue [--agent A] [--model M] <project> <KEY-1>
        duckdock factory [--host H] halt <project> on|off
-       duckdock factory [--host H] resolve <project> <KEY-1> queued|dropped|pr|already|rerun|skip
+       duckdock factory [--host H] resolve <project> <KEY-1> requeue|accept|drop
        duckdock factory [--host H] escape <project> <KEY-1> <reason...>
        duckdock factory [--host H] settle <project> <KEY-1>
        duckdock factory [--host H] release-signoff <project> <sha>
        duckdock factory [--host H] gate <project> <KEY-1> ${GATE_VERDICTS.join('|')} [note...]
        duckdock factory [--host H] accept --wait ID <project> <KEY-1> accept|reject [note...]
-       duckdock factory [--host H] dispute <project> <KEY-1> keep|drop [note...]
        duckdock factory [--host H] answer <project> <KEY-1> <text...>
        duckdock factory [--host H] decisions [project] [search...]
        duckdock factory [--host H] resume <project>
-       duckdock factory [--host H] causes <project>
-       duckdock factory [--host H] cause <project> <id> make|decline
        duckdock factory [--host H] offers <project>
        duckdock factory [--host H] offer <project> <id> take|decline|undo
        duckdock factory [--host H] report [project] [--days N]
        duckdock factory [--host H] route [project]
        line shows the line, or the way of one ticket on it. With an error in the settings it exits with 1.
        --wait ID, before <project>, is the wait that list showed. accept needs it. OUTCOME is a word
-       that list shows for the step. resolve, gate, dispute and answer
-       take it too. Without it they answer the wait open now.`
+       that list shows for the step. resolve, gate and answer take it too. Without it they answer the wait open now.`
 const fail = (m = USAGE): never => (console.error(m), process.exit(2))
 const share = (x: { k: number; n: number }) => `${x.k}/${x.n}`
-const RESOLVE: Record<string, 'requeue' | 'drop' | 'toPr' | 'already' | 'rerun' | 'skip'> = {
-  queued: 'requeue',
-  dropped: 'drop',
-  pr: 'toPr',
-  already: 'already',
-  rerun: 'rerun',
-  skip: 'skip',
-}
+const RESOLVE = ['requeue', 'accept', 'drop'] as const satisfies readonly ResolveAct[]
+const resolveAct = (s?: string) => RESOLVE.find((a) => a === s)
 const gateVerdict = (s: string) => GATE_VERDICTS.find((v) => v === s)
 // The held rate with its interval: a small sample shows as wide as it is.
 const report = (name: string, m: FactoryMetrics) =>
@@ -157,34 +144,13 @@ export const lineNotes = (v: FactoryLineView) => ({
   ].map(clean),
 })
 
-// A repeated cause that waits for the human: its number, question and count, the change, the failures and the whole task.
-const causeText = (c: FactoryCause) =>
-  [
-    `${c.id}  ${c.question}  (${causeCount(c)})`,
-    `  ${t(`factory.cause.form.${c.form}`)}: ${c.change}`,
-    ...c.fails.map((f) => `  ${f.key}  ${f.what}`),
-    ...c.task.split('\n').map((x) => `  | ${x}`),
-  ]
-    .map(clean)
-    .join('\n')
-
 // A proposal of the foreman's that waits for the human: its number and question, why, what a yes does, what it rests on.
 const offerLines = (o: FactoryOffer) => {
   const x = offerText(o)
-  return [
-    `${o.id}  ${x.question}`,
-    `  ${x.lead}`,
-    `  ${x.yes.does}`,
-    ...x.quotes.map((q) => `  ${q.by}: ${q.text}`),
-    ...(x.task?.split('\n').map((y) => `  | ${y}`) ?? []),
-  ]
+  return [`${o.id}  ${x.question}`, `  ${x.lead}`, `  ${x.yes.does}`, ...x.quotes.map((q) => `  ${q.by}: ${q.text}`)]
     .map(clean)
     .join('\n')
 }
-
-// A cause that waits for nothing: its number, how it stands, its count and name.
-const seenText = (c: FactoryCauseSeen) =>
-  [`${c.id}`, causeNow(c).text, causeCount(c), c.item ?? '-', clean(c.name)].join('\t')
 
 export async function main(argv: string[]) {
   let host = 'local'
@@ -196,7 +162,7 @@ export async function main(argv: string[]) {
     if (flag === '--agent') agent = AGENTS.includes(v as AgentKind) ? (v as AgentKind) : fail()
     else model = v
   }
-  const answers = ['resolve', 'gate', 'accept', 'dispute', 'answer'].includes(argv[0]!)
+  const answers = ['resolve', 'gate', 'accept', 'answer'].includes(argv[0]!)
   const wait = answers && argv[1] === '--wait' ? argv.splice(1, 2)[1] : undefined
   if (argv[0] === 'accept' && !wait) fail()
   const [cmd, project, ...rest] = argv
@@ -292,9 +258,7 @@ export async function main(argv: string[]) {
         ? { do: 'sign', ...noted }
         : { do: 'choose', outcome, ...noted },
     )
-  } else if (cmd === 'dispute' && rest.length >= 2 && (rest[1] === 'keep' || rest[1] === 'drop'))
-    await act(rest[0]!, { do: rest[1] === 'keep' ? 'keep' : 'dropCriterion', ...noted })
-  else if (cmd === 'answer' && rest.length >= 2) await act(rest[0]!, { do: 'answer', text: rest.slice(1).join(' ') })
+  } else if (cmd === 'answer' && rest.length >= 2) await act(rest[0]!, { do: 'answer', text: rest.slice(1).join(' ') })
   else if (cmd === 'report') {
     const args = [project, ...rest].filter((x) => x !== undefined),
       at = args.indexOf('--days')
@@ -315,15 +279,6 @@ export async function main(argv: string[]) {
       ...(q.words.length && { query: q.words.join(' ') }),
     }))
       console.log(decisionLine(d))
-  } else if (cmd === 'causes' && !rest.length) {
-    for (const c of (await call('factory.list', { project: pid(project) })).causes) console.log(causeText(c))
-    for (const c of await call('factory.causes', { project: pid(project) }))
-      if (c.state !== 'asks') console.log(seenText(c))
-  } else if (cmd === 'cause' && rest.length === 2 && (rest[1] === 'make' || rest[1] === 'decline')) {
-    const c = (await call('factory.list', { project: pid(project) })).causes.find((x) => `${x.id}` === rest[0])
-    if (!c) throw new Error(`no cause ${rest[0]} waits for you in this project`)
-    const r = await call('factory.cause', { project: c.project, id: c.id, at: c.updatedAt, do: rest[1] })
-    if (r.key) console.log(r.key)
   } else if (cmd === 'offers' && !rest.length) {
     for (const o of (await call('factory.list', { project: pid(project) })).offers) console.log(offerLines(o))
   } else if (
@@ -334,10 +289,9 @@ export async function main(argv: string[]) {
     const id = pid(project),
       o = (await call('factory.list', { project: id })).offers.find((x) => `${x.id}` === rest[0])
     if (!o && rest[1] !== 'undo') throw new Error(`no proposal ${rest[0]} waits for you in this project`)
-    const r = await call('factory.offer', { project: id, id: Number(rest[0]), at: o?.updatedAt ?? 0, do: rest[1] })
-    if (r.key) console.log(r.key)
-  } else if (cmd === 'resolve' && rest.length === 2 && RESOLVE[rest[1]!])
-    await act(rest[0]!, { do: RESOLVE[rest[1]!]! })
+    await call('factory.offer', { project: id, id: Number(rest[0]), at: o?.updatedAt ?? 0, do: rest[1] })
+  } else if (cmd === 'resolve' && rest.length === 2 && resolveAct(rest[1]))
+    await act(rest[0]!, { do: resolveAct(rest[1])! })
   else fail()
   process.exit(0)
 }

@@ -19,9 +19,7 @@ export function factoryTables(raw: Database) {
   // doc: a document kind's factory_results row handed in this working stint (none: not done yet). blocked_by: blockedBy,
   // a JSON list; blocked: blocked. asking: Asking, JSON; due: Due[], JSON, the
   // messages its builder is owed, in order, stored with the move or the act that causes them; dropped when the item leaves its build, not by a park; asks: questions asked in the attempt asks_attempt (attempts then).
-  // dispute: Dispute, JSON; disputes: the
-  // run's; dropped_criteria: the texts the human dropped for the run, JSON; amended: those they changed (JSON, in
-  // order, from: its words till then).
+  // dispute: Dispute, JSON; disputes: the run's.
   // accepted_by: FactoryItem's acceptedBy.
   // line: the steps of its line (StepRow[], JSON) as they were at its run's start (stepsIn).
   // step_at: when its time at its step began ([factory.steps] minutes). labels (JSON), priority: its ticket's, as it was
@@ -39,7 +37,7 @@ export function factoryTables(raw: Database) {
   // last reported it, else as asked (builder_asked: the chat's model, else none) or the form a run
   // asked so reported. check_out: the round's check ([factory] check) passed on sha, its output's tail; null: not run on it.
   // parent: FactoryItem's. seen_at: a proposed ticket's updatedAt as the gate last read it (a change: its facts again).
-  // signed: the sha the human accepted for its merge (the acts toPr and sign). unmet: what its PR was opened without
+  // signed: the sha the human accepted for its merge (the acts accept and sign). unmet: what its PR was opened without
   // (ladder.ts present): no rule merges it, the human accepts it; null once the line brings it to its PR whole. merge_why,
   // release_why: what its merge, its release waits for by [factory.merge], [factory.release] (mergeWait, cut), JSON.
   // writes: a line chat's batch of tracker writes (FactoryWrite[], JSON), its checked rows (rows, JSON) written on its go
@@ -104,8 +102,6 @@ export function factoryTables(raw: Database) {
       asks_attempt INTEGER NOT NULL DEFAULT 0,
       dispute TEXT,
       disputes INTEGER NOT NULL DEFAULT 0,
-      dropped_criteria TEXT,
-      amended TEXT,
       accepted_by TEXT,
       done TEXT NOT NULL DEFAULT 'commits',
       builder_agent TEXT,
@@ -286,28 +282,7 @@ export function factoryTables(raw: Database) {
   )
   // A run's matters; its key first, as factory_log_item's: a project's reads keep their scan in id order.
   raw.run('CREATE INDEX IF NOT EXISTS factory_decisions_item ON factory_decisions (key, project, run)')
-  // Why reviews failed (FactoryCause): state: proposed waits for the human. since: failures from then on count; item: the
-  // task last made against it (its key, its ticket's once filed), form its form; was, landed: that of a change that landed
-  // before this proposal.
-  raw.run(`
-    CREATE TABLE IF NOT EXISTS factory_causes (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      project TEXT NOT NULL,
-      name TEXT NOT NULL,
-      state TEXT NOT NULL DEFAULT 'open',
-      form TEXT,
-      question TEXT,
-      change TEXT,
-      task TEXT,
-      item TEXT,
-      was TEXT,
-      landed INTEGER,
-      since INTEGER NOT NULL DEFAULT 0,
-      ts INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
-    )
-  `)
-  // The foreman's own proposals (FactoryOffer): body, its kind's fields and quotes as JSON; state: open waits for the
+  // The foreman's own proposals (FactoryOffer): body, its question, rule and quotes as JSON; state: open waits for the
   // human. factory_offer_looks: when the foreman last looked for one.
   raw.run(`
     CREATE TABLE IF NOT EXISTS factory_offers (
@@ -337,23 +312,9 @@ export function factoryTables(raw: Database) {
       updated_at INTEGER
     )
   `)
-  // The failures of each cause, one a run: title, what: the model's words; quote: the reviewer's.
-  raw.run(`
-    CREATE TABLE IF NOT EXISTS factory_failures (
-      cause INTEGER NOT NULL,
-      project TEXT NOT NULL,
-      key TEXT NOT NULL,
-      run INTEGER NOT NULL,
-      title TEXT NOT NULL,
-      what TEXT NOT NULL,
-      quote TEXT NOT NULL,
-      ts INTEGER NOT NULL,
-      PRIMARY KEY (cause, key, run)
-    )
-  `)
-  // The dollars of each call about causes.
+  // The dollars of the foreman's calls that no advice and no ticket holds.
   raw.run(
-    'CREATE TABLE IF NOT EXISTS factory_cause_usd (project TEXT NOT NULL, usd REAL NOT NULL, ts INTEGER NOT NULL)',
+    'CREATE TABLE IF NOT EXISTS factory_foreman_usd (project TEXT NOT NULL, usd REAL NOT NULL, ts INTEGER NOT NULL)',
   )
   // The past tasks (one row a run that ended): its task, its outcome and why, for a builder's first message.
   raw.run(`
@@ -441,9 +402,7 @@ export function factoryTables(raw: Database) {
       why TEXT,
       act TEXT,
       reason TEXT,
-      missing TEXT,
       note TEXT,
-      amend TEXT,
       ask TEXT,
       answer TEXT,
       answered INTEGER,
@@ -451,10 +410,7 @@ export function factoryTables(raw: Database) {
       quotes TEXT,
       usd REAL NOT NULL DEFAULT 0,
       did TEXT,
-      proof TEXT,
-      kind TEXT,
-      agreed INTEGER,
-      opinions TEXT
+      proof TEXT
     )
   `,
   )

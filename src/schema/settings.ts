@@ -14,7 +14,6 @@ import {
   FACTORY_KIND,
   FACTORY_KINDS,
   FACTORY_WRITE_PARTS,
-  levelsOf,
   FORGE_KINDS,
   LAYOUTS,
   MAX_KIND_CRITERIA,
@@ -27,7 +26,6 @@ import {
   isAgentId,
   type AgentId,
   type AgentKind,
-  type ForemanKind,
   type Style,
 } from '../protocol.ts'
 import { isSite } from '../protocol/box.ts'
@@ -292,8 +290,7 @@ const tasks = z.record(
   TABLE,
 )
 const gateModel = z.union([z.literal(false), gateConfig])
-// The foreman's model: its answer is free text, so claude alone, called without tools; false: no advice and no causes of failed reviews.
-const foremanLevel = (k: ForemanKind) => oneOf(levelsOf(k))
+// The foreman's model: its answer is free text, so claude alone, called without tools; false: no advice.
 const foremanModel = z.union([
   z.literal(false),
   agentConfig.extend({ agent: rule<'claude'>('"claude"', (v) => v === 'claude', 'set') }),
@@ -373,11 +370,9 @@ const factoryWriteRule = z.strictObject(
 // weekUsd: the spent of the items that the foreman's rule sent back in the last 7 days, plus the candidate's maxUsd, stays
 // within it, else it waits; false: no cap. The human's acts are never capped.
 // goal: the project's, in each builder's task.
-// foreman: a model without tools that advises the human on an item stopped by a failed review (hostd/factory/foreman.ts);
-// model: unset, claude's default (it names the causes of failed reviews too); maxUsd: its dollars a day in the project (FOREMAN_USD), past them it gives no advice;
-// levels: by kind of decision, who decides (FOREMAN_LEVELS; levelsOf). The human's layers alone: a repo's file sets none of it
-// (checkProject).
-// facts: [scripts.run] names; each runs in the project's checkout before an advice, and its output is a fact (hostd/factory/scripts.ts).
+// foreman: the model that reads a ticket and answers a builder's question or advises the human on it (hostd/factory/foreman.ts);
+// model: unset, claude's default; maxUsd: its dollars a day in the project (FOREMAN_USD), past them it gives no advice.
+// The human's layers alone: a repo's file sets none of it (checkProject).
 // intake: status, the mapped tracker's status name (any case) whose open tickets with an assignee go to work by themselves (source
 // tracker:<status>), polled with the PR poll from the repo's mapped listing (its scope: assigned to me by default);
 // none read, or the listing failing: nothing enters. A key the line has had never enters so: the human enqueues it.
@@ -488,16 +483,6 @@ const factorySettings = table({
   foreman: table({
     model: foremanModel,
     maxUsd: limitUsd,
-    facts: scriptNames,
-    levels: table({
-      review: foremanLevel('review'),
-      question: foremanLevel('question'),
-      fault: foremanLevel('fault'),
-      twin: foremanLevel('twin'),
-      gate: foremanLevel('gate'),
-      dispute: foremanLevel('dispute'),
-      hold: foremanLevel('hold'),
-    } satisfies Record<ForemanKind, unknown>),
   }),
   intake: z.strictObject(
     { status: rule<string>("a tracker status's name", (v) => isStr(v) && !!v.trim() && v.length <= 100, 'set') },

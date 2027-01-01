@@ -1,6 +1,6 @@
 // The factory line's tables: the facade. The factory's modules import from here. Its parts: rows.ts (types and decoders),
 // tables.ts (the schema), line.ts (items, runs, log, events, verdicts, results, providers), chats.ts (chat bindings),
-// journal.ts (search, tickets, causes, decisions). Own data: rows are typed, never checked.
+// journal.ts (search, tickets, decisions). Own data: rows are typed, never checked.
 import type { Database, SQLQueryBindings } from 'bun:sqlite'
 
 import { notStarted } from '../../../protocol.ts'
@@ -8,7 +8,7 @@ import type { Bind } from '../../schema.ts'
 import { chatStore } from './chats.ts'
 import { journalStore } from './journal.ts'
 import { lineStore } from './line.ts'
-import { type CauseRow, inPlaces, type ItemPatch, type ItemRow, type LineTalkRow, type OfferRow } from './rows.ts'
+import { inPlaces, type ItemPatch, type ItemRow, type LineTalkRow, type OfferRow } from './rows.ts'
 import { factoryTables } from './tables.ts'
 
 export {
@@ -23,8 +23,6 @@ export {
   dueAdd,
   dueOf,
   diffOf,
-  amendedOf,
-  droppedOf,
   keysOf,
   logOf,
   said,
@@ -43,10 +41,8 @@ export {
   type Due,
   type ItemPatch,
   type ItemRow,
-  type CauseRow,
   type LineTalkRow,
   type OfferRow,
-  type FailureRow,
   type LogRow,
   type Out,
   type RunRow,
@@ -131,7 +127,6 @@ export function createFactoryStore(conn: Database) {
     // An item's columns f set, updated_at now. Where an item stands, its ver: moveItem's.
     setItem: (r: Pick<ItemRow, 'project' | 'key'>, f: ItemPatch) =>
       update('factory_items', f, 'project = ? AND key = ?', r.project, r.key),
-    setCause: (id: number, f: Partial<Omit<CauseRow, 'id' | 'project'>>) => update('factory_causes', f, 'id = ?', id),
     setLineTalk: (id: number, f: Partial<Pick<LineTalkRow, 'state' | 'say' | 'body'>>) =>
       update('foreman_talk', f, 'id = ?', id),
     setOffer: (id: number, f: Partial<Pick<OfferRow, 'state' | 'body' | 'usd'>>) =>

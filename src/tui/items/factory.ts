@@ -1,5 +1,5 @@
 import { didLine, stepLabel } from '../../client/bots/talk.ts'
-import { answerCause, answerOffer, doAct, enqueueAll, sendTold } from '../../client/factory/act.ts'
+import { answerOffer, doAct, enqueueAll, sendTold } from '../../client/factory/act.ts'
 import { COLUMNS, type Fmt, QUEUE_N, STATIONS, YOU_N, type board } from '../../client/factory/codes.ts'
 import { didsOf, didText, undoDid } from '../../client/factory/foreman-did.ts'
 // /factory in the TUI (design-factory-floor §6): the app's Factory screen in monospace text, the same vocabulary
@@ -8,8 +8,6 @@ import { didsOf, didText, undoDid } from '../../client/factory/foreman-did.ts'
 // list by station, the queue QUEUE_N and +N) or the Board (the phase columns). Each ticket is its key, COND and DETAIL. j/k move over
 // the strip's entries and the view's tickets (a column's down, then the next column), enter opens its card (cardOf).
 import {
-  causeCount,
-  causeSince,
   doneToday,
   feedQuestion,
   goingOn,
@@ -25,8 +23,6 @@ import { type InspectSection, inspectOf, inspectReads } from '../../client/facto
 import {
   actsFor,
   type CardAct,
-  CLASS_NAMES,
-  classTip,
   GATE_KEY,
   itemWorkspace,
   limitsOf,
@@ -72,7 +68,6 @@ import {
   placeOf,
   atGate,
   needOf,
-  foremanKind,
 } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { keyWords, RESOLVE_KEYS, writesDoc, stepKeys } from '../ticket-page.ts'
@@ -80,7 +75,7 @@ import { C } from '../views.tsx'
 import { inspectLines } from './factory-inspect.ts'
 import { cutCells, segW } from './factory-term.ts'
 import { answerOpts, askKey, askOpt, draftOf, foremanDoc, headOf, needOpts, resolveOpts } from './lane-answer.ts'
-import { closeBoth, sure, type Cell, type Item, type Pop, type Run, type SetPop } from './pop.ts'
+import { sure, type Cell, type Item, type Pop, type Run, type SetPop } from './pop.ts'
 
 type Lists = Record<string, Result<'factory.list'>>
 const VIEWS = ['floor', 'board'] as const
@@ -533,7 +528,7 @@ const offOf = (x: OffLine, a: FactoryActions, now: number): Pop => ({
 })
 const signOff = (p: Pick<ScreenProject, 'host' | 'id' | 'signoff'>, a: FactoryActions) =>
   a.run(a.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! }).then(reload(a, p.host)))
-// What the foreman did without the human: by which setting, and the way back.
+// What the foreman did without the human, and the way back.
 function didPop({ host, d }: { host: string; d: ForemanDid }, a: FactoryActions, now: number): Pop {
   const x = didText(d)
   const undo = (text?: string) =>
@@ -550,9 +545,7 @@ function didPop({ host, d }: { host: string; d: ForemanDid }, a: FactoryActions,
     title: d.title,
     text: x.what,
     note: '',
-    doc: [x.quote && `${x.quote.by}:\n${x.quote.text.replace(/^/gm, '> ')}`, x.rule, x.note]
-      .filter(Boolean)
-      .join('\n\n'),
+    doc: [x.quote && `${x.quote.by}:\n${x.quote.text.replace(/^/gm, '> ')}`, x.note].filter(Boolean).join('\n\n'),
     hint: x.undo ? `u ${x.undo}` : '',
     opts: x.undo ? { u: go } : {},
   }
@@ -646,7 +639,7 @@ async function openTalk(hosts: readonly string[], a: FactoryActions, back?: Pop)
     if (!open) return
   }
 }
-// What waits for you on no item: a chat opens; a repeated cause is answered; broken settings say why.
+// What waits for you on no item: a chat opens; a proposal is answered; broken settings say why.
 function openOther(e: ScreenOther, a: FactoryActions, now: number) {
   if (e.what === 'approval') return (a.setPop(null), a.tabTo(key(e.host, e.chat.id)))
   const pop = (acts: [string, string, () => Promise<unknown>][], o: Partial<Extract<Pop, { k: 'choose' }>> = {}) =>
@@ -667,7 +660,7 @@ function openOther(e: ScreenOther, a: FactoryActions, now: number) {
         await readFactory(a.call, e.host)
         // the rule it took may go at once
         a.setPop(
-          r.did === 'take' && o.kind === 'rule'
+          r.did === 'take'
             ? {
                 k: 'choose',
                 at: Date.now(),
@@ -695,38 +688,11 @@ function openOther(e: ScreenOther, a: FactoryActions, now: number) {
         `2 ${x.no.label}\n${x.no.does}`,
         ...x.quotes.map((q) => `${q.by}:\n${q.text.replace(/^/gm, '> ')}`),
         x.cost,
-        x.task && `${t('factory.cause.task')}:\n\n${x.task}`,
       ]
         .filter(Boolean)
         .join('\n\n'),
       hint: `1 ${x.yes.label} · 2 ${x.no.label} · w ${t('factory.feed.own')}`,
       opts: { 1: () => a.run(send({ do: 'take' })), 2: () => a.run(send({ do: 'decline' })), w: own },
-    })
-  }
-  if (e.what === 'cause') {
-    const c = e.cause,
-      send = (x: Parameters<typeof answerCause>[3]) => answerCause(a.call, e.host, c, x).then(reload(a, e.host))
-    const own = () =>
-      a.setPop({
-        k: 'rename',
-        text: t('factory.feed.own'),
-        q: '',
-        save: (x) => send({ do: 'ask', text: x.trim() }).then(() => a.setPop(closeBoth)),
-      })
-    return pop([], {
-      text: c.question,
-      card: t(`factory.cause.form.${c.form}`),
-      doc: [
-        c.change,
-        [causeCount(c), causeSince(c)].filter(Boolean).join('. '),
-        c.fails
-          .map((f) => `- ${f.title}: ${f.what}${f.quote ? `\n  > ${f.quote.replace(/\s+/g, ' ')}` : ''}`)
-          .join('\n'),
-        `${t('factory.cause.task')}:`,
-        c.task,
-      ].join('\n\n'),
-      hint: `y ${t('factory.cause.make')} · n ${t('factory.cause.decline')} · a ${t('factory.feed.own')}`,
-      opts: { y: () => a.run(send({ do: 'make' })), n: () => a.run(send({ do: 'decline' })), a: own },
     })
   }
   pop([])
@@ -759,7 +725,7 @@ function historyLines({ i, p }: Tok): Cell[][] {
 }
 
 // The ticket card (the app's app/factory/card.tsx), the same from the strip, the Floor and the Board: KEY · project ·
-// kind, its title, PHASE COND DETAIL, the answer on top while it waits for the human (its question, dispute, document
+// kind, its title, PHASE COND DETAIL, the answer on top while it waits for the human (its question, document
 // or verdict), its acts as letters, its history; i its details (the inspector's sections and its prompt).
 export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSection[]): Extract<Pop, { k: 'choose' }> {
   const {
@@ -773,8 +739,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   const send = (x: Told) => () => run(sendTold(call, host, i, x))
   const chat = state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === builderOf(i)?.session)
   const open = chat ? () => a.tabTo(key(host, chat.id)) : undefined
-  const q = waitOf(i, 'question'),
-    dispute = waitOf(i, 'dispute')
+  const q = waitOf(i, 'question')
   let doc: string | undefined, card: string | undefined
   // its document or matter on top: a delivered one's result, a write batch's rows
   // as the agent wrote them (shown, never rendered)
@@ -782,21 +747,15 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   if (step) ((doc = i.result ?? ''), (card = step.question ?? titleOf(i)))
   const need = needOf(i)
   const f = foremanOf(i) // the foreman's advice
-  if (f?.reason || f?.talk.length || f?.views) ((card = headOf(f)), (doc = foremanDoc(f)))
+  if (f?.reason || f?.talk.length) ((card = headOf(f)), (doc = foremanDoc(f)))
   if (atGate(placeOf(i)) && i.writes) doc = writesDoc(i.writes, [])
   // a note asked first, then sent with it (an empty one goes too where hostd refuses it, its words shown)
   const asked =
     (text: string, save: (s: string) => Promise<unknown>, draft = '') =>
     () =>
       setPop({ k: 'rename', text: `${i.key}: ${text}`, q: draft, save })
-  const names = CLASS_NAMES
   // the acts that ^a gives too, as it gives them (lane-answer.ts)
   const cx = { host, setPop, call, did: run, after: reload(a, host) }
-  const gate = (v: 'kill' | 'clarify'): [string, string, () => unknown] => {
-    const k = GATE_KEY[v]!,
-      label = t(`factory.${v}`)
-    return [k, label, needOpts(i, [[k, label, { do: v }]], cx)[k]!]
-  }
   const isResolve = (k: CardAct): k is ResolveAct => k in RESOLVE_KEYS
   // each other act (client/factory/lane.ts actsFor), its key, label and call
   const ACT: Record<Exclude<CardAct, 'choose' | ResolveAct>, () => [string, string, () => unknown]> = {
@@ -812,8 +771,6 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
         draftOf(i),
       ),
     ],
-    keep: () => ['k', t('factory.keep'), send({ do: 'keep' })],
-    dropCriterion: () => ['d', t('factory.dropCriterion'), send({ do: 'dropCriterion' })],
     // g applies the rows not changed since, G re-confirms the changed ones too, on their tickets as they are now
     go: () => [
       'g',
@@ -824,10 +781,12 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
       }),
     ],
     goAll: () => ['G', t('factory.writes.goAll'), send({ do: 'go', rows: (i.writes ?? []).map((_, n) => n) })],
-    kill: () => gate('kill'),
-    clarify: () => gate('clarify'),
+    kill: () => {
+      const k = GATE_KEY.kill!,
+        label = t('factory.kill')
+      return [k, label, needOpts(i, [[k, label, { do: 'kill' }]], cx)[k]!]
+    },
     defer: () => [GATE_KEY.defer!, t('factory.defer'), send({ do: 'defer' })],
-    research: () => [GATE_KEY.research!, t('factory.research'), send({ do: 'research' })],
     return: () => ['r', t('factory.return'), send({ do: 'return' })],
     sign: () => ['a', t('factory.accept.sha', { sha: short(i.sha!) }), send({ do: 'sign' })],
     signoff: () => ['l', t('factory.signoff', { sha: short(so!) }), () => signOff(x.p, a)],
@@ -847,34 +806,17 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
           : Promise.reject(new Error(t('factory.escapeWhy'))),
       ),
     ],
-    // its class: a digit picks one (C at the gate, where c is clarify)
-    class: () => [
-      atGate(placeOf(i)) ? 'C' : 'c',
-      t('factory.classSet', { cls: i.class ?? '—' }),
-      () =>
-        setPop({
-          k: 'choose',
-          at: Date.now(),
-          text: `${i.key}: ${i.class ? classTip(i) : t('factory.class')}`,
-          hint: names.map((y, n) => `${n + 1} ${y}`).join(' · '),
-          opts: Object.fromEntries(names.map((y, n) => [String(n + 1), send({ do: 'class', class: y })])),
-        }),
-    ],
   }
-  // the gate's advised act or a parked item's main one first: the TUI has no main button
+  // a parked item's main one first: the TUI has no main button
   const own = actsFor(i, { signoff: x.f.phase === 'RELEASE' && !!so }, now),
-    pick = need?.kind === 'go' ? f?.pick : mainAct(i)
+    pick = mainAct(i)
   for (const k of pick ? own.toSorted((a, b) => Number(b === pick) - Number(a === pick)) : own)
     if (isResolve(k)) act(RESOLVE_KEYS[k], resolveLabel(i, k), resolveOpts(i, [k], cx)[RESOLVE_KEYS[k]]!)
     else if (k !== 'choose') act(...ACT[k]())
     else for (const [n, w, outcome] of stepKeys(waitOf(i, 'step'))) act(n, w, send({ do: 'choose', outcome }))
-  // the word to the foreman, second (a dispute's two answers go first): the hint is cut at its end
+  // the word to the foreman, second: the hint is cut at its end
   if (askKey(i))
-    acts.splice(need?.kind === 'dispute' ? 2 : 1, 0, [
-      'w',
-      t('foreman.ask'),
-      () => askOpt(i, { host, setPop, call, after: reload(a, host) }),
-    ])
+    acts.splice(1, 0, ['w', t('foreman.ask'), () => askOpt(i, { host, setPop, call, after: reload(a, host) })])
   if (open) act('o', t('tui.k.open'), open)
   // D: its branch's diff against its base, its workspace's changes (the app's Diff tab), while its host lists it
   const ws = itemWorkspace(host, i)
@@ -946,27 +888,26 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     k: 'choose',
     at: now,
     title,
-    // a dispute's evidence may be long: what is advised on it stands over it
-    text: [titleOf(i), dispute && f?.head].filter(Boolean).join('\n'),
+    text: titleOf(i),
     fmt: [[x.f.phase.padEnd(9), C.text, 'b'], ...condCells(x.f)],
-    ...(q && !dispute && { ask: q }),
-    ...(dispute && { dispute }),
+    ...(q && { ask: q }),
     ...(i.verdict && { verdict: i.verdict }),
     ...(doc !== undefined && { doc }),
     ...(card && { card, note: '' }),
     story: lines,
     // the foreman's advice or its answer comes while the card is open
-    ...(foremanKind(need) && {
-      relist: async (ls: { h: string; r: Result<'factory.list'> }[]) => {
-        const all = screenOf(Object.fromEntries(ls.map((l) => [l.h, l.r])), a, Date.now())
-        return cardOf(all.toks.find((y) => y.k === x.k) ?? x, a, now, more)
-      },
-    }),
+    ...(need
+      && 'advice' in need && {
+        relist: async (ls: { h: string; r: Result<'factory.list'> }[]) => {
+          const all = screenOf(Object.fromEntries(ls.map((l) => [l.h, l.r])), a, Date.now())
+          return cardOf(all.toks.find((y) => y.k === x.k) ?? x, a, now, more)
+        },
+      }),
     hint: `↑↓ ${t('factory.scroll')} · ${[...acts.filter(([k]) => k === 'i'), ...acts.filter(([k]) => k !== 'i')].map(([k, l]) => `${k} ${l}`).join(' · ')}`,
     opts: {
       ...Object.fromEntries(acts.map(([k, , f]) => [k, f])),
       // the foreman's answers: its text above numbers them, the line of keys has no room for them
-      ...answerOpts(i.key, f, send, a.setPop),
+      ...answerOpts(f, send),
     },
   }
 }

@@ -4,7 +4,7 @@ import { t } from '../../i18n/index.ts'
 import type { FactoryItem, SessionId, UserOrigin } from '../../protocol.ts'
 import { type BoardSay, quiet, quoteOf, who } from '../board/board.ts'
 import { FROM_LOOK, msgState, type Role } from '../look.ts'
-import { disputeState, type FactorySay } from './tools.ts'
+import { disputeWaits, type FactorySay } from './tools.ts'
 import type { Ev } from './transcript.ts'
 
 export interface Note {
@@ -119,16 +119,15 @@ export function postNote(p: BoardSay, titleOf: (id: SessionId) => string | undef
 }
 
 // A line chat's words to the factory; item: the chat's own, where a dispute stands.
-const DISPUTE_ROLE = { waits: 'warn', kept: 'muted', dropped: 'ok' } as const
 export function factoryNote(p: FactorySay, item?: Pick<FactoryItem, 'waits'>): Note {
-  const state = disputeState(p, item)
+  const waits = disputeWaits(p, item)
   return {
     ...FROM_LOOK.factory,
     out: true,
     label: t('fsay.to'),
     state: {
-      text: state ? `${p.label} · ${t(`fsay.${state}`)}` : p.label,
-      ...(state && { role: DISPUTE_ROLE[state] }),
+      text: waits ? `${p.label} · ${t('fsay.waits')}` : p.label,
+      ...(waits && { role: 'warn' as const }),
     },
     ticket: p.key,
     title: p.title,

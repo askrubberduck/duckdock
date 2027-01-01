@@ -99,7 +99,7 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
   ].filter(Boolean)
   const facts = (d.facts ?? []).filter((f) => f.id !== 'line' && f.id !== 'factory')
   const bl = blockersOf(undefined, i).list
-  const crits = critsOf(i.prompt, i.verdict, i.amended)
+  const crits = critsOf(i.prompt, i.verdict)
   const merge = waitOf(i, 'merge')?.why,
     releaseWhy = waitOf(i, 'release')?.why
   const release = isAfterMerge(placeOf(i)) && !!(releaseWhy || i.release)

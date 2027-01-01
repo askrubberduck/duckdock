@@ -1,13 +1,11 @@
 import { botLack, healthText, lackText, unsentText } from '../../client/bots/bots.ts'
 import {
-  advises,
   askLines,
   asksLines,
   askTitle,
   botDot,
   botEnd,
   botStatus,
-  canAdvise,
   deedText,
   doesLines,
   doneToday,
@@ -30,7 +28,6 @@ import {
   renewed,
   rhythms,
   rhythmText,
-  setAdvice,
   takeNew,
   works,
 } from '../../client/bots/helpers.ts'
@@ -316,13 +313,6 @@ function sheet(r: HelperRow, m: HelperModel, a: HelperActions, text: (s: string,
     ...(up
       ? [
           note(''),
-          ...(canAdvise(x)
-            ? [
-                act(`${advises(x) ? '☑' : '☐'} ${t('helper.advise')}`, () =>
-                  a.run(a.put(host, setAdvice(x, !advises(x)))),
-                ),
-              ]
-            : []),
           ...(busy.length ? [act(t('helper.stop'), () => a.run(a.stop(host, busy)))] : []),
           ...(talk?.lastSeq
             ? [act(t('helper.anew'), () => sure(a, t('helper.anewAsk'), () => a.anew(host, x.id)))]

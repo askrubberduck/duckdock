@@ -77,8 +77,6 @@ const act = z.discriminatedUnion(
   'do',
   [
     z.strictObject({ do: z.literal('answer'), text: filled }),
-    z.strictObject({ do: z.literal('keep'), note }),
-    z.strictObject({ do: z.literal('dropCriterion'), note }),
     z.strictObject({ do: z.literal('choose'), outcome: str, note }),
     z.strictObject({ do: z.literal('return'), note }), // an accepted document, back to its builder
     // rows: a write batch's checked rows
@@ -86,29 +84,18 @@ const act = z.discriminatedUnion(
       do: z.literal('go'),
       note,
       kind,
-      class: str.optional(),
       blockedBy: keys30.optional(),
       rows: z.array(int, { error: 'a list of rows' }).optional(),
     }),
     z.strictObject({ do: z.literal('kill'), note }),
     z.strictObject({ do: z.literal('defer'), note, kind }),
-    z.strictObject({ do: z.literal('clarify'), note, kind }),
-    z.strictObject({ do: z.literal('research'), note }),
     z.strictObject({ do: z.literal('sign'), note }),
-    z.strictObject({ do: z.literal('rerun') }),
-    z.strictObject({ do: z.literal('skip') }),
-    z.strictObject({ do: z.literal('rework'), note: filled.optional() }), // note: to the builder
-    z.strictObject({ do: z.literal('swap'), note: filled.optional() }),
-    z.strictObject({ do: z.literal('already') }),
-    z.strictObject({ do: z.literal('reviewAgain') }),
-    z.strictObject({ do: z.literal('amend'), criterion: filled, to: chars(1, 1000) }), // criterion: its id
+    z.strictObject({ do: z.literal('accept') }),
     z.strictObject({ do: z.literal('requeue') }),
-    z.strictObject({ do: z.literal('toPr') }),
     z.strictObject({ do: z.literal('drop') }),
     z.strictObject({ do: z.literal('stop') }),
     z.strictObject({ do: z.literal('settle') }),
     z.strictObject({ do: z.literal('escape'), reason: filled }),
-    z.strictObject({ do: z.literal('class'), class: str }),
     z.strictObject({ do: z.literal('rank'), before: str.nullable() }),
   ],
   { error: 'an act with its fields' },
@@ -193,8 +180,6 @@ export const FACTORY_PARAMS = {
   }),
   'factory.decisions': P({ project: projectId.optional(), query: str.optional(), limit: intRange(1, 1000).optional() }),
   'factory.providerResume': P({ key: str }),
-  'factory.causes': P(project),
-  'factory.cause': P({ ...project, id: num, at: num, do: oneOf(['make', 'decline', 'ask']), text: str.optional() }),
   'factory.offer': P({
     ...project,
     id: num,

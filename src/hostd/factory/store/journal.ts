@@ -1,6 +1,6 @@
-// The store of the decisions: the journal, the foreman's advice and rules, and the causes of failed reviews.
-import { type ForemanKind, RULE_REST, talkMove } from '../../../protocol.ts'
-import type { RuledKind, Talk, TalkBody, TalkSaid } from '../../../protocol.ts'
+// The store of the decisions: the journal, the foreman's advice and rules.
+import { talkMove } from '../../../protocol.ts'
+import type { Talk, TalkBody, TalkSaid } from '../../../protocol.ts'
 import { type Bind } from '../../schema.ts'
 import { TALK_KEEP } from '../policy/talk.ts'
 import {
@@ -8,8 +8,6 @@ import {
   type AdviceRow,
   type RuledRow,
   type SpecRow,
-  type CauseRow,
-  type FailureRow,
   type LineTalkRow,
   type OfferRow,
   type TicketRow,
@@ -22,14 +20,16 @@ import {
   type StoreCtx,
 } from './rows.ts'
 
-// The line's memory: search, tickets, causes, the decision journal.
+// The line's memory: search, tickets, the decision journal.
+const SAID: readonly TalkSaid[] = ['ask', 'answer', 'dispute', 'done', 'said']
+const RULE = "coalesce(json_extract(body, '$.kind'), 'rule') = 'rule'" // an older row may hold another kind of proposal
 const HOST_FOREMAN = 'host' // the one foreman of every project of the host
 export function journalStore({ raw, whereOf }: StoreCtx) {
-  const before = (a: AdviceRow, has: "state = 'ready'" | 'opinions IS NOT NULL') =>
+  const before = (a: AdviceRow) =>
     raw
       .query<AdviceRow, Bind>(`
         SELECT * FROM factory_advice
-        WHERE project = ? AND key = ? AND run = ? AND wait = ? AND id < ? AND ${has}
+        WHERE project = ? AND key = ? AND run = ? AND wait = ? AND id < ? AND state = 'ready'
           AND id > COALESCE((
             SELECT MAX(d.id) FROM factory_advice d
             WHERE d.project = factory_advice.project AND d.key = factory_advice.key AND d.run = factory_advice.run
@@ -49,9 +49,9 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
     talkOf: (project: string, key: string): Talk[] => {
       const all = <T>(table: string) =>
         raw.query<T, Bind>(`SELECT * FROM ${table} WHERE project = ? AND key = ? ORDER BY rowid`).all(project, key)
-      // plan: a kind that a stored thread may hold and no reader knows
-      const said = all<{ run: number; ts: number; kind: TalkSaid | 'plan'; body: string }>('factory_talk').flatMap(
-        (x) => (x.kind === 'plan' ? [] : [{ ...JSON.parse(x.body), kind: x.kind, run: x.run, ts: x.ts } as Talk]),
+      // a stored thread may hold a kind that no reader knows
+      const said = all<{ run: number; ts: number; kind: TalkSaid; body: string }>('factory_talk').flatMap((x) =>
+        !SAID.includes(x.kind) ? [] : [{ ...JSON.parse(x.body), kind: x.kind, run: x.run, ts: x.ts } as Talk],
       )
       const verdicts = all<VerdictRow>('factory_verdicts').map(
         ({ run, ts, round, seat, agent, model, pass, criteria, notes }): Talk => ({
@@ -115,65 +115,16 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
     setSeq: (project: string, n: number) =>
       raw.query('INSERT OR REPLACE INTO factory_seq (project, n) VALUES (?, ?)').run(project, n),
 
-    // factory_causes, factory_failures: why reviews failed.
-    cause: (id: number) => raw.query<CauseRow, Bind>('SELECT * FROM factory_causes WHERE id = ?').get(id),
-    // The last to fail first.
-    causesOf: (project: string) =>
-      raw
-        .query<CauseRow, Bind>(`
-          SELECT * FROM factory_causes c
-          WHERE project = ?
-          ORDER BY (SELECT max(ts) FROM factory_failures WHERE cause = c.id) DESC, id DESC
-        `)
-        .all(project),
-    causesProposed: (project: string | undefined) => {
-      const w = whereOf(project)
-      return raw
-        .query<CauseRow, Bind>(`
-          SELECT * FROM factory_causes
-          ${w[0] ? `${w[0]} AND` : 'WHERE'} state = 'proposed'
-          ORDER BY id
-        `)
-        .all(...w[1])
-    },
-    putCause: (project: string, name: string, now: number) =>
-      Number(
-        raw
-          .query('INSERT INTO factory_causes (project, name, ts, updated_at) VALUES (?, ?, ?, ?)')
-          .run(project, name, now, now).lastInsertRowid,
-      ),
-    // The run's failure for the cause: the last round's words.
-    putFailure: (cause: number, r: Run, x: Pick<FailureRow, 'title' | 'what' | 'quote'>, now: number) =>
-      raw
-        .query(`
-          INSERT OR REPLACE INTO factory_failures (cause, project, key, run, title, what, quote, ts)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        `)
-        .run(cause, r.project, r.key, r.run, x.title, x.what, x.quote, now),
-    failuresOf: (cause: number) =>
-      raw.query<FailureRow, Bind>('SELECT * FROM factory_failures WHERE cause = ? ORDER BY ts').all(cause),
-    failedAt: (project: string) =>
-      raw
-        .query<{ ts: number | null }, Bind>('SELECT max(ts) AS ts FROM factory_failures WHERE project = ?')
-        .get(project)!.ts,
-    // The project's verdicts, oldest first.
-    judged: (project: string) =>
-      raw
-        .query<Pick<VerdictRow, 'key' | 'pass' | 'ts'>, Bind>(
-          'SELECT key, pass, ts FROM factory_verdicts WHERE project = ? ORDER BY ts, rowid',
-        )
-        .all(project),
-
     // factory_offers: the foreman's own proposals.
-    offer: (id: number) => raw.query<OfferRow, Bind>('SELECT * FROM factory_offers WHERE id = ?').get(id),
+    offer: (id: number) => raw.query<OfferRow, Bind>(`SELECT * FROM factory_offers WHERE id = ? AND ${RULE}`).get(id),
     offersOf: (project: string) =>
-      raw.query<OfferRow, Bind>('SELECT * FROM factory_offers WHERE project = ? ORDER BY id').all(project),
+      raw.query<OfferRow, Bind>(`SELECT * FROM factory_offers WHERE project = ? AND ${RULE} ORDER BY id`).all(project),
     offersOpen: (project: string | undefined) => {
       const w = whereOf(project)
       return raw
         .query<OfferRow, Bind>(`
           SELECT * FROM factory_offers
-          ${w[0] ? `${w[0]} AND` : 'WHERE'} state = 'open'
+          ${w[0] ? `${w[0]} AND` : 'WHERE'} state = 'open' AND ${RULE}
           ORDER BY id
         `)
         .all(...w[1])
@@ -266,14 +217,13 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
     adviceOn: (r: Run) =>
       raw
         .query<AdviceRow, Bind>(
-          'SELECT * FROM factory_advice WHERE project = ? AND key = ? AND run = ? ORDER BY id DESC LIMIT 1',
+          `SELECT * FROM factory_advice
+          WHERE project = ? AND key = ? AND run = ? AND (act IS NULL OR act = 'answer')
+          ORDER BY id DESC LIMIT 1`,
         )
         .get(r.project, r.key, r.run),
-    // The last one that stood on the wait before the row a, since the human last acted on one (a clarify: the text before
-    // it was another): what an answer that fails goes back to.
-    adviceBefore: (a: AdviceRow) => before(a, "state = 'ready'"),
-    // The helpers' opinions there, of an advice that failed too.
-    opinionsBefore: (a: AdviceRow) => before(a, 'opinions IS NOT NULL')?.opinions,
+    // The last one that stood on the wait before the row a: what an answer that fails goes back to.
+    adviceBefore: before,
     putAdvice: (r: Run, wait: string, ask: string | null = null) =>
       raw
         .query<{ id: number }, Bind>(`
@@ -289,15 +239,16 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
             .join(', ')} WHERE id = ?`,
         )
         .run(...Object.values(f), id),
-    putCauseUsd: (project: string, usd: number, now: number) =>
-      raw.query('INSERT INTO factory_cause_usd (project, usd, ts) VALUES (?, ?, ?)').run(project, usd, now),
-    // The foreman's dollars: its advice, what it wrote for tickets and the causes that it named.
+    // Each call of the foreman's model but an advice and a ticket's: the talk's, a proposal's.
+    putForemanUsd: (project: string, usd: number, now: number) =>
+      raw.query('INSERT INTO factory_foreman_usd (project, usd, ts) VALUES (?, ?, ?)').run(project, usd, now),
+    // The foreman's dollars: its advice, what it wrote for tickets and its other calls.
     adviceUsd: (project: string, since: number) =>
       raw
         .query<{ n: number }, Bind>(
           `SELECT (SELECT coalesce(sum(usd), 0) FROM factory_advice WHERE project = ?1 AND ts >= ?2)
             + (SELECT coalesce(sum(usd), 0) FROM factory_specs WHERE project = ?1 AND ts >= ?2)
-            + (SELECT coalesce(sum(usd), 0) FROM factory_cause_usd WHERE project = ?1 AND ts >= ?2) AS n`,
+            + (SELECT coalesce(sum(usd), 0) FROM factory_foreman_usd WHERE project = ?1 AND ts >= ?2) AS n`,
         )
         .get(project, since)!.n,
     specOn: (project: string, key: string, desc: string) =>
@@ -312,20 +263,8 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
           'INSERT OR REPLACE INTO factory_specs (project, key, desc, kind, criteria, wait, usd, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         )
         .run(x.project, x.key, x.desc, x.kind, x.criteria, x.wait, x.usd, x.ts),
-    // The last n that the human acted on, oldest first.
-    adviceTaken: (project: string, n: number) =>
-      raw
-        .query<{ act: string | null; did: string }, Bind>(`
-          SELECT act, did FROM factory_advice
-          WHERE project = ? AND state = 'ready' AND did IS NOT NULL
-          ORDER BY id DESC
-          LIMIT ?
-        `)
-        .all(project, n)
-        .reverse(),
-
     // Its last n answers on a's task before the talk that a is of, of any run, oldest first: what it said, and what the
-    // human said or did. On a's own wait only up to the human's last act there: a clarify keeps the wait.
+    // human said or did. On a's own wait only up to the human's last act there.
     adviceOfTask: (a: AdviceRow, n: number) =>
       raw
         .query<Pick<AdviceRow, 'run' | 'wait' | 'why' | 'act' | 'reason' | 'say' | 'ask' | 'did'>, Bind>(`
@@ -362,43 +301,11 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
       raw
         .query<RuledRow, Bind>(`
           SELECT * FROM factory_ruled
-          WHERE project = ? AND ts >= ? AND result IS NOT 'failed'
+          WHERE project = ? AND ts >= ? AND result IS NOT 'failed' AND kind IN ('question', 'review', 'fault')
           ORDER BY id DESC
-        `)
-        .all(project, since),
-    // The human's choices on its advice since, by kind; agreed: those that took it as it was.
-    advicePast: (project: string, since: number) =>
-      raw
-        .query<{ kind: ForemanKind; n: number; agreed: number }, Bind>(`
-          SELECT kind, count(*) AS n, sum(agreed) AS agreed FROM factory_advice
-          WHERE project = ? AND ts >= ? AND did IS NOT NULL AND kind IS NOT NULL AND act IS NOT NULL
-          GROUP BY kind
-        `)
-        .all(project, since),
-    ruledPast: (project: string, since: number) =>
-      raw
-        .query<{ kind: ForemanKind; n: number; good: number; undone: number }, Bind>(`
-          SELECT kind, count(*) AS n, sum(result IS 'good') AS good, sum(undone IS NOT NULL) AS undone
-          FROM factory_ruled
-          WHERE project = ? AND ts >= ? AND result IS NOT 'failed'
-          GROUP BY kind
         `)
         .all(project, since),
     ruledDone: (id: number, result: NonNullable<RuledRow['result']>) =>
       raw.query('UPDATE factory_ruled SET result = ?, done = ? WHERE id = ?').run(result, Date.now(), id),
-    // The last RULE_REST.bad runs with a judged act of a kind in the project, newest first: each by its last one.
-    ruledLast: (project: string, kind: RuledKind) =>
-      raw
-        .query<Pick<RuledRow, 'result' | 'done'>, Bind>(`
-          SELECT result, done FROM factory_ruled
-          WHERE id IN (
-            SELECT MAX(id) FROM factory_ruled
-            WHERE project = ? AND kind = ? AND result IN ('good', 'bad')
-            GROUP BY key, run
-          )
-          ORDER BY done DESC, id DESC
-          LIMIT ?
-        `)
-        .all(project, kind, RULE_REST.bad),
   }
 }

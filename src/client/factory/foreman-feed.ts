@@ -2,21 +2,8 @@
 // words, and those that got done today. No codes, no keys.
 import { t } from '../../i18n/index.ts'
 import { startOfDay } from '../../lib/time.ts'
-import {
-  baseOf,
-  type CauseMark,
-  type FactoryCause,
-  type FactoryCauseSeen,
-  type FactoryItem,
-  isReviewFail,
-  needOf,
-  needsHuman,
-  perKind,
-  placeOf,
-  waitOf,
-} from '../../protocol.ts'
+import { baseOf, type FactoryItem, isReviewFail, needOf, needsHuman, perKind, placeOf, waitOf } from '../../protocol.ts'
 import { trimDollars } from '../look.ts'
-import { dayMonth } from '../time.ts'
 import { foremanOf } from './foreman.ts'
 import { titleOf } from './lane.ts'
 import type { ScreenOther, ScreenTok } from './screen.ts'
@@ -31,7 +18,6 @@ export function feedQuestion(i: FactoryItem): string {
       ? perKind(
           {
             question: (n) => n.text,
-            dispute: (n) => t('factory.feed.q.dispute', { text: n.text }),
             approval: (n) => n.questions[0]?.text ?? t('factory.feed.q.approval'),
             step: (n) => n.question ?? t('factory.feed.q.step'),
             hold: ({ why }) =>
@@ -54,38 +40,6 @@ export function feedQuestion(i: FactoryItem): string {
 export const signoffQuestion = (tag: string) => t('factory.feed.q.signoff', { tag })
 export const otherQuestion = (e: Pick<ScreenOther, 'what' | 'q'>) =>
   e.what === 'approval' ? t('factory.feed.q.approval') : e.q
-
-// A repeated cause's card (FactoryCause), for the app and the TUI: how many of the last tasks failed for it.
-export function causeCount(c: Pick<FactoryCause, 'trail'>) {
-  const of = (marks: readonly CauseMark[]) => ({ k: marks.filter((m) => m === 'cause').length, n: marks.length })
-  const { k, n } = of(c.trail.before)
-  if (!c.trail.after) return t('factory.cause.last', { k, n })
-  const x = of(c.trail.after)
-  return t('factory.cause.again', { k, n, k2: x.k, n2: x.n })
-}
-// What stands against it since when, if it came back.
-export const causeSince = (c: Pick<FactoryCause, 'was' | 'landed'>) =>
-  c.was && c.landed
-    ? t(`factory.cause.since.${c.was}`, {
-        date: dayMonth(c.landed),
-      })
-    : ''
-
-// How a cause of the Causes tab stands, for the app and the CLI: text, and done, what stands against it. Fewer tasks than
-// EARLY after a change say nothing of it yet.
-const EARLY = 10
-export function causeNow(c: FactoryCauseSeen): { text: string; warn?: true; done: string } {
-  const done =
-    c.state === 'declined' ? t('factory.cause.now.declinedDone') : causeSince({ was: c.form, landed: c.landed })
-  if (c.state !== 'landed')
-    return { text: t(`factory.cause.now.${c.state}`), done, ...(c.state === 'asks' && { warn: true }) }
-  const after = c.trail.after ?? [],
-    { landed } = c
-  // from the failures: the trail holds the last tasks alone
-  if (landed !== null && c.fails.some((f) => f.ts > landed))
-    return { text: t('factory.cause.now.back'), done, warn: true }
-  return { text: t(after.length < EARLY ? 'factory.cause.now.early' : 'factory.cause.now.gone'), done }
-}
 
 // ts: when it came to where it is.
 export type FeedRow = { x: ScreenTok; title: string; text: string; cost: string; ts: number }

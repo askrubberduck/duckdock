@@ -56,10 +56,6 @@ const verdictMark = (v: Talk<'verdict'>, all: readonly Talk[]): Seg => {
       .join(', ')
   return [`${glyph} ${v.pass ? t('talk.pass') : t(lateOf(v, all) ? 'talk.newFail' : 'talk.fail', { ids })}`, role]
 }
-const rulingMark = (x: Talk<'ruling'>): Seg => [
-  t(x.verdict === 'keep' ? 'talk.kept' : 'talk.dropped', { id: x.criterion }),
-  'text',
-]
 const disputeMark = (x: Talk<'dispute'>): Seg => [t('talk.disputed', { id: x.criterion }), 'warn']
 
 function entryOf(x: Talk, all: readonly Talk[], chats: FactoryItem['chats']): Omit<Entry, 'id' | 'ts'> {
@@ -76,14 +72,6 @@ function entryOf(x: Talk, all: readonly Talk[], chats: FactoryItem['chats']): Om
       return { who: arrow(byName(x.by), builder), text: x.text }
     case 'dispute':
       return { who: builder, mark: [disputeMark(x)], text: [x.text, x.why].join('\n') }
-    case 'amend':
-      return {
-        who: you(),
-        mark: [[t('talk.amended', { id: x.criterion }), 'text']],
-        text: `${x.to}\n${t('factory.amendWas', { text: x.from })}`,
-      }
-    case 'ruling':
-      return { who: byName(x.by), mark: [rulingMark(x)], ...(x.note && { text: x.note }) }
     case 'said': {
       const agent = chats.find((c) => c.role === x.to && c.seat === x.seat)?.agent ?? null
       return { who: arrow(you(), chatName(x.to, x.seat, agent)), text: x.text }
@@ -103,12 +91,10 @@ function entryOf(x: Talk, all: readonly Talk[], chats: FactoryItem['chats']): Om
 }
 
 // What the item's open need shows as its own card: its entry here would say it twice.
-const OPEN = { question: ['ask', 'answer'], dispute: ['dispute', 'ruling'] } as const
 function shownBy(need: ReturnType<typeof shownNeed>, talk: readonly Talk[]): Talk | undefined {
-  if (need?.kind === 'question' || need?.kind === 'dispute') {
-    const [open, over] = OPEN[need.kind],
-      x = talk.findLast((e) => e.kind === open || e.kind === over)
-    return x?.kind === open ? x : undefined
+  if (need?.kind === 'question') {
+    const x = talk.findLast((e) => e.kind === 'ask' || e.kind === 'answer')
+    return x?.kind === 'ask' ? x : undefined
   }
   const last = talk.findLast((e) => e.kind === 'move')
   return need?.kind === 'hold' && last?.kind === 'move' && last.log.to === 'hold' ? last : undefined
