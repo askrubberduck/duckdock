@@ -329,17 +329,15 @@ export const ticketOpen = (t: Pick<Ticket, 'category'>) => t.category === 'todo'
 export const onLineOf = (i?: (Standing & { hold?: unknown; waits?: unknown }) | null) =>
   i && !isOffLine(placeOf(i)) && !atGate(placeOf(i)) ? placeOf(i) : ''
 
-// A red fact that keeps a ticket off the line. Blockers are waited for, and the foreman writes what the ticket lacks.
+// A red fact that keeps a ticket off the line. Blockers are waited for, and the line writes what the ticket lacks.
 export const stopsReady = (f: FactoryFact) => f.id !== 'blockers' && !f.writes
 // A ticket's readiness for the factory line (protocol.ts FactoryReadyRow), the factory's blocks left to hostd: kinds,
 // the project's; onLine: its key's place on the line, "report", or "" (free); factory: why E8 fails, "" it holds;
-// writes: the project's foreman has a model, which writes the criteria that a ticket lacks.
 export function readyRowOf(
   v: Pick<TicketView, 'ticket' | 'body' | 'comments' | 'blockedBy' | 'blocks' | 'related' | 'children'>,
   kinds: string[],
   onLine: string,
   factory = '',
-  writes = true,
 ): FactoryReadyRow {
   const n = acceptanceOf(v.body).length,
     kind = kindOfBody(v.body) ?? null,
@@ -349,7 +347,7 @@ export function readyRowOf(
     { id: 'tracker', ok: true, detail: v.ticket.tracker },
     { id: 'factory', ok: !factory, detail: factory },
     { id: 'open', ok: open, detail: v.ticket.state || v.ticket.category },
-    { id: 'criteria', ok: n > 0, detail: String(n), ...(!n && writes && { writes: true as const }) },
+    { id: 'criteria', ok: n > 0, detail: String(n), ...(!n && { writes: true as const }) },
     { id: 'kind', ok: !!kind && kinds.includes(kind), detail: kind ?? '', ...(!kind && { writes: true as const }) },
     { id: 'blockers', ok: !links.length, detail: links.map((x) => `${x.key} ${x.state || x.category}`).join(', ') },
     { id: 'line', ok: !onLine, detail: onLine },

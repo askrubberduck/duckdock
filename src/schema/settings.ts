@@ -378,7 +378,7 @@ const factoryWriteRule = z.strictObject(
 // levels: by kind of decision, who decides (FOREMAN_LEVELS; levelsOf). The human's layers alone: a repo's file sets none of it
 // (checkProject).
 // facts: [scripts.run] names; each runs in the project's checkout before an advice, and its output is a fact (hostd/factory/scripts.ts).
-// intake: status, the mapped tracker's status name (any case) whose open tickets enter the gate by themselves (source
+// intake: status, the mapped tracker's status name (any case) whose open tickets with an assignee go to work by themselves (source
 // tracker:<status>), polled with the PR poll from the repo's mapped listing (its scope: assigned to me by default);
 // none read, or the listing failing: nothing enters. A key the line has had never enters so: the human enqueues it.
 // on: the line runs; unset, it runs where the project's file has [factory], or its local layer more of it than limits and

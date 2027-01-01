@@ -9,7 +9,6 @@ import {
   reviewerOf,
   because,
   askedBy,
-  deadBlockerOf,
   REMIND_MS,
   factOf,
   type AgentKind,
@@ -113,22 +112,6 @@ export const pipText = (i: FactoryItem) =>
 
 // The facts waiting on the human: M1 (no review passed), M5, M6 (their accept), R5 (their sign-off).
 const HUMAN_FACTS: readonly string[] = ['M1', 'M5', 'M6', 'R5']
-// The tasks parked for one blocker that never lands wait for one decision: the first stands for them all (factory/held-by.ts).
-export function oncePerBlocker<T>(
-  xs: readonly T[],
-  of: (x: T) => Pick<FactoryItem, 'project' | 'waits'>,
-  host: (x: T) => string = () => '',
-): T[] {
-  const seen = new Set<string>()
-  return xs.filter((x) => {
-    const i = of(x),
-      n = needOf(i),
-      key = n?.kind === 'hold' ? deadBlockerOf(n.why) : null
-    if (key === null) return true
-    const k = `${host(x)}/${i.project}/${key}`
-    return !seen.has(k) && !!seen.add(k)
-  })
-}
 // What needs you on a host, each thing once: the app's badge, serve's push, the open Factory, its YOU strip and the
 // TUI's board read this one list (the human's, 2026-11-22, 2026-11-23 and 2026-12-19). Proposed
 // causes, the foreman's own proposals, items the human owes (needsHuman), a project's release to sign off, its chats waiting for an approval, and a
@@ -140,7 +123,7 @@ export function owedOf<R extends FactoryCounted, S extends Pick<Session, 'id' | 
   const ids = (f: (p: CountedProject) => unknown) =>
     Object.entries(r.projects).flatMap(([id, p]) => (f(p) ? [asProjectId(id)] : []))
   const all = r.items.filter(needsHuman),
-    items: R['items'] = oncePerBlocker(all, (i) => i)
+    items: R['items'] = all
   // the chats an owed item's one entry stands for
   const theirs = new Set(all.flatMap((i) => [builderOf(i)?.session, reviewerOf(i)?.session].filter(Boolean)))
   return {
@@ -200,19 +183,15 @@ export const refusalText = (key: string, e: unknown) =>
     : msg(e)
 
 export const short = (sha: string) => sha.slice(0, 12)
-// An item held for its ticket's text (not ready at the gate, or unfit at its start): an agent can
-// fix the ticket with the human (refine). Its chat works in the project's folder workspace, with ticket_get and
+// A ticket that does not start for its text: an agent can fix it with the human (refine). Its chat works in the project's folder workspace, with ticket_get and
 // ticket_edit, which asks the human before it writes.
-const UNFIT: readonly string[] = ['notReady', 'clarify', 'unfit']
-export const refinable = (i: FactoryItem) =>
-  (placeOf(i) === 'hold' || placeOf(i) === 'proposed') && UNFIT.includes(i.why?.code ?? '')
+const UNFIT: readonly string[] = ['notReady', 'clarify', 'asks']
+export const refinable = (i: FactoryItem) => atGate(placeOf(i)) && UNFIT.includes(i.why?.code ?? '')
 const refinePrompt = (i: FactoryItem) =>
   [
     `The duckdock factory holds ticket ${i.key}: ${i.why ? whyText(i.why) : 'its ticket is not ready'}.`,
     `Read it with ticket_get. Propose a fix of its description to me (its \`## Acceptance criteria\` list), ask me what you cannot tell from the ticket and the code, then write it with ticket_edit.`,
-    placeOf(i) === 'hold'
-      ? 'Then tell me to press Queue again on its card.'
-      : 'The gate reads it again once it changes.',
+    'The factory reads it again once it changes.',
   ].join('\n\n')
 export const refine = (call: Client['call'], host: string, i: FactoryItem) =>
   startChat(call, host, i.project, { k: 'folder' }, { agent: 'claude', plan: false, prompt: refinePrompt(i) })
@@ -333,7 +312,12 @@ export function standing(
             : at === 'review'
               ? t('factory.lane.reviewing', { ago: since })
               : at === 'queued'
-                ? t('factory.lane.queued', { n: queueIn(items, i.project).indexOf(i) + 1 })
+                ? [
+                    t('factory.lane.queued', { n: queueIn(items, i.project).indexOf(i) + 1 }),
+                    i.why?.code === 'week' && whyLine(i.why),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
                 : at === 'proposed' || at === 'deferred' // atGate, narrowed for its words
                   ? [t(`factory.lane.${at}`), whyLine(i.why)].filter(Boolean).join(' · ')
                   : hasPr(at)

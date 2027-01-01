@@ -37,7 +37,7 @@ duckdock.
 3. Check the line with `duckdock factory line <project>`.
 4. Trust the file: the project's settings, **Trust**, **Approve file**. In the TUI, press `p` on a row of the project.
 5. Put a ticket on the line: `duckdock factory enqueue <project> <ticket>`. The project needs a tracker for this
-   (Settings › Trackers).
+   (Settings › Trackers). To let the factory take tickets by itself, see [How a ticket starts](#how-a-ticket-starts).
 
 duckdock reads the file of the project's main checkout. It never reads the file of the branch that an agent works on.
 The file applies after you trust it.
@@ -49,16 +49,49 @@ These keys of `[factory]` set the limits of the line:
 | `wip` | the tasks that run at the same time | 1 |
 | `maxTurns` | the builder's turns on one `standard` task | 30 |
 | `maxUsd` | the cost of one `standard` task, in dollars | 10 |
-| `weekUsd` | the cost of the work that the foreman starts again, in dollars for 7 days; `false`: no limit | 20 |
+| `weekUsd` | the cost of the work that starts without your press, in dollars for 7 days; `false`: no limit | 20 |
 
 The classes `light` and `deep` have limits of their own.
 
 The foreman is a model that advises you on a task that waits, and can send failed work back to its builder. The file
 cannot set its rights. Only you set them, in duckdock's settings.
 
-Before the first start of a ticket, the foreman reads what it needs from you alone: an account, a payment, a signature
-or a secret. It does so only while it advises you on new tasks. If it finds such a need, the task waits for you before
-any work. You can keep the task, split off the part that an agent can do, or start it as it is.
+## How a ticket starts
+
+A ticket goes to work without a question to you. It comes from one of these:
+
+- you: `duckdock factory enqueue`, or the button on the ticket;
+- a chat with the tool `factory_enqueue`;
+- the tracker, if you name a status. The factory takes each open ticket in that status that has an assignee:
+
+  ```toml
+  [factory.intake]
+  status = "To Do"
+  ```
+
+Before the first start, the foreman reads the ticket once. It writes the kind and the criteria that the ticket lacks.
+Then it does one of these:
+
+| What it finds | What happens |
+|---|---|
+| An agent can do the work | The work starts. The agent decides what the ticket leaves open and can change later |
+| Only you can do it: an account, a payment, a signature, your device | The ticket is put off |
+| The ticket says to wait, or a task on the line does the same work | The ticket is put off |
+| The ticket does not say what the product must do, and nothing that you said before settles it | One question to you, with two answers at most |
+
+A ticket that is put off shows why and asks nothing. Start it anyway, or edit it: the foreman then reads it again. An
+epic, a closed ticket and a ticket of a kind that the project does not have are put off too. With no model for the
+foreman, or with its dollars of the day spent, the ticket starts as it is.
+
+A ticket that waits for another one stays in the queue and goes on by itself. If the other one leaves the line
+unfinished, close its ticket, remove the link or put it back.
+
+After `weekUsd` is spent, tickets that came without your press wait in the queue. What such a task under way may still
+spend counts as spent. A ticket that you start goes on.
+
+An agent on the line can propose a new task. It is put off as an idea, and only you start it.
+
+## The foreman
 
 For each kind of stop you pick a level in the project's settings: **You decide**, **Advises** or **Acts alone**. Beside
 the level you see how often you agreed with its advice in 30 days. These kinds can have **Acts alone**:
@@ -68,7 +101,6 @@ the level you see how often you agreed with its advice in 30 days. These kinds c
 | a failed review | sends the work back, or changes the builder | on |
 | a builder's question | answers with your own recorded decision and quotes it | off |
 | a broken step | repeats the review, the build or the start once | off |
-| a ticket that repeats a task on the line | puts it off | off |
 | a dispute about a criterion | keeps the criterion, once a run | off |
 
 - A merge, a release, work accepted over a review, a changed criterion, a removed task and the foreman's rights stay

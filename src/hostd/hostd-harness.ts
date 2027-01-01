@@ -760,6 +760,7 @@ type TicketOpts = {
   criteria?: null
   category?: Ticket['category']
   state?: string
+  assignee?: undefined // nobody's
   blockedBy?: (string | Partial<Ticket>)[]
   children?: (string | Partial<Ticket>)[]
   comments?: TicketComment[]
@@ -771,6 +772,7 @@ const ticketOf = (key: string, t: Partial<Ticket> = {}): Ticket => ({
   tracker: 'linear',
   state: 'Todo',
   category: 'todo',
+  assignee: 'Ann',
   updatedAt: '2026-01-01T00:00:00.000Z',
   ...t,
 })
@@ -797,6 +799,7 @@ export async function tracker(c: Client) {
         ticket: ticketOf(key, {
           ...(o.title && { title: o.title }),
           ...(o.category && { category: o.category, state: o.state ?? o.category }),
+          ...('assignee' in o && { assignee: o.assignee }),
           updatedAt: at,
         }),
         body: `${/^Kind:/m.test(body) || o.kind === null ? '' : `Kind: ${o.kind ?? 'code'}\n\n`}${body}${/acceptance criteria/i.test(body) || o.criteria === null ? '' : '\n\n## Acceptance criteria\n- ok'}`,

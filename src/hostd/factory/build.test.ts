@@ -823,7 +823,7 @@ describe('enqueue to a PR and its end', () => {
 
   // DD-138: the key to go before checked again at the placement (the ticket's read awaited between): gone from the queue
   // meanwhile (claimed), the ticket goes last and the result says so; one that waits at the gate keeps no place, said so.
-  test('enqueue before: its key claimed during the read, last and said so; one waiting at the gate, said so', async () => {
+  test('enqueue before: its key claimed during the read, last and said so; one put off, said so', async () => {
     const { c, p, enqueue, item, list, tk } = await line('hang', { wip: 1 })
     await c.call('factory.halt', { project: p.id, on: true })
     for (const k of ['ENG-1', 'ENG-2']) await enqueue(k)
@@ -842,14 +842,14 @@ describe('enqueue to a PR and its end', () => {
     expect(r.notes).toEqual([{ key: 'ENG-3', why: 'gone', before: 'ENG-1' }])
     const queued = queueOf((await list()).items, (x) => x.createdAt).map((x) => x.key)
     expect(queued.at(-1)).toBe('ENG-3')
-    // a ticket not ready: it waits at the gate, no place in the queue
-    tk.put('ENG-4', 'no criteria here', { criteria: null })
+    // a ticket not ready: put off, no place in the queue
+    tk.put('ENG-4', 'sign it', { kind: 'owner' })
     const g = await c.call<Result<'factory.enqueue'>>('factory.enqueue', {
       project: p.id,
       key: 'ENG-4',
       before: 'ENG-2',
     })
-    expect([g.items[0]!.phase, g.notes]).toEqual(['proposed', [{ key: 'ENG-4', why: 'gate' }]])
+    expect([g.items[0]!.phase, g.notes]).toEqual(['deferred', [{ key: 'ENG-4', why: 'gate' }]])
   }, 30_000)
 
   test('archive refuses a chat an item on the line works with; the item resolved, it archives', async () => {

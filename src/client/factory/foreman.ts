@@ -81,7 +81,6 @@ const wholeOf = (a: AdvisedAct, note: string | undefined, amend: Advice['amend']
     case 'answer':
       return note ? { do: a, text: note } : null
     case 'clarify':
-    case 'split':
       return note ? { do: a, note } : null
     case 'amend':
       return amend ? { do: a, criterion: amend.id, to: amend.to } : null
@@ -150,12 +149,7 @@ const quoteWho = (q: Quote) =>
 const quoteText = ({ text, signal: s }: Quote) => {
   if (!s) return text
   const tasks = [...s.tasks.map((x) => `«${x}»`), ...(s.more ? [t('foreman.line.more', { n: s.more })] : [])].join(', ')
-  return [
-    s.code === 'heldBy' && t('foreman.line.heldBy', { of: s.of ?? '' }),
-    tasks && t(s.code === 'heldBy' ? 'foreman.line.same' : 'foreman.line.holds', { tasks }),
-  ]
-    .filter(Boolean)
-    .join(' ')
+  return t('foreman.line.holds', { tasks })
 }
 const actLabel = (i: FactoryItem, a: AdvisedAct) => {
   const own = resolveActs(i).find((x) => x === a)
@@ -166,14 +160,12 @@ export const doesOf = (i: FactoryItem, a: AdvisedAct) => {
   const why = waitOf(i, 'hold')?.why
   return a === 'toPr' && !isReviewFail(why)
     ? t(why?.code === 'protected' ? 'foreman.does.toPrPaths' : 'foreman.does.toPrStop')
-    : a === 'defer' && i.why?.code === 'owner'
-      ? t('foreman.does.deferOwner')
-      : i.doc && (a === 'amend' || a === 'rework' || a === 'reviewAgain')
-        ? t(`foreman.does.${a}Doc`, { usd: trimDollars(i.limits.maxUsd) })
-        : t(`foreman.does.${a}`, { usd: trimDollars(i.limits.maxUsd) })
+    : i.doc && (a === 'amend' || a === 'rework' || a === 'reviewAgain')
+      ? t(`foreman.does.${a}Doc`, { usd: trimDollars(i.limits.maxUsd) })
+      : t(`foreman.does.${a}`, { usd: trimDollars(i.limits.maxUsd) })
 }
 // The acts whose words matter: two that pick one of them may still say opposite things.
-const WORDED: readonly AdvisedAct[] = ['answer', 'amend', 'clarify', 'split']
+const WORDED: readonly AdvisedAct[] = ['answer', 'amend', 'clarify']
 function viewsOf(i: FactoryItem, a: Advice): Views | undefined {
   if (!a.opinions?.length) return undefined
   const label = (x: AdvisedAct) =>

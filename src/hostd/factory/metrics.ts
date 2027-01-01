@@ -19,6 +19,7 @@ import {
   isEnd,
   isOffLine,
   isJudging,
+  atGate,
 } from '../../protocol.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { foremanModel } from './policy/foreman.ts'
@@ -178,7 +179,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           // A run's outcomes by its kind: code's below, a document kind's in kinds. A batch of tracker writes is no run.
           const runsOf = [...runs].flatMap(([k, ls]) => {
             const moves = ls.filter((l) => l.from_state !== l.to_state),
-              go = moves[0]?.to_state === 'proposed' ? moves.findIndex((l) => l.to_state === 'queued') : 0
+              go = moves[0]?.to_state && atGate(moves[0].to_state) ? moves.findIndex((l) => l.to_state === 'queued') : 0
             const real = moves.slice(go),
               row = rows.get(k)
             return go < 0 || row?.writes

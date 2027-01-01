@@ -23,15 +23,15 @@ import {
   hasPr,
 } from '../../protocol.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { overOf, seatsOf } from './policy/line.ts'
+import { limitsOf, overOf, overWeek, seatsOf } from './policy/line.ts'
 import { serialHolds } from './policy/merge.ts'
 import { buildersIn, holds, nextStart, picks, type FactoryConfig } from './policy/policy.ts'
 import { tickOf } from './steps.ts'
 import { isDoc } from './store/rows.ts'
-import { whyOf, type ItemRow } from './store/store.ts'
+import { said, whyOf, type ItemRow } from './store/store.ts'
 
 export function createEngine(cx: Deps, mods: () => Ctx) {
-  const { advance, bindings, chat, config, db, get, halted, hold, leads, sessions, stepsIn, store, walks } = cx
+  const { advance, bindings, chat, config, db, get, halted, hold, leads, patch, sessions, stepsIn, store, walks } = cx
   // The item's chats mid-turn (builder, its seat's reviewer): what a stop interrupts.
   const midChats = (r: ItemRow) =>
     store
@@ -186,9 +186,50 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
       else if (act === 'file') void mods().file(r)
       else if (lost(r, now)) hold(r, because('stuck', {}))
     }
+    const weekRoom = weekWaits(items)
     // after moves on with each pick, even one whose start bails (its provider out after all): the next project's turn.
     for (const r of picks(items, busy, canStart(), (p) => config(p)?.wip ?? 0, db.settings('host').factory?.wip, after))
-      ((after = r.project), void mods().start(r))
+      if (weekRoom(r)) ((after = r.project), void mods().start(r))
+  }
+  // Queued with no press of the human's, past the week's dollars for such work (weekUsd): it waits with why till they
+  // free. What such work under way may still spend is taken already. The answer: whether r has room now, and takes it.
+  function weekWaits(items: readonly (ItemRow & { session: SessionId | null })[]) {
+    const spent = new Map<ProjectId, number>() // the limit of a task is its class's, so each is asked for itself
+    const leftOf = (r: ItemRow) => {
+      const c = config(r.project)
+      return c ? Math.max(0, limitsOf(r, c).maxUsd - r.cost_usd) : 0
+    }
+    const works = (r: ItemRow & { session: SessionId | null }) => placeOf(r) !== 'hold' && holds(r, busy)
+    const spentIn = (p: ProjectId) => {
+      if (!spent.has(p))
+        spent.set(
+          p,
+          items
+            .filter((x) => x.project === p && works(x) && store.readyAlone(x))
+            .reduce((n, x) => n + leftOf(x), mods().weekSpent(p)),
+        )
+      return spent.get(p)!
+    }
+    // The cap that leaves no room for r; null: room.
+    const capOf = (r: ItemRow) => {
+      const c = config(r.project)
+      const over = c && overWeek({ cap: c.weekUsd, spent: () => spentIn(r.project), usd: limitsOf(r, c).maxUsd })
+      return over === null || !c ? null : Number(c.weekUsd)
+    }
+    for (const r of items) {
+      if (placeOf(r) !== 'queued' || r.blocked) continue
+      const was = whyOf(r.why)?.code,
+        retry = was === 'unreadable' && !(r.wait_until! > Date.now()) // its wait over, it may start
+      const cap = was === undefined || was === 'week' || retry ? store.readyAlone(r) && capOf(r) : null
+      if (typeof cap === 'number' && was !== 'week') patch(r, said(because('week', { usd: cap })))
+      else if (typeof cap !== 'number' && was === 'week') patch(r, said(null))
+    }
+    return (r: ItemRow) => {
+      if (!store.readyAlone(r)) return true
+      if (capOf(r) !== null) return false // the next tick says why
+      spent.set(r.project, spentIn(r.project) + leftOf(r))
+      return true
+    }
   }
   // A blocked one waits for prPoll's blocks, one whose ticket was unreadable for its wait: neither holds a place. One
   // whose builder's provider is (maybe) out holds none either: busy would count it; nor one of a halted project.
@@ -205,6 +246,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
         !r.file
         && !stopped(r.project)
         && !(r.wait_until! > Date.now())
+        && whyOf(r.why)?.code !== 'week'
         && !!c
         && !!cx.lineOf(r.project).line // its settings make no line: the human sees why (settingsError)
         && !serialHolds(c.merge?.serial, isDoc(r), inPr(r.project))

@@ -18,7 +18,6 @@ import { PHASES, CONDS } from '../../client/factory/codes.ts'
 import { feedQuestion, otherQuestion, signoffQuestion } from '../../client/factory/foreman-feed.ts'
 import { foremanOf } from '../../client/factory/foreman.ts'
 import { gateAct } from '../../client/factory/gate.ts'
-import { heldBy } from '../../client/factory/held-by.ts'
 import {
   backlogOf,
   type PlainAct,
@@ -64,7 +63,7 @@ import { ConfirmDialog, IconButton, Tabs } from '../ui/ui.tsx'
 import { drawer, ticketCard, type CardTab } from './card.tsx'
 import { Causes } from './cause.tsx'
 import { EnqueueForm } from './enqueue.tsx'
-import { HeldForm, QuestionForm } from './feed.tsx'
+import { QuestionForm } from './feed.tsx'
 import {
   board as boardView,
   BOARD_UI,
@@ -340,12 +339,48 @@ export function Factory({
       })
   }
 
+  // The foreman's question with its answers; null: it asks nothing.
+  const questionForm = (x: Tok): ReactNode => {
+    const k = x.k,
+      f = going === k ? null : foremanOf(x.i)
+    if (!f?.plain) return null
+    return (
+      <QuestionForm
+        key={f.id}
+        f={f}
+        plain={f.plain}
+        i={x.i}
+        prim={prim}
+        send={(a) =>
+          a.send.do === 'toPr' || a.send.do === 'drop'
+            ? resolve(x.p.host, k, x.i, a.send.do)
+            : act(x.p.host, sendTold(client.call, x.p.host, x.i, a.send))
+        }
+        ask={(text) => {
+          // to the builder who asked, else to the foreman; the field's the call itself (refused: its text stays), the
+          // error shown aside
+          const a =
+            needOf(x.i)?.kind === 'question'
+              ? doAct(client.call, x.p.host, x.i, { do: 'answer', text })
+              : askForeman(client.call, x.p.host, x.i, text)
+          void act(x.p.host, a)
+          return a
+        }}
+      />
+    )
+  }
+
   // The answer form an item's card opens with: its gate verdict, its entries' forms, its merge's accept, its release's
   // sign-off, a held run's escape; null: it waits for no one.
   const formOf = (x: Tok, release = true): ReactNode => {
     const { p, i } = x,
       parts: ReactNode[] = []
-    if (atGate(placeOf(i))) parts.push(<div key="gate">{gateForm(x, { picks: picks(x), drafts }, gateActs)}</div>)
+    if (atGate(placeOf(i)))
+      parts.push(
+        <div key="gate">
+          {(i.why?.code === 'asks' && questionForm(x)) || gateForm(x, { picks: picks(x), drafts }, gateActs)}
+        </div>,
+      )
     for (const e of inbox.filter((e) => e.item === i))
       parts.push(
         <div
@@ -434,7 +469,6 @@ export function Factory({
     },
     {
       open: setOpen,
-      toForeman,
       verdict,
       call,
       signoff,
@@ -454,51 +488,8 @@ export function Factory({
   const feedForm = (k: string): ReactNode => {
     const x = byK.get(k),
       y = yous.find((y) => y.k === k)!,
-      f = x && going !== k ? foremanOf(x.i) : null,
-      h = x && heldBy(x)
-    if (x && h)
-      return (
-        <HeldForm
-          key={k}
-          h={h}
-          prim={prim}
-          open={(i) => setOpen(`${x.p.host}/${x.p.id}/${i.key}`)}
-          send={(a) => {
-            const go = () => act(x.p.host, a.send(client.call))
-            return a.confirm ? ask(k, { text: a.confirm, label: t('factory.drop'), act: go }) : go()
-          }}
-          ask={(text) => {
-            const sent = askForeman(client.call, x.p.host, h.lead, text)
-            void act(x.p.host, sent)
-            return sent
-          }}
-        />
-      )
-    if (x && f?.plain)
-      return (
-        <QuestionForm
-          key={f.id}
-          f={f}
-          plain={f.plain}
-          i={x.i}
-          prim={prim}
-          send={(a) =>
-            a.send.do === 'toPr' || a.send.do === 'drop'
-              ? resolve(x.p.host, k, x.i, a.send.do)
-              : act(x.p.host, sendTold(client.call, x.p.host, x.i, a.send))
-          }
-          ask={(text) => {
-            // to the builder who asked, else to the foreman; the field's the call itself (refused: its text stays), the
-            // error shown aside
-            const a =
-              needOf(x.i)?.kind === 'question'
-                ? doAct(client.call, x.p.host, x.i, { do: 'answer', text })
-                : askForeman(client.call, x.p.host, x.i, text)
-            void act(x.p.host, a)
-            return a
-          }}
-        />
-      )
+      q = x && questionForm(x)
+    if (q) return q
     return (
       (x
         ? formOf(x, false) // the release has its own card
@@ -700,9 +691,8 @@ export function Factory({
           toks={toks}
           asks={yous.map((y) => {
             const x = byK.get(y.k),
-              h = x && heldBy(x),
               e = s.others.find((e) => e.k === y.k),
-              plain = !h && x && foremanOf(x.i)?.plain,
+              plain = x && foremanOf(x.i)?.plain,
               rel = s.signoffs.find((p) => `${p.host}/${p.id}/signoff` === y.k),
               of = x?.p ?? e ?? rel,
               name = projects.length > 1 && of && projectName(projects, of)
@@ -710,15 +700,7 @@ export function Factory({
               k: y.k,
               key: y.key,
               title: [x ? titleOf(x.i) : y.key, name !== y.key && name].filter(Boolean).join(' · '),
-              q: h
-                ? h.question
-                : x
-                  ? plain
-                    ? plain.question
-                    : feedQuestion(x.i)
-                  : e
-                    ? otherQuestion(e)
-                    : signoffQuestion(y.key),
+              q: x ? (plain ? plain.question : feedQuestion(x.i)) : e ? otherQuestion(e) : signoffQuestion(y.key),
               open: x ? () => setOpen(x.k) : y.k.endsWith('/signoff') ? y.open : undefined,
             }
           })}

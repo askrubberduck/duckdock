@@ -457,7 +457,7 @@ export function factoryTables(raw: Database) {
   `,
   )
   raw.run('CREATE INDEX IF NOT EXISTS factory_advice_key ON factory_advice (project, key, run)')
-  // What the foreman wrote for a ticket that lacks its kind or its criteria: SpecRow, one a text (descOf).
+  // How the foreman read a ticket: SpecRow, one a text (descOf).
   table(
     raw,
     `
@@ -467,20 +467,7 @@ export function factoryTables(raw: Database) {
       desc TEXT NOT NULL,
       kind TEXT NOT NULL,
       criteria TEXT NOT NULL,
-      usd REAL NOT NULL,
-      ts INTEGER NOT NULL,
-      PRIMARY KEY (project, key, desc)
-    )
-  `,
-  )
-  // The ticket texts (descOf) that the foreman read for what only the human can give: once each.
-  table(
-    raw,
-    `
-    CREATE TABLE IF NOT EXISTS factory_needs (
-      project TEXT NOT NULL,
-      key TEXT NOT NULL,
-      desc TEXT NOT NULL,
+      wait TEXT,
       usd REAL NOT NULL,
       ts INTEGER NOT NULL,
       PRIMARY KEY (project, key, desc)

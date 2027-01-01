@@ -241,7 +241,7 @@ export const answerOpts = (key: string, f: Foreman | null, send: (x: Told) => ()
       return [k, d ? () => sure(setPop, d.text, d.act) : send(x)]
     }),
   )
-export const viewsDoc = (v: Views) =>
+const viewsDoc = (v: Views) =>
   [v.head, ...v.rows.map((x) => `  ${[x.who, x.pick].filter(Boolean).join(' · ')}: ${x.text}`)]
     .filter(Boolean)
     .join('\n')
@@ -265,7 +265,7 @@ export const foremanDoc = (f: Foreman) =>
     f.keeps?.reminds && t('foreman.reminds'),
     ...f.talk.map((x) => `${x.who}:\n${x.text}`),
     f.note
-      && `${t(f.pick === 'clarify' ? 'foreman.draftClarify' : f.pick === 'split' ? 'foreman.draftSplit' : f.pick ? 'foreman.draftAnswer' : 'foreman.draft')}:\n${f.note}`,
+      && `${t(f.pick === 'clarify' ? 'foreman.draftClarify' : f.pick ? 'foreman.draftAnswer' : 'foreman.draft')}:\n${f.note}`,
     f.amend
       && `${t('factory.amendTo', { id: f.amend.id })}:\n${f.amend.to}\n${t('factory.amendWas', { text: f.amend.from })}`,
     ...f.quotes.map((q) => `${q.who}:\n${q.text.replace(/^/gm, '> ')}`),

@@ -41,7 +41,7 @@ const rows: Row[] = [
   ['a park of a commit', 'hold', { sha: SHA }, `hold human 3-${SHA}`, 'hold'],
   ['the gate', 'proposed', {}, 'go human 3', 'go'],
   ['deferred', 'deferred', { why: because('deferred', { by: 'the human' }) }, '', ''],
-  ['not ready', 'proposed', { why: because('notReady', { fact: 'criteria', text: 'x' }) }, 'go ticket 3', ''],
+  ['a question of its ticket', 'proposed', { why: because('asks', { text: 'x' }) }, 'go human 3', 'go'],
   ["the watch's note", 'build', { watch: 'silent 15m' }, 'watch human 3', 'watch'],
   ['a usage limit', 'build', { limit }, 'outage provider 3', ''],
   ['a provider out', 'queued', { waitUntil: 60 }, 'outage provider 3', ''],

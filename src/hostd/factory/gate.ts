@@ -6,7 +6,6 @@ import {
   type HelperId,
   SIZE_CLASS,
   because,
-  deadBlockerOf,
   HostError,
   isKind,
   whyText,
@@ -38,23 +37,13 @@ import {
 import { blockerCleared, draftOf, ticketOpen, rankOf, type TicketView } from '../../trackers/tickets.ts'
 import { still, type Effects } from './acts.ts'
 import type { Ctx, Deps } from './factory.ts'
+import type { TicketWait } from './policy/foreman.ts'
 import { raisedTo } from './policy/line.ts'
 import { openBlockers } from './policy/merge.ts'
-import {
-  classIn,
-  cycleIn,
-  kindIn,
-  isDrafted,
-  notReady,
-  readOf,
-  ticketCols,
-  unready,
-  unseen,
-  unreadUntil,
-  FP,
-} from './policy/policy.ts'
+import { classIn, cycleIn, kindIn, notReady, readOf, ticketCols, unready, unreadUntil, FP } from './policy/policy.ts'
 import { keysOf, said, whyOf, type By, type ItemPatch, type ItemRow } from './store/store.ts'
 
+type Read = TicketView & { desc: string; wait?: TicketWait | null } // as specTicket reads it
 export type BotTask = {
   bot: HelperId
   name: string
@@ -84,7 +73,6 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     logHere,
     transition,
     must,
-    hold,
     raw,
     sessions,
     patch,
@@ -114,8 +102,27 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         transition(r, 'queued', reason, { ...f, file: FP.test(r.key) ? 1 : 0 }, w)
         && (fixClass(r), setTimeout(mods().tick), true),
     )()
-  // A proposal with nothing against it: the human's, told of the criteria that the foreman wrote.
-  const ready = (r: ItemRow) => patch(r, said(isDrafted(r.prompt) ? because('drafted', {}) : null))
+  // A ticket that does not start, and why: off to deferred, or to the human with a question (proposed).
+  const putOff = (r: ItemRow, why: FactoryWhy, to: 'deferred' | 'proposed' = 'deferred') => {
+    if (placeOf(r) !== to) transition(r, to, why)
+    else if (whyText(why) === r.reason) return
+    else (logHere(r, why), patch(r, said(why)))
+    mods().status(r.project, r.key)
+  }
+  // The human let this run go: no reading of its ticket puts it off again.
+  const letGo = (r: ItemRow) => store.humanGate(r)?.verdict === 'go'
+  // A ticket read: to work at once. A fact failed, or the foreman put it off: deferred with why. A question of the
+  // product: the human's. Nothing else of it asks them.
+  const admit = (r: ItemRow, v: Read, reason: FactoryWhy, w?: By) => {
+    if (regate(r, v)) return
+    if (!v.wait || letGo(r)) return void toLine(r, reason, w)
+    putOff(
+      r,
+      because(v.wait.to === 'ask' ? 'asks' : 'aside', { text: v.wait.text }),
+      v.wait.to === 'ask' ? 'proposed' : 'deferred',
+    )
+    if (v.wait.to === 'ask') mods().asks(r, v.wait)
+  }
   // A proposal let go: its ticket in the repo's mapped tracker (relates to its source's, a ticket's key), and the item
   // goes on under its key, its log rows along (one transaction); none, a failure (a log
   // note): as FP-<n>. file = 2 while the create is out: found so here (serial: never this hostd's own call), a restart
@@ -183,12 +190,19 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     }
     setTimeout(mods().tick)
   }
-  // A line chat's new task at the gate, FP-<n> (from: its item; by: the log's source note); within the caller's
-  // transaction.
-  const putFp = (from: Pick<ItemRow, 'project' | 'key'>, prompt: string, kind: string, done: string, by: string) => {
+  // A line chat's new task, FP-<n> (from: its item; by: the log's source note), an idea that asks nothing (deferred) or
+  // one that waits for the human's go (proposed); within the caller's transaction.
+  const putFp = (
+    from: Pick<ItemRow, 'project' | 'key'>,
+    prompt: string,
+    kind: string,
+    done: string,
+    by: string,
+    at: 'deferred' | 'proposed' = 'deferred',
+  ) => {
     const key = fpKey(from.project)
-    store.putProposal(from.project, key, prompt, from.key, kind, done, Date.now())
-    log({ project: from.project, key, run: 1 }, null, 'proposed', by)
+    store.putProposal(from.project, key, prompt, from.key, kind, done, at, Date.now())
+    log({ project: from.project, key, run: 1 }, null, at, by)
     return key
   }
   // FP-<n>: the project's next, never one given before; within the caller's transaction.
@@ -201,24 +215,19 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   // A run's first start (start): its ticket read again, its text, kind and criteria the run's from now on, with the
   // ticket's updatedAt, spec and desc; never run on an older or empty text. Unreadable (a tracker failure, relay with no
   // client, the key gone): it stays queued with why, no attempt spent, skipped by tick for a wait (1 minute, doubling
-  // to 15), holding no place. Not ready (read but unfit): to the human, with what to fix in the ticket (a retry cannot).
-  // Its kind or done changed since it was put on the line: back to the gate, which decided on the old one, its class
-  // the line's set again on the next go. A blocker not cleared now (a new link, one reopened): it
-  // waits for it (blocks). true: it starts.
+  // to 15), holding no place. Edited since it was put on the line: read as any ticket (admit). A blocker not cleared now
+  // (a new link, one reopened): it waits for it (blocks). true: it starts.
   async function fresh(r: ItemRow) {
     let t: ReturnType<typeof readOf> | null = null,
       v: Awaited<ReturnType<Ctx['specTicket']>> = null,
-      unread: string | null = null,
-      unfit: string | null = null
+      unread: string | null = null
     try {
       v = await mods().specTicket(r.project, r.key, true)
       if (!v) unread = "not in the repo's mapped tracker here"
       else
         try {
           t = readOf(kindsOf(r.project), v)
-        } catch (e) {
-          unfit = (e as Error).message
-        }
+        } catch {} // admit says why
     } catch (e) {
       unread = settings.redact(String((e as Error)?.message ?? e)).slice(0, 200)
     }
@@ -231,20 +240,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         patch(now, { ...said(why), wait_until: unreadUntil(now.waits, Date.now()), waits: (now.waits ?? 0) + 1 }), false
       )
     }
-    if (!t || !v) return (hold(now, because('unfit', { text: unfit ?? '' })), false)
-    const drafted = unseen(now.prompt, t.prompt) // written since its go: the human has not seen them
-    if (t.kind !== now.kind || t.done !== now.done || drafted) {
-      const human = now.class_by === 'human'
-      transition(
-        now,
-        'proposed',
-        drafted ? because('drafted', {}) : because('kindChanged', { from: now.kind, to: t.kind }),
-        human ? {} : { class: null, class_by: null },
-      )
-      mods().status(now.project, now.key)
-      regate(now, v)
-      return false
-    }
+    if (!t || !v || (v.wait && !letGo(now))) return (admit(now, v!, because('ready', {})), false)
     if (now.desc && t.desc !== now.desc)
       log(now, 'queued', 'queued', 'ticket edited since it was put on the line: the run reads it as it is now')
     // A link's ticket off the line, or dropped from it: cleared (done or canceled) as read now (one reopened blocks). Any other: cleared only
@@ -255,7 +251,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     try {
       cycleOf(r.project, r.key, by)
     } catch (e) {
-      return (hold(now, because('cycle', { text: (e as Error).message })), false)
+      return (putOff(now, because('notReady', { fact: 'blockers', text: (e as Error).message })), false)
     } // made later, through the tickets' links
     const open = openBlockers(by, new Map(by.map((k) => [k, get(r.project, k)])), t.links, cleared)
     if (open.length) {
@@ -271,17 +267,6 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         false
       )
     }
-    // last, once nothing else holds it: what no agent has goes to the human before any work
-    const needs = await mods().ownerNeeds(now, v)
-    if (!current(now)) return false
-    if (needs.length) {
-      // on a halted line too: the text is not asked about again
-      transition(now, 'proposed', because('owner', { what: needs.join('; ') }))
-      mods().status(now.project, now.key)
-      regate(now, v)
-      return false
-    }
-    if (halted(r.project)) return false
     patch(now, {
       ...ticketCols(t),
       ticket_tracker: v.ticket.tracker,
@@ -293,27 +278,19 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     Object.assign(r, now)
     return true
   }
-  // The criteria that the foreman wrote since the human last saw the item: shown first, their next go confirms them.
-  const show = (r: ItemRow) => {
-    const why = because('drafted', {})
-    if (placeOf(r) === 'deferred') transition(r, 'proposed', why)
-    else (logHere(r, why), patch(r, said(why)))
-    mods().status(r.project, r.key)
-    return mods().view(must(r.project, r.key))
-  }
   // A key on the line already is no enqueue's: refused before the foreman writes for its text, and again at put.
   const free = (project: ProjectId, key: string) => {
     const old = get(project, key)
     if (old && !isOffLine(placeOf(old)) && (FP.test(key) || !atGate(placeOf(old))))
       throw new Error(`${key} is already on the line (${placeOf(old)})`)
   }
-  // A human's enqueue of one ticket: proposed, a new run of its key (the earlier one's row in factory_runs), its facts
-  // checked as any source's; ready, at once the human's go, else it waits with why till its ticket changes
-  // (recheck). A key at the gate already (another source's): the human's go on it, its facts checked again.
+  // An enqueue of one ticket, the human's or their hub's: a new run of its key (the earlier one's row in factory_runs),
+  // read as any source's. One put off already: the human's go on it, whatever put it off but a fact that stands. The
+  // hub places the intake too, so its word is no go of the human's.
   function put(
     project: ProjectId,
     key: string,
-    v: TicketView,
+    v: Read,
     p: Params<'factory.enqueue'>,
     pick: AgentKind | null,
   ): FactoryItem {
@@ -337,17 +314,14 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       })
     }
     const r = must(project, key),
-      shown = gated ? r.prompt : ''
+      w = { by: HUMAN_BY }
     if (gated) patch(r, mine)
-    const why = regate(r, v)
-    if (!why && unseen(shown, must(project, key).prompt)) return show(must(project, key))
-    if (why || gated)
-      store.journalHuman(r, 'gate', titleOf(r.prompt), 'go', why && 'waits for its ticket', null, '', Date.now())
-    if (why) {
-      if (placeOf(r) === 'deferred') (transition(r, 'proposed', whyOf(r.why)), mods().status(project, key)) // its wait: recheck's
-      return mods().view(must(project, key))
-    }
-    return toLine(r, because('by', { by: HUMAN_BY }), { by: HUMAN_BY })
+    if (p.hub !== undefined) admit(r, v, because('ready', {}))
+    else if (!gated) admit(r, v, because('by', w), w)
+    else if (!regate(r, v)) toLine(r, because('by', w), w)
+    if (p.hub === undefined && !atGate(placeOf(r)))
+      store.journalHuman(r, 'gate', titleOf(r.prompt), 'go', null, null, '', Date.now())
+    return mods().view(must(project, key))
   }
   // A tracker key's put under this host's hub's claim (hub/member.ts): f gets the fence its put calls with no await
   // between, which refuses it once the hub moved (another epoch) or, claimed with no hub, once one joined (its room
@@ -385,14 +359,19 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         void cx.member.drop(origin, key, e).catch(() => {})
     }
   }
-  const readTicket = async (project: ProjectId, k: string, fill = false) =>
+  const readTicket = async (project: ProjectId, k: string, fill: boolean | 'force' = false) =>
     (await mods().specTicket(project, k, fill))
     ?? Promise.reject(
       new Error(
         `${k} is no ticket of this repo's mapped tracker here (is the repo mapped, and in relay a duckdock client connected?)`,
       ),
     )
-  const readFree = async (project: ProjectId, k: string) => (free(project, k), readTicket(project, k, true))
+  // One put off already: the human lets it go, its kind too.
+  const readFree = async (project: ProjectId, k: string) => {
+    free(project, k)
+    const old = get(project, k)
+    return readTicket(project, k, old && atGate(placeOf(old)) ? 'force' : true)
+  }
   // An epic, the human's enqueue or go: each open child, one by one, as if enqueued alone.
   async function split(
     project: ProjectId,
@@ -428,15 +407,15 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     }
     return { items, skipped }
   }
-  // The human's go on a proposed ticket: queued (one with open blockers waits for them, checked again before it starts).
+  // A go on a ticket: queued (one with open blockers waits for them, checked again before it starts).
   const toLine = (r: ItemRow, reason: FactoryWhy, w?: By) => {
     go(r, reason, {}, w)
     const by = keysOf(r.blocked_by)
     patch(r, said(r.blocked ? because('blockers', { keys: by.join(', '), off: '' }) : null))
     return mods().view(must(r.project, r.key))
   }
-  // A ticket at the gate read again (protocol.ts FactoryFact): what it keeps of it as read; a fact failed: its reason
-  // "not ready: <fact>: <what to fix>", logged and on its ticket's status once a change, else null.
+  // A ticket before its start read again (protocol.ts FactoryFact): what it keeps of it as read; a fact failed: put off
+  // with "not ready: <fact>: <what to fix>", which is its answer, else null.
   function regate(r: ItemRow, v: TicketView): string | null {
     let why: string | null = null,
       w: FactoryWhy | null = null
@@ -457,7 +436,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       why = whyText(w)
     }
     patch(r, { seen_at: v.ticket.updatedAt })
-    if (w && why !== r.reason) (logHere(r, w), patch(r, said(w)), mods().status(r.project, r.key))
+    if (w) putOff(r, w)
     return why
   }
   // A ticket's new item at the gate, as its draft: regate reads the rest. Its rank: the row's it replaces (the human's
@@ -481,36 +460,32 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       })
       log({ project, key, run }, null, 'proposed', why)
     })()
-    // those parked for it leave their park now, not at the next poll
-    if (store.deadBlocked().some((x) => x.project === project && deadBlockerOf(whyOf(x.why)) === key))
-      setTimeout(mods().prPoll)
     return must(project, key)
   }
-  // A ticket in the intake status, never on the line: proposed (source tracker:<status>), its facts checked as any
-  // source's; ready, it waits for the human, else with why till its ticket changes.
-  function intake(project: ProjectId, v: TicketView, status: string) {
-    const r = toGate(project, v.ticket.key.toUpperCase(), v, 1, `tracker:${status}`, null, `tracker status ${status}`)
-    if (!regate(r, v)) ready(r)
-  }
-  // [factory.intake]: the mapped listing's tickets in its status, each new key read and taken in. A listing that
-  // failed (or a tracker not mapped, not reachable): nothing. ponytail: the listing's scope and its 100 newest bound
-  // what intake sees; a status query of its own if a repo's intake outgrows that.
-  // The listing's keys in the intake status the line never had, as intakePoll takes them (factory.intake: the hub's,
-  // which places them).
+  // A ticket in the intake status, never on the line: read as any source's (source tracker:<status>).
+  const intake = (project: ProjectId, v: Read, status: string) =>
+    admit(
+      toGate(project, v.ticket.key.toUpperCase(), v, 1, `tracker:${status}`, null, `tracker status ${status}`),
+      v,
+      because('ready', {}),
+    )
+  // [factory.intake]: the mapped listing's tickets in its status that the line never had (a key it has had: the
+  // human's), which the hub places (factory.intake), or intakePoll with none. Each has an assignee: in a public
+  // repository anyone opens an issue, and the next step is an agent at work on its text. A listing that failed (or a
+  // tracker not mapped, not reachable): nothing. ponytail: the listing's scope and its 100 newest bound what intake
+  // sees; a status query of its own if a repo's intake outgrows that.
   async function intakeKeys(project: ProjectId, status: string) {
     const l = await listOf(project)
     if (!l || l.error || l.unset) return []
     return l.tickets
-      .filter((x) => x.state.toLowerCase() === status.toLowerCase() && !get(project, x.key.toUpperCase()))
+      .filter((x) => x.assignee && x.state.toLowerCase() === status.toLowerCase())
       .map((x) => x.key.toUpperCase())
+      .filter((k) => !get(project, k))
   }
   async function intakePoll(project: ProjectId, status: string) {
-    const l = await listOf(project)
-    if (!l || l.error || l.unset) return
-    for (const x of l.tickets) {
+    for (const key of await intakeKeys(project, status)) {
       if (cx.down) return
-      const key = x.key.toUpperCase()
-      if (x.state.toLowerCase() !== status.toLowerCase() || get(project, key)) continue // a key the line has had: the human's
+      if (get(project, key)) continue
       const v = await mods()
         .specTicket(project, key, true)
         .catch(() => null)
@@ -533,9 +508,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       transition(now, 'dropped', because('outside', { how: v.ticket.category === 'done' ? 'done' : 'canceled' }))
     else if (whyOf(now.why)?.code === 'unreadable') patch(now, { ...said(null), wait_until: null, waits: 0 })
   }
-  // A proposed ticket not ready (a fact, or the gate's clarify) whose ticket changed since the gate read it: its facts
-  // again; ready now, to the line if the human's last verdict on it was go (an enqueue), else back to the gate. A
-  // clarify returns only for an edit of its title or description (the line's own status comment moves updatedAt too).
+  // A ticket that does not start (unready) and changed since it was read: read as new. One put off for its text only for
+  // an edit of its title or description (the line's own status comment moves updatedAt too).
   async function recheck(r: ItemRow) {
     // the raw ticket first: one that has not changed costs no foreman
     const raw = await ticketOf(r.project, r.key).catch(() => null)
@@ -547,12 +521,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     if (!v || !now || !unready(now, whyOf(now.why))) return
     if (v.ticket.updatedAt === now.seen_at) return
     if (!notReady(whyOf(now.why)) && v.desc === now.desc) return void patch(now, { seen_at: v.ticket.updatedAt })
-    if (regate(now, v)) return
-    const human = store.humanGate(now)
-    if (human?.verdict === 'go' && !isDrafted(now.prompt))
-      return void toLine(now, because('readyHuman', {}), { by: HUMAN_BY }) // the human's go, waiting for the ticket
-    logHere(now, 'ready: back to the gate')
-    ready(now)
+    admit(now, v, because('ready', {}))
   }
 
   // Lines only tell an FP-<n> apart by its text: one task proposed twice would run twice. A ticket's duplicate is by key.
@@ -604,7 +573,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     const same = sameAs(p.project, prompt)
     if (same) throw new HostError('refused', `the same task is ${same.key} (${placeOf(same)})`)
     return raw.transaction(() => {
-      const key = putFp({ project: p.project, key: '' }, prompt, 'code', 'commits', `from ${p.name}`),
+      const key = putFp({ project: p.project, key: '' }, prompt, 'code', 'commits', `from ${p.name}`, 'proposed'),
         r = must(p.project, key),
         w = { by: p.name }
       patch(r, { bot: p.bot, source: 'bot', spawned_from: null, class: SIZE_CLASS[p.size], class_by: 'default' })
@@ -638,8 +607,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     if (kind && (p.verdict === 'research' || p.verdict === 'kill'))
       throw new Error(`kind goes with go, clarify or defer, not ${p.verdict}`)
     if (p.verdict === 'go' && notReady(whyOf(r.why))) {
-      // a fact failed: the ticket read again first
-      const v = await mods().specTicket(r.project, r.key, true)
+      // a fact failed: the ticket read again first, and a kind that the project lacks is no bar to the human's word
+      const v = await mods().specTicket(r.project, r.key, 'force')
       if (!v) throw new Error(`${r.key} is no ticket of this repo's mapped tracker here`)
       if (v.children?.length && current(r)) {
         // an epic at the gate: its open tickets go on, it leaves
@@ -663,10 +632,6 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       }
       const why = current(r) ? regate(r, v) : `${r.key} moved meanwhile`
       if (why) throw new Error(why)
-      if (unseen(at.prompt, must(r.project, r.key).prompt)) {
-        if (p.class !== undefined) setClass(r, p.class, 'human')
-        return show(must(r.project, r.key))
-      }
     }
     // moved during the reads above (another verdict, a stop): this verdict is refused, not dropped in silence
     if (p.verdict === 'go' && r.writes) await mods().goRows(r, p.rows)
@@ -731,7 +696,6 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   async function human(r: ItemRow, { do: verdict, ...a }: Extract<FactoryAct, { do: GateVerdict }>) {
     const i = await gate({ ...a, project: r.project, key: r.key, verdict })
     const now = must(i.project, i.key)
-    if (verdict === 'go' && atGate(placeOf(now))) return // shown the foreman's criteria first: no go yet
     store.journalHuman(now, 'gate', titleOf(i.prompt), verdict, a.note?.trim() || null, null, '', Date.now())
   }
   return {
@@ -762,7 +726,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         if (before && !queue().some((x) => x.key === before)) throw new Error(`${before} is not queued in this project`)
         const out = await claimed(proj.id, key, p.hub !== undefined ? p.rid : undefined, async (fence) => {
           const v = await readFree(proj.id, key)
-          return v.children?.length
+          // the hub places the intake too: an epic waits for the human's own go
+          return v.children?.length && p.hub === undefined
             ? split(proj.id, v, p, pick)
             : (fence(), { items: [put(proj.id, key, v, p, pick)], skipped: [] })
         })
@@ -812,8 +777,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         const key = raw.transaction(() => putFp(from, prompt, kind.kind, kind.done, by))()
         return { key }
       },
-      // A dispatcher chat's ticket for the gate (protocol.ts factory.submit): proposed as a builder's proposal is, under
-      // the ticket's own key, read as enqueue reads it. Never queued here by the agent's word.
+      // A dispatcher chat's ticket (protocol.ts factory.submit), which the human allowed in the chat: read as the
+      // intake's, and to work at once.
       // ponytail: a key the line has had is refused, not run again (enqueue's factory_runs move); the human enqueues it.
       async submit(p: Params<'factory.submit'>): Promise<Result<'factory.submit'>> {
         const s = db.get(sessions.chatCaller(p.token))!
@@ -838,14 +803,14 @@ export function createGate(cx: Deps, mods: () => Ctx) {
           never()
           fence()
           const r = toGate(project, key, v, 1, 'chat', `chat ${s.title}`, `from chat ${s.title}`)
-          if (!regate(r, v)) ready(r)
+          admit(r, v, because('ready', {}))
         })
         const now = must(project, key)
         return {
           key,
           at: placeOf(now),
           reason: now.reason ?? null,
-          ...(notReady(whyOf(now.why)) && { notReady: true as const }),
+          ...(atGate(placeOf(now)) && { notReady: true as const }),
         }
       },
       async intake(p: Params<'factory.intake'>): Promise<Result<'factory.intake'>> {
@@ -885,16 +850,6 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       defer: human,
       clarify: human,
       research: human,
-      // its part for an agent, as the human read it: a proposal of its own; the rest is the human's
-      split(r, a) {
-        const same = sameAs(r.project, a.note)
-        if (same) throw new Error(`the same task is ${same.key} (${placeOf(same)})`)
-        raw.transaction(() => {
-          const key = putFp(r, a.note.trim(), 'code', 'commits', `from ${r.key}`)
-          store.journalHuman(r, 'gate', titleOf(r.prompt), 'defer', `split into ${key}`, null, '', Date.now())
-          transition(r, 'deferred', because('split', { keys: key }), {}, { by: HUMAN_BY })
-        })()
-      },
     } satisfies Partial<Effects>,
     readTicket,
     fresh,
@@ -903,6 +858,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     cycleOf,
     intakePoll,
     recheck,
+    putOff,
     sync,
     fpKey,
     putMade,

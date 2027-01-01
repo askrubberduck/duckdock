@@ -1,5 +1,5 @@
-// The foreman: a model that advises on an item that waits for the human: a ticket at the gate, a park, a builder's question, a
-// dispute. The human's button acts, or hostd itself where the human's level for the kind is
+// The foreman: a model that reads each ticket before its start (specTicket), and advises on an item that waits for the human: a
+// park, a builder's question, a dispute. The human's button acts, or hostd itself where the human's level for the kind is
 // rule: only RULED's acts, only while its own facts allow it (mayRule). The model picks the act and words the note. An advice belongs to the wait it was asked on; a wait closed since shows it no more.
 import { existsSync } from 'node:fs'
 
@@ -17,7 +17,6 @@ import {
   placeOf,
   waitOf,
   because,
-  deadBlockerOf,
   needOf,
   foremanKind,
   actsOf,
@@ -29,6 +28,7 @@ import {
   HostError,
   noteHolds,
   isOffLine,
+  atGate,
   RULE_REST,
   type RuledKind,
   titleOf,
@@ -52,10 +52,8 @@ import {
   type ForemanCase,
   specAsk,
   specBody,
-  specLacks,
   specSays,
   SPEC_SYSTEM,
-  gateFacts,
   KEEP_SYSTEM,
   keepsAsk,
   keepsSay,
@@ -63,13 +61,12 @@ import {
   faultAct,
   leadsBy,
   memoryFacts,
-  needsAsk,
-  needsSay,
   mayRule,
   restsTill,
   ruledWent,
   sameStops,
   stopText,
+  type TicketWait,
 } from './policy/foreman.ts'
 import { limitsOf, overWeek } from './policy/line.ts'
 import { cut, descOf } from './policy/policy.ts'
@@ -79,7 +76,17 @@ import { createRoles } from './roles.ts'
 import { createScriptFacts } from './scripts.ts'
 import { nearest } from './similar.ts'
 import { isDoc } from './store/rows.ts'
-import { adviceOf, askingOf, closing, disputeOf, keysOf, whyOf, type AdviceRow, type ItemRow } from './store/store.ts'
+import {
+  adviceOf,
+  askingOf,
+  closing,
+  disputeOf,
+  keysOf,
+  whyOf,
+  type AdviceRow,
+  type ItemRow,
+  type SpecRow,
+} from './store/store.ts'
 import { clarifying, holdId } from './waits.ts'
 
 const READS_MS = 5 * Duration.Minute // a call that reads files takes several turns
@@ -162,8 +169,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       .flatMap((b) => (b.session ? [sessions.secrets(b.session)] : []))
     return <T>(v: T) => settings.redact(v, ...sec)
   }
-  // share: of the day's dollars. The gate asks nothing by itself past a half: a backlog of proposals
-  // leaves the rest to the work under way and to the human's own words.
+  // share: of the day's dollars.
   const spent = (project: ProjectId, more = 0, share = 1) =>
     store.adviceUsd(project, Date.now() - Duration.Day) + more
     >= (config(project)?.foreman?.maxUsd ?? FOREMAN_USD) * share
@@ -177,7 +183,6 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
     store.putCauseUsd(project, out.usd, Date.now())
     return out
   }
-  const shareOf = (n: Need, ask: string | null) => (n.kind === 'go' && !ask ? 0.5 : 1)
   // No answer: the human's word leaves the advice that they asked about as it was.
   const none = (a: AdviceRow, why: 'limit' | 'failed', usd = 0) => {
     const was = a.ask ? store.adviceBefore(a) : null
@@ -372,29 +377,21 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
   function look(r: ItemRow) {
     const c = config(r.project),
       model = foremanModel(c?.foreman)
-    if (!(r.hold || r.asking || r.dispute || placeOf(r) === 'proposed')) return
+    if (!(r.hold || r.asking || r.dispute)) return
     if (!c || cx.down || halted(r.project)) return
     const stop = stopOf(r)
     if (!stop || rules(r, stop)) return
-    // a ticket's twin shows only once it is read
-    if (
-      !model
-      || flying.has(r.project)
-      || !(advisesOn(c.foreman, stop.kind) || (stop.kind === 'gate' && advisesOn(c.foreman, 'twin')))
-    )
-      return
+    if (!model || flying.has(r.project) || !advisesOn(c.foreman, stop.kind)) return
     const { i, n, id: wait } = stop,
       last = store.adviceOn(r)
-    // a clarify keeps the wait: back at the gate, its text is new
-    const fresh = last?.wait !== wait || (n.kind === 'go' && !!last.did)
+    const fresh = last?.wait !== wait
     if (!fresh && last.state !== 'asked') return
-    if (fresh && n.kind === 'go' && spent(r.project, 0, shareOf(n, null))) return // tomorrow, or the human's own reading
     const acts = openOn(stop),
       open = ADVISED.filter((a) => ACTS[a].on === n.kind && acts.includes(a)), // a parked item's question: its answer alone
       own = waitOf(i, 'hold')?.criteria ?? []
     if (fresh) store.putAdvice(r, wait)
     const a = store.adviceOn(r)!
-    if (spent(r.project, 0, shareOf(n, a.ask))) {
+    if (spent(r.project)) {
       none(a, 'limit')
       return bindings.shown(r)
     }
@@ -431,35 +428,22 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       vs = store.verdictsAfter(r, 0),
       thread = store.talkOf(r.project, r.key).filter((x) => x.run === r.run),
       links = store.linksOf(r.project),
-      others =
-        n.kind === 'go'
-          ? links
-              .filter((x) => x.key !== r.key && !isOffLine(placeOf(x)))
-              .toSorted((x, y) => y.created_at - x.created_at) // the newest first
-              .map((x) => ({ key: x.key, prompt: cleaner(r, get(r.project, x.key))(x.prompt) }))
-          : [],
-      // at the gate nothing was built: the ticket itself and the line's other tasks are what there is. Redacted whole: a
-      // title or a paragraph may cut a secret in two
-      at = n.kind === 'go' ? gateFacts(clean(r.prompt), others, nearest(r.prompt, others, NEAR)) : [],
       // each task's text redacted whole, with its own chats' secrets, before its title is cut from it
       line = signalFacts({
-        me: { key: r.key, dead: deadBlockerOf(whyOf(r.why)) },
+        me: r.key,
         tasks: links.map((x) => {
-          const wipe = cleaner(r, get(r.project, x.key)),
-            dead = deadBlockerOf(whyOf(x.why)) // a link made after its enqueue is in its park alone
+          const wipe = cleaner(r, get(r.project, x.key))
           return {
             key: x.key,
             title: titleOf(wipe(x.prompt)),
             place: placeOf(x),
-            why: x.reason && wipe(x.reason),
-            blockedBy: x.blocked ? [...keysOf(x.blocked_by), ...(dead === null ? [] : [dead])] : [], // blocked_by outlives the wait
-            done: whyOf(x.why)?.code === 'outside',
+            blockedBy: x.blocked ? keysOf(x.blocked_by) : [], // blocked_by outlives the wait
           }
         }),
       }),
       asked = a.ask && was ? askedBy(adviceOf(was)) : undefined,
       known = memoryFacts(cx.memory.recall({ kind: 'foreman', id: r.project }, r.project)),
-      facts = [...known, ...line, ...at, ...ran, ...foremanFacts(thread)].map((q) => ({
+      facts = [...known, ...line, ...ran, ...foremanFacts(thread)].map((q) => ({
         ...q,
         text: clean(q.text),
       })),
@@ -481,10 +465,8 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       leads,
       own,
       earlier: store.adviceTaken(r.project, EARLIER),
-      // none at the gate: an advice on a stop may hold what its model read in a file. The gate's words go to the tracker
-      // by the human's act alone, and this keeps the most of such text away from them
       same: sameStops(
-        (n.kind === 'go' ? [] : store.adviceOfTask(a, 4 * EARLIER)).map((x) => ({
+        store.adviceOfTask(a, 4 * EARLIER).map((x) => ({
           ...{ run: x.run, wait: x.wait, skip: !!x.why, act: x.act, did: x.did, ask: x.ask && clean(x.ask) },
           said: clean((x.say && (JSON.parse(x.say) as NonNullable<Advice['say']>).question) || x.reason || ''),
         })),
@@ -510,9 +492,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
     if (cx.down || !waits(r, a.wait)) return // closed meanwhile; a halted line asks again once it runs
     const text = foremanCase(about)
     // the task's own folder, where its builder works and reads already. Gone (archived): it answers from the facts alone.
-    // Never at the gate: there the ticket is all there is, its words go back to the tracker (clarify), and the
-    // project's own folder may hold what no ticket's author should get
-    const dir = n.kind !== 'go' && r.workspace && cx.db.workspace(r.workspace)?.dir,
+    const dir = r.workspace && cx.db.workspace(r.workspace)?.dir,
       reads = dir && existsSync(dir) ? { dir, turns: READ_TURNS } : undefined
     const env = mods().modelEnv(r.project, 'factory: foreman')
     let usd = 0,
@@ -528,10 +508,6 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       const said = out ? foremanSays(out.text, facts, open, own, clean, !!a.ask) : { bad: 'no answer' }
       if ('ok' in said) {
         const { act, reason, missing, note, amend, quotes, answer, say, proof } = said.ok
-        // a ticket that it read for a twin alone, or a twin that the human decides on without it: no advice shows
-        const f = config(r.project)?.foreman
-        if (n.kind === 'go' && !a.ask && !advisesOn(f, act === 'defer' && proof ? 'twin' : 'gate'))
-          return void store.setAdvice(a.id, { state: 'none', usd })
         // one of the answers offered is remembered already, at the call
         if (said.ok.settled && asked && !asked.answers?.some((x) => x.label === a.ask))
           remember(r, asked.question, a.ask!)
@@ -551,7 +527,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
         })
       }
       bad = said.bad
-      if (!waits(r, a.wait) || spent(r.project, usd, shareOf(n, a.ask))) break
+      if (!waits(r, a.wait) || spent(r.project, usd)) break
     }
     none(a, 'failed', usd)
   }
@@ -581,53 +557,90 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
         if (now) look(now)
       })
   })
-  // A ticket with its kind and criteria, those it lacks as the foreman wrote them for this very text; fill: written now,
-  // when it can go on the line. No model, no answer or the day's dollars spent: the ticket as it is. An answer that does
-  // not parse is kept as one without criteria: the same text never pays again. desc: the hash of the tracker's own text.
-  const writing = flights<void>()
+  // A ticket as the foreman reads it, once for its very text (desc: the hash of the tracker's own): the kind and the
+  // criteria that it lacks, and why it does not start, if so (wait). fill: read now, when it can go on the line; force: the
+  // human lets it go, so a kind that the project lacks is none. No model, no answer or the day's dollars spent: the ticket
+  // as it is, and it starts. An answer that does not parse is kept as an empty one: the same text never pays again.
+  const reading = flights<void>()
   async function specTicket(
     project: ProjectId,
     key: string,
-    fill = false,
-  ): Promise<(TicketView & { desc: string }) | null> {
+    fill: boolean | 'force' = false,
+  ): Promise<(TicketView & { desc: string; wait?: TicketWait | null }) | null> {
     const v = await cx.ticketOf(project, key)
     if (!v) return null
     const ks = cx.kindsOf(project),
-      lacks = specLacks(v.body),
       desc = descOf(v),
       at = [project, v.ticket.key.toUpperCase(), desc] as const,
-      model = foremanModel(config(project)?.foreman)
-    const own = kindOfBody(v.body)
-    if ((!lacks.kind && !lacks.criteria) || (own && !Object.hasOwn(ks, own))) return { ...v, desc }
-    if (fill && model && ticketOpen(v.ticket) && !v.children?.length && !store.specOn(...at) && !spent(project))
-      await writing.run(at.join('\n'), async () => {
-        const out = await backendOf(model, mods().modelEnv(project, 'factory: foreman'))
-          .call(SPEC_SYSTEM, specAsk(settings.redact(draftOf(v)), ks), [])
-          .catch(() => null)
-        if (!out || cx.down) return
-        const x = specSays(out.text, ks, settings.redact) ?? { kind: 'code', criteria: '[]' }
-        store.putSpec({ project, key: at[1], desc, ...x, usd: out.usd, ts: Date.now() })
+      model = foremanModel(config(project)?.foreman),
+      own = kindOfBody(v.body),
+      foreign = !!own && !Object.hasOwn(ks, own)
+    const put = (x: Pick<SpecRow, 'kind' | 'criteria' | 'wait' | 'usd'>) =>
+      store.putSpec({ project, key: at[1], desc, ...x, ts: Date.now() })
+    if (fill && ticketOpen(v.ticket) && !v.children?.length && (!foreign || fill === 'force') && !store.specOn(...at))
+      await reading.run(at.join('\n'), async () => {
+        const r = get(project, at[1]),
+          open = store
+            .linksOf(project)
+            .filter((x) => x.key !== at[1] && !isOffLine(placeOf(x)) && !atGate(placeOf(x)))
+            .toSorted((x, y) => y.created_at - x.created_at)
+            .map((x) => ({ key: x.key, prompt: cleaner(r, get(project, x.key))(x.prompt) })),
+          ticket = settings.redact(draftOf(v))
+        const out =
+          model && !spent(project)
+            ? await backendOf(model, mods().modelEnv(project, 'factory: foreman'))
+                .call(
+                  SPEC_SYSTEM,
+                  specAsk({
+                    ticket,
+                    kinds: ks,
+                    open,
+                    near: nearest(ticket, open, NEAR),
+                    known: memoryFacts(cx.memory.recall({ kind: 'foreman', id: project }, project)),
+                  }),
+                  [],
+                )
+                .catch(() => null)
+            : null
+        if (cx.down) return
+        const said =
+          out
+          && specSays(
+            out.text,
+            ks,
+            open.map((x) => x.key),
+            settings.redact,
+          )
+        if (out || foreign)
+          put({
+            kind: said?.kind ?? 'code',
+            criteria: said?.criteria ?? '[]',
+            wait: JSON.stringify(said?.wait ?? null),
+            usd: out?.usd ?? 0,
+          })
       })
     const x = !cx.down && store.specOn(...at)
-    return { ...v, desc, ...(x && { body: specBody(v.body, lacks, x) }) }
+    return {
+      ...v,
+      desc,
+      ...(x && { body: specBody(v.body, x, ks), wait: JSON.parse(x.wait) as TicketWait | null }),
+    }
   }
-  // What the ticket needs that only the human can give, asked once for its very text, right before its first start; none:
-  // []. No model, no answer or the day's dollars spent: none, and it starts.
-  async function ownerNeeds(r: ItemRow, v: TicketView & { desc: string }): Promise<string[]> {
-    const f = config(r.project)?.foreman,
-      model = foremanModel(f),
-      at = [r.project, r.key, v.desc] as const
-    if (!model || !advisesOn(f, 'gate') || store.needsAsked(...at) || spent(r.project)) return []
-    const out = await backendOf(model, mods().modelEnv(r.project, 'factory: foreman'))
-      .call(SPEC_SYSTEM, needsAsk(settings.redact(draftOf(v))), [])
-      .catch(() => null)
-    if (!out || cx.down) return []
-    store.putNeedsAsked(...at, out.usd, Date.now())
-    return needsSay(out.text, settings.redact)
+  // The question that a ticket leaves open, on its wait for the human: a pick or their own words let it go to work.
+  function asks(r: ItemRow, q: Extract<TicketWait, { to: 'ask' }>) {
+    const stop = stopOf(r)
+    if (stop?.n.kind !== 'go') return
+    store.setAdvice(store.putAdvice(r, stop.id), {
+      state: 'ready',
+      reason: q.text,
+      say: JSON.stringify({ question: q.text, answers: q.answers.map((label) => ({ label, act: 'go' })) }),
+      quotes: '[]',
+    })
+    bindings.shown(r)
   }
   return {
     specTicket,
-    ownerNeeds,
+    asks,
     askModel,
     cleaner,
     // An item parked before a start, a halt or a setting: no move of this process told of it (tick).
@@ -650,9 +663,11 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
           one = p.pick === undefined ? q?.answers?.find((x) => x.label === text) : q?.answers?.[p.pick]
         if (p.pick !== undefined && one?.label !== text) throw new Error(`${r.key}: the question has no such answer`)
         // typed, the same words show no act beforehand: the foreman advises it
-        if (q && one?.act && p.pick !== undefined) {
-          const keep = (i: FactoryItem) => (remember(r, q.question, one.label), i)
-          const act = actOfAnswer(q.question, { label: one.label, act: one.act })
+        // one on a ticket lets it go: their own words too
+        const does = p.pick === undefined ? undefined : one?.act
+        if (q && (does || stop.n.kind === 'go')) {
+          const keep = (i: FactoryItem) => (remember(r, q.question, text), i)
+          const act = actOfAnswer(q.question, { label: text, act: does ?? 'go' })
           const done = mods().act({ project: r.project, key: r.key, act, wait: p.wait })
           return done instanceof Promise ? done.then(keep) : keep(done)
         }

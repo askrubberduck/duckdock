@@ -34,7 +34,7 @@ import {
 } from '../../../protocol.ts'
 import { asProjectId, asSessionId } from '../../../protocol/ids.ts'
 import type { Ticket, TicketView } from '../../../trackers/tickets.ts'
-import { faultAct, foremanSays, keepsSay, keptText, needsSay, specSays, wordsIn } from './foreman.ts'
+import { faultAct, foremanSays, keepsSay, keptText, specSays, wordsIn } from './foreman.ts'
 
 // A why as hostd's text (null: none), as the item's reason and the log say it.
 const said = (w: FactoryWhy | null) => w && whyText(w)
@@ -856,10 +856,6 @@ describe('the gate read', () => {
     ])
     // the human's own task (WKS-22) never goes to a builder as code
     expect(fact(() => readOf(kinds, view(body.replace('code', 'owner'))))?.[0]).toBe('kind')
-    expect(fact(() => readOf(kinds, view('Kind: code\n\nno list')))).toEqual([
-      'criteria',
-      'ENG-1 has no list under an "Acceptance criteria" heading in its description: add its criteria',
-    ])
   })
   test('a ready ticket as the line keeps it', () => {
     const blocked = [ticket({ key: 'eng-7' }), ticket({ key: 'ENG-7' }), ticket({ key: 'ENG-8' })]
@@ -883,6 +879,9 @@ describe('the gate read', () => {
     expect(specNow(kinds, wrote, 'the text, a typo fixed')).toBe(wrote.spec)
     expect(specNow(kinds, wrote, '## Acceptance criteria\n- three')).not.toBe(wrote.spec)
     expect(specNow(kinds, t, 'Kind: code\n\nits own list removed')).not.toBe(t.spec)
+    // none at all: one check by the goal, and the ticket's text whole
+    const bare = readOf(kinds, view('Just do it.'))
+    expect([JSON.parse(bare.acceptance).length, bare.prompt.includes('Just do it.')]).toEqual([1, true])
   })
   test('blockers open at the start', () => {
     const l = (key: string, category: Ticket['category']) => ticket({ key, category })
@@ -902,27 +901,19 @@ describe('the gate read', () => {
     expect(openBlockers(['C'], rows, [], [])).toEqual(['C']) // landed, never cleared by blocks
     expect(openBlockers(['E'], rows, [], ['E'])).toEqual([])
   })
-  test("a blocker's hold at a check: its ticket's off the line or dead, its state on it", () => {
+  test("a blocker's hold at a check: its ticket's off the line, its state on it", () => {
     const b = (state: Place, done = 'commits') => ({ ...stand(state), done })
     // off the line: its ticket says
     expect(blockerWhy('ENG-9', null)).toBe('ticket')
     expect(blockerWhy('ENG-9', null, 'In Progress in the tracker')).toEqual({ wait: 'In Progress in the tracker' })
     expect(blockerWhy('ENG-9', undefined, null)).toBeNull() // done or canceled
-    // closed or dropped by hand: its ticket done clears it, open needs the human, a tracker failure waits
+    // closed or dropped by hand: its ticket done clears it, anything else waits
     for (const s of ['closed', 'dropped', 'escaped'] as const) expect(blockerWhy('ENG-1', b(s))).toBe('ticket')
-    const dead = (w: ReturnType<typeof blockerWhy>) => (w && typeof w === 'object' && 'dead' in w ? whyText(w.dead) : w)
-    expect(dead(blockerWhy('ENG-1', b('closed'), 'Todo in the tracker'))).toBe(
-      'blocker ENG-1 closed: mark ENG-1 done or drop the link in the tracker; it goes on by itself then',
-    )
-    expect(dead(blockerWhy('ENG-2', b('dropped'), 'Todo in the tracker'))).toBe(
-      'blocker ENG-2 dropped: mark ENG-2 done or drop the link in the tracker; it goes on by itself then',
-    )
+    expect(blockerWhy('ENG-1', b('closed'), 'Todo in the tracker')).toEqual({ wait: 'Todo in the tracker' })
     expect(blockerWhy('ENG-2', b('dropped'), null)).toBeNull()
     expect(blockerWhy('ENG-2', b('dropped'), 'tracker: linear: 503')).toEqual({ wait: 'tracker: linear: 503' })
-    // an FP-<n> off the line has no ticket: dead at once, never a tracker read
-    expect(dead(blockerWhy('FP-2', b('dropped')))).toBe(
-      'blocker FP-2 dropped with no ticket: it never lands, so this task needs the human',
-    )
+    // an FP-<n> off the line has no ticket: it waits for its return, never a tracker read
+    expect(blockerWhy('FP-2', b('dropped'))).toEqual({ wait: 'dropped' })
     expect(blockerWhy('FP-2', b('pr'))).toEqual({ wait: 'pr' })
     // on the line: not landed waits by its state; a landed document clears; landed code by its SHA in the base
     expect(blockerWhy('ENG-1', b('pr'))).toEqual({ wait: 'pr' })
@@ -956,31 +947,46 @@ test("landedOutside: another PR from the run's branch, into the base, merged sin
 
 // A wrong count asks the human about a task that is under way, never asks again, or hides that a fix did not help.
 // The foreman tells the human what a dropped task holds: a task named in error is one that they drop in error.
-describe('the line around a task', () => {
-  const task = (key: string, place: Place, ...blockedBy: string[]) => ({ key, title: key, place, why: null, blockedBy })
-  const around = [
-    { ...task('DONE', 'dropped'), done: true },
-    task('ROOT', 'closed'),
-    task('GONE', 'dropped', 'ROOT', 'DONE'),
-    task('ME', 'hold', 'GONE', 'DONE'),
+test('the line around a task: all that wait for it, through a cycle too, and none that left the line', () => {
+  const task = (key: string, place: Place, ...blockedBy: string[]) => ({ key, title: key, place, blockedBy })
+  const tasks = [
+    task('ME', 'hold'),
     task('NEXT', 'queued', 'ME', 'LAST'),
     task('LAST', 'queued', 'NEXT'),
-    task('LEFT', 'dropped', 'GONE'),
+    task('LEFT', 'dropped', 'ME'),
     task('CLEARED', 'build'),
   ]
-  test.each<[string, string | null, string[]]>([
-    [
-      'parked for a dropped blocker: all behind it, through a cycle too, and none that left the line or cleared',
-      'GONE',
-      [
-        'This task waits on "GONE", which left the line unfinished (dropped). That task itself waited on "ROOT", which left the line too. The same cause holds "NEXT", "LAST".',
-        'These tasks on the line wait for this one: "NEXT", "LAST".',
-      ],
-    ],
-    ['stopped for another reason: no cause', null, ['These tasks on the line wait for this one: "NEXT", "LAST".']],
-  ])('%s', (_, dead, facts) => {
-    expect(signalFacts({ me: { key: 'ME', dead }, tasks: around }).map((x) => x.text)).toEqual(facts)
-  })
+  expect(signalFacts({ me: 'ME', tasks }).map((x) => x.text)).toEqual([
+    'These tasks on the line wait for this one: "NEXT", "LAST".',
+  ])
+})
+// Else the foreman's answer puts off work that an agent can do, or asks the human nothing that they can answer.
+test('a ticket as the foreman read it: start unless it gives a reason to wait', () => {
+  const says = (o: object) =>
+    specSays(JSON.stringify({ kind: 'code', criteria: ['x'], ...o }), {}, ['ENG-7'], (v) => v)?.wait
+  const q = 'Which format?'
+  expect([
+    says({ do: 'start', why: 'It is clear.' }),
+    says({}),
+    says({ do: 'later' }),
+    says({ do: 'aside', why: 'It needs your account.' }),
+    says({ do: 'aside' }), // no reason
+    says({ do: 'aside', why: 'The same work.', same: 'eng-7' }),
+    says({ do: 'aside', why: 'The same work.', same: 'ENG-8' }), // no open task
+    says({ do: 'ask', question: q, answers: ['CSV', 'PDF', 'XML'] }),
+    says({ do: 'ask', why: 'Unclear.' }), // no question
+  ]).toEqual([
+    null,
+    null,
+    null,
+    { to: 'aside', text: 'It needs your account.' },
+    null,
+    { to: 'aside', text: 'The same work. (ENG-7)' },
+    null,
+    { to: 'ask', text: q, answers: ['CSV', 'PDF'] },
+    null,
+  ])
+  expect(specSays('I cannot tell.', {}, [], (v) => v)).toBeNull()
 })
 describe('repeated causes', () => {
   const f = (key: string, ts: number) => ({ key, ts })
@@ -1337,7 +1343,7 @@ test("the human's words are never a draft of the foreman, and are kept whole or 
     '',
     'Use CSV.',
   ])
-  expect(wordsIn({ do: 'split', note: 'A part.' }, undefined)).toBe('')
+  expect(wordsIn({ do: 'escape', reason: 'A defect.' } as never, undefined)).toBe('')
   const long = keptText('why '.repeat(1000), 'CSV only.')!
   expect(long.text).toEndWith(' CSV only.')
   expect(long.text).toStartWith(long.asked)
@@ -1444,8 +1450,7 @@ test("the foreman's answer: a secret goes after the parse, and a decision with a
   const key = 'pa"ss\\word',
     clean = <V>(v: V): V =>
       JSON.parse(JSON.stringify(v), (_, x) => (typeof x === 'string' ? x.replaceAll(key, '***') : x))
-  expect(needsSay(JSON.stringify({ needs: [`rotate ${key}`] }), clean)).toEqual(['rotate ***'])
-  expect(specSays(JSON.stringify({ kind: 'code', criteria: [`uses ${key}`] }), {}, clean)!.criteria).toBe(
+  expect(specSays(JSON.stringify({ kind: 'code', criteria: [`uses ${key}`] }), {}, [], clean)!.criteria).toBe(
     '["uses ***"]',
   )
   const now = Date.parse('2026-12-10T12:00:00'),

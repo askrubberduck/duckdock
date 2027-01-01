@@ -401,13 +401,15 @@ test("^a: the gate's and a merge's answers, on /factory's keys", async () => {
   expect(next.note).toBeTruthy()
 })
 test("the card's refine: a ticket held for its text gets a chat that fixes it, in the project's folder", async () => {
-  const { c, calls } = card(factoryItem(p1, 'DD-132', 'hold', 0, { why: because('unfit', { text: 'no criteria' }) }))
+  const { c, calls } = card(
+    factoryItem(p1, 'DD-132', 'deferred', 0, { why: because('notReady', { fact: 'kind', text: 'no such kind' }) }),
+  )
   await pick(c, 'f')
   expect(calls.map((x) => x[1])).toEqual(['workspace.list', 'workspace.create', 'session.create'])
   expect(calls[1]![2]).toEqual({ project: p1, mode: 'folder' })
   const s = calls[2]![2] as { workspace: string; prompt: string }
   expect(s.workspace).toBe('w1')
-  expect(s.prompt).toContain('DD-132: ticket not ready: no criteria')
+  expect(s.prompt).toContain('DD-132: not ready: kind: no such kind')
   expect(Object.keys(card(factoryItem(p1, 'DD-1', 'hold', 0)).c.opts)).not.toContain('f')
 })
 test("the card's dispute: keep or drop the criterion", async () => {

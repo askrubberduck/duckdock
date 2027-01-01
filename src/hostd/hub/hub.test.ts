@@ -832,16 +832,21 @@ test("with the hub down a member's enqueue of a tracker key is refused with kind
   await hub.tick()
   await ms.m1.reach('ENG-1', 'build')
   await until(() => (ms.m1.a.emits.length ? true : null), 10_000, 'its prompt')
+  // an epic that the hub's intake places: its open ticket, nobody's yet, waits for the human's go on it
+  ms.m1.tk.put('ENG-9', 'A stranger wrote it.', { ...READY, assignee: undefined })
+  ms.m1.tk.put('ENG-8', 'Epic.', { ...READY, children: ['ENG-9'] })
+  await hub.tick()
+  await ms.m1.reach('ENG-8', 'deferred')
   hub.close() // the hub down: its member's intake waits for it, its own enqueue is refused; one with no hub goes on
   ms.m1.tk.put('ENG-2', 'Two.', READY)
   alone.tk.put('ENG-2', 'Two.', READY)
-  await alone.reach('ENG-2', 'proposed')
+  await alone.reach('ENG-2', 'build')
   expect(isKind(await enq(ms.m1, 'ENG-2'), 'hub')).toBe(true)
   // its started item goes on: its turn ends, the line judges it (no commits, retries 0: parked for the human)
   ms.m1.a.emits[0]!({ type: 'turn_complete' })
   await ms.m1.reach('ENG-1', 'hold')
   await polls(3)
-  expect(await keys(ms.m1)).toEqual(['ENG-1 hold 1'])
+  expect((await keys(ms.m1)).sort()).toEqual(['ENG-1 hold 1', 'ENG-8 deferred 1'])
 }, 60_000)
 
 test("the old hub's enqueue reply lost, the hub moved: the new hub sees the key on the member and places it nowhere else", async () => {

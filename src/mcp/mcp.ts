@@ -444,13 +444,13 @@ const TOOLS = [
     for: 'chat',
     method: 'factory.submit',
     description:
-      "Put a ticket of this project on the factory line: it arrives proposed, at the gate, and runs only on the human's go. The ticket is its spec: its description, with the list under its `Acceptance criteria` heading, and its blocked-by links (edit the ticket to change them). A `Kind: <kind>` line is optional: the factory reads the kind from the text. Asks the human first.",
+      'Give a ticket of this project to the factory: it goes to work at once, and an agent builds it. The ticket is its spec: its description, with the list under its `Acceptance criteria` heading if it has one, and its blocked-by links (edit the ticket to change them). The factory puts it off when only the human can do it, when the ticket says to wait, or when an open task does the same. Asks the human first.',
     args: PARAMS['factory.submit'].omit(noToken),
     send: (a, token) => ({ token, key: a.key }),
     text: (r) =>
       r.notReady
-        ? `${r.key} is proposed, ${r.reason}. Fix the ticket: it is checked again when it changes.`
-        : `${r.key} is proposed: it waits at the gate for the human's go.`,
+        ? `${r.key} does not start: ${r.reason}. It is read again when the ticket changes, and the human can start it anyway.`
+        : `${r.key} is on the factory.`,
   }),
   tool({
     name: 'review_request',
