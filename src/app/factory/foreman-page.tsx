@@ -372,7 +372,7 @@ function Line({
       {x.say && <p>{x.say}</p>}
       {x.did && <p>{didLine(x.did)}</p>}
       {!!x.acts.length && (
-        <div className="hrow gap-2 flex-wrap">
+        <div className="hrow gap-2 flex-wrap fac-steps">
           {x.acts.map(({ do: d, ...a }) =>
             d === 'open'
               ? button(t('factory.chat.open', { title: a.title }), () => answer({ do: d, ...a }))

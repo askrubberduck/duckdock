@@ -1,10 +1,14 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import { asProjectId } from '../../protocol/ids.ts'
 import { createMockClient } from '../mock.ts'
+import { resetStore, state } from '../store.ts'
 import { doAct } from './act.ts'
 import { shownNeed } from './lane.ts'
+import { lineAct, readTalk } from './line-talk.ts'
 import { dialogueOf } from './talk.ts'
+
+afterEach(resetStore)
 
 // The words come from the mock's factory.talk (hostd's shape). A dialogue that hides a word, shows an open matter twice
 // or puts a verdict under a wrong round makes the human rule on the wrong thing.
@@ -57,4 +61,23 @@ test('the dialogue of a disputed ticket: rounds in order, a late finding told, t
   // ruled: the dispute is a row again, its ruling under it
   await doAct(call, 'local', i, { do: 'keep', note: 'It is in the ticket.' })
   expect(said(await read(true)).slice(-2)).toEqual(['Builder | Disputes c2', 'You | c2 stays'])
+})
+
+// DD-259: the refusal said that the foreman changed, so the human read the wrong thing again before they decided.
+test('a stale step of the foreman’s answer names its task, a stale order the foreman', async () => {
+  const { call, hosts } = createMockClient(),
+    answer = async () => (await readTalk(call, ['local'])).lines.at(-1)!
+  state.hosts = hosts()
+  await call('local', 'factory.enqueue', { project: asProjectId('p1'), key: 'ENG-142' }) // two queued: one can go first
+  await call('local', 'factory.chat_ask', { text: 'remember: no releases' })
+  const drawn = await answer(),
+    { title, project, key } = drawn.acts.find((a) => a.do === 'first')!
+  const press = (a: Parameters<typeof lineAct>[3], on = drawn) =>
+    lineAct(call, ['local'], on, a).then(String, (e: Error) => e.message.split(' changed')[0])
+  const step = { do: 'first', project, key } as const
+  await lineAct(call, ['local'], drawn, step)
+  await lineAct(call, ['local'], drawn, { do: 'keep' })
+  // pressed again on the answer as it was drawn, then as it is now, without the step
+  expect([await press(step), await press(step, await answer())]).toEqual([title, key])
+  expect([await press({ do: 'keep' }), await press({ do: 'leave' })]).toEqual(['Foreman', 'Foreman'])
 })
