@@ -128,16 +128,6 @@ does not ask again. After a day with no answer it reminds your phone once.
 When you add your own words to a choice, the foreman decides if they matter for other tasks too. If they do, it keeps
 them as your decision and shows them over its questions for a day. **Forget** there takes them out of its memory.
 
-Your helpers can advise the foreman, once you turn **Helpers** on in Labs. In a helper you pick the kinds of decision that it has an opinion on. The foreman
-asks at most three helpers about one decision, once, before its own advice. The card shows who thinks what, and says when
-they do not agree. Where the foreman may act alone, it asks no helper. An opinion decides nothing. It costs the helper's dollars, and a helper with none left is not asked.
-Only a helper on Claude can advise.
-
-The foreman can learn facts from your scripts. In the project's settings, on the **Factory** tab, pick scripts from
-`[scripts.run]`. Each one runs in the project's checkout on the host before an advice. The foreman gets the last 2000
-characters of its output as data. A script that fails or takes more than 30 seconds gives nothing, and the foreman
-advises without it. The project's file cannot pick them.
-
 The foreman also proposes a rule for the agents of the project, if you asked them for the same thing three times, on two
 days or more. It goes to **Agent rules** in the project's settings. Your new chats follow it, the factory's builders and
 reviewers do not. Nothing changes before your yes. A new proposal needs new messages. `foreman.model = false` stops it.

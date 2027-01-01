@@ -87,14 +87,8 @@ send, approve, deliver, trust, merge. hostd refuses them.
   screens and in your messenger, and its note goes to the builder, who reads that folder already. A new text of a
   criterion goes to the tracker and to the PR only by your act. duckdock hides only the secrets that it knows in the
   advice.
-- A helper that you let advise the foreman reads the same case as the foreman, with your instruction and its own notes.
-  It has no tools there, and hostd takes from it only one open act and a short reason. The foreman reads them as data.
-  An opinion is never the proof that an act without you needs.
 - A kit can offer a helper. It is off until you enable it, and then begins by itself. The kit gives its instruction alone:
   the rights, the model, the projects and the limit are yours to change. If the kit changes the instruction, the former one works until you take the new one.
-- Only your own settings pick the scripts that give the foreman facts, never the project's file. A script runs as you, on
-  the host, with the project's secrets, as other project scripts do. duckdock hides those secrets in its output. The
-  foreman reads the output as data, and it is never the proof that an act without you needs.
 - In your talk with the foreman its model has no tools either. Your words there can put a queued task first. A
   button does the rest: it sends a stopped task back to the queue, stops a task or defers a ticket, and only while the
   task stands as the answer read it. The model's word that you ordered such a step is not enough: it reads the text of
@@ -471,7 +465,7 @@ A routine starts a chat or a command by itself. None starts until you turn it on
 - A helper is a lasting participant with an instruction, a memory and limits of its own (`src/hostd/bots/helpers.ts`). Only
   you make, change or remove one. A paired device can only read it. duckdock sends it to no other host. A restore of
   the archive on another host brings the helpers too.
-- Helpers are off until you turn them on in Labs. Off, no helper starts a task, runs a routine, advises the foreman or
+- Helpers are off until you turn them on in Labs. Off, no helper starts a task, runs a routine or
   adds to its memory. A chat that was open goes on without the helper's instruction. Their settings and memory stay.
 - A helper has one conversation with you, in a folder of its own. There its agent has the services
   of the agent's own settings and the servers of MCP Relay that serve all repos. A helper

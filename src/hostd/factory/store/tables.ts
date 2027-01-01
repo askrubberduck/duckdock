@@ -418,8 +418,7 @@ export function factoryTables(raw: Database) {
       did TEXT,
       proof TEXT,
       kind TEXT,
-      agreed INTEGER,
-      opinions TEXT
+      agreed INTEGER
     )
   `,
   )

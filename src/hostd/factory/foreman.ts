@@ -23,7 +23,6 @@ import {
   type Advice,
   type AdvisedAct,
   type FactoryItem,
-  type ForemanKind,
   HostError,
   noteHolds,
   isOffLine,
@@ -33,7 +32,6 @@ import {
   type ProjectId,
   type Need,
   type Note,
-  type Opinion,
 } from '../../protocol.ts'
 import { draftOf, kindOfBody, ticketOpen, type TicketView } from '../../trackers/tickets.ts'
 import { backendOf } from '../decide.ts'
@@ -63,8 +61,6 @@ import { limitsOf } from './policy/line.ts'
 import { cut, descOf } from './policy/policy.ts'
 import { signalFacts } from './policy/signals.ts'
 import { repeatOf } from './policy/verdict.ts'
-import { createRoles } from './roles.ts'
-import { createScriptFacts } from './scripts.ts'
 import { nearest } from './similar.ts'
 import { isDoc } from './store/rows.ts'
 import {
@@ -88,8 +84,6 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
   // The projects with a call under way, one at a time: the next park waits for the tick, and counts what this one cost.
   // A row still asked with no call under way was cut by a restart.
   const flying = new Set<ProjectId>()
-  const roles = createRoles(cx, mods),
-    scripts = createScriptFacts(cx)
   // The human's words on r, for the foreman's next cases in the project; whether they are kept. about: what they answer: a
   // new answer takes the place of their earlier one. Not kept (too long to keep whole, a full memory): the log says why,
   // and the words still count here.
@@ -182,7 +176,6 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
             say: was.say,
             quotes: was.quotes,
             proof: was.proof,
-            opinions: was.opinions,
             state: 'ready',
           }
         : { state: 'none' }),
@@ -271,7 +264,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       return bindings.shown(r)
     }
     flying.add(r.project)
-    void ask({ ...r }, a, model, n, open, own, stop.kind)
+    void ask({ ...r }, a, model, n, open, own)
       .catch(() => !cx.down && none(a, 'failed'))
       .finally(() => {
         flying.delete(r.project)
@@ -294,10 +287,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
     n: Need,
     all: AdvisedAct[],
     own: { id: string; text: string }[],
-    kind: ForemanKind,
   ) {
-    const ran = await scripts.facts(r)
-    if (cx.down || !waits(r, a.wait)) return // closed meanwhile
     const clean = cleaner(r),
       was = store.adviceBefore(a),
       vs = store.verdictsAfter(r, 0),
@@ -318,7 +308,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       }),
       asked = a.ask && was ? askedBy(adviceOf(was)) : undefined,
       known = memoryFacts(cx.memory.recall({ kind: 'foreman', id: r.project }, r.project)),
-      facts = [...known, ...line, ...ran, ...foremanFacts(thread)].map((q) => ({
+      facts = [...known, ...line, ...foremanFacts(thread)].map((q) => ({
         ...q,
         text: clean(q.text),
       })),
@@ -351,18 +341,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       now: a.ask && was ? clean(adviceOf(was)) : null,
       ask: a.ask && clean(a.ask),
       asks: !!asked,
-      opinions: [],
     }
-    // The helpers' opinions, once a wait: the human's word asks for none anew. A stop that the foreman may settle itself
-    // shows no card, so nobody would read them.
-    const kept = a.opinions ?? store.opinionsBefore(a),
-      got = kept ? (JSON.parse(kept) as Opinion[]) : [],
-      keep = (xs: Opinion[]) => store.setAdvice(a.id, { opinions: JSON.stringify(xs) })
-    if (a.ask || !advisesOn(c?.foreman, kind)) {
-      about.opinions = got
-      if (got.length) keep(got)
-    } else about.opinions = await roles.opinions(r, kind, about, clean, got, keep)
-    if (cx.down || !waits(r, a.wait)) return // closed meanwhile; a halted line asks again once it runs
     const text = foremanCase(about)
     // the task's own folder, where its builder works and reads already. Gone (archived): it answers from the facts alone.
     const dir = r.workspace && cx.db.workspace(r.workspace)?.dir,
@@ -494,7 +473,6 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
     leading,
     spent,
     keepWords,
-    factFails: scripts.fails,
     api: {
       // The human's word to it: a new row, which it answers with a new advice.
       foreman_ask(p: Params<'factory.foreman_ask'>): FactoryItem | Promise<FactoryItem> {

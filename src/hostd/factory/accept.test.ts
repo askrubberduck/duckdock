@@ -1,12 +1,9 @@
 // A disputed criterion and a document's acceptance (factory/answers.ts disputeOpen, acceptance): the next review weighs a
 // builder's dispute, and a document that passed its review is accepted. Scripted agents (reviewer chats apart).
-import { afterEach, describe, expect, mock, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
-import * as oneshot from '../../adapters/claude-oneshot.ts'
 import { git } from '../../node/git.ts'
-import { AGENT_METHODS, type FactoryItem, type Result, type Workspace, waitOf } from '../../protocol.ts'
-import { asHelperId } from '../../protocol/ids.ts'
-import { openDb } from '../db.ts'
+import { AGENT_METHODS, type FactoryItem, type Workspace } from '../../protocol.ts'
 import { act, cleanup, commit, fakeGh, ids, line, until, seats } from '../hostd-harness.ts'
 
 afterEach(cleanup)
@@ -65,96 +62,6 @@ describe('a dispute and an acceptance', () => {
     }
     return { ...l, token, end, sent, work, judge, dispute, reasons, deliver }
   }
-
-  // Else a helper's opinion acts for the human, costs the foreman's dollars, or hides that it is missing.
-  test("the foreman's advice on a question, the human's at once, with its helpers' opinions", async () => {
-    const real = { ...oneshot },
-      cases: string[] = [],
-      helper = (name: string) => ({
-        id: asHelperId(crypto.randomUUID()),
-        name,
-        prompt: `Watch the ${name}.`,
-        agent: 'claude' as const,
-        permission: 'ask' as const,
-        kinds: ['question' as const],
-      }),
-      [safety, product] = [helper('Safety'), helper('Product')]
-    void mock.module('../../adapters/claude-oneshot.ts', () => ({
-      ...real,
-      oneShot: async (o: Parameters<typeof oneshot.oneShot>[0]) => {
-        if (o.system.startsWith('You are "Safety"')) return { text: '{"do":"answer","why":"Links leak."}', usd: 0.01 }
-        if (o.system.startsWith('You are "Product"')) return { text: 'I think so', usd: 0.02 }
-        if (!o.system.startsWith('You are the foreman')) return { text: '{}', usd: 0.001 } // the cause's name
-        cases.push(o.text)
-        return {
-          text: JSON.stringify({ do: 'answer', note: 'Keep them.', reason: 'The proxy does it.', facts: [1] }),
-          usd: 0.001,
-        }
-      },
-    }))
-    try {
-      const { c, p, home, item, token } = await on({})
-      for (const x of [safety, product]) await c.call('helper.put', { helper: x })
-      await c.call('settings.setLocal', {
-        project: p.id,
-        patch: {
-          factory: {
-            foreman: {
-              model: { agent: 'claude' },
-              levels: { question: 'advise' },
-              facts: ['stats', 'broken', 'nowhere'],
-            },
-          },
-          scripts: {
-            run: {
-              stats: { command: 'echo 212 failed logins' },
-              broken: { command: 'echo half; exit 3' },
-              nowhere: { command: 'true', cwd: 'none' },
-            },
-          },
-        },
-      })
-      await c.call('factory.ask', { token, question: 'Keep the v1 columns?' })
-      const advice = await until(
-        async () => {
-          const w = waitOf(await item('ENG-1'), 'question')
-          expect(w?.by ?? 'human').toBe('human')
-          return w?.advice?.state === 'ready' ? w.advice : null
-        },
-        10_000,
-        'the advice',
-      )
-      expect(advice).toMatchObject({
-        act: 'answer',
-        note: 'Keep them.',
-        quotes: [{}],
-        usd: 0.001,
-        opinions: [
-          { helper: product.id, name: 'Product', usd: 0.02 },
-          { helper: safety.id, name: 'Safety', act: 'answer', text: 'Links leak.', usd: 0.01 },
-        ],
-      })
-      expect(cases[0]).toContain('Keep the v1 columns?')
-      expect(cases[0]).toContain('Safety (answer): Links leak.')
-      // a script's output is a fact; one that failed or cannot start gives none, and the advice comes without it
-      expect(cases[0]).toMatch(/\(script, stats\):\n.*212 failed logins/s)
-      expect(cases[0]).not.toContain('half')
-      expect((await c.call<Result<'factory.foreman_past'>>('factory.foreman_past', { project: p.id })).fails).toEqual([
-        { name: 'broken', late: false },
-        { name: 'nowhere', late: false },
-      ])
-      expect((await c.call<Result<'helper.list'>>('helper.list')).today).toEqual({
-        [safety.id]: 0.01,
-        [product.id]: 0.02,
-      })
-      await act(c, p.id, 'ENG-1', { do: 'answer', text: 'Yes' })
-      expect(openDb(home).raw.query('SELECT act, did FROM factory_advice').all()).toEqual([
-        { act: 'answer', did: 'answer' },
-      ])
-    } finally {
-      void mock.module('../../adapters/claude-oneshot.ts', () => real) // the worker's next file gets the real one
-    }
-  }, 40_000)
 
   test('1: a failed criterion disputed goes to the next review with its reason, no new commit asked; a passed or a fixed one is refused', async () => {
     const { a, c, item, end, sent, work, judge, dispute, reasons } = await on({})

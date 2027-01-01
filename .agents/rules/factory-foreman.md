@@ -23,9 +23,6 @@ paths:
   checks each answer and quotes the facts itself.
 - What the foreman's model reads is a row of `SOURCES` (`src/hostd/factory/policy/foreman.ts`). Never add text to
   `foremanCase` for a new fact.
-- A helper's opinion (`src/hostd/factory/roles.ts`; the human, 2026-12-28) acts on nothing and is never a proof. hostd
-  asks at most `MAX_ADVISERS` before the foreman's call, once a wait, on the helper's own dollars. The human's word to the foreman
-  asks them no second time. It asks none on a stop that the foreman may settle itself: no card would show them. The screens show a disagreement (`viewsOf`, `src/client/factory/foreman.ts`), never hide it.
 - What the line around a task tells the foreman is a row of `SIGNALS` (`src/hostd/factory/policy/signals.ts`): code finds
   it, with no model. A new signal needs real cases that it is right on: words that two titles share do not find a
   duplicate.

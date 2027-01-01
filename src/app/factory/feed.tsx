@@ -1,26 +1,17 @@
 /** @jsxImportSource react */
 // The foreman's questions on its page (factory/foreman-page.tsx): the form of a task's, and of the tasks that one task holds up.
-import { Fragment } from 'react'
 
-import { type Foreman, type Plain, type PlainAnswer, starts, type Views } from '../../client/factory/foreman.ts'
+import { type Foreman, type Plain, type PlainAnswer, starts } from '../../client/factory/foreman.ts'
 import { whyLine } from '../../client/factory/lane.ts'
 import { t } from '../../i18n/index.ts'
 import { isReviewFail, needOf, type FactoryItem } from '../../protocol.ts'
 import { Chev } from '../ui/icons.tsx'
 import { AskForeman } from './foreman.tsx'
-import { Opinions, Said, Talk, answer } from './views.tsx'
+import { Talk, answer } from './views.tsx'
 
 // What the foreman's advice rests on and what it cost.
-export const Why = ({
-  quotes,
-  cost,
-  views = [],
-}: {
-  quotes: { by: string; text: string }[]
-  cost?: string
-  views?: Views[]
-}) =>
-  (quotes.length > 0 || cost || views.length > 0) && (
+export const Why = ({ quotes, cost }: { quotes: { by: string; text: string }[]; cost?: string }) =>
+  (quotes.length > 0 || cost) && (
     <details>
       <summary className="spread">
         <span>
@@ -34,12 +25,6 @@ export const Why = ({
           <span className="xs muted">{q.by}</span>
           <div>{q.text}</div>
         </blockquote>
-      ))}
-      {views.map((v, n) => (
-        <Fragment key={n}>
-          {!v.open && <Opinions v={v} />}
-          {v.cost && <p className="xs muted">{v.cost}</p>}
-        </Fragment>
       ))}
       {cost && <p className="xs muted">{cost}</p>}
     </details>
@@ -98,7 +83,6 @@ export function QuestionForm({
       )}
       {f.reason && <p>{[f.reason, f.keeps && t('foreman.keeps')].filter(Boolean).join(' ')}</p>}
       <Talk f={f} />
-      <Said v={f.views} />
       {plain.answers.map((a, n) =>
         answer({
           ...{ k: n, label: a.label, does: a.does, best: a.best },
@@ -126,7 +110,6 @@ export function QuestionForm({
       <Why
         quotes={before}
         cost={f.cost}
-        views={f.views && [f.views]}
       />
       {i.prompt && plain.answers.some((a) => starts(a.send)) && (
         <details>

@@ -6,7 +6,6 @@ import { Duration, startOfDay } from '../../lib/time.ts'
 import { limits } from '../../node/limits.ts'
 import {
   fitHelper,
-  type ForemanKind,
   type Helper,
   type HelperId,
   type HelperMay,
@@ -239,10 +238,7 @@ export function createHelpers(o: {
     on: o.on,
     state,
     setState,
-    // Those that give the foreman an opinion on a kind of decision in the project now, by name.
-    advisers: (kind: ForemanKind, project: ProjectId): Helper[] =>
-      all().filter((x) => x.kinds?.includes(kind) && typeof free(x.id, project) === 'object'),
-    // A turn of a chat of its or of a subchat of one, or an opinion, cost this. guess: some of it has no price.
+    // A turn of a chat of its or of a subchat of one cost this. guess: some of it has no price.
     paid(id: HelperId, usd: number, guess = false) {
       if (usd > 0)
         db.query(`

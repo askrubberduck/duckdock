@@ -23,11 +23,11 @@ import {
 // The line's memory: search, tickets, the decision journal.
 const HOST_FOREMAN = 'host' // the one foreman of every project of the host
 export function journalStore({ raw, whereOf }: StoreCtx) {
-  const before = (a: AdviceRow, has: "state = 'ready'" | 'opinions IS NOT NULL') =>
+  const before = (a: AdviceRow) =>
     raw
       .query<AdviceRow, Bind>(`
         SELECT * FROM factory_advice
-        WHERE project = ? AND key = ? AND run = ? AND wait = ? AND id < ? AND ${has}
+        WHERE project = ? AND key = ? AND run = ? AND wait = ? AND id < ? AND state = 'ready'
           AND id > COALESCE((
             SELECT MAX(d.id) FROM factory_advice d
             WHERE d.project = factory_advice.project AND d.key = factory_advice.key AND d.run = factory_advice.run
@@ -220,9 +220,7 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
         .get(r.project, r.key, r.run),
     // The last one that stood on the wait before the row a, since the human last acted on one (a clarify: the text before
     // it was another): what an answer that fails goes back to.
-    adviceBefore: (a: AdviceRow) => before(a, "state = 'ready'"),
-    // The helpers' opinions there, of an advice that failed too.
-    opinionsBefore: (a: AdviceRow) => before(a, 'opinions IS NOT NULL')?.opinions,
+    adviceBefore: before,
     putAdvice: (r: Run, wait: string, ask: string | null = null) =>
       raw
         .query<{ id: number }, Bind>(`

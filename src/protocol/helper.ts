@@ -86,19 +86,15 @@ export const HELPER_CHARS = 20_000 // an instruction's
 // The bot of an ask that waits, after the human changed the bot from was to now: an ask never changes the model, and
 // rights that it did not ask to change stay the human's.
 export const keepPick = (asked: Helper, was: Helper | null | undefined, now: Helper): Helper => {
-  const { model: _, effort: _e, fast: _f, kinds, ...rest } = asked,
+  const { model: _, effort: _e, fast: _f, ...rest } = asked,
     { agent, model, effort, fast } = now
   return {
     ...{ ...rest, agent, permission: asked.permission === was?.permission ? now.permission : asked.permission },
     ...(model && { model }),
     ...(effort && { effort }),
     ...(fast && { fast }),
-    ...kindsFor({ agent, kinds }),
   }
 }
-// The kinds of question that a bot advises the foreman on: hostd takes them of a Claude bot alone.
-export const kindsFor = ({ agent, kinds }: Pick<Helper, 'agent' | 'kinds'>) =>
-  agent === 'claude' && kinds?.length ? { kinds } : {}
 // The instruction of a bot that has no job yet: a row has some. Its agent writes the first one by the human's words.
 export const NO_JOB = '-'
 export const hasJob = (x: Pick<Helper, 'prompt'>) => x.prompt !== NO_JOB

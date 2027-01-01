@@ -753,7 +753,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   if (step) ((doc = i.result ?? ''), (card = step.question ?? titleOf(i)))
   const need = needOf(i)
   const f = foremanOf(i) // the foreman's advice
-  if (f?.reason || f?.talk.length || f?.views) ((card = headOf(f)), (doc = foremanDoc(f)))
+  if (f?.reason || f?.talk.length) ((card = headOf(f)), (doc = foremanDoc(f)))
   if (atGate(placeOf(i)) && i.writes) doc = writesDoc(i.writes, [])
   // a note asked first, then sent with it (an empty one goes too where hostd refuses it, its words shown)
   const asked =

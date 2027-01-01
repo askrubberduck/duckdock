@@ -12,7 +12,6 @@ import {
   type ForemanKind,
   type ForemanLevel,
   type ForemanPast,
-  type FactFail,
   isRuled,
   LINE,
   lineModels,
@@ -66,7 +65,6 @@ export interface ForemanTab {
   fixed: Fixed[]
   merge: MergeKeys
   limits: (Key<number | false> & { id: LimitId })[]
-  scripts: Key<string[]> & { names: string[] } // what gives the foreman facts; names: all to pick from
   facts: { id: 'code' | 'review' | 'steps'; value: string; from: From }[]
 }
 
@@ -138,7 +136,6 @@ export function foremanTab(
       from: own?.from ?? (matrix?.[1]?.tasks?.[name]?.models?.length ? matrix[0] : undefined) ?? ('default' as const),
     }
   }
-  const scripts = key<string[]>('foreman.facts', (f) => f.foreman?.facts, [])
   const names = new Set(layers.flatMap(([, s]) => Object.keys(s?.factory?.steps ?? {}))),
     steps = [...names].filter((n) => !LINE.some((s) => s.id === n) && !last((f) => f.steps?.[n]?.off)?.x),
     stepsFrom = layers.findLast(([, s]) => steps.some((n) => s?.factory?.steps?.[n]))?.[0]
@@ -168,11 +165,6 @@ export function foremanTab(
       when: !!last((f) => f.steps?.merge?.when),
     },
     limits: LIMITS.map((id) => ({ id, ...key<number | false>(id, (f) => f[id], FACTORY_DEFAULTS[id]) })),
-    // a picked one that the project lost stays, to be left out
-    scripts: {
-      ...scripts,
-      names: [...new Set([...Object.keys(v.effective.scripts?.run ?? {}), ...scripts.value, ...(scripts.own ?? [])])],
-    },
     facts: [
       models('code'),
       models('review'),
@@ -231,9 +223,6 @@ export const fixedWord = (x: Fixed) => t(x.line ? 'foreman.fixed.byLine' : 'fore
 export const fixedName = (x: Fixed) => t(`foreman.fixed.${x.id}`)
 export const fixedHint = (x: Fixed) => t(`foreman.fixed.${x.id}Hint`)
 export const factName = (id: ForemanTab['facts'][number]['id']): string => t(`foreman.fact.${id}` satisfies MsgKey)
-// The scripts whose last run gave nothing.
-export const failWords = (xs: readonly FactFail[] | undefined) =>
-  xs?.map((x) => t(x.late ? 'foreman.scripts.late' : 'foreman.scripts.failed', { name: x.name })).join(' ')
 // A merge patch of the key into its layer; null gives the value under it back.
 export const keySet = <T>(k: Key<T>, x: T | null) => patchAt((x === null && k.clears) || k.path, x)
 // How the merges of a size without the human went, in the row of that size.

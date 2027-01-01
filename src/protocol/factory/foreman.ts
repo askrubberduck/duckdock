@@ -3,7 +3,7 @@
 import { Duration } from '../../lib/time.ts'
 import type { ProjectId } from '../../schema/params/params.ts'
 import type { FactorySettings } from '../../schema/settings.ts'
-import type { HelperId } from '../helper.ts'
+import type {} from '../helper.ts'
 import type { NoteKind } from '../notes.ts'
 import type { ActId, FactoryAct } from './acts.ts'
 import { takesWip, type Place } from './steps.ts'
@@ -46,10 +46,9 @@ export const didUndo = (kind: RuledKind, at: Place) =>
       : kind !== 'fault' && takesWip(at) && 'stop') || undefined
 
 // A fact that the advice rests on, in the words of the one who gave it (untrusted): the model names it by its number,
-// hostd quotes it from its own records. id: a criterion's;
-// a script's name.
+// hostd quotes it from its own records. id: a criterion's.
 export interface Quote {
-  from: 'review' | 'builder' | 'human' | 'line' | 'ticket' | 'memory' | 'script'
+  from: 'review' | 'builder' | 'human' | 'line' | 'ticket' | 'memory'
   note?: NoteKind // memory's: what the note is
   round?: number
   id?: string
@@ -58,16 +57,6 @@ export interface Quote {
   // model's. tasks: those that wait, the first ones by title; more: how many are left out.
   signal?: { code: 'holds'; tasks: string[]; more: number }
 }
-// What one of the human's helpers thinks of the case (hostd's hostd/factory/roles.ts): the act that it would take, null: none
-// fits, and why. It acts on nothing. No text: it gave no opinion. usd: its own dollars.
-export interface Opinion {
-  helper: HelperId
-  name: string // as it was then
-  act?: AdvisedAct | null
-  text?: string
-  usd?: number
-}
-export const MAX_ADVISERS = 3 // asked on one case
 // state: asked, the model reads the case; ready; none, why says it. act: what it advises, null: none fits. missing: what
 // the human must settle first, or check on their own (amend's). note: its draft of the words to the builder (rework's),
 // of the answer to its question, of what the ticket's author must clarify, or of the
@@ -98,7 +87,6 @@ export interface Advice {
     answers?: { label: string; act?: AnswerAct }[]
   }
   at?: number
-  opinions?: Opinion[] // asked before it advised, once a wait
   quotes: Quote[]
 }
 // What may go ahead with the human's answer to its question: an act that needs no words, and that a later one undoes.
@@ -222,11 +210,6 @@ export interface ForemanPast {
   helped: number
   undone: number
   rests?: number
-}
-// A script of factory.foreman.facts whose last run gave the foreman nothing. late: it did not end in time.
-export interface FactFail {
-  name: string
-  late: boolean
 }
 // Its dollars a day in a project, when factory.foreman.maxUsd is unset.
 export const FOREMAN_USD = 5

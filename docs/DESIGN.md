@@ -958,12 +958,6 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 The factory has three views: Floor, Board and Line. The foreman has its own page (7.16).
 
 - **Question** (`.fac-q`): an option (`.fac-opt`) is a framed row. The advised one has an `--accent` edge.
-- **Opinions** (`app/factory/views.tsx`): what the human's helpers think, over the options. Of one mind with the foreman,
-  they are one muted line, and their words are under Why. If they differ from each other or from it, the line is in
-  `--warn`, and each opinion is a quote with a 2px left border: `--warn` where it is not the foreman's act. A quote
-  names the helper and the option that it would take. An opinion that did not come says so. If they pick the same option
-  and its words matter (an answer, a new criterion), the card shows each opinion under a muted line and claims no
-  agreement.
 - **Floor** (`.stations`): six columns, min 150px; three at 1100px, one at 600px. A station (`.stn`) has a 2px top
   rule: `--border` idle, `--fg` active, `--accent` at the gate, `--err` when the line halts. A halted line is grey at
   opacity 0.6.
@@ -1090,8 +1084,6 @@ The factory has three views: Floor, Board and Line. The foreman has its own page
   human's words, and Forget.
 - Done without you (`.fac-did`), a folded row in the foreman's conversation at its time: each act of 7 days. A row says what it
   did, the task, the rule and its way back. An answer's way back opens a field with the right answer. An undone act says so.
-- What the foreman learns: a row of `Toggles`, one for each run script of the project. A script that gave nothing the last
-  time is named under the hint in `--warn`. In the card, its output is a quote named after the script.
 - The foreman's levels (`app/settings/foreman.tsx`): a row for each kind with its level, then a muted line (`.went`) with how
   often the human agreed and how the acts went. Always yours: rows without a control.
 - The merge rule is a section of the same tab, Merge: a `Seg` with what merges without the human, the lines of a small and
@@ -1179,7 +1171,7 @@ The factory has three views: Floor, Board and Line. The foreman has its own page
   foreman's messages end with "Foreman · project" as a note. One message is one question. Once it is answered, its
   buttons go and the note says "You: …" with the time.
 - The foreman's card in the messenger is one question, the advice, at most two answers and "Why?". An answer that only
-  duckdock takes is a line of the note. "Why?" sends the quotes and the opinions as their own message. A newer advice is
+  duckdock takes is a line of the note. "Why?" sends the quotes as their own message. A newer advice is
   a new card in the thread of the first one. The old one loses its buttons.
 - TUI (`/helpers`): the list, two lines a row. Enter opens the conversation, `n` makes a helper, `o` is About. In the
   conversation (`talk.tsx`) the head has the name and what the helper does. A task is a line with its glyph. A

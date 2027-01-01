@@ -145,7 +145,6 @@ export function createBotCards(o: {
             ? [who(t('foreman.from.line'), whyLine(n.why))]
             : []),
       ...f.quotes.map((q) => who(q.who, `«${q.text}»`)),
-      ...(f.views?.rows.map((v) => who([v.who, v.pick].filter(Boolean).join(' · '), v.text)) ?? []),
     ].join('\n\n')
     return {
       text: all.slice(0, mail.max(kind).maxText) || say(kind, 'foreman.past.none'),

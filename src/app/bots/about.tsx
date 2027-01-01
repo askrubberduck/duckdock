@@ -4,11 +4,9 @@
 import { type ReactNode, useEffect, useState } from 'react'
 
 import {
-  advises,
   asksLines,
   boundsText,
   badMax,
-  canAdvise,
   deedText,
   doesLines,
   doneToday,
@@ -24,7 +22,6 @@ import {
   projectsOf,
   putHelper,
   renewed,
-  setAdvice,
   permissionOf,
   spentText,
   takeNew,
@@ -260,15 +257,6 @@ export function BotAbout({
         client={client}
         row={row}
       />
-      {canAdvise(x) && (
-        <Choice
-          label={t('helper.advise')}
-          note={t('helper.adviseNote')}
-          on={advises(x)}
-          off={off}
-          set={() => void run(putHelper(call, host, setAdvice(x, !advises(x))))}
-        />
-      )}
       <div className="hstack flex-wrap gap-2">
         <button
           type="button"

@@ -10,7 +10,7 @@ import { type FactoryAct, type FactoryItem, needOf, waitOf } from '../../protoco
 import { AskCard } from '../chat/cards.tsx'
 import { Chev, Icon } from '../ui/icons.tsx'
 import { MenuButton, Select } from '../ui/menu.tsx'
-import { Opinions, Said, Talk } from './views.tsx'
+import { Talk } from './views.tsx'
 
 // A form's unsent words, kept by its stop: the feed and the ticket card hand the form to each other.
 const draftKey = (i: FactoryItem, what: string) => `foreman/${i.project}/${i.key}/${needOf(i)?.id}/${what}`
@@ -206,8 +206,6 @@ export function ForemanCard({
         >
           {f.head}
         </div>
-        <Said v={f.views} />
-        {f.views && !f.views.open && <Opinions v={f.views} />}
         {field}
       </>
     )
@@ -268,8 +266,7 @@ export function ForemanCard({
       {f.guard && <b>{f.guard}</b>}
       {f.reason && <div>{f.reason}</div>}
       {f.missing && <div>{f.missing}</div>}
-      <Said v={f.views} />
-      {(f.quotes.length > 0 || f.cost || f.views) && (
+      {(f.quotes.length > 0 || f.cost) && (
         <details>
           <summary>
             <Chev />
@@ -281,8 +278,6 @@ export function ForemanCard({
               <div>{q.text}</div>
             </blockquote>
           ))}
-          {f.views && !f.views.open && <Opinions v={f.views} />}
-          {f.views?.cost && <div className="xs muted">{f.views.cost}</div>}
           {f.cost && <div className="xs muted">{f.cost}</div>}
         </details>
       )}

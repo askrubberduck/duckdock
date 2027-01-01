@@ -99,7 +99,7 @@ export function createDid(cx: Deps, mods: () => Ctx) {
             return [size, { n: xs.length, undone: xs.filter((x) => x.undone).length, ...(rests && { rests }) }]
           }),
         ) as AlonePast
-        return { kinds, alone, week: mods().weekSpent(p.project), fails: mods().factFails(p.project) }
+        return { kinds, alone, week: mods().weekSpent(p.project) }
       },
       async foreman_undo(p: Params<'factory.foreman_undo'>): Promise<Result<'factory.foreman_undo'>> {
         const x = store.ruled(p.id)

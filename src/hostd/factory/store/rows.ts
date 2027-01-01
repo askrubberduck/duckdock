@@ -339,7 +339,6 @@ export type AdviceRow = {
   proof: string | null // Advice['proof'], JSON
   kind: ForemanKind | null // what the human decided on, set with did
   agreed: number | null // 1: they took the advice as it was
-  opinions: string | null // Opinion[], JSON
 }
 export const adviceOf = (a: AdviceRow): Advice & { wait: string } => ({
   id: a.id,
@@ -357,7 +356,6 @@ export const adviceOf = (a: AdviceRow): Advice & { wait: string } => ({
   ...(a.say && { say: JSON.parse(a.say) }),
   ...(a.usd && { usd: a.usd }),
   ...(a.proof && { proof: JSON.parse(a.proof) }),
-  ...(a.opinions && { opinions: JSON.parse(a.opinions) }),
   at: a.ts,
 })
 export type SeqRow = { project: ProjectId; n: number }

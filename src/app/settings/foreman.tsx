@@ -5,7 +5,6 @@ import type { ReactNode } from 'react'
 import {
   aloneWords,
   factName,
-  failWords,
   fixedHint,
   fixedName,
   fixedWord,
@@ -23,11 +22,10 @@ import {
   pastWords,
   weekWords,
 } from '../../client/factory/foreman-settings.ts'
-import { flip } from '../../client/kits/look.ts'
 import { t } from '../../i18n/index.ts'
 import { FACTORY_DEFAULTS, levelsOf, MERGES_ALONE, type Result } from '../../protocol.ts'
 import { Icon } from '../ui/icons.tsx'
-import { Seg, Toggles } from '../ui/menu.tsx'
+import { Seg } from '../ui/menu.tsx'
 import { chip } from './host-factory.tsx'
 import { AutoField, Err, Mark, Over, Row, Sec, useSave } from './kit.tsx'
 
@@ -206,37 +204,6 @@ export function ForemanSec({
               </span>
             </Row>
           ))}
-      </Sec>
-      <Sec
-        id="learns"
-        title={t('foreman.learns')}
-      >
-        {tab.scripts.names.length ? (
-          row(
-            'scripts',
-            t('foreman.scripts'),
-            t('foreman.scriptsHint'),
-            tab.scripts,
-            (xs) => xs.join(', ') || t('foreman.scripts.no'),
-            (xs) => (
-              <Toggles
-                label={t('foreman.scripts')}
-                on={xs}
-                options={tab.scripts.names.map((x) => ({ value: x, label: x }))}
-                onChange={(x) => void s.go(() => write(keySet(tab.scripts, flip(xs, x))))}
-              />
-            ),
-            { text: '', over: failWords(past?.fails) },
-          )
-        ) : (
-          <Row
-            id="scripts"
-            title={t('foreman.scripts')}
-            desc={t('foreman.scriptsNone')}
-          >
-            {null}
-          </Row>
-        )}
       </Sec>
       <Sec
         id="limits"

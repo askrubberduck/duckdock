@@ -115,14 +115,9 @@ button.tok {
   white-space: pre-wrap;
   margin: var(--sp-2) 0 0;
 }
-/* the helpers' opinions over the buttons, where they are not of one mind; off: not the foreman's act */
-.fac-did blockquote,
-:is(.fac-q, .fac-foreman) blockquote[data-side] {
+.fac-did blockquote {
   padding-left: var(--sp-3);
   border-left: 2px solid var(--border-strong);
-}
-:is(.fac-q, .fac-foreman) blockquote[data-side="off"] {
-  border-color: var(--warn);
 }
 .stations {
   display: grid;

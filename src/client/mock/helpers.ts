@@ -64,7 +64,6 @@ export const seedHelpers = (): HelperSeed[] => [
     permission: 'ask',
     model: 'sonnet',
     maxUsd: 2,
-    kinds: ['review', 'gate'],
   }),
   one('local', 1, {
     id: PRODUCT,
@@ -73,7 +72,6 @@ export const seedHelpers = (): HelperSeed[] => [
     permission: 'auto',
     model: 'sonnet',
     maxUsd: 1,
-    kinds: ['review'],
   }),
   one('local', 0, {
     id: asHelperId('5e1f0000-0000-4000-8000-000000000004'),

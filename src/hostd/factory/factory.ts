@@ -27,7 +27,6 @@ import {
   type FactoryItem,
   type HelperId,
   type FactoryOffer,
-  type FactFail,
   type ForemanDid,
   type FactoryNext,
   type FactoryNote,
@@ -119,7 +118,7 @@ export type Deps = {
   settings: Settings
   sessions: Sessions
   memory: Pick<MemoryPort, 'recall' | 'save' | 'list'> // the foreman's
-  helpers: Pick<ReturnType<typeof createHelpers>, 'advisers' | 'paid' | 'get' | 'merges'>
+  helpers: Pick<ReturnType<typeof createHelpers>, 'paid' | 'get' | 'merges'>
   // createFactory's tracker callbacks; track, fileTicket, tell and released as mine (factory/writes.ts) wraps them.
   answered: () => void // the foreman, to the human's question about the line
   track: (project: ProjectId, key: string, state: 'started' | 'done') => Promise<unknown>
@@ -344,7 +343,6 @@ export type Ctx = Deps & {
   climbing(r: ItemRow): boolean
   // factory/foreman.ts: its model on a builder's question.
   foreman(r: ItemRow): void
-  factFails(project: ProjectId): FactFail[] // factory/scripts.ts, for the project's settings
   // factory/metrics.ts: what the line shows (list, metrics) and the router.
   routeOf(project: ProjectId): FactoryRoute
 }
@@ -389,7 +387,7 @@ export function createFactory({
   sessions,
   settings,
   memory,
-  helpers: advisers,
+  helpers: bots,
   answered,
   track,
   fileTicket,
@@ -551,7 +549,7 @@ export function createFactory({
     store,
     settings,
     memory,
-    helpers: advisers,
+    helpers: bots,
     sessions,
     answered,
     track,

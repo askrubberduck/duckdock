@@ -1,7 +1,6 @@
 import {
   aloneWords,
   factName,
-  failWords,
   fixedName,
   fixedWord,
   type ForemanTab,
@@ -16,7 +15,6 @@ import {
   mergeWord,
   pastWords,
 } from '../../client/factory/foreman-settings.ts'
-import { flip } from '../../client/kits/look.ts'
 import { t } from '../../i18n/index.ts'
 import { levelsOf, MERGES_ALONE, type Result } from '../../protocol.ts'
 import { C } from '../views.tsx'
@@ -90,16 +88,6 @@ export function foremanItems(
     ),
     note(t('foreman.yours')),
     ...tab.fixed.filter((x) => !x.line).map((x) => still(fixedName(x), fixedWord(x))),
-    ...(tab.scripts.names.length ? [note(t('foreman.scripts'))] : []),
-    ...tab.scripts.names.map((x): Item => ({
-      left: x,
-      right: right(t(tab.scripts.value.includes(x) ? 'tui.on' : 'tui.off'), tab.scripts),
-      ...(tab.scripts.byFile
-        ? { fg: C.dim }
-        : { run: () => run(write(keySet(tab.scripts, flip(tab.scripts.value, x)))) }),
-      keep: true,
-    })),
-    ...(past?.fails.length ? [note(failWords(past.fails)!)] : []),
     ...tab.limits.map((k) =>
       typed(
         k,
