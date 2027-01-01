@@ -45,13 +45,13 @@ export function createMcpAgent(o: {
   return {
     async list(p: Params<'mcp.agent_list'>): Promise<Result<'mcp.agent_list'>> {
       const s = chat(p.token),
-        origin = o.origin(s),
+        origin = o.origin(s) ?? '',
         { missing } = o.settings.mcp()
       return o.settings.redact({
         servers: o.settings.mcpLayers().map(({ name, d, layer }) => ({
           name,
           layer,
-          ...(origin && lists(d.repos, origin) && { ...line(d), ...names(d.env) }),
+          ...(lists(d.repos, origin) && { ...line(d), ...names(d.env) }),
           repos: d.repos,
           ...(missing[name] && { missing: missing[name] }),
         })),

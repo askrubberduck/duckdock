@@ -31,7 +31,7 @@ import { byHand } from '../sessions/approval-review.ts'
 
 // Of its conversation, with or without a job.
 const LOOKS =
-  "With commands and services you only look here: commands that read, like gh and git, and the services of your agent's own settings. Change nothing with them: no file, no push, no merge, no word sent out in the name of the human. A change is the work of a task or of the factory. Your bot_ tools work here as their descriptions say."
+  'With commands and services you only look here: commands that read, like gh and git, and the services that you have. Change nothing with them: no file, no push, no merge, no word sent out in the name of the human. A change is the work of a task or of the factory. Your bot_ tools work here as their descriptions say.'
 const listOf = (xs: readonly string[]) => xs.map((x) => `- ${x.replace(/\s+/g, ' ')}`).join('\n') || '- none'
 const TOOLS = [
   '- bot_look shows what goes on in your projects now, session_read reads one chat closer.',
@@ -41,7 +41,7 @@ const TOOLS = [
   '- A look shows what changed, never what stands still. For a chat that must not wait or work too long, and for anything that you must come back to, set a reminder with bot_watch. Never keep such times in your memory.',
   "- bot_say tells a chat of the human's something: a chat that stopped with an error goes on after it. The human sees it in the feed.",
   '- bot_change sets when you look, your exact times and what makes you look at once. More rights, dollars or projects, or another job, is a card that the human decides on.',
-  "- A service of your agent's own settings works here and in your tasks. One that the human connected in duckdock works only in the tasks of its projects. If you lack one, ask for it with bot_change needs, and go on without it meanwhile.",
+  "- A service of your agent's own settings works here and in your tasks. So does one that the human connected in duckdock for all projects. One that they connected for some projects works only in the tasks there. If you lack one, ask for it with bot_change needs, and go on without it meanwhile.",
 ]
 // How it changes the code: through the factory where the human gave it that and there is one, else in a task of its own.
 const fixText = (factories: string[], may: readonly HelperMay[] | undefined) => {

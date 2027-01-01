@@ -1,4 +1,4 @@
-// Project MCP servers in this host's chats: a chat whose project's origin a server lists gets it as
+// Project MCP servers in this host's chats: a chat whose project's origin a server lists (every chat for "*") gets it as
 // `duckdock mcp --relay <name>` (AdapterStart.servers), with its duckdock token. A call runs where a server of that name
 // lists the chat's origin: this host's own (mcp/run.ts) first, else the newest connection that offered one (a hub,
 // hub/hub.ts) as mcp.ask, the origin with it for the runner to check again. A read-only chat (allowed false) gets none.
@@ -28,7 +28,7 @@ const sortedJson = (v: unknown): string =>
 export function createMcpRelay<S>(o: {
   run: McpRunner
   who: (token: string) => SessionId | undefined // the chat whose agent holds a duckdock token
-  origin: (session: SessionId) => string | null | undefined // its project's git origin
+  origin: (session: SessionId) => string | null | undefined // its project's git origin, if it has one
   allowed: (session: SessionId) => boolean // false: a read-only chat (a reviewer)
   skipped: () => (Server & { missing: string[] })[] // this host's servers not run: the secrets they lack
   note: (session: SessionId, text: string) => void
@@ -48,7 +48,8 @@ export function createMcpRelay<S>(o: {
     offers.clear()
     for (const [x, v] of [[s, xs] as const, ...rest]) offers.set(x, v)
   }
-  const originOf = (session: SessionId) => (o.allowed(session) && o.origin(session)) || null
+  // '': no git origin (run.ts lists); null: no servers at all
+  const originOf = (session: SessionId) => (o.allowed(session) ? (o.origin(session) ?? '') : null)
   type Call = { token: string; s?: S; p: Promise<unknown>; settled?: true; lost?: true } // s: the offerer; none: this host's
   const asks = new Map<
     string,
@@ -59,7 +60,7 @@ export function createMcpRelay<S>(o: {
     // At an agent's start, beside duckdock's own server (its command, its token).
     specs(session: SessionId, duckdock: NonNullable<AdapterStart['mcp']>): AdapterStart['servers'] {
       const origin = originOf(session)
-      if (!origin) return undefined
+      if (origin === null) return undefined
       const names = new Set(
         [...o.run.servers(), ...[...offers.values()].flat()].filter((s) => lists(s.repos, origin)).map((s) => s.name),
       )
@@ -116,7 +117,7 @@ export function createMcpRelay<S>(o: {
       const origin = originOf(session)
       // One answer for a name that is not this chat's and one no host runs now: no other project's name shows.
       const none = new Error(`MCP server ${p.server} is not available to this chat now`)
-      if (!origin) throw none
+      if (origin === null) throw none
       const local = () => o.run.serves(p.server, origin)
       const ms = mcpLimits.startMs + mcpLimits.callMs + mcpLimits.backMs // the runner's start and call, then the way back
       if (p.method === 'tools/call') {
