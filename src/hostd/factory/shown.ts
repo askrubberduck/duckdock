@@ -85,7 +85,7 @@ export function createShown(cx: Deps, mods: () => Ctx) {
       waits: waitsOf({
         ...i,
         hold: r.hold,
-        led: mods().leading(r),
+        led: r.hold ? mods().climbing(r) : mods().leading(r),
         own: r.hold ? settings.redactStored(ownAsked(r)) : null,
         advice: settings.redactStored(advice && adviceOf(advice)),
         holdWhy: whyOf(r.hold_why),

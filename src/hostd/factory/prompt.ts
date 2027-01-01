@@ -4,13 +4,13 @@ import type { Ctx, Deps } from './factory.ts'
 import { agentText, gist } from './policy/policy.ts'
 import { amendsOf, sinceOwn } from './policy/verdict.ts'
 import { isDoc } from './store/rows.ts'
-import { alreadyOf, askedAt, type ItemRow } from './store/store.ts'
+import { alreadyOf, askedAt, disputeOf, type ItemRow } from './store/store.ts'
 
 // Before the task: the first message's start is the same for every task of a project (P10).
 const INSTRUCTION =
-  'duckdock factory: do the task below in this worktree. Commit your work on this branch with a clear message, leave no uncommitted changes, then stop. Do not push and do not open a PR: duckdock does that once it sees your commits. If a criterion asks for text in the PR, write that text in your commit message. If the code already does what the task asks (an earlier change did it), commit nothing: call the factory_already tool with what did it and your evidence, then stop.\n\n---\n'
+  'duckdock factory: do the task below in this worktree. Commit your work on this branch with a clear message, leave no uncommitted changes, then stop. Do not push and do not open a PR: duckdock does that once it sees your commits. If a criterion asks for text in the PR, write that text in your commit message. If the code already does what the task asks (an earlier change did it), commit nothing: call the factory_already tool with what did it and your evidence, then stop. Decide by yourself whatever a later change can undo, and write each such decision into your commit message. If only the human can do what is left (an account, a payment, a device), call the factory_blocked tool.\n\n---\n'
 const DOC_INSTRUCTION =
-  'duckdock factory: do the task below in this worktree. Its result is a markdown document: hand it in with the factory_result tool, then stop. Commits are not needed. Do not push and do not open a PR.\n\n---\n'
+  'duckdock factory: do the task below in this worktree. Its result is a markdown document: hand it in with the factory_result tool, then stop. Commits are not needed. Do not push and do not open a PR. If only the human can do what is left (an account, a payment, a device), call the factory_blocked tool.\n\n---\n'
 const READ_ONLY = 'Read only: change no file, and do not commit, stash, reset or check out.'
 export const REMIND =
   'duckdock factory: no verdict yet. Answer with the factory_verdict tool now: every criterion id once, with evidence for each pass.'
@@ -78,6 +78,9 @@ export function createPrompt(cx: Deps, mods: () => Ctx) {
         ? `The project's check passed${flaky.length ? ` after one rerun of its failed ${flaky.length > 1 ? 'files' : 'file'} ${flaky.join(', ')} (a flake)` : ''}; its output's end:\n\n---\n${r.check_out || '(no output)'}\n---\n\n`
         : '')
       + `Criteria:\n${(JSON.parse(r.criteria!) as { id: string; text: string }[]).map((x) => `- ${x.id}: ${x.text}`).join('\n')}\n\n`
+      + (r.dispute
+        ? `${agentText(`The other agent says that criterion ${disputeOf(r)!.criterion} is wrong for this task. Its reason is`, disputeOf(r)!.why)} Pass the criterion if the reason holds: the evidence says why it does not apply.\n\n`
+        : '')
       + (last
         ? `This is review round ${r.round}. You judged ${doc === null ? `the work at ${last.sha}` : 'an earlier version of this document'} before. ${agentText('What the reviews found from then on is', last.found.map((x) => `- ${x.id} failed: ${x.evidence || '(no evidence given)'}`).join('\n'))}\n\n${
             doc === null
@@ -96,6 +99,6 @@ export function createPrompt(cx: Deps, mods: () => Ctx) {
     note?: string,
     by: 'human' | 'foreman' = 'human',
   ) =>
-    `duckdock factory: a review of your work found these criteria not met:\n\n${failed.map((x) => `- ${x.id}: ${x.text}\n  ${x.evidence || '(no evidence given)'}`).join('\n')}${notes.trim() ? `\n\n${agentText("The reviewer's notes are", notes.trim())}` : ''}${note?.trim() ? `\n\nThe ${by}'s note: ${note.trim()}` : ''}${amendNote(r)}\n\n${isDoc(r) ? 'Fix them and hand in the revised document with the factory_result tool' : 'Fix them on this branch, commit, leave the tree clean'}, then stop. A criterion wrong for this task you may dispute with the factory_dispute tool instead: the human decides.${((s) => s && !sessions.feedOffOf(s))(bindings.of(r, 'builder')?.session) ? ` To ask the reviewer what it meant, reply to its verdict's post on the feed (feed_read #${r.key} shows it; feed_post with that parent wakes it).` : ''}`
+    `duckdock factory: a review of your work found these criteria not met:\n\n${failed.map((x) => `- ${x.id}: ${x.text}\n  ${x.evidence || '(no evidence given)'}`).join('\n')}${notes.trim() ? `\n\n${agentText("The reviewer's notes are", notes.trim())}` : ''}${note?.trim() ? `\n\nThe ${by}'s note: ${note.trim()}` : ''}${amendNote(r)}\n\n${isDoc(r) ? 'Fix them and hand in the revised document with the factory_result tool' : 'Fix them on this branch, commit, leave the tree clean'}, then stop. A criterion wrong for this task you may dispute with the factory_dispute tool: the next review weighs your reason.${((s) => s && !sessions.feedOffOf(s))(bindings.of(r, 'builder')?.session) ? ` To ask the reviewer what it meant, reply to its verdict's post on the feed (feed_read #${r.key} shows it; feed_post with that parent wakes it).` : ''}`
   return { blocksOf, briefOf, goNote, reworkText }
 }

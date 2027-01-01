@@ -139,6 +139,7 @@ export const itemActs = (
     signoff: () => [signoff()],
     refine: () => [{ label: t('factory.refine'), title: t('factory.refineTip'), act: refine }],
     rework: () => (own ? [] : [{ label: t('factory.rework'), act: open }]),
+    return: () => [{ label: t('factory.return'), act: call({ do: 'return' }) }],
     rerun: () => [{ label: t('factory.rerun'), act: plain('rerun'), primary: true }],
     skip: () => [{ label: t('factory.skip'), act: plain('skip') }],
     swap: () => [{ label: t('factory.swap'), act: plain('swap') }],

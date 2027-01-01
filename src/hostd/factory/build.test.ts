@@ -104,13 +104,11 @@ describe('enqueue to a PR and its end', () => {
     expect((await list()).log.filter((l) => l.reason?.startsWith('pr body:'))).toEqual([])
   })
 
-  test('an empty diff never becomes a PR: sent back, then waiting-human', async () => {
+  test('an empty diff never becomes a PR: sent back, then put off', async () => {
     ghReset()
-    const { c, p, reach, a } = await line('noop', { retries: 1 })
+    const { c, p, reach, a } = await line('noop', { retries: 1, swaps: 0 })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })
-    const it = await reach('ENG-2', 'hold')
-    expect(it.reason).toBe('defect: no commits on the branch')
-    expect(it.attempts).toBe(1)
+    expect((await reach('ENG-2', 'deferred')).reason).toBe('defect: no commits on the branch')
     expect(a.sends).toHaveLength(2)
     expect(a.sends[1]).toContain('no commits on the branch')
     expect(ghCalls()).toEqual([])
@@ -156,7 +154,7 @@ describe('enqueue to a PR and its end', () => {
   // A builder's first turn ends with a background task running and no commits (WKS-80): not judged yet.
   async function bgTurn(key: string) {
     ghReset()
-    const l = await line('held', { retries: 0 })
+    const l = await line('held', { retries: 0, swaps: 0 })
     await l.c.call('factory.enqueue', { project: l.p.id, key })
     const emit = await until(() => l.a.emits[0] ?? null, 10_000, "the builder's turn")
     const s = (await l.c.call<Session[]>('session.list'))[0]!
@@ -200,7 +198,7 @@ describe('enqueue to a PR and its end', () => {
     try {
       const { emit, reach } = await bgTurn('ENG-33')
       emit({ type: 'background', live: 0 }) // stopped, say: no turn follows
-      expect((await reach('ENG-33', 'hold')).reason).toBe('defect: no commits on the branch')
+      expect((await reach('ENG-33', 'deferred')).reason).toBe('defect: no commits on the branch')
     } finally {
       limits.factoryTurnMs = grace
     }
@@ -208,12 +206,12 @@ describe('enqueue to a PR and its end', () => {
 
   test.each([
     ['turns in a row without a file change', 'noop', { stallTurns: 2 }, { reason: '2 turns without a file change' }],
-    ['turns', 'dirty', { maxTurns: 2 }, { reason: '2 turns', turns: 2 }],
+    ['turns', 'dirty', { maxTurns: 2 }, { reason: '2 turns' }],
     ['dollars', 'dirty', { maxUsd: 0.9 }, { reason: 'over $0.9' }],
   ] as const)('limit: %s', async (_, mode, factory, want) => {
-    const { c, p, reach } = await line(mode, { retries: 9, ...factory })
+    const { c, p, reach } = await line(mode, { retries: 9, swaps: 0, ...factory })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-4' })
-    expect(await reach('ENG-4', 'hold')).toMatchObject(want)
+    expect(await reach('ENG-4', 'deferred')).toMatchObject({ ...want, costUsd: 0 })
   })
 
   test('wip: one chat at a time; halt holds the queue, when and by whom; the next start', async () => {
@@ -250,8 +248,10 @@ describe('enqueue to a PR and its end', () => {
   })
 
   test('an item waiting for the human holds its wip place', async () => {
-    const { c, p, reach, list } = await line('noop', { wip: 1, retries: 0 })
+    const { c, p, reach, list } = await line('held', { wip: 1 })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-16' })
+    await until(async () => (await list()).items[0]!.session ?? null, 10_000, 'its chat')
+    await act(c, p.id, 'ENG-16', { do: 'stop' })
     await reach('ENG-16', 'hold')
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-17' })
     await aTick() // a tick past it
@@ -261,7 +261,7 @@ describe('enqueue to a PR and its end', () => {
       counted(await c.call<Result<'factory.list'>>('factory.list', {})),
     )
     await act(c, p.id, 'ENG-16', { do: 'drop' })
-    await reach('ENG-17', 'hold') // its place freed: it ran
+    await reach('ENG-17', 'build') // its place freed
   })
 
   test('only hostd moves an item: no agent tool, resolve only from waiting-human', async () => {
@@ -298,48 +298,37 @@ describe('enqueue to a PR and its end', () => {
     ).rejects.toThrow('ticket_comment: this chat builds no item now')
   })
 
-  test("an item's stale session id never takes the chat that reuses it: not marked, not sent to; the item waits for the human", async () => {
+  test("an item's stale session id never takes the chat that reuses it: not marked, not sent to; it goes on in a new chat", async () => {
     const { s, p, c, item, home, a } = await line('hang')
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-11' })
     const id = await until(async () => (await item('ENG-11'))?.session ?? null, 10_000, 'its chat')
     expect(openDb(home).sessionOpts(id).factory).toBe(true)
+    const was = (await item('ENG-11')).workspace
     await s.stop()
     openDb(home).setSessionOpts(id, {}) // a user's chat that drew the removed factory chat's id
     const sent = a.sends.length
     const c2 = await client((await start(home, a.factory)).path)
-    const it = await until(
-      async () => {
-        const x = (await c2.call<{ items: FactoryItem[] }>('factory.list', { project: p.id })).items.find(
-          (y) => y.key === 'ENG-11',
-        )
-        return x && placeOf(x) === 'hold' ? x : null
-      },
-      10_000,
-      'ENG-11 parked',
-    )
-    expect(worded(it).reason).toBe('its chat was removed')
-    expect([openDb(home).sessionOpts(id).factory, a.sends.length]).toEqual([undefined, sent])
-    // put back on: a new chat in its worktree, never the user's
-    await act(c2, p.id, 'ENG-11', { do: 'requeue' })
+    // a new chat in its worktree, never the user's
     await until(() => a.sends.length > sent, 10_000, 'its new chat')
-    const now = (await c2.call<{ items: FactoryItem[] }>('factory.list', { project: p.id })).items[0]!
-    expect([placeOf(now), now.workspace, worded(now).session === id]).toEqual(['build', it.workspace, false])
+    const { items, log } = await c2.call<Result<'factory.list'>>('factory.list', { project: p.id }),
+      now = items[0]!
+    expect(log.map((l) => l.reason)).toContain('its chat was removed')
+    expect([placeOf(now), now.workspace, worded(now).session === id]).toEqual(['build', was, false])
     expect(openDb(home).sessionOpts(id).factory).toBeUndefined()
   })
 
-  test('a chat removed while its item works: the item waits for the human and frees its wip place', async () => {
-    const { c, p, reach, item } = await line('hang', { wip: 1 })
+  test('a chat removed while its item works: the item goes on in a new one', async () => {
+    const { c, p, item, stopped } = await line('hang')
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-21' })
-    await c.call('factory.enqueue', { project: p.id, key: 'ENG-22' })
     const id = await until(async () => (await item('ENG-21'))?.session ?? null, 10_000, 'its chat')
     await c.call('session.remove', { session: id })
-    const it = await reach('ENG-21', 'hold')
-    expect([it.reason, it.session]).toEqual(['its chat was removed', null])
-    await reach('ENG-22', 'build')
+    expect((await stopped('ENG-21')).reason).toBe('its chat was removed')
+    const next = await until(async () => (await item('ENG-21')).session ?? null, 10_000, 'the new chat')
+    expect(next).not.toBe(id)
   })
 
   test("a stale row with the same session id never hides the live item's events", async () => {
-    const { c, p, item, reach, home, a } = await line('held', { retries: 1 })
+    const { c, p, item, reach, stopped, home, a } = await line('held', { retries: 1 })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-20' })
     const id = await until(async () => (await item('ENG-20'))?.session ?? null, 10_000, 'its chat')
     // scanned first (lowest rowid): a working item whose removed chat had this id
@@ -356,8 +345,8 @@ describe('enqueue to a PR and its end', () => {
     a.emits[1]!({ type: 'approval_request', id: 'q', tool: 'Bash', input: {} }) // its status: parked
     const it = await reach('ENG-20', 'hold')
     expect([it.reason, it.turns, it.attempts]).toEqual(['chat needs-approval', 1, 1])
-    const old = await reach('OLD-1', 'hold') // the tick holds it for its own chat gone, never for the live item's turns
-    expect([old.reason, old.turns, old.attempts]).toEqual(['its chat was removed', 0, 0])
+    // the tick stops it for its own chat gone, never for the live item's turns
+    expect((await stopped('OLD-1')).reason).toBe('its chat was removed')
   })
 
   test('local [factory] runs the line beside an untrusted project file, which raises nothing; null takes it away', async () => {
@@ -443,7 +432,7 @@ describe('enqueue to a PR and its end', () => {
 
   // The engine's stuck rule (factory/engine.ts lost): its builder's last message never began a turn, so no event is
   // left to move the item.
-  test('an item that nothing holds and nobody works on goes to the human', async () => {
+  test('an item that nothing holds and nobody works on starts again by itself', async () => {
     const one = await line('hang')
     await one.enqueue('ENG-12')
     const { session } = await until(
@@ -467,30 +456,24 @@ describe('enqueue to a PR and its end', () => {
     const turn = limits.factoryTurnMs
     limits.factoryTurnMs = 0
     try {
-      const held = await until(
-        async () => ((i) => (placeOf(i) === 'hold' ? i : null))(await item()),
-        10_000,
-        'the human',
-      )
-      expect(held).toMatchObject({ step: 'build', attempts: 0, why: { code: 'stuck' } })
+      await until(() => a.sends.length || null, 10_000, 'a new prompt')
     } finally {
       limits.factoryTurnMs = turn
     }
-    expect(a.sends).toEqual([])
+    const { log } = await c.call<Result<'factory.list'>>('factory.list', {})
+    expect(log.map((l) => l.code)).toContain('stuck')
   }, 30_000)
 
-  test('a waiting-human item resolved to queued is judged again in its own chat', async () => {
-    const { c, p, reach, a } = await line('noop', { retries: 0 })
+  test('the go on a ticket put off takes what the human committed on its branch meanwhile', async () => {
+    const { c, p, reach } = await line('noop', { retries: 0, swaps: 0 })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-13' })
-    const it = await reach('ENG-13', 'hold')
+    const it = await reach('ENG-13', 'deferred')
     const ws = (await c.call<Session[]>('session.list'))[0]!.workspace
-    writeFileSync(join(ws.dir, 'human.txt'), 'fixed by hand\n') // the human finishes it
+    writeFileSync(join(ws.dir, 'human.txt'), 'fixed by hand\n')
     await git(ws.dir, ['add', '.'])
     await commit(ws.dir, 'by hand')
-    await act(c, p.id, 'ENG-13', { do: 'requeue' })
-    const done = await reach('ENG-13', 'pr')
-    expect(done.session).toBe(it.session)
-    expect(a.sends).toHaveLength(1)
+    await act(c, p.id, 'ENG-13', { do: 'go' })
+    expect((await reach('ENG-13', 'pr')).workspace).toBe(it.workspace)
   })
 
   test("the project file's [factory] holds only while trusted: an edit stops the line", async () => {
@@ -711,17 +694,19 @@ describe('enqueue to a PR and its end', () => {
     expect(ghCalls()).toEqual(['pr create --draft --fill-verbose --head duckdock/eng-24']) // no lookup
   })
 
-  test("gh names no PR: the item waits for the human with gh's own error", async () => {
-    const { c, p, reach } = await line('commit')
+  test("gh names no PR: the item stops with gh's own error", async () => {
+    const { c, p, stopped } = await line('commit')
     createFails('a pull request for branch "duckdock/eng-25" into branch "main" already exists:\n')
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-25' })
-    expect((await reach('ENG-25', 'hold')).reason).toContain('into branch "main" already exists')
+    expect((await stopped('ENG-25')).reason).toContain('into branch "main" already exists')
   })
 
   test('the user sends a waiting item to a PR over the line: only with commits ahead and a clean tree', async () => {
     ghReset()
-    const { c, p, reach, list, item } = await line('dirty', { retries: 0 })
+    const { c, p, reach, list, item } = await line('held')
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-23' })
+    await until(async () => (await item('ENG-23')).session ?? null, 10_000, 'its chat')
+    await act(c, p.id, 'ENG-23', { do: 'stop' })
     const it = await reach('ENG-23', 'hold')
     const to = async () => worded(await act(c, p.id, 'ENG-23', { do: 'toPr' }))
     // its chat is told at once: it owes nothing while the To PR runs, and owes again once it fails
@@ -731,6 +716,7 @@ describe('enqueue to a PR and its end', () => {
     await until(() => owes.length >= 2 || null, 5000, 'the chat told twice')
     expect(owes.slice(0, 2)).toEqual([undefined, true])
     const dir = (await c.call<Session[]>('session.list')).find((s) => s.id === it.session)!.workspace.dir
+    writeFileSync(join(dir, 'work.txt'), 'x\n')
     await git(dir, ['add', '.'])
     await commit(dir, 'work')
     writeFileSync(join(dir, 'loose.txt'), 'x\n')
@@ -853,8 +839,10 @@ describe('enqueue to a PR and its end', () => {
   }, 30_000)
 
   test('archive refuses a chat an item on the line works with; the item resolved, it archives', async () => {
-    const { c, p, reach } = await line('noop', { retries: 0 })
+    const { c, p, reach, item } = await line('held')
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-23' })
+    await until(async () => (await item('ENG-23')).session ?? null, 10_000, 'its chat')
+    await act(c, p.id, 'ENG-23', { do: 'stop' })
     const it = await reach('ENG-23', 'hold')
     const s = (await c.call<Session[]>('session.list')).find((x) => x.id === it.session)!
     await expect(c.call('session.archive', { session: s.id })).rejects.toThrow(
@@ -1099,16 +1087,16 @@ describe('the class at go', () => {
     )
   }, 30_000)
 
-  test("the class's limits park the item; the human's class is kept across a new run, refused once the run is done", async () => {
-    const { c, p, reach, item } = await line('dirty', { retries: 9, classes: { light: { maxTurns: 2 } } })
+  test("the class's limits stop the item; the human's class is kept across a new run, refused once the run is done", async () => {
+    const { c, p, reach, item } = await line('dirty', { retries: 9, swaps: 0, classes: { light: { maxTurns: 2 } } })
     await c.call('factory.halt', { project: p.id, on: true }) // enqueued, its class set, then started
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-3' })
     await act(c, p.id, 'ENG-3', { do: 'class', class: 'light' })
     await c.call('factory.halt', { project: p.id, on: false })
-    const t = await reach('ENG-3', 'hold')
-    expect([t.reason, t.turns, t.class]).toEqual(['2 turns', 2, 'light'])
+    const t = await reach('ENG-3', 'deferred')
+    expect([t.reason, t.class]).toEqual(['2 turns', 'light'])
     await act(c, p.id, 'ENG-3', { do: 'class', class: 'deep' })
-    await act(c, p.id, 'ENG-3', { do: 'drop' })
+    await act(c, p.id, 'ENG-3', { do: 'kill' })
     await expect(act(c, p.id, 'ENG-3', { do: 'class', class: 'light' })).rejects.toThrow(
       'ENG-3 is at dropped: its class is settled',
     )

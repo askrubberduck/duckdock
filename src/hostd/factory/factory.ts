@@ -79,6 +79,7 @@ import { createForeman } from './foreman.ts'
 import { createGate } from './gate.ts'
 import { createHuman } from './human.ts'
 import { createJournal } from './journal.ts'
+import { createLadder } from './ladder.ts'
 import { createLine } from './line.ts'
 import { createMachine, type Machine } from './machine.ts'
 import { createMerge } from './merge.ts'
@@ -255,6 +256,11 @@ export type Ctx = Deps & {
   ): Promise<(TicketView & { desc: string; wait?: TicketWait | null }) | null>
   asks(r: ItemRow, q: Extract<TicketWait, { to: 'ask' }>): void
   canSwap(r: ItemRow, c: FactoryConfig): Promise<boolean>
+  swapAt(r: ItemRow, outcome: string, why: FactoryWhy, text: string): Promise<boolean> // from its PR's step, once a run
+  maySwap(r: ItemRow): boolean
+  liveBuilder(r: ItemRow): Session | null
+  chainMark(r: ItemRow): string
+  going(r: ItemRow, f: () => Promise<void>): Promise<void> // its way to the PR, one at a time
   parked(r: ItemRow): ItemRow // throws unless it is parked still, with nothing under way on it
   prGoing(r: Pick<ItemRow, 'project' | 'key'>): Promise<void> | undefined
   // factory/outage.ts: the providers out (an outage, a probe, the human's clear), and the waits they put on the line.
@@ -275,8 +281,8 @@ export type Ctx = Deps & {
     similar: string
   }
   roundOf(r: ItemRow, c: FactoryConfig | null, st: Result<'workspace.status'>): ItemPatch
-  // factory/answers.ts: the builder's questions and disputes answered, a document's acceptance.
-  disputeBy(p: { project: ProjectId; key: string; verdict: 'keep' | 'drop'; note?: string }, by: string): FactoryItem
+  // factory/answers.ts: the builder's questions answered, a document's acceptance.
+  accepted(r: ItemRow): void // its review's pass is its accept
   // factory/gate.ts: what goes on the line (enqueue, intake, proposals, the gate's verdicts), a run's ticket read, its
   // class.
   readTicket(project: ProjectId, k: string): Promise<TicketView> // refused: no ticket of the mapped tracker here
@@ -311,7 +317,7 @@ export type Ctx = Deps & {
   weekSpent(project: ProjectId): number
   modelEnv(project: ProjectId, title: string): ReturnType<typeof gateEnv>
   // factory/release.ts: the PR, its ticket's status, held windows, escape, the poll.
-  pr(r: ItemRow, v?: FactoryVerdict): Promise<void>
+  pr(r: ItemRow, v?: FactoryVerdict, unmet?: { what: string; tell: boolean }): Promise<void>
   owed(r: ItemRow): Promise<void>
   ticket(r: ItemRow, state: 'started' | 'done'): void
   status(project: ProjectId, key: string): void
@@ -347,7 +353,10 @@ export type Ctx = Deps & {
   offersOpen(project: ProjectId | undefined): FactoryOffer[]
   offersLook(): Promise<void>
   goFirst(project: ProjectId, key: string, reason?: string): boolean
-  // factory/foreman.ts: the advice on a parked item.
+  // factory/ladder.ts: what the line does by itself with a parked item.
+  climb(r: ItemRow): void
+  climbing(r: ItemRow): boolean
+  // factory/foreman.ts: its model on a builder's question.
   foreman(r: ItemRow): void
   factFails(project: ProjectId): FactFail[] // factory/scripts.ts, for the project's settings
   // factory/metrics.ts: what the line shows (list, metrics) and the router.
@@ -613,6 +622,7 @@ export function createFactory({
   const { api: lineTalk, lineAsk } = createLineTalk(deps, mods)
   const { api: metrics, ...m } = createMetrics(deps, mods)
   const { api: foreman, ...fm } = createForeman(deps, mods)
+  const { api: ladder, ...ld } = createLadder(deps, mods)
   const { api: did, ...dd } = createDid(deps, mods)
   const acts = createActs(deps, mods, {
     ...humanActs,
@@ -645,6 +655,7 @@ export function createFactory({
     ...of,
     ...m,
     ...fm,
+    ...ld,
     ...dd,
     act: acts.act,
   }
@@ -727,6 +738,7 @@ export function createFactory({
     ...lineTalk,
     lineAsk,
     ...foreman,
+    ...ladder,
     ...did,
     ...metrics,
     // The factory tables' own writes so far (factory/store/store.ts rev): server/server.ts factorySeen's gate.

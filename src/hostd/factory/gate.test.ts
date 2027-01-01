@@ -3,9 +3,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
 import {
-  placeOf,
   AGENT_METHODS,
-  type FactoryItem,
   type FactoryMetrics,
   originKey,
   type Session,
@@ -126,7 +124,7 @@ describe('a proposal through the gate', () => {
       listed({ write: true, tickets: true, builder: true })
         .filter((t) => t.name.startsWith('factory'))
         .map((t) => t.name),
-    ).toEqual(['factory_propose', 'factory_ask', 'factory_dispute', 'factory_already'])
+    ).toEqual(['factory_propose', 'factory_ask', 'factory_dispute', 'factory_blocked', 'factory_already'])
     expect(listed({ write: true, tickets: true, reviewer: true }).some((t) => t.name === 'factory_propose')).toBe(false)
   }, 30_000)
 
@@ -217,7 +215,7 @@ describe('a proposal through the gate', () => {
   }, 30_000)
 
   test('the rename is one transaction: a failed log rename leaves the item and its log under FP-1', async () => {
-    const { c, p, propose, item, list, home } = await builder()
+    const { c, p, propose, item, list, stopped, home } = await builder()
     await mapped(c, p)
     const db = openDb(home)
     db.raw.run(
@@ -225,7 +223,7 @@ describe('a proposal through the gate', () => {
     )
     await propose('a')
     await act(c, p.id, 'FP-1', { do: 'go' })
-    expect((await reachState(item, 'FP-1', 'hold')).reason).toContain('disk full')
+    expect((await stopped('FP-1')).reason).toContain('disk full')
     expect(await item('ENG-42')).toBeUndefined()
     expect((await list()).log.some((l) => l.key === 'ENG-42')).toBe(false)
   }, 30_000)
@@ -278,25 +276,22 @@ describe('a proposal through the gate', () => {
     await until(async () => (await item('ENG-42')) ?? null, 10_000, 'FP-1 under its ticket')
   }, 30_000)
 
-  test('limits hold before the first send: 0 is refused in [factory]; one already over parks the item unsent', async () => {
+  test('limits hold before the first send: 0 is refused in [factory]; one already over puts the item off unsent', async () => {
     for (const [f, err] of [
       [{ maxTurns: 0 }, 'maxTurns must be a whole number, 1 or more'],
       [{ maxUsd: 0 }, 'maxUsd must be a number over 0'],
     ] as const) {
       await expect(line('hang', f)).rejects.toThrow(`local.factory.${err}`)
     }
-    const { c, p, reach, a, home } = await line('hang')
+    const { c, p, reach, a, home } = await line('hang', { swaps: 0 })
     await c.call('factory.halt', { project: p.id, on: true })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
     openDb(home).raw.run('UPDATE factory_items SET turns = 30')
     await c.call('factory.halt', { project: p.id, on: false })
-    expect((await reach('ENG-1', 'hold')).reason).toBe('30 turns')
+    expect((await reach('ENG-1', 'deferred')).reason).toBe('30 turns')
     await aTick()
     expect(a.sends).toEqual([])
   }, 30_000)
-
-  const reachState = <T extends FactoryItem>(item: (k: string) => Promise<T>, key: string, state: string) =>
-    until(async () => ((x) => (x && placeOf(x) === state ? x : null))(await item(key)), 10_000, `${key} ${state}`)
 })
 
 // The entry criterion (protocol.ts FactoryFact) for every source, and [factory.intake]: a ticket in the intake status

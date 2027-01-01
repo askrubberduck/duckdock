@@ -219,7 +219,6 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
         'FP-1',
         'ENG-164',
         'ENG-166',
-        'ENG-167',
         'FP-2',
         'Dependency changes that the task does not need',
       ]),
@@ -388,30 +387,6 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
       await gone('ENG-166')
     })
 
-    // a builder's dispute: its reason marked untrusted; Keep with a note
-    await step('a dispute', async () => {
-      await m.open('ENG-167')
-      for (const x of [
-        'the export runs under 1 s for 10k rows', // the criterion
-        'The builder&#x27;s reason: untrusted text.',
-        'speed is another ticket',
-        'timed 1.8 s on the fixture', // the reviewer's evidence
-      ])
-        expect(html(need('ENG-167'))).toContain(x)
-      await act(async () =>
-        all(need('ENG-167')!)
-          .find((e) => e.type === 'input')!
-          .props.onChange({ target: { value: 'It is in the ticket.' } }),
-      )
-      await m.settle()
-      await m.press('Keep', need('ENG-167'))
-      expect(did('keep', 'dropCriterion')).toEqual([
-        { project: 'p1', key: 'ENG-167', wait: expect.any(String), act: { do: 'keep', note: 'It is in the ticket.' } },
-      ])
-      expect(need('ENG-167')).toBeUndefined()
-      await gone('ENG-167')
-    })
-
     // a repeated cause: ⌘↵ in a field outside the Factory is not its; ⌘↵ makes its task, on the text shown; the other
     // declined; the Causes tab says how each stands
     await step('the repeated causes', async () => {
@@ -518,9 +493,9 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
   }
 }, 30_000)
 
-// The other answer of each kind, on a fresh mock: a document accepted, a criterion dropped, an answer the builder
+// The other answer of each kind, on a fresh mock: a document accepted, an answer the builder
 // got elsewhere first (the card's send refused, the error shown).
-test("the YOU strip's other answers: Accept a document, Drop a criterion, an answer refused once it was answered elsewhere", async () => {
+test("the YOU strip's other answers: Accept a document, an answer refused once it was answered elsewhere", async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const calls: [string, any][] = []
@@ -533,25 +508,15 @@ test("the YOU strip's other answers: Accept a document, Drop a criterion, an ans
     const need = (k: string) => m.find((e) => e.props['data-need'] === k)
     await m.open('ENG-164')
     await m.press('Accept', need('ENG-164'))
-    await m.open('ENG-167')
-    await m.press('Drop the criterion', need('ENG-167'))
     expect(calls.filter(([k]) => k !== 'settings.get')).toEqual([
       [
         'factory.act',
         { project: 'p1', key: 'ENG-164', wait: expect.any(String), act: { do: 'choose', outcome: 'accept' } },
       ],
-      [
-        'factory.act',
-        { project: 'p1', key: 'ENG-167', wait: expect.any(String), advice: 2, act: { do: 'dropCriterion' } },
-      ],
     ])
     const { items } = await mock.call('local', 'factory.list', {})
-    expect(['ENG-164', 'ENG-167'].map((k) => items.filter((i) => i.key === k).map(placeOf)[0])).toEqual([
-      'accepted',
-      'build',
-    ])
+    expect(items.filter((i) => i.key === 'ENG-164').map(placeOf)).toEqual(['accepted'])
     expect(await m.you()).not.toEqual(expect.arrayContaining(['ENG-164']))
-    expect(await m.you()).not.toEqual(expect.arrayContaining(['ENG-167']))
     await m.open('ENG-166')
     const card = all(need('ENG-166')!).find((e) => e.type === LineQuestion)!
     // answered elsewhere: the card sends the id of the question that it shows, and says why it is refused

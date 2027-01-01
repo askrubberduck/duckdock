@@ -61,6 +61,7 @@ type GateCall = { project: ProjectId; key: string; verdict: GateVerdict } & Omit
 
 export function createGate(cx: Deps, mods: () => Ctx) {
   const {
+    bindings,
     current,
     config,
     db,
@@ -95,12 +96,19 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     const up = raisedTo(must(r.project, r.key))
     if (up) setClass(r, up, 'protected')
   }
+  // A run put off after it began: a new builder goes on with its branch, and reads the ticket as it is now.
+  const afresh = (r: ItemRow) => {
+    const was = bindings.of(r, 'builder')?.session
+    if (!was || !store.startedRun(r)) return
+    bindings.unbind(r)
+    queueMicrotask(() => void sessions.archive({ session: was }).catch(() => {}))
+  }
   // The gate's go: queued, its ticket owed first if it is still FP-<n>.
   const go = (r: ItemRow, reason: FactoryWhy, f: ItemPatch = {}, w?: By) =>
     raw.transaction(
       () =>
-        transition(r, 'queued', reason, { ...f, file: FP.test(r.key) ? 1 : 0 }, w)
-        && (fixClass(r), setTimeout(mods().tick), true),
+        transition(r, 'queued', reason, { ...f, file: FP.test(r.key) && !store.startedRun(r) ? 1 : 0 }, w)
+        && (fixClass(r), afresh(r), setTimeout(mods().tick), true),
     )()
   // A ticket that does not start, and why: off to deferred, or to the human with a question (proposed).
   const putOff = (r: ItemRow, why: FactoryWhy, to: 'deferred' | 'proposed' = 'deferred') => {
@@ -431,6 +439,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         blocked_by: t.blockers.length ? JSON.stringify(t.blockers) : null,
         blocked: t.blockers.length ? 1 : 0,
       })
+      if (store.startedRun(r)) patch(r, { spec: t.spec, ticket_at: t.at }) // its start reads it no more (fresh)
     } catch (e) {
       w = because('notReady', { fact: (e as { fact?: string }).fact ?? 'ticket', text: (e as Error).message })
       why = whyText(w)
@@ -500,7 +509,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   // tickets only. One in an unreadable wait: left to it; one queued again after it started (its worktree, chat, maybe
   // a PR): the human's (a parked item's acts), never dropped behind them.
   async function sync(r: ItemRow, read: typeof ticketOf) {
-    if (FP.test(r.key) || r.wait_until! > Date.now() || store.startedRun(r)) return
+    if (FP.test(r.key) || r.wait_until! > Date.now() || (store.startedRun(r) && !atGate(placeOf(r)))) return
     const v = await read(r.project, r.key).catch(() => null),
       now = current(r)
     if (!v || !now) return
@@ -606,8 +615,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     const kind = p.kind === undefined ? null : kindIn(kindsOf(r.project), p.kind)
     if (kind && (p.verdict === 'research' || p.verdict === 'kill'))
       throw new Error(`kind goes with go, clarify or defer, not ${p.verdict}`)
-    if (p.verdict === 'go' && notReady(whyOf(r.why))) {
-      // a fact failed: the ticket read again first, and a kind that the project lacks is no bar to the human's word
+    if (p.verdict === 'go' && (notReady(whyOf(r.why)) || (store.startedRun(r) && !FP.test(r.key)))) {
+      // a fact failed, or its run began: the ticket read again first, and a kind that the project lacks is no bar to the human's word
       const v = await mods().specTicket(r.project, r.key, 'force')
       if (!v) throw new Error(`${r.key} is no ticket of this repo's mapped tracker here`)
       if (v.children?.length && current(r)) {

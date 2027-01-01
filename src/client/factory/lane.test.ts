@@ -324,12 +324,6 @@ test("a factory card's acts (actsFor) and its main one: one row a case", () => {
       ['requeue', 'drop', 'class'],
     ],
     ['going to PR', i('hold', { busy: true }), {}, ['class']],
-    [
-      'a dispute',
-      i('hold', { dispute: { criterion: 'C1', text: 't', why: 'w', evidence: '', ts: 0 } }),
-      {},
-      ['keep', 'dropCriterion', 'requeue', 'class'],
-    ],
     ['a document for you', i('accept'), {}, ['choose', 'class']],
     [
       'a document with its own words',

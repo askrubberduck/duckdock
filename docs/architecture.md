@@ -236,7 +236,10 @@ stateDiagram-v2
 ```
 
 - An item passes over a step that its project or its class does not use.
-- An item with no attempts left does not go back to `build`. It waits for you.
+- An item with no attempts left takes the ladder: another builder, then its PR for your accept. If there is no work, it
+  is put off with the reason.
+- A document that passed its review is accepted at once, unless the project puts a question of its own. You can return
+  it to its builder.
 - You can drop an item at each step before it lands.
 - `window` is the time after the merge in which duckdock watches for a revert.
 

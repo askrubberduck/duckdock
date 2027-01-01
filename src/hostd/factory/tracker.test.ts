@@ -221,11 +221,12 @@ test('nothing is written with the switch off or a project not trusted: the ticke
 }, 90_000)
 
 test('back from waiting-human, the run starts again but its ticket is not moved twice', async () => {
-  const { c, p, reach, list } = await rig({ tracker: 'jira', project: 'API' }, { retries: 0 }, 'noop')
+  const { c, p, reach, list } = await rig({ tracker: 'jira', project: 'API' }, {}, 'held')
   await c.call('factory.enqueue', { project: p.id, key: 'API-8' })
-  await reach('API-8', 'hold')
+  await reach('API-8', 'build')
+  await act(c, p.id, 'API-8', { do: 'stop' })
   await act(c, p.id, 'API-8', { do: 'requeue' })
-  await until(async () => (await list()).log.filter((l) => l.to === 'hold').length === 2, 10_000, 'parked again')
+  await until(async () => (await list()).log.filter((l) => l.to === 'build').length === 2, 10_000, 'begun again')
   await aTick()
   expect(moves()).toEqual(['jira:11'])
 }, 30_000)

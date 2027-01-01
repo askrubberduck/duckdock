@@ -52,7 +52,7 @@ export const FACTORY_PROTECTED = [
 // builder that it had since the human queued it.
 // ponytail: FACTORY_LOOP, FACTORY_CLASSES and FACTORY_WATCH are mutable for hostd's tests (hostd-harness.ts tune), process-
 // wide: two hostds of one test share them. Pass them in Deps if a test needs per-server values.
-export const FACTORY_LOOP = { retries: 2, stallTurns: 3, rounds: 6 }
+export const FACTORY_LOOP = { retries: 2, stallTurns: 3, rounds: 6, swaps: 1 }
 // A project's queue (tick's starts, the act rank, its position): its queued items not blocked, by rank, then as put
 // on (at: an item's put-on time, a row's created_at or a FactoryItem's createdAt).
 const rankThen =

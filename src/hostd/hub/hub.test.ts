@@ -825,7 +825,7 @@ test('a host that joins its hub while its own intake poll reads a ticket takes n
 
 test("with the hub down a member's enqueue of a tracker key is refused with kind hub; its started items go on", async () => {
   // a scripted agent (held): the test ends its turn, so its item's progress shows
-  const ms = { m1: await line('held', { intake: { status: 'Ready' }, wip: 2, retries: 0 }) }
+  const ms = { m1: await line('held', { intake: { status: 'Ready' }, wip: 2, retries: 0, swaps: 0 }) }
   const alone = await line('hang', { intake: { status: 'Ready' } }) // no hub: its own intake
   ms.m1.tk.put('ENG-1', 'One.', READY)
   const hub = await hubOf(ms, 'hub', new Database(':memory:'))
@@ -842,11 +842,11 @@ test("with the hub down a member's enqueue of a tracker key is refused with kind
   alone.tk.put('ENG-2', 'Two.', READY)
   await alone.reach('ENG-2', 'build')
   expect(isKind(await enq(ms.m1, 'ENG-2'), 'hub')).toBe(true)
-  // its started item goes on: its turn ends, the line judges it (no commits, retries 0: parked for the human)
+  // its started item goes on: its turn ends, the line judges it (no commits, no builder left: put off)
   ms.m1.a.emits[0]!({ type: 'turn_complete' })
-  await ms.m1.reach('ENG-1', 'hold')
+  await ms.m1.reach('ENG-1', 'deferred')
   await polls(3)
-  expect((await keys(ms.m1)).sort()).toEqual(['ENG-1 hold 1', 'ENG-8 deferred 1'])
+  expect((await keys(ms.m1)).sort()).toEqual(['ENG-1 deferred 1', 'ENG-8 deferred 1'])
 }, 60_000)
 
 test("the old hub's enqueue reply lost, the hub moved: the new hub sees the key on the member and places it nowhere else", async () => {

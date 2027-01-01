@@ -315,7 +315,7 @@ export const notReady = (w: FactoryWhy | null) => w?.code === 'notReady'
 
 // Why a ticket before its start does not go on until it is edited or the human lets it: a fact failed, the foreman put
 // it off or asks about it, or the human said clarify. Its text is on the ticket's status. w: its why, decoded.
-const BY_TICKET: readonly string[] = ['notReady', 'aside', 'asks', 'clarify']
+const BY_TICKET: readonly string[] = ['notReady', 'aside', 'blocked', 'asks', 'clarify']
 export const unready = (r: Pick<ItemRow, keyof Standing | 'hold'>, w: FactoryWhy | null) =>
   atGate(placeOf(r)) && w && BY_TICKET.includes(w.code)
     ? `${w.code === 'asks' || w.code === 'clarify' ? 'not ready: ' : ''}${whyText(w)}`

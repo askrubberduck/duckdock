@@ -39,7 +39,8 @@ export function factoryTables(raw: Database) {
   // last reported it, else as asked (builder_asked: the chat's model, else none) or the form a run
   // asked so reported. check_out: the round's check ([factory] check) passed on sha, its output's tail; null: not run on it.
   // parent: FactoryItem's. seen_at: a proposed ticket's updatedAt as the gate last read it (a change: its facts again).
-  // signed: the sha the human accepted for its merge (the acts toPr and sign). merge_why,
+  // signed: the sha the human accepted for its merge (the acts toPr and sign). unmet: what its PR was opened without
+  // (ladder.ts present): no rule merges it, the human accepts it; null once the line brings it to its PR whole. merge_why,
   // release_why: what its merge, its release waits for by [factory.merge], [factory.release] (mergeWait, cut), JSON.
   // writes: a line chat's batch of tracker writes (FactoryWrite[], JSON), its checked rows (rows, JSON) written on its go
   // (file), never run.
@@ -125,6 +126,7 @@ export function factoryTables(raw: Database) {
       parent_title TEXT,
       seen_at TEXT,
       signed TEXT,
+      unmet TEXT,
       why TEXT,
       merge_why TEXT,
       release_why TEXT,

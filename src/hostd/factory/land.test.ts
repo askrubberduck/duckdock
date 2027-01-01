@@ -368,27 +368,18 @@ describe('the merge facts', () => {
     await reach('ENG-2', 'merge')
   }, 30_000)
 
-  test('a PR in conflict with the base goes back to its builder, told to merge the base in; over its dollars, once the human reworks it', async () => {
-    const { view, list, a, db, c, p, reach } = await atPr({}),
+  test('a PR in conflict with the base goes back to its builder, told to merge the base in; over its dollars, to another builder, told the same', async () => {
+    const { view, list, a, db, stopped } = await atPr({}),
       n = a.sends.length
     db.query('UPDATE factory_items SET cost_usd = 999').run()
     view({ mergeable: 'CONFLICTING' })
-    await until(
-      async () => ((await list()).log.some((l) => l.from === 'merge' && l.to === 'build') ? true : null),
-      10_000,
-      'back to the builder',
-    )
+    expect((await stopped('ENG-1')).code).toBe('usd')
     expect((await list()).log.find((l) => l.from === 'merge' && l.to === 'build')?.reason).toBe(
       'the PR conflicts with main',
     )
-    expect((await reach('ENG-1', 'hold')).why?.code).toBe('usd')
-    expect(a.sends).toHaveLength(n)
-    a.does('noop')
-    await act(c, p.id, 'ENG-1', { do: 'rework', note: 'mind the edge' })
-    await until(() => (a.sends.length === n + 2 ? true : null), 10_000, 'both messages')
-    expect(a.sends[n]).toContain('merge origin/main into this branch')
-    expect(a.sends[n + 1]).toContain('mind the edge')
-    expect((await list()).items[0]!.attempts).toBe(1)
+    expect(await until(() => a.sends[n] ?? null, 10_000, 'the next builder told')).toContain(
+      'merge origin/main into this branch',
+    )
   }, 30_000)
 
   test("the human's accept on the commit stands for the review, never for CI: a red one goes back to the builder by its jobs' names", async () => {
@@ -415,8 +406,8 @@ describe('the merge facts', () => {
     expect(merges()).toEqual([])
   }, 30_000)
 
-  test('a conflict with no attempt left: the PR stays and waits for the human, its builder not told', async () => {
-    const { view, item, a } = await atPr({}, { retries: 0 })
+  test('a conflict with no attempt and no other builder left: the PR stays and waits for the human, its builder not told', async () => {
+    const { view, item, a } = await atPr({}, { retries: 0, swaps: 0 })
     view({ mergeable: 'CONFLICTING' })
     const it = await until(
       async () =>
@@ -558,8 +549,8 @@ describe('the merge facts', () => {
     expect(merges()).toEqual([])
   }, 30_000)
 
-  test('a failed base test with no attempt left stays in pr, and holds no PR behind it', async () => {
-    const { c, p, view, merges, sha, db, item, fresh } = await atPr({ test: ['t'] }, {}, false)
+  test('a failed base test with no attempt and no other builder left stays in pr, and holds no PR behind it', async () => {
+    const { c, p, view, merges, sha, db, item, fresh } = await atPr({ test: ['t'] }, { swaps: 0 }, false)
     const script = (command: string) =>
       c.call('settings.setLocal', { project: p.id, patch: { scripts: { run: { t: { command } } } } })
     await script('exit 4')
@@ -763,12 +754,10 @@ describe('the held window', () => {
     expect((await reach('ENG-1', 'escaped')).state).toBe('escaped') // off the window: never kept after
   }, 30_000)
 
-  test("an item's spend keeps what a resolve's fresh limits reset", async () => {
-    const { c, p, reach, home, list } = await line('noop', { retries: 0 })
+  test("an item's spend keeps what the fresh limits reset", async () => {
+    const { c, p, reach, home, list } = await line('noop', { retries: 0, swaps: 0 })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
-    expect((await reach('ENG-1', 'hold')).costUsd).toBe(0.5)
-    await act(c, p.id, 'ENG-1', { do: 'requeue' }) // judged again at once: no new turn
-    await until(async () => ((await list()).log.length === 6 ? true : null), 10_000, 'parked again')
+    await reach('ENG-1', 'deferred') // no commits: put off, with new limits for its next go
     expect([(await list()).items[0]!.costUsd, openDb(home).raw.query('SELECT spent FROM factory_items').get()]).toEqual(
       [0, { spent: 0.5 }],
     )

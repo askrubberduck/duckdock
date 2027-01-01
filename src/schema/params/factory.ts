@@ -80,6 +80,7 @@ const act = z.discriminatedUnion(
     z.strictObject({ do: z.literal('keep'), note }),
     z.strictObject({ do: z.literal('dropCriterion'), note }),
     z.strictObject({ do: z.literal('choose'), outcome: str, note }),
+    z.strictObject({ do: z.literal('return'), note }), // an accepted document, back to its builder
     // rows: a write batch's checked rows
     z.strictObject({
       do: z.literal('go'),
@@ -180,6 +181,10 @@ export const FACTORY_PARAMS = {
     ...token,
     ref: chars(1, 200).describe('What did it, up to 200 characters: a PR, commit or ticket (#189, say)'),
     evidence: ask.describe(`Up to ${MAX_ASK} characters: what you ran or read that shows each criterion holds already`),
+  }),
+  'factory.blocked': P({
+    ...token,
+    why: chars(1, 300).describe('What only the human can do, in one plain sentence of up to 300 characters'),
   }),
   'factory.dispute_open': P({
     ...token,

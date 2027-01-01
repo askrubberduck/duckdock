@@ -23,6 +23,7 @@ import {
   type LineModel,
   type FactorySettings,
   type FactoryWhy,
+  type FactoryWhyCode,
   type FactoryVerdict,
   type SessionId,
   baseOf,
@@ -34,7 +35,7 @@ import {
 } from '../../../protocol.ts'
 import { asProjectId, asSessionId } from '../../../protocol/ids.ts'
 import type { Ticket, TicketView } from '../../../trackers/tickets.ts'
-import { faultAct, foremanSays, keepsSay, keptText, specSays, wordsIn } from './foreman.ts'
+import { foremanSays, keepsSay, keptText, specSays, wordsIn } from './foreman.ts'
 
 // A why as hostd's text (null: none), as the item's reason and the log say it.
 const said = (w: FactoryWhy | null) => w && whyText(w)
@@ -42,6 +43,7 @@ import { pathView } from '../path.ts'
 import { placeSql } from '../store/rows.ts'
 import type { Out } from '../store/store.ts'
 import { byTask, counting, fixSaid, isDue, namesSaid, standing, trailOf } from './causes.ts'
+import { ladderOf, type Stop } from './ladder.ts'
 import { limitsOf, overOf, seatOf, seatsOf, risksOf, overWeek } from './line.ts'
 import {
   acceptWait,
@@ -750,26 +752,21 @@ describe('release', () => {
 })
 
 describe('merge facts', () => {
-  const pass = { pass: true, sha: SHA },
-    failed = { pass: false, sha: SHA },
-    ok = [{ state: 'pass' }],
+  const ok = [{ state: 'pass' }],
     hung = [{ state: 'pending' }],
     red = { state: 'fail', name: 'unit' },
     off = { state: 'fail', name: 'deploy', unrun: true as const } // cancelled, or waits for an approval: no builder's
   test.each<[string | null, Parameters<typeof mergeFirstWait>]>([
-    ['M1', [null, pass, SHA, ok]],
-    ['M1', [SHA, { pass: true, sha: SHA2 }, SHA, ok]],
-    ['M2', [SHA, pass, SHA2, ok]],
-    ['M2', [SHA, pass, undefined, ok]],
-    ['M3none', [SHA, pass, SHA, []]],
-    ['M3', [SHA, pass, SHA, [red, ...hung]]],
-    ['M3', [SHA, pass, SHA, hung]],
-    ['M3', [SHA, pass, SHA, [off]]],
-    ['M3red', [SHA, pass, SHA, [red, off]]],
-    [null, [SHA, pass, SHA, ok]],
-    [null, [SHA, failed, SHA, ok, SHA]], // the human accepted this commit over the review
-    ['M1', [SHA, failed, SHA, ok, SHA2]], // another one
-  ])('M1, M2, M3 in order: %s', (code, x) => expect<string | null>(mergeFirstWait(...x)?.code ?? null).toBe(code))
+    ['M1', [null, SHA, ok]],
+    ['M2', [SHA, SHA2, ok]],
+    ['M2', [SHA, undefined, ok]],
+    ['M3none', [SHA, SHA, []]],
+    ['M3', [SHA, SHA, [red, ...hung]]],
+    ['M3', [SHA, SHA, hung]],
+    ['M3', [SHA, SHA, [off]]],
+    ['M3red', [SHA, SHA, [red, off]]],
+    [null, [SHA, SHA, ok]],
+  ])('M2, M3 in order: %s', (code, x) => expect<string | null>(mergeFirstWait(...x)?.code ?? null).toBe(code))
 
   // Else a change merges that the human keeps to themselves.
   const small = { sha: SHA, rule: { alone: 'small' }, hit: null, lines: 150, near: false, deep: false } as const,
@@ -778,6 +775,8 @@ describe('merge facts', () => {
   test.each<[string | null, Partial<Parameters<typeof acceptWait>[0]>]>([
     [null, small],
     [null, usual],
+    ['M1', { ...small, reviewed: false }],
+    ['M1unmet', { ...small, unmet: 'c3 x', hit: because('protected', { paths: 'a' }) }], // a pass or not, one accept for both
     ['M5', { ...small, hit: because('protected', { paths: 'a' }) }],
     ['M5unlisted', { ...small, hit: because('unlisted', {}) }],
     ['M5unlisted', { ...small, lines: null }],
@@ -795,7 +794,8 @@ describe('merge facts', () => {
     ['M6rest', { ...small, rests: 9 }],
   ])("what waits for the human's accept: %s", (code, x) =>
     expect<string | null>(
-      acceptWait({ ...small, binary: false, bot: null, rests: undefined, ...x })?.code ?? null,
+      acceptWait({ ...small, unmet: null, reviewed: true, binary: false, bot: null, rests: undefined, ...x })?.code
+        ?? null,
     ).toBe(code),
   )
   test('two merges of a size undone in a row rest it for a week; a row of taken ones ends at one sent back', () => {
@@ -1378,24 +1378,51 @@ test("the foreman acts alone only on the human's own record, or on a task of the
   expect([facts.flatMap(proof('answer')), facts.flatMap(proof('defer'))]).toEqual([[1, 2], [7]])
 })
 
-// Else a send to the builder that broke makes reviewers judge the rejected commit again, and its findings are lost.
-test('the foreman repeats the very step that broke, and starts nothing over that has work', () => {
-  const open = ['rework', 'reviewAgain', 'requeue', 'drop'] as const
-  const act = (
-    code: 'factory' | 'noVerdict' | 'stuck' | 'usd',
-    step: string | null,
-    sha: string | null = null,
-    passed = false,
-  ) => faultAct({ why: JSON.stringify({ code }), step, sha } as never, open, passed)
-  expect([act('factory', 'build', 'a1'), act('stuck', 'review', 'a1')]).toEqual(['rework', 'rework'])
-  expect([act('factory', 'review', 'a1'), act('noVerdict', 'review', 'a1')]).toEqual(['reviewAgain', 'reviewAgain'])
-  // a push that broke after the review passed; a project's own step
-  expect([act('factory', 'review', 'a1', true), act('factory', 'review/lint', 'a1')]).toEqual([undefined, undefined])
-  expect([act('factory', null), act('factory', null, 'a1'), act('usd', 'build')]).toEqual([
-    'requeue',
-    undefined,
-    undefined,
-  ])
+// Else a task that stopped asks the human what the line can do by itself, or goes round for ever.
+test('the ladder: each cause, and what is left of it', () => {
+  const at = (code: FactoryWhyCode, x: Partial<Stop> = {}, args = {}) => {
+    const { rungs, at } = ladderOf({
+      ...{
+        why: { code, args },
+        judged: false,
+        early: false,
+        work: false,
+        agains: [],
+        reworks: 0,
+        swaps: 0,
+        room: true,
+      },
+      ...x,
+    })
+    return `${rungs.join(' ')}${at ? ` @${at / 60_000}` : ''}`
+  }
+  const work = { work: true }
+  const cases: [string, string][] = [
+    // the work failed: its builder heard what failed already
+    [at('reviewFailed', work), 'swap present aside'],
+    [at('reviewFailed', { ...work, swaps: 1 }), 'present aside'],
+    [at('checkFailed', { ...work, room: false }), 'present aside'],
+    [at('defect', { swaps: 1 }), 'aside'],
+    [at('stall'), 'rework swap aside'],
+    [at('stall', { reworks: 1 }), 'swap aside'],
+    [at('usd', { ...work, judged: true }), 'again present aside'], // its review ran over, no builder
+    [at('usd', { ...work, judged: true, agains: [1] }), 'present aside'],
+    // a step broke
+    [at('noVerdict', work), 'again present aside'],
+    [at('factory', { agains: [60_000] }), 'again aside @6'],
+    [at('factory', { ...work, agains: [1, 2, 3] }), 'present aside'],
+    [at('chat', {}, { status: 'error' }), 'again aside'],
+    [at('blocked', work), 'aside'],
+    [at('rejected', work), 'rework swap aside'],
+    [at('stepFailed', { early: true }), 'aside'], // no builder began: none is at fault
+    // the human's
+    [at('chat', {}, { status: 'needs-approval' }), ''],
+    [at('stopped', work), ''],
+    [at('protected', work), ''],
+    [at('noSettings'), ''],
+    [at('agentOff'), ''],
+  ]
+  expect(cases.map(([got]) => got)).toEqual(cases.map(([, want]) => want))
 })
 
 // Else a wish that the human never repeated, or one that they refused, asks to become a rule of every chat.

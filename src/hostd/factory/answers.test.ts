@@ -155,7 +155,7 @@ describe("a builder's question", () => {
         .map((t) => t.name)
         .filter((n) => n.startsWith('factory') || n.startsWith('session'))
     expect([names(false, true), names(true, false)]).toEqual([
-      ['factory_propose', 'factory_ask', 'factory_dispute', 'factory_already'],
+      ['factory_propose', 'factory_ask', 'factory_dispute', 'factory_blocked', 'factory_already'],
       ['factory_verdict'],
     ])
     expect((await reasons()).filter((x) => x.startsWith('asked '))).toHaveLength(3)

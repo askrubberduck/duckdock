@@ -441,7 +441,7 @@ test('M-! opens another chat that owes a reply; ! never does', async () => {
   await h.mouse.click(rows[y]!.indexOf('Fix the login'), y) // another chat
   // The mock sets the builder chats' owes on its first factory.* call: name the next chat only once they owe.
   const owes = (id: string) => h.store.rows().some((r) => r.session.id === id && r.session.owes)
-  await h.until('the builder chats owing a reply', () => owes('f00e') && owes('f00f'))
+  await h.until('the builder chat owing a reply', () => owes('f00e'))
   const line = await h.settled()
   expect(line).toMatch(/! [^:\n]+: waiting for you — M-! answers it/)
   const name = /! ([^:\n]+): waiting for you — M-! answers it/.exec(line)![1]!

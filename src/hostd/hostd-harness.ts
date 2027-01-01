@@ -75,6 +75,7 @@ export const seats = (n: number) => ({
 // that tunes puts them back as it ends (cleanup too, for a tune outside a test).
 type Tune = {
   retries?: number
+  swaps?: number // builders after the first: 0, a stop goes to the ladder's end
   stallTurns?: number
   classes?: typeof FACTORY_CLASSES
   watch?: Partial<typeof FACTORY_WATCH>
@@ -88,11 +89,12 @@ const untune = () => {
   for (const k of Object.keys(FACTORY_CLASSES)) delete FACTORY_CLASSES[k]
   Object.assign(FACTORY_CLASSES, structuredClone(CLASSES))
 }
-export const tune = ({ retries, stallTurns, classes, watch }: Tune) => {
+export const tune = ({ retries, swaps, stallTurns, classes, watch }: Tune) => {
   try {
     onTestFinished(untune)
   } catch {} // outside a test: cleanup's
   if (retries !== undefined) FACTORY_LOOP.retries = retries
+  if (swaps !== undefined) FACTORY_LOOP.swaps = swaps
   if (stallTurns !== undefined) FACTORY_LOOP.stallTurns = stallTurns
   Object.assign(FACTORY_WATCH, watch)
   for (const [k, x] of Object.entries(classes ?? {})) FACTORY_CLASSES[k] = { ...FACTORY_CLASSES[k], ...x }
@@ -912,6 +914,7 @@ export async function line(
   const p = await c.call<Project>('project.add', { path: src })
   const {
     retries,
+    swaps,
     stallTurns,
     classes,
     watch: { model, ...watch } = {},
@@ -920,7 +923,7 @@ export async function line(
     watch?: { model?: unknown }
   }
   tune({ stallTurns: 10, ...seats(0) }) // review: the test's to turn on (seats); a second line keeps the first's retries
-  tune({ retries, stallTurns, classes, watch })
+  tune({ retries, swaps, stallTurns, classes, watch })
   await c.call('settings.setLocal', {
     project: p.id,
     // the foreman off: its model is a real claude's, a test of it fakes that
@@ -935,6 +938,13 @@ export async function line(
   const item = async (key: string) => (await list()).items.find((x) => x.key === key)!
   const reach = (key: string, state: Place) =>
     until(async () => ((await item(key))?.state === state ? item(key) : null), 10_000, `${key} ${state}`)
+  // A stop of key's, the nth: the line goes on from most of them by itself, so the item may not stand there any more.
+  const stopped = (key: string, n = 1) =>
+    until(
+      async () => (await list()).log.filter((l) => l.key === key && l.to === 'hold')[n - 1] ?? null,
+      10_000,
+      `${key} stopped`,
+    )
   const tk = await tracker(c)
   const enqueue = async (key: string, body?: string, o?: TicketOpts, extra: object = {}) => (
     tk.put(key, body, o),
@@ -944,7 +954,7 @@ export async function line(
     const [head = '', ...rest] = text.split('\n\n')
     return enqueue(key, rest.join('\n\n') || 'x', { title: head.replace(`${key}: `, ''), ...o }, extra)
   }
-  return { home, c, p, s, a, list, item, reach, src, tk, enqueue, enqueueText }
+  return { home, c, p, s, a, list, item, reach, stopped, src, tk, enqueue, enqueueText }
 }
 
 // A provider out on the host (factory_providers) as an outage leaves it, claude's of an unknown account by default, for

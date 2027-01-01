@@ -162,13 +162,19 @@ export function holdActs(cx: AnswerCx, extra?: ReactNode) {
 // batch goes on only there, where its rows show.
 function gateActs(cx: AnswerCx, n: WaitOf<'go' | 'merge'>) {
   const { i, k, drafts, send, confirm } = cx
-  if (n.kind === 'merge')
+  if (n.kind === 'merge') {
+    // no accept mends it: the work is the human's to finish or to give up
+    if (!('sign' in n)) {
+      const d = dropAsk(i.key, () => send({ do: 'drop' }))
+      return button(cx, { id: 'drop', label: t('factory.drop'), danger: true, act: () => confirm(d) })
+    }
     return button(cx, {
       id: 'sign',
       label: t('factory.accept.sha', { sha: short(n.id) }),
       main: true,
       act: () => send({ do: 'sign' }),
     })
+  }
   const f = foremanOf(i),
     main = f?.pick ?? 'go',
     go = (v: Parameters<typeof gateAct>[1]) => () => send(gateAct(i, v, {}, noteOf(drafts[k], n.id)), k)

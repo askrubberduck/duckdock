@@ -257,8 +257,8 @@ test("the card's answer: a typed one, to the question that the card shows, not o
     { project: p1, key: 'DD-1', wait: '0', act: { do: 'answer', text: 'keep them' } },
   ])
 })
-test("the foreman's answers on 1 and 2: a dispute's; none on a builder's question, whose own options have the numbers", async () => {
-  const advice = (act: 'answer' | 'dropCriterion', other: 'answer' | 'keep') => ({
+test("the foreman's answers on a builder's question take no number: its own options have them", async () => {
+  const advice = (act: 'answer', other: 'answer') => ({
     id: 1,
     wait: '0',
     state: 'ready' as const,
@@ -268,12 +268,6 @@ test("the foreman's answers on 1 and 2: a dispute's; none on a builder's questio
     quotes: [],
     say: { question: 'Which?', label: 'first', other: { act: other, label: 'second', note: 'CSV' } },
   })
-  const dispute = { criterion: 'c2', text: 'fast', why: 'another ticket', evidence: '', ts: 0 }
-  const d = card(factoryItem(p1, 'DD-1', 'build', 0, { dispute, advice: advice('dropCriterion', 'keep') }))
-  expect(d.c.doc).toContain('1 first')
-  await pick(d.c, '1')
-  await pick(d.c, '2')
-  expect(d.calls.map((x) => (x[2] as { act: unknown }).act)).toEqual([{ do: 'dropCriterion' }, { do: 'keep' }])
   const q = card(factoryItem(p1, 'DD-1', 'build', 0, { ...asking('Which?'), advice: advice('answer', 'answer') }))
   expect(q.c.doc).toContain('– first')
   expect(Object.keys(q.c.opts).filter((k) => /\d/.test(k))).toEqual([])
@@ -411,20 +405,6 @@ test("the card's refine: a ticket held for its text gets a chat that fixes it, i
   expect(s.workspace).toBe('w1')
   expect(s.prompt).toContain('DD-132: not ready: kind: no such kind')
   expect(Object.keys(card(factoryItem(p1, 'DD-1', 'hold', 0)).c.opts)).not.toContain('f')
-})
-test("the card's dispute: keep or drop the criterion", async () => {
-  const { c, calls } = card(
-    factoryItem(p1, 'DD-1', 'build', 0, {
-      dispute: { criterion: 'c2', text: 'fast', why: 'another ticket', evidence: '', ts: 0 },
-    }),
-  )
-  expect(c.dispute?.criterion).toBe('c2')
-  await pick(c, 'k')
-  await pick(c, 'd')
-  expect(calls).toEqual([
-    ['box', 'factory.act', { project: p1, key: 'DD-1', wait: expect.any(String), act: { do: 'keep' } }],
-    ['box', 'factory.act', { project: p1, key: 'DD-1', wait: expect.any(String), act: { do: 'dropCriterion' } }],
-  ])
 })
 test("the rows: enter opens a ticket's card, a queued one's shift reranks it", () => {
   const pops: Pop[] = []

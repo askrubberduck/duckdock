@@ -93,12 +93,13 @@ describe('a document kind', () => {
     x.body.query.includes('commentCreate') && x.body.variables.input.body.includes("'s result, accepted")
   const DOC = '# Findings\n\nThe session lookup runs twice per request.'
 
-  // ENG-1 of kind on the line, working, its builder's token in hand; envs: each agent start's MCP env.
+  // ENG-1 of kind on the line, working, its builder's token in hand; envs: each agent start's MCP env. The line puts a
+  // question of its own to each document: the human accepts it (accept.test.ts: without one, its review does).
   async function doc(factory: object = {}, kind = 'research') {
     const envs: Record<string, string>[] = []
     const l = await line(
       'held',
-      factory,
+      { steps: { accept: { question: 'Is it good?' } }, ...factory },
       undefined,
       (f): AdapterFactory =>
         async (o) => (envs.push(o.mcp?.env ?? {}), f(o)),
@@ -215,14 +216,14 @@ describe('a document kind', () => {
         .filter((t) => t.name.startsWith('factory'))
         .map((t) => t.name)
     expect([names(false, true, true), names(false, true), names(true, false, true)]).toEqual([
-      ['factory_propose', 'factory_ask', 'factory_dispute', 'factory_result'],
-      ['factory_propose', 'factory_ask', 'factory_dispute', 'factory_already'], // a code builder: done already
+      ['factory_propose', 'factory_ask', 'factory_dispute', 'factory_result', 'factory_blocked'],
+      ['factory_propose', 'factory_ask', 'factory_dispute', 'factory_blocked', 'factory_already'], // a code builder: done already
       ['factory_verdict'],
     ])
     expect(AGENT_METHODS).toContain('factory.result')
   }, 30_000)
 
-  test('4: reject sends it back to the same chat with the note, as an attempt; past retries it waits for the human', async () => {
+  test('4: reject sends it back to the same chat with the note, as an attempt; past retries too', async () => {
     const { a, reach, item, hand, end, accept, judge, c, p } = await doc({ retries: 2 })
     await hand(DOC)
     await end(0)
@@ -252,12 +253,8 @@ describe('a document kind', () => {
     await end(2)
     await judge(2)
     await reach('ENG-1', 'accept')
-    expect(await accept('reject')).toMatchObject({
-      state: 'hold',
-      reason: 'rejected by the human',
-      attempts: 2,
-    })
-    expect(a.sends).toHaveLength(3)
+    await accept('reject')
+    await until(() => a.sends[3] ?? null, 10_000, 'its builder told again')
     const [m] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
     expect(m!.kinds).toEqual([{ kind: 'research', accepted: 0, rejected: 2, escaped: 0, usdPerAccepted: null }])
   }, 30_000)
@@ -353,21 +350,13 @@ describe('a document kind', () => {
     expect(body).not.toContain('note-s3cr3t-5150')
   }, 30_000)
 
-  test('a review fail parked past retries keeps the document for new words alone: queued again, it is not judged again unrevised', async () => {
-    const { c, p, hand, end, judge, reach, a } = await doc({ retries: 0 })
+  test('a document that no builder gets past its review goes to the human with what failed', async () => {
+    const { hand, end, judge, reach, accept } = await doc({ retries: 0, swaps: 0 })
     await hand(DOC)
     await end(0)
     await judge(1, false)
-    expect(await reach('ENG-1', 'hold')).toMatchObject({ reason: 'review failed: c1', result: DOC })
-    await act(c, p.id, 'ENG-1', { do: 'amend', criterion: 'c1', to: 'the main cause is named' })
-    const brief = await until(() => a.revs[0]!.sends[1] ?? null, 10_000, 'review 2')
-    expect([brief.includes(DOC), brief.includes('c1: the main cause is named')]).toEqual([true, true])
-    await act(c, p.id, 'ENG-1', { do: 'stop' }) // parked on another reason: the document is refused still
-    expect((await reach('ENG-1', 'hold')).result).toBe(DOC)
-    await act(c, p.id, 'ENG-1', { do: 'requeue' })
-    // judged as its chat stands: no document of this stint
-    expect((await reach('ENG-1', 'hold')).reason).toBe('defect: no result document')
-    expect(a.revs[0]!.sends).toHaveLength(2)
+    expect(await reach('ENG-1', 'accept')).toMatchObject({ result: DOC, verdict: { pass: false } })
+    expect(await accept('accept')).toMatchObject({ state: 'accepted', result: DOC })
   }, 30_000)
 
   test('the document is the one doc names: a row written after it (a crash between the two writes) is never shown nor judged', async () => {
@@ -482,8 +471,7 @@ describe('the route', () => {
       criteria: ids(i.sends[0]!).map((id) => ({ id, pass: true, evidence: 'read it' })),
     })
     i.emits.at(-1)!({ type: 'turn_complete', costUsd: 0 })
-    expect(await reach('ENG-1', 'accept')).toMatchObject({ kind: 'security-review' })
-    await act(c, p.id, 'ENG-1', { do: 'choose', outcome: 'accept' })
+    expect(await reach('ENG-1', 'accepted')).toMatchObject({ kind: 'security-review' })
     const [m] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
     expect(m!.kinds).toEqual([{ kind: 'security-review', accepted: 1, rejected: 0, escaped: 0, usdPerAccepted: 0.5 }])
   }, 30_000)
@@ -588,8 +576,6 @@ describe('the route', () => {
     })
     await until(() => l.a.sends[1] ?? null, 10_000, 'the retry')
     await l.c.call('session.remove', { session: (await l.item('ENG-1')).session })
-    await l.reach('ENG-1', 'hold')
-    await act(l.c, l.p.id, 'ENG-1', { do: 'requeue' })
     await until(() => (models.length > 1 ? true : null), 10_000, 'the new chat')
     expect(models[1]).toBe('claude-opus-h-1')
   }, 30_000)
@@ -784,7 +770,7 @@ describe('causes', () => {
     until(() => l.a.sends.find((s) => s.includes(text)) ?? null, 10_000, `the first message of "${text}"`)
   // Two rounds of fail through the reviewer chat, the same criterion (commit: the builder commits each time it is told).
   async function failing(factory: object, prompt = PROMPT) {
-    const l = await line('commit', { ...seats(1), retries: 2, ...factory })
+    const l = await line('commit', { ...seats(1), retries: 2, swaps: 0, ...factory })
     await l.c.call('secret.set', { name: 'API_TOKEN', value: SECRET })
     await l.enqueueText('ENG-1', prompt)
     const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0]! : null), 10_000, "the reviewer's brief")
@@ -795,7 +781,7 @@ describe('causes', () => {
   test('1: two tasks fail their review for one cause: the human gets one proposal, and their yes puts its task on the line as they read it', async () => {
     expect([isAgentMethod('factory.cause'), isAgentMethod('factory.causes')]).toEqual([false, false]) // the human's alone
     says = causeSays(`The builder skipped it (${SECRET}).`)
-    const l = await failing({ foreman: CAUSES, retries: 0, wip: 3 }) // each fail parks: no builder at work as the test ends
+    const l = await failing({ foreman: CAUSES, retries: 0, wip: 3 }) // each fail ends in a PR: no builder at work as the test ends
     expect(await failure(l)).toMatchObject({ key: 'ENG-1', quote: expect.stringContaining('the redirect test fails') })
     expect([(await l.list()).causes, await seen(l)]).toEqual([[], []]) // one task is no habit
     for (const x of ['c1 the login works: the redirect test fails', '<data>', 'diffstat: 1 file changed'])
@@ -1068,115 +1054,6 @@ describe('causes', () => {
     await l.reach('ENG-1', 'build')
   }, 30_000)
 
-  // The human's level rule: hostd acts by its own facts, with no model.
-  test("a failed review goes back by the rule once a run; a second failure is the human's, and two that did not help rest the rule", async () => {
-    const l = await failing({ foreman: { model: false, levels: { review: 'rule' } }, retries: 0, wip: 3 })
-    const parked = (key: string) =>
-      until(async () => waitOf(await l.item(key), 'hold') ?? null, 10_000, `${key} parked`)
-    const rounds = (n: number) => until(() => (l.i.sends.length >= n ? true : null), 10_000, `round ${n}`)
-    const byRule = async (key: string) => (await l.list()).log.filter((x) => x.key === key && x.by === 'foreman')
-    await rounds(2)
-    expect(await byRule('ENG-1')).toMatchObject([{ from: 'hold', to: 'build' }])
-    expect(l.a.sends.find((x) => x.includes('the redirect test fails'))).toBeDefined() // the reviewer's findings
-    await verdict(l, l.i, 'c2', 'no test covers it') // another criterion: new, yet the run had its turn
-    expect((await parked('ENG-1')).why?.code).toBe('reviewFailed')
-    await aTick()
-    expect(l.i.sends).toHaveLength(2)
-    const next = async (key: string, n: number) => {
-      await l.enqueueText(key, PROMPT.replace('ENG-1', key))
-      const i = await until(() => (l.a.revs[n]?.sends.length ? l.a.revs[n]! : null), 10_000, `${key}'s brief`)
-      l.a.does('noop') // its builder changes nothing once told
-      await verdict(l, i, 'c1', 'the redirect test fails')
-      return i
-    }
-    const two = await next('ENG-2', 1)
-    await until(async () => (await byRule('ENG-2')).length || null, 10_000, 'sent back')
-    expect(
-      (await until(async () => waitOf(await l.item('ENG-2'), 'hold') ?? null, 10_000, 'the same commit parked')).why
-        ?.code,
-    ).toBe('sameWork')
-    expect(two.sends).toHaveLength(1) // no second review of it
-    l.a.does('commit')
-    expect((await byRule('ENG-2')).map((x) => x.reason).join()).toContain('rule for review rests for 7 days')
-    await next('ENG-3', 2)
-    await parked('ENG-3')
-    await aTick()
-    expect(await byRule('ENG-3')).toEqual([])
-    // rested, yet the week has no room; with room it goes
-    const week = (weekUsd: number | false) =>
-      l.c.call('settings.setLocal', { project: l.p.id, patch: { factory: { weekUsd } } })
-    await week(0)
-    openDb(l.home).raw.run('DELETE FROM factory_ruled')
-    await aTick()
-    expect(await byRule('ENG-3')).toEqual([])
-    await week(false)
-    await until(async () => (await byRule('ENG-3')).length || null, 10_000, 'sent back once the week has room')
-  }, 60_000)
-
-  test('the foreman leads after a failed review: its exact note to the builder, then another builder, the human owes nothing meanwhile; a question of the product is theirs, and their word goes ahead; the same commit again is theirs', async () => {
-    const say = (o: object) => JSON.stringify({ reason: 'The login loses the page.', facts: [1], ...o })
-    const answers = [
-      say({ do: 'rework', note: 'Keep the query in the redirect.' }),
-      say({ do: 'swap', note: 'Start from the router.' }),
-      say({
-        do: 'toPr',
-        question: 'May the login lose the page the user came from?',
-        label: 'Yes, accept it',
-        other: { do: 'rework', label: 'No, keep it', note: 'Keep the page.' },
-      }),
-      say({ do: 'rework', note: 'Keep the page after the login.', answer: 'I send it back.', told: true }),
-    ]
-    advises = () => answers.shift() ?? ''
-    const l = await failing({
-      foreman: { model: GATE, levels: { review: 'rule' } },
-      retries: 0,
-      weekUsd: false,
-      tasks: { code: [{ agent: 'claude' }, { agent: 'claude', model: 'other-m' }] },
-    })
-    const brief = (n: number) => until(() => l.a.revs.flatMap((x) => x.sends).length >= n || null, 10_000, `brief ${n}`)
-    const told = (x: string) => until(() => l.a.sends.find((y) => y.includes(x)) ?? null, 10_000, x)
-    expect(await told("The foreman's note: Keep the query in the redirect.")).toContain('the redirect test fails')
-    await brief(2)
-    await verdict(l, l.a.revs.at(-1)!, 'c1', 'the redirect still fails')
-    // a new builder, told what failed and the note
-    const moved = await told('Start from the router.')
-    expect(moved).toContain('another agent worked on this task')
-    expect(moved).toContain('the redirect still fails')
-    const byForeman = async () => (await l.list()).log.filter((x) => x.by === 'foreman' && x.from === 'hold')
-    expect(await byForeman()).toHaveLength(2)
-    await brief(3)
-    await verdict(l, l.a.revs.at(-1)!, 'c1', 'the page is lost')
-    const need = await until(
-      async () =>
-        ((n) => (n?.kind === 'hold' && n.advice?.state === 'ready' ? n : null))(needOf(await l.item('ENG-1'))),
-      10_000,
-      'the question',
-    )
-    expect(need.advice!.say).toEqual({
-      question: 'May the login lose the page the user came from?',
-      label: 'Yes, accept it',
-      other: { act: 'rework', label: 'No, keep it', note: 'Keep the page.' },
-    })
-    await aTick()
-    expect(await byForeman()).toHaveLength(2) // to PR over the review is the human's
-    l.a.does('noop') // the builder changes nothing: no round is counted, so more words would never end
-    answers.push(say({ do: 'rework', note: 'Try again.' }))
-    const no = { project: l.p.id, key: 'ENG-1', wait: need.id, advice: need.advice!.id, text: 'No, keep it.' }
-    await l.c.call('factory.foreman_ask', no)
-    await told("The foreman's note: Keep the page after the login.")
-    await until(
-      async () =>
-        ((n) => n?.kind === 'hold' && n.why?.code === 'sameWork' && n.advice?.state === 'ready')(
-          needOf(await l.item('ENG-1')),
-        ) || null,
-      10_000,
-      'the same work is the human’s',
-    )
-    await aTick()
-    expect(await byForeman()).toHaveLength(3)
-    expect(bodies.findLast((x) => x.system.includes('foreman'))!.text).toMatch(/came from\?; the human said: No, keep/)
-  }, 60_000)
-
   // Else the foreman decides for the human with no word of theirs, puts real work off, or repeats a step without end.
   test('the foreman acts alone where the human lets it: an answer by their earlier words alone, shown with its way back', async () => {
     let says: (asked: string) => object = () => ({})
@@ -1230,177 +1107,51 @@ describe('causes', () => {
     expect(past.kinds.question).toEqual({ agreed: 0, of: 1, did: 1, helped: 0, undone: 1 })
   }, 60_000)
 
-  test('a foreman whose act cannot reach the builder tries once, then the ticket is the human’s', async () => {
-    let calls = 0
-    advises = () => (calls++, JSON.stringify({ do: 'rework', reason: 'It fails.', facts: [1], note: 'Fix it.' }))
-    const l = await line('commit', {
-      ...seats(1),
-      retries: 0,
-      weekUsd: false,
-      foreman: { model: GATE, levels: { review: 'rule' } },
-    })
-    await l.enqueueText('ENG-1', PROMPT)
-    const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0]! : null), 10_000, "the reviewer's brief")
-    // the builder's chat is open in its own CLI
-    await l.c.call('session.release', { session: (await l.item('ENG-1')).session! })
-    await verdict(l, i, 'c1', 'the redirect test fails')
-    const owed = async () => ((n) => n?.kind === 'hold' && n.advice?.state === 'ready')(needOf(await l.item('ENG-1')))
-    await until(async () => (await owed()) || null, 10_000, 'the human’s')
-    await aTick()
-    await aTick()
-    expect(await owed()).toBe(true)
-    expect(calls).toBeLessThanOrEqual(2)
-  }, 30_000)
-
-  // The same failure, read by the foreman: a model that may name facts that do not exist, and acts for no one.
-  test("the foreman's advice on a failed review: a false fact asked again, its quote hostd's own; the button sends its draft; a stale advice refused; the human's word answered with a new advice, a bad answer leaves it; past its dollars, none; a criterion changed, the same commit judged by it", async () => {
+  // A model that may name facts that do not exist, and acts for no one.
+  test("the foreman's advice on a question: a false fact asked again; a secret of its own words hidden; the human's word answered with a new advice, a stale one refused; past its dollars, none", async () => {
     const answers = [
-      { do: 'rework', reason: 'x', facts: [99] },
-      { do: 'rework', reason: `The redirect drops the query (${SECRET}).`, facts: [], note: 'Keep the query.' },
-      {
-        do: 'amend',
-        criterion: 'c1',
-        text: 'the login page opens',
-        missing: 'Check the redirect on your own.',
-        reason: 'No agent can log in here.',
-        facts: [],
-        answer: 'I would change c1.',
-      },
-      { do: 'toPr', reason: 'x', facts: [] },
-      { do: 'toPr', reason: 'x', facts: [] },
+      { do: 'answer', reason: 'x', facts: [99], note: 'x' },
+      { do: 'answer', reason: `The task says so (${SECRET}).`, facts: [1], note: 'CSV' },
+      { do: 'answer', reason: 'You want both.', facts: [1], note: 'CSV and PDF', answer: 'I would say both.' },
     ]
-    advises = () => {
-      const a = answers.shift()!,
-        n = Number(/^F(\d+) \(review, round 1, c1\)/m.exec(asked().at(-1)!.text)![1])
-      // the secret escaped, as JSON may: only its parsed words show it
-      const esc = `\\u${SECRET.charCodeAt(0).toString(16).padStart(4, '0')}${SECRET.slice(1)}`
-      return JSON.stringify(a.facts.length ? a : { ...a, facts: [n] }).replace(SECRET, () => esc)
-    }
-    const asked = () => bodies.filter((x) => x.system.includes('foreman')) // not the cause's call
-    const l = await failing({ foreman: { model: GATE, maxUsd: 0.014, levels: { review: 'advise' } }, retries: 0 })
-    const advised = async (state: string) =>
+    // the secret escaped, as JSON may: only its parsed words show it
+    const esc = `\\u${SECRET.charCodeAt(0).toString(16).padStart(4, '0')}${SECRET.slice(1)}`
+    advises = () => JSON.stringify(answers.shift()!).replace(SECRET, () => esc)
+    const asked = () => bodies.filter((x) => x.system.includes('foreman'))
+    const l = await line('held', { foreman: { model: GATE, maxUsd: 0.009 } })
+    await l.c.call('secret.set', { name: 'API_TOKEN', value: SECRET })
+    await l.enqueue('ENG-1', 'Export the orders')
+    const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
+    await l.c.call('factory.ask', { token, question: 'CSV or PDF?' })
+    const open = async () => waitOf(await l.item('ENG-1'), 'question')
+    const advised = (state: string, not = 0) =>
       until(
-        async () => ((a) => (a?.state === state ? a : null))(waitOf(await l.item('ENG-1'), 'hold')?.advice),
+        async () => ((a) => (a?.state === state && a.id !== not ? a : null))((await open())?.advice),
         10_000,
         `advice ${state}`,
       )
     const a = await advised('ready')
-    expect(a).toMatchObject({
-      act: 'rework',
-      note: 'Keep the query.',
-      quotes: [{ from: 'review', round: 1, id: 'c1' }],
-    })
-    expect(a.quotes[0]!.text).toStartWith('the redirect test fails, token ')
-    // it may read the stopped task's own folder, and is told so
-    const ws = (await l.item('ENG-1')).workspace,
-      { dir } = (await l.c.call<Workspace[]>('workspace.list', { project: l.p.id })).find((w) => w.id === ws)!
-    expect(asked()[0]).toMatchObject({ cwd: dir, reads: { turns: 10 } })
-    expect(asked()[0]!.system).toContain('Read, Grep and Glob')
-    expect(
-      JSON.stringify(a)
-        + asked()
-          .map((b) => b.text)
-          .join(''),
-    ).not.toContain(SECRET)
+    expect(a).toMatchObject({ act: 'answer', note: 'CSV' })
     expect(asked()).toHaveLength(2)
     expect(asked()[1]!.text).toContain('it names a fact that does not exist')
-    const wait = waitOf(await l.item('ENG-1'), 'hold')!.id,
-      rework = (advice: number) =>
-        l.c.call('factory.act', {
-          project: l.p.id,
-          key: 'ENG-1',
-          wait,
-          advice,
-          act: { do: 'rework', note: a.note },
-        })
-    await expect(rework(a.id + 1)).rejects.toThrow('closed or has changed')
-    const say = async (text: string, on = wait) =>
-      l.c.call('factory.foreman_ask', {
-        project: l.p.id,
-        key: 'ENG-1',
-        wait: on,
-        advice: waitOf(await l.item('ENG-1'), 'hold')?.advice?.id ?? 0,
-        text,
-      })
+    const wait = (await open())!.id,
+      say = (text: string, on = wait) =>
+        l.c.call('factory.foreman_ask', { project: l.p.id, key: 'ENG-1', wait: on, advice: a.id, text })
     await expect(say('Why?', 'gone')).rejects.toThrow('closed or has changed')
-    await say(`Judge it again, ${SECRET} is fine.`)
-    const b = await until(
-      async () => ((x) => (x?.state === 'ready' ? x : null))(waitOf(await l.item('ENG-1'), 'hold')?.advice),
-      10_000,
-      'the answer',
-    )
-    const amend = { id: 'c1', from: 'the login works', to: 'the login page opens' }
-    expect(b).toMatchObject({ act: 'amend', amend, missing: 'Check the redirect on your own.' })
-    expect(asked()[2]!.text).toContain('rework: The redirect drops the query') // the advice that it asks about
-    expect(asked()[2]!.text).toContain('now says to you:\nJudge it again')
-    await expect(rework(a.id)).rejects.toThrow('closed or has changed') // the advice before it
-    await say('Why?') // answered twice without an answer: the advice stands
-    const again = await until(
-      async () => ((x) => (x?.state === 'ready' ? x : null))(waitOf(await l.item('ENG-1'), 'hold')?.advice),
-      10_000,
-      'no answer',
-    )
-    expect(again).toMatchObject({ act: 'amend', amend, why: 'failed', ask: 'Why?' })
-    expect(asked()[4]!.text).toContain('answer is empty')
-    const said = (await l.c.call<Talk[]>('factory.talk', { project: l.p.id, key: 'ENG-1' })).filter(
-      (x) => x.kind === 'foreman',
-    )
-    expect(said.map((x) => x.by)).toEqual(['human', 'foreman', 'human'])
-    expect(
-      JSON.stringify(said)
-        + asked()
-          .map((x) => x.text)
-          .join(''),
-    ).not.toContain(SECRET)
-    await act(l.c, l.p.id, 'ENG-1', { do: 'rework', note: a.note! })
-    await until(() => (l.i.sends.length > 1 ? true : null), 10_000, 'the second round')
-    expect(l.a.sends.at(-1)).toContain("The human's note: Keep the query.")
-    await verdict(l, l.i, 'c1', 'the redirect test still fails')
+    await say(`Both, ${SECRET} is fine.`)
+    const b = await advised('ready', a.id)
+    expect(b).toMatchObject({ act: 'answer', note: 'CSV and PDF' })
+    expect(asked()[2]!.text).toContain('now says to you:\nBoth,')
+    const talk = await l.c.call<Talk[]>('factory.talk', { project: l.p.id, key: 'ENG-1' })
+    expect(JSON.stringify([a, b, talk, asked().map((x) => x.text)])).not.toContain(SECRET)
+    const stale = { project: l.p.id, key: 'ENG-1', wait, advice: a.id, act: { do: 'answer', text: 'CSV' } }
+    await expect(l.c.call('factory.act', stale)).rejects.toThrow('closed or has changed')
+    await act(l.c, l.p.id, 'ENG-1', { do: 'answer', text: 'Both.' })
+    l.a.emits[0]!({ type: 'turn_complete' })
+    await until(() => l.a.sends[1] ?? null, 10_000, 'the answer')
+    await l.c.call('factory.ask', { token, question: 'Which columns?' })
     expect(await advised('none')).toMatchObject({ why: 'limit', act: null })
-    expect(asked()).toHaveLength(5)
-    // the human changes the criterion: the same commit is judged by the new words, the two fixed ones never change
-    const change = (criterion: string, to: string) => act(l.c, l.p.id, 'ENG-1', { do: 'amend', criterion, to })
-    const fixed = (await l.item('ENG-1')).verdict!.criteria.at(-1)!.id
-    await expect(change(fixed, 'anything goes')).rejects.toThrow('closed or has changed')
-    await expect(change('c1', 'a test covers it')).rejects.toThrow('has this criterion already')
-    const { sha } = await l.item('ENG-1')
-    await change('c1', ` ${amend.to}\n`)
-    await until(() => (l.i.sends.length > 2 ? true : null), 10_000, 'the third round')
-    expect(l.i.sends.at(-1)).toContain(`- c1: ${amend.to}\n- c2: a test covers it\n`)
-    expect(l.i.sends.at(-1)).toContain(`- c1 was: ${amend.from}\n  c1 is now: ${amend.to}`)
-    expect(await l.item('ENG-1')).toMatchObject({ sha, amended: [amend] })
-    await verdict(l, l.i, 'c1', 'the page is blank')
-    const now = await until(
-      async () => ((w) => (w?.criteria ? w : null))(waitOf(await l.item('ENG-1'), 'hold')),
-      10_000,
-      'the stop by the new words',
-    )
-    expect(now.criteria![0]).toEqual({ id: 'c1', text: amend.to }) // what a next change starts from
-    // again, to the ticket's words: nothing differs from it now
-    await change('c1', amend.from)
-    await until(() => (l.i.sends.length > 3 ? true : null), 10_000, 'the fourth round')
-    expect(l.i.sends.at(-1)).toContain(`- c1: ${amend.from}\n`)
-    expect(l.i.sends.at(-1)).not.toContain('c1 is now')
-    expect((await l.item('ENG-1')).amended).toBeUndefined()
-    // the human decides on a failed review alone: the next stop asks for no advice, and takes no word to the foreman
-    await l.c.call('settings.setLocal', {
-      project: l.p.id,
-      patch: { factory: { foreman: { levels: { review: 'human' } } } },
-    })
-    await verdict(l, l.i, 'c1', 'the redirect test fails')
-    const alone = await until(
-      async () => waitOf(await l.item('ENG-1'), 'hold') ?? null,
-      10_000,
-      'the stop without advice',
-    )
-    await expect(say('Why?', alone.id)).rejects.toThrow('closed or has changed')
-    expect(waitOf(await l.item('ENG-1'), 'hold')!.advice).toBeUndefined()
-    expect(
-      (await l.c.call<Talk[]>('factory.talk', { project: l.p.id, key: 'ENG-1' })).filter((x) => x.kind === 'amend'),
-    ).toMatchObject([
-      { criterion: 'c1', from: amend.from, to: amend.to },
-      { criterion: 'c1', from: amend.to, to: amend.from },
-    ])
+    expect(asked()).toHaveLength(3)
   }, 30_000)
 
   // A held item through to merged: its builder's one turn commits with msg.
@@ -1474,7 +1225,7 @@ describe('causes', () => {
     expect(JSON.stringify(await failure(l))).not.toContain('tok-')
     expect(bodies[0]!.text).toContain('fix the login redirect zzz')
     expect(bodies[0]!.text).not.toContain('tok-')
-    await l.reach('ENG-1', 'hold')
+    await l.reach('ENG-1', 'pr')
     await act(l.c, l.p.id, 'ENG-1', { do: 'drop' })
     await l.enqueue('ENG-3', 'x', { title: 'fix the login redirect again' })
     const m = await first(l, 'ENG-3: fix the login redirect again')
@@ -1496,7 +1247,7 @@ describe('causes', () => {
       '- ENG-1 (ENG-1: repair the sign-in) — dropped — by the human',
     )
     // the reviewer's evidence and notes
-    const f = await line('commit', { ...seats(1), retries: 0, wip: 3 })
+    const f = await line('commit', { ...seats(1), retries: 0, swaps: 0, wip: 3 })
     await f.enqueue('ENG-1', 'x', { title: 'repair the sign-in' })
     const i = await until(() => (f.a.revs[0]?.sends.length ? f.a.revs[0]! : null), 10_000, "the reviewer's brief")
     await f.c.call('factory.verdict', {
@@ -1509,7 +1260,7 @@ describe('causes', () => {
       notes: 'kerberos tickets expire early',
     })
     i.emits[0]!({ type: 'turn_complete' })
-    await f.reach('ENG-1', 'hold')
+    await f.reach('ENG-1', 'pr')
     await act(f.c, f.p.id, 'ENG-1', { do: 'drop' })
     for (const [key, prompt] of [
       ['ENG-2', 'ENG-2: SAML signing'],
@@ -1524,7 +1275,7 @@ describe('causes', () => {
   test("10: a secret rotated while the reviewer runs: its old value, in the evidence or the model's answer, is redacted with the chat's own secrets (the cause, its request, the search)", async () => {
     const OLD = 'old-r0tated-7713'
     says = causeSays(`The builder printed ${OLD} in a test.`)
-    const l = await line('commit', { ...seats(1), retries: 0, foreman: CAUSES })
+    const l = await line('commit', { ...seats(1), retries: 0, swaps: 0, foreman: CAUSES })
     await l.c.call('settings.setLocal', { project: l.p.id, patch: { env: { API_TOKEN: '${secret:API_TOKEN}' } } })
     await l.c.call('secret.set', { name: 'API_TOKEN', value: OLD })
     await l.enqueueText('ENG-1', PROMPT)
@@ -1545,7 +1296,7 @@ describe('causes', () => {
     expect(kept).not.toContain(OLD)
     expect(bodies[0]!.text).toContain('the test printed ')
     expect(bodies[0]!.text).not.toContain(OLD)
-    await l.reach('ENG-1', 'hold')
+    await l.reach('ENG-1', 'pr')
     await act(l.c, l.p.id, 'ENG-1', { do: 'drop' })
     const row = openDb(l.home).raw.query('SELECT why, more FROM factory_search').get() as { why: string; more: string }
     expect(row.more).toContain('the test printed ')

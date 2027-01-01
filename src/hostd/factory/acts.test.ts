@@ -36,13 +36,14 @@ const bare: Partial<Record<Place, ActId[]>> = {
   pr: ['drop', 'class'],
   merge: ['drop', 'class'],
   accept: ['choose', 'class'],
+  accepted: ['return'],
 }
 type Row = [name: string, item: FactoryItem, taken: ActId[]]
 const rows: Row[] = [
   ...PLACES.map((s): Row => [s, on(s), bare[s] ?? []]),
   ['a question', on('build', { asking: ask }), ['answer', 'stop', 'class']],
   ['one answered', on('build', { asking: { ...ask, answered: true } }), ['stop', 'class']],
-  ['a dispute', on('build', { dispute }), ['keep', 'dropCriterion', 'stop', 'class']],
+  ['a dispute', on('build', { dispute }), ['stop', 'class']],
   ['one ruled', on('build', { dispute: { ...dispute, ruled: true } }), ['stop', 'class']],
   ['a PR to sign', on('merge', { sha: 'abc', merges: true }), ['sign', 'drop', 'class']],
   ['one signed', on('merge', { sha: 'abc', signed: 'abc', merges: true }), ['drop', 'class']],

@@ -54,6 +54,7 @@ export const BOARD_TOOLS: ReadonlySet<Method> = new Set<Method>([
   'factory.result',
   'factory.ask',
   'factory.already',
+  'factory.blocked',
   'factory.dispute_open',
 ])
 const toolPost = (method: string, p: object) =>

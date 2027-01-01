@@ -68,17 +68,20 @@ send, approve, deliver, trust, merge. hostd refuses them.
     anyone can open an issue, but only its members can assign it. The author can still edit the text later.
   - A chat's agent needs your approval for `factory_enqueue`. In `bypass` it needs none.
   - Work that started without your press stops at the project's dollars for a week, and each task has its own limit.
+    Another builder on a failed task gets a new limit, once.
   - A change of a protected path waits for you before the merge, and each merge does unless you set a rule.
   - What an agent on the line proposes waits for your go. A helper's task starts only by the right that you gave it.
 - Once a day the factory's foreman, a model without tools, reads your short messages to the agents of a project with a
   factory line, and why its tasks stopped. duckdock hides known secrets first. A proposal changes nothing before your
   yes. `foreman.model = false` stops the reading.
-- The foreman acts without you only on the kinds of stop that you allow. From the start that is a failed review alone.
-  It answers a builder's question only with a decision or an order from its memory, and only you put those there.
+- Failed work goes on without you: back to its builder, to another builder, then to its PR. The PR names the criteria
+  that are not met. It merges only after your accept and a passed CI. Nothing else accepts work over a failed review.
+- A document that passed its review goes to its ticket without your read. You can return it to its builder.
+- The foreman acts without you only on a builder's question. It answers a builder's question only with a decision or an order from its memory, and only you put those there.
   A text of a ticket or of a builder is not one. If your answer to a builder's question is kept, the question stays
   beside it in quotes. The model is told that those are not your words, and the next builder sees the two apart. The foreman cannot merge, release, accept work, change a criterion or
   its own rights. An agent cannot undo its acts for you.
-- For a task that stopped, the foreman's model may read the files of that task's folder, with file reads and searches
+- On a builder's question, the foreman's model may read the files of that task's folder, with file reads and searches
   alone. duckdock refuses each read outside the folder. The model runs nothing and writes nothing. It reads no folder
   for a ticket before its start, and none in your talk with it. Its advice can quote a file. The advice shows on your
   screens and in your messenger, and its note goes to the builder, who reads that folder already. A new text of a

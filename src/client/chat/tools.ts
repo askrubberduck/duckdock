@@ -116,6 +116,7 @@ const DUCK = byBare<{ act: DuckAct; glyph: string }>({
   factory_dispute: { act: 'say', glyph: '⚡' },
   factory_propose: { act: 'say', glyph: '⚡' },
   factory_already: { act: 'effect', glyph: '≡' },
+  factory_blocked: { act: 'effect', glyph: '‖' },
   factory_enqueue: { act: 'effect', glyph: '⚙' },
   mcp_relay_put: { act: 'effect', glyph: '⚙' },
   memory_save: { act: 'effect', glyph: '✎' },
@@ -216,6 +217,8 @@ export function duckRow(
         verb: v('act.already', 'act.alreadyLive'),
         what: at(s('ref'), firstLine(s('evidence')) && `· ${firstLine(s('evidence'))}`),
       }
+    case 'factory_blocked':
+      return { verb: v('act.blocked', 'act.blockedLive'), what: firstLine(s('why')) }
     case 'factory_enqueue':
       return { verb: v('act.enqueue', 'act.enqueueLive'), what: key }
     case 'mcp_relay_list':

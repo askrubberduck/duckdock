@@ -13,13 +13,15 @@ paths:
 
 - If every fit for a swap is out, the first fit waits for its provider (`pickOrWait`).
 - A run's review converges (the human, 2026-12-22). After `FACTORY_LOOP.rounds` failed rounds over all builders since
-  the human queued the item, it goes to the human. A rework or a swap gives one more round.
+  the human queued the item, the ladder ends. A rework or a swap gives one more round.
 - From the third round a reviewer judges from its own last verdict on (`sinceOwn`). A new finding in older code goes
   to the notes and fails nothing. A new finding in a document fails a criterion only if it makes a reader decide
   wrongly or build the wrong thing. A reviewer that never judged at its seat reads the whole work.
-- A rework by the human needs a new commit (the human, 2026-12-22). After a failed review on criteria still asked, a
-  claim of the same commit goes back to the human without a review (`sameWork`). `reviewAgain` still judges that
-  commit. A document is exempt.
+- A builder's claim of the commit that failed goes to no review (`sameWork`), unless the builder disputes a criterion.
+  A document is exempt.
+- A dispute is the next review's to weigh (the human, 2027-01-01): its brief has the builder's reason as untrusted text.
+- A document that its review passed is accepted by that (the human, 2027-01-01), unless the project's `accept` step has
+  a question. The act `return` sends it back.
 - Review seats rise by one for each risk signal and never fall (the human, 2026-12-17). Risk seats stop at the free
   review entries outside the builder's family. A class with no reviewers
   stays unreviewed, whatever its risk. Its check still runs.
@@ -30,7 +32,8 @@ paths:
 
 ## Pull request and merge
 
-- A PR with a red CI and no attempt left stays with that wait.
+- A PR with a red CI or a conflict and no attempt left goes to another builder once (`swapAt`). After that it stays with
+  that wait, and no accept mends it.
 - The human's accept on a commit (`signed`) stands for its review at the merge (the human, 2026-12-22). It never
   stands for CI. A PR with no pass and no accept on its commit waits for the human.
 - A failed CI sends the PR back to its builder, also when it is not the PR's turn to merge. A cancelled check, or one

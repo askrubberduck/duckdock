@@ -2,7 +2,6 @@
 import { Duration } from '../../../lib/time.ts'
 import {
   type FactoryMerge,
-  type FactoryVerdict,
   type FactoryWhy,
   because,
   type Standing,
@@ -22,20 +21,16 @@ import { isDoc } from '../store/rows.ts'
 import type { ItemRow } from '../store/store.ts'
 import { restsTill } from './foreman.ts'
 import { FP } from './policy.ts'
-import { reviewPassed } from './verdict.ts'
 
-// [factory.merge]'s first facts on a pr item (protocol.ts FactoryMerge), from its candidate sha, the review's
-// verdict (iv), the commit the human accepted over it (signed: to PR, or its sign-off) and GitHub's PR head and checks:
-// the first missing one of M1–M3, else null. The human's accept stands for the review, never for CI.
+// [factory.merge]'s first facts on a pr item (protocol.ts FactoryMerge), from its candidate sha and GitHub's PR head and
+// checks: the first missing one of M2–M3, else null. The human is asked for an accept only after them.
 export const mergeFirstWait = (
   sha: string | null,
-  iv: Pick<FactoryVerdict, 'pass' | 'sha'> | undefined,
   head: string | null | undefined,
   checks: { state: string; name?: string; unrun?: true }[],
-  signed: string | null = null,
 ): FactoryWhy | null => {
   const at = sha?.slice(0, 12) ?? '?'
-  if (!sha || (signed !== sha && !reviewPassed(sha, iv))) return because('M1', { sha: at })
+  if (!sha) return because('M1', { sha: at })
   if (head !== sha) return because('M2', { head: head?.slice(0, 12) ?? 'unknown', sha: at })
   const red = checks.filter((x) => x.state === 'fail' && !x.unrun), // the rest is no builder's to fix
     fail = checks.filter((x) => x.state === 'fail').length,
@@ -52,12 +47,15 @@ export const mergeFirstWait = (
   if (fail || pending) return because('M3', { sha: at, failing: fail, pending })
   return null
 }
-// What of a change with every fact before it met waits for the human's accept (M5, M6), else null. hit: seats.ts touched;
+// What of a change with every fact before it met waits for the human's accept (M1, M5, M6), else null. unmet: what the
+// line could not finish, whatever its review says; reviewed: its review passed. hit: seats.ts touched;
 // lines: null, git cannot tell; binary: they leave a file out. bot: the one that put it on the line, up to what size it may merge. rests: till when the
 // merges of its size rest.
 export const acceptWait = (x: {
   sha: string
   rule: FactoryMerge
+  unmet: string | null
+  reviewed: boolean
   hit: FactoryWhy | null
   lines: number | null
   binary: boolean
@@ -68,6 +66,8 @@ export const acceptWait = (x: {
 }): FactoryWhy | null => {
   const sha = x.sha.slice(0, 12),
     up = x.rule.alone ?? 'none'
+  if (x.unmet) return because('M1unmet', { sha, what: x.unmet })
+  if (!x.reviewed) return because('M1', { sha })
   if (x.hit?.code === 'protected') return because('M5', { paths: x.hit.args.paths!, sha })
   if (x.hit || x.lines === null) return because('M5unlisted', { sha })
   if (up === 'none') return because('M6', { sha })

@@ -104,7 +104,6 @@ export function createMachine(
       // Only a working item asks: its question's wait (human minutes) ends with the move, the human's turn now the item's.
       if (now.ask) logHere(r, { code: 'questionDropped', text: `question dropped (${to})` })
       if (now.asking) logHere(r, { code: 'askClosed', text: `ask closed (${to})` }) // its answer, if one comes, moves nothing
-      if (now.dispute) logHere(r, `dispute closed (${to})`) // a drop already made stands
       log(r, placeOf(r), to, why, w)
       if (isEnd(to)) for (const l of ls.ending) l(r, to, reason)
       // A new commit, or a step again: what the project's steps said from there on is of another commit (Z4).
@@ -130,7 +129,7 @@ export function createMachine(
           ...(!fast && now.hold_why && { hold_why: null }),
           ...(now.ask && { ask: null }),
           ...(now.asking && { asking: null }),
-          ...(now.dispute && { dispute: null }),
+          ...(now.dispute && (to === 'build' || isEnd(to)) && { dispute: null }), // its next review reads it
           ...(to === 'build' && now.already && { already: null }), // a claim of done already holds one working stint
         },
         (f) => moveItem(r, f),

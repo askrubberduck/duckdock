@@ -116,6 +116,7 @@ export const AGENT_METHODS = [
   'factory.result',
   'factory.ask',
   'factory.already',
+  'factory.blocked',
   'factory.dispute_open',
 ] as const satisfies readonly Method[]
 export type AgentMethod = (typeof AGENT_METHODS)[number]

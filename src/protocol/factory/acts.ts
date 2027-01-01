@@ -51,6 +51,8 @@ export const ACTS: Record<ActId, ActRow> = {
   keep: { on: 'dispute', when: asksHuman('dispute'), offer: (i) => by(i, 'dispute') === 'human' },
   dropCriterion: { on: 'dispute', when: asksHuman('dispute'), offer: (i) => by(i, 'dispute') === 'human' },
   choose: { on: 'step' },
+  // a document whose review's pass accepted it goes back to its builder
+  return: { from: (p) => p === 'accepted', only: 'only an accepted document is returned' },
   go: { ...gate, offer: gated },
   kill: { ...gate, offer: gated },
   defer: { ...gate, offer: isProposed },

@@ -315,7 +315,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   }
   // The candidate SHA itself is pushed, never HEAD: a commit made since it was judged stays out of the PR. A halt or
   // park during the push stops it short of the PR; step tries again once the item is back.
-  async function pr(r: ItemRow, v?: FactoryVerdict) {
+  // unmet: what the work lacks (ladder.ts present): no rule merges it. tell: its PR may say what, in public.
+  async function pr(r: ItemRow, v?: FactoryVerdict, unmet?: { what: string; tell: boolean }) {
     const from = placeOf(r)
     const w = db.workspace(r.workspace!)
     if (!w?.branch) return hold(r, because('noBranch', {}))
@@ -365,7 +366,14 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     // The human's To PR is told so.
     if (
       !transition(r, 'pr', url ? because('pr', { url, n: String(prNumber(url) ?? '') }) : null, {
-        comment: v ? tableOf(v) : null,
+        comment: v
+          ? tableOf(v)
+          : unmet
+            ? settings.redactStored(
+                `duckdock factory: this work is not finished. ${unmet.tell ? `The line stopped on: ${unmet.what}` : 'A step of the line did not run to its end.'}`,
+              )
+            : null,
+        unmet: unmet?.what ?? null,
         ...(!had && url && ownIssue(r, originKey(to)) && { closes: 1 }),
       })
     ) {

@@ -43,13 +43,14 @@ and merge), `factory-foreman.md` (the foreman) and `factory-screens.md` (what th
   `deliver` (`hostd/factory/stage/build.ts`) sends it. Never move an item and then send. One exception: the note on a write
   batch's result, which no move of the builder's item causes.
 - A park and the human's stop keep what is due. A later message goes after it, never over it. A requeue drops what is
-  due, unless the item's builder is gone: then the next builder gets it. A swap, an end and a leave of the build drop
-  it.
+  due, unless the item's builder is gone: then the next builder gets it. An end and a leave of the build drop
+  it. A swap tells it to the next builder instead.
 - Each turn end of a builder chat is judged once (the human, 2026-12-17). The binding's `judged` mark commits in the
   same transaction as the act (`judge`).
 - Read the builder's identity only through `authorOf` (the human, 2026-12-17). A run's start reads `picked`. The
   review seats, the risk seats and the builder chain read `wrote`. No stage reads `agentOf`: it only shows the item.
-- An item at its build that nothing can move goes to the human with the code `stuck`. Never leave such an item silent.
+- An item at its build that nothing can move parks with the code `stuck`, and the ladder begins it again. Never leave
+  such an item silent.
 
 ## Models
 
@@ -64,6 +65,19 @@ and merge), `factory-foreman.md` (the foreman) and `factory-screens.md` (what th
   the chain's last builder. If the row is empty, the builder's row applies, the other family first. The row `opinion`
   picks a builder in no other case.
 - A class's stages are data in its `FACTORY_CLASSES` row (the human, 2026-12-17). Read the row, never a class's name.
+
+## The ladder
+
+- A stop is not the human's (the human, 2027-01-01). `ladderOf` (`src/hostd/factory/policy/ladder.ts`) is the one rule
+  of what the line does next with a parked item, for every cause: again, rework, swap, present, aside. A new cause
+  gets a place there. Never add a rule for one cause elsewhere.
+- No rung left means that the stop is the human's: their own stop, a CI file before its push, a missing setting.
+- The end of the ladder is work for the human's accept (`present`), or a ticket put off with why (`aside`). `present`
+  never merges: an unmet criterion is the merge's wait `M1unmet`, asked after CI is green.
+- What a presented work lacks is stored with its PR (`unmet`), whatever its review said. No rule merges it. Never infer it
+  from a verdict: a void pass and a failed project step leave a pass on the commit.
+- A rung counts from the human's last move of the item. A rung that fails gives the stop to the human (`failed`).
+- A builder whose work only the human can finish says so (`factory.blocked`): the ticket is put off.
 
 ## Tickets and the gate
 

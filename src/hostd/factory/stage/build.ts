@@ -25,7 +25,6 @@ import {
   placeOf,
   isLive,
   isJudging,
-  hasPr,
   isOwn,
   prNumber,
   walkOf,
@@ -41,7 +40,6 @@ import {
   alreadyOf,
   chainOf,
   askingOf,
-  disputeOf,
   dueAdd,
   dueOf,
   said,
@@ -215,11 +213,12 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
   // A new builder chat's first message: made as it goes, on the likes of then.
   const briefOf = (r: ItemRow) => {
     const b = blocksOf(r),
-      moved = chainOf(r).at(-1)!.why
+      moved = chainOf(r).at(-1)!.why,
+      url = store.prOf(r)
     const before = moved
       ? `duckdock factory: another agent worked on this task on this branch before you; its ${isDoc(r) ? 'document is' : 'commits are'} here. Its review loop did not converge: ${moved}\nFind the cause before you change more; do not repeat its attempts.\n\n---\n`
-      : r.sha && store.prOf(r)
-        ? `duckdock factory: another agent did this task. Its work is on this branch, and its PR is open: ${store.prOf(r)}\nDo not start over. ${dueOf(r).length ? 'Read the branch, change nothing yet, then stop. The next message says what is left to do.' : 'Compare the branch with the task below and finish what is missing.'}\n\n---\n`
+      : r.sha && (url || (!isDoc(r) && !alreadyOf(r)))
+        ? `duckdock factory: another agent did this task. Its work is on this branch${url ? `, and its PR is open: ${url}` : '.'}\nDo not start over. ${dueOf(r).length ? 'Read the branch, change nothing yet, then stop. The next message says what is left to do.' : 'Compare the branch with the task below and finish what is missing.'}\n\n---\n`
         : ''
     return b.instruction + b.kind + b.why + before + r.prompt + amendNote(r) + goNote(r) + b.similar
   }
@@ -246,7 +245,6 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         patch(r, {
           due: rest.length ? JSON.stringify(rest) : null,
           ...(m!.closes && m!.closes === askingOf(r.asking)?.ts && { asking: null }),
-          ...(m!.closes && m!.closes === disputeOf(r)?.ts && { dispute: null }),
         }),
     })
   }
@@ -262,11 +260,9 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     if (o.code !== 0) throw new Error(`git merge: ${o.stderr.trim() || `exit ${o.code}`}`)
   }
   // Back to its builder with m on an outcome of its step: the move and the message as one, then sent. A document sent
-  // back is never delivered again unrevised. With its PR open, a builder that is gone is made again (start), and the new
-  // one gets m; before a PR, that is the human's.
+  // back is never delivered again unrevised. A builder that is gone is made again (start), and the new one gets m.
   async function sendBack(r: ItemRow, outcome: string, why: FactoryWhy, m: Due, f?: ItemPatch, w?: By) {
     const here = !!chat(r)
-    if (!here && !hasPr(placeOf(r))) return (patch(r, { doc: null }), gone(r))
     const moved = raw.transaction(() => {
       if (!advance(r, outcome, why, { stall: 0, doc: null, ...f, due: dueAdd(r, m) }, w)) return false
       if (!here) bindings.unbind(r)
@@ -285,8 +281,8 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     // Its brief first, however late (a stop kept it from going): nothing to judge before it.
     const due = briefed(s.id) ? dueOf(r) : [{ note: 'task' as const, text: briefOf(r) }, ...dueOf(r)]
     if (due.length) return deliver(r, s, due)
-    // A queued message runs: its turn_end judges; a question or dispute open: its answer's.
-    if (s.status !== 'idle' || r.asking || r.dispute) return
+    // A queued message runs: its turn_end judges; a question open: its answer's.
+    if (s.status !== 'idle' || r.asking) return
     const turn = db.lastEvent(s.id, 'turn_start')?.seq,
       seq = bindings.lastTurn(s.id), // the turns this judgment judges (I4): its mark commits with its act
       mark = bindings.of(r, 'builder')?.judged ?? 0,
@@ -298,7 +294,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     // Removed or parked meanwhile; or its chat went on (a turn, a question, an outage's wait): that is judged instead.
     const now = chat(r),
       at = current(r)
-    if (!now || !at || now.status !== 'idle' || at.wait_until || at.asking || at.dispute) return // idle: no question pends
+    if (!now || !at || now.status !== 'idle' || at.wait_until || at.asking) return // idle: no question pends
     if (db.lastEvent(now.id, 'turn_start')?.seq !== turn) return judgeNow(r) // a whole turn ran: st is not its
     const c = config(r.project)
     if (!c) return void hold(r, because('noSettings', {}))
@@ -319,7 +315,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       if (!diff) return void hold(r, because('unlisted', {}))
       // A rework of a parked item that changed nothing: no review judges the same commit by the same criteria again.
       const same =
-        !isDoc(at) && st.ahead && store.sentBack(at)
+        !isDoc(at) && st.ahead && !at.dispute && store.sentBack(at)
           ? failedSame(store.verdictsAfter(at, at.round - 1), st.head?.sha ?? null, goneOf(at))
           : null
       if (same)

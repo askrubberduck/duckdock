@@ -160,15 +160,15 @@ type OptCx = {
   did: (p: Promise<unknown>) => unknown
   after: () => unknown
 }
-// The acts of needActs on their keys: a kill asks first, a clarify asks for its note.
+// The acts of needActs on their keys: a kill or a drop asks first, a clarify asks for its note.
 export const needOpts = (i: FactoryItem, acts: NeedAct[], { host, setPop, call, did, after }: OptCx) =>
   Object.fromEntries(
     acts.map(([k, , a]) => {
       const go = () => did(doAct(call, host, i, a))
       return [
         k,
-        a.do === 'kill'
-          ? () => sure(setPop, t('factory.killAsk', { key: i.key }), go)
+        a.do === 'kill' || a.do === 'drop'
+          ? () => sure(setPop, t(a.do === 'kill' ? 'factory.killAsk' : 'factory.dropAsk', { key: i.key }), go)
           : a.do === 'clarify'
             ? () =>
                 setPop({
