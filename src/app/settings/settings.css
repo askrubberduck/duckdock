@@ -268,24 +268,8 @@ fieldset.p-remote {
 .env-tabs {
   border-bottom: 1px solid var(--border);
 }
-/* Settings › Permissions (settings/permissions.tsx): the flow's four steps, the rule's examples side by side, the rule
+/* Settings › Permissions (settings/permissions.tsx): the rule's examples side by side, the rule
    that the probe hits */
-.flow {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  border: 1px solid var(--border);
-  background: var(--surface-1);
-}
-.fstep {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px var(--sp-3);
-  border-right: 1px solid var(--border);
-}
-.fstep:last-child {
-  border-right: none;
-}
 .perm-ex {
   display: grid;
   grid-template-columns: 1fr 1fr;

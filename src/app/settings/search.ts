@@ -189,6 +189,8 @@ export const TERMS: Record<PageK, () => string[]> = {
     t('vault.files'),
   ],
   permissions: () => [
+    t('perm.modes'),
+    'default mode bypass режим',
     t('perm.rules'),
     t('perm.probe'),
     t('perm.reviewer'),

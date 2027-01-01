@@ -846,9 +846,6 @@ html.phone .work-chips .chip .n {
 html.phone .work-chips .chip.need {
   border-color: var(--accent);
 }
-html.phone .flow {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
 /* the Spend and Accounts heads (report.tsx UsageBar): the title and × on one row, the page's acts on a row of their own
    under it, scrolled sideways when they do not fit */
 html.phone .report > .topbar > .hrow:first-child {
