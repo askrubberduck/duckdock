@@ -11,7 +11,6 @@ import { useMessageSearch } from '../../client/use-search.ts'
 import { t } from '../../i18n/index.ts'
 import type { Session } from '../../protocol.ts'
 import { allItems, messageItems } from '../items/search.tsx'
-import { isPhone } from '../phone/phone.tsx'
 import { PickList, type PickItem } from '../ui/menu.tsx'
 
 type Item = PickItem & { run: () => void }
@@ -59,7 +58,7 @@ export function Palette({
         q={q}
         filter={term}
         setQ={setQ}
-        placeholder={t(isPhone() ? 'side.search' : 'pal.placeholder')}
+        placeholder={t('pal.placeholder')}
         empty={searchable(q) && !found.waiting ? t('pal.emptyMessages') : t('pal.empty')}
         onPick={(x) => (close(), x.run())}
       />

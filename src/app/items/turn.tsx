@@ -24,7 +24,6 @@ export function placeMenu(go: (at: HandoffAt) => void, hosts: ForkAt['hosts'], s
             hint: why,
             sub: list.map((h) => ({
               label: h.name,
-              mono: true,
               disabled: !h.project,
               note: h.why,
               act: () => h.project && go({ host: h.name, project: h.project }),

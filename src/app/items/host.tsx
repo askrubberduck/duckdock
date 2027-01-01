@@ -109,7 +109,6 @@ export const switcherItems = (
       working = markCounts(h).find((x) => x.m === 'working')?.n ?? 0
     return {
       label: h.name,
-      mono: true,
       checked: h.name === curHost,
       title: h.error,
       act: () => h.name !== curHost && switchHost(h),

@@ -868,9 +868,12 @@ html.phone .quick-term {
 .pane-host {
   display: contents;
 }
-/* the history's rows (chat/history.tsx): a title; its kind, agent and age at the end */
+/* the history's rows (chat/history.tsx): a title in the UI font; its kind, agent and age at the end */
 .menu:has(.mi-aside) {
   min-width: 280px;
+}
+.mi:has(.mi-aside) .mi-label:not([data-font]) {
+  font-family: var(--font-sans);
 }
 .chat-tab,
 .chat-tab > button {

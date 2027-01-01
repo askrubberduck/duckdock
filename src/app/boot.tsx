@@ -17,10 +17,12 @@ import { pushAgain } from './settings/app.tsx'
 import { syncLoadout } from './shared-prefs.ts'
 import { startShared } from './shared.ts'
 import { endpoint, isDirect, isRemote } from './tauri.ts'
+import { fitPlaceholders } from './ui/placeholder.ts'
 import { Boundary } from './ui/ui.tsx'
 
 export function startApp(App: ComponentType<{ client: WsClient }>) {
   const root = createRoot(document.getElementById('root')!)
+  fitPlaceholders()
   const boot = (client: WsClient) => {
     client.ready.catch(() => client.reconnect()) // serve not up yet: keep retrying
     void startShared(client).then((seen) => connect(client, seen)) // the seen seqs from serve's state.db

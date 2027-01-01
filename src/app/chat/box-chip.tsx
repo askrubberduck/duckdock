@@ -55,6 +55,7 @@ function boxItems(
       ? [
           {
             label: t('box.pool'),
+            font: 'sans' as const,
             glyph: <Icon name="cpu" />,
             note: <span className="mi-wrap">{pool.note}</span>,
             checked: pool.on,
@@ -65,7 +66,7 @@ function boxItems(
       : []),
     ...hosts.map((x) => ({
       label: x.host,
-      mono: true,
+      font: 'mono' as const,
       glyph: <Icon name="server" />,
       ...(x.host === source && !form && { aside: t('box.m.this') }),
       note: x.note && <span className="mi-wrap">{x.note}</span>,
@@ -76,6 +77,7 @@ function boxItems(
     null,
     {
       label: t('box.sandbox'),
+      font: 'sans',
       glyph: <Icon name="box" />,
       note: <span className="mi-wrap">{sandbox.note}</span>,
       toggle: sandbox.on,
