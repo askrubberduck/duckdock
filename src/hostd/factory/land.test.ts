@@ -53,6 +53,12 @@ describe('the merge facts', () => {
   const URL = 'https://github.com/o/r/pull/7'
   const GREEN = [{ name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }]
 
+  // The workspace of the one item.
+  const treeOf = (db: ReturnType<typeof openDb>['raw']) =>
+    db.query('SELECT w.dir, w.archived_at FROM workspaces w JOIN factory_items i ON i.workspace = w.id').get() as {
+      dir: string
+      archived_at: number | null
+    }
   // An item at merge under the rule (none: no [factory.merge], at pr); pass: the reviewer's pass on its sha recorded (M1); view: GitHub's PR.
   async function atPr(merge: object | null, more: object = {}, pass = true) {
     ghReset()
@@ -237,8 +243,11 @@ describe('the merge facts', () => {
     }
     const pr = await again(() => (l.c.close(), l.s.stop()))
     expect(await pr.at()).toBe('pr')
+    writeFileSync(join(treeOf(l.db).dir, 'left.txt'), 'x\n')
     l.view({ state: 'MERGED', mergedAt: new Date().toISOString(), mergeCommit: { oid: 'f'.repeat(40) } })
     await until(async () => ((await pr.at()) === 'window' ? true : null), 10_000, 'the merge read')
+    await polls(2)
+    expect(treeOf(l.db).archived_at).toBeNull() // it has work that no commit keeps
     const held = await again(pr.stop)
     expect(await held.at()).toBe('window')
     l.db.query('UPDATE factory_items SET reason = NULL, merged_at = 1').run()
@@ -317,6 +326,7 @@ describe('the merge facts', () => {
     expect(merges()).toEqual([`pr ready ${URL}`, `pr merge ${URL} --squash --match-head-commit ${sha}`])
     prIs({ state: 'MERGED', mergeCommit: { oid: 'c'.repeat(40) }, baseRefName: 'main' })
     expect((await reach('ENG-1', 'window')).heldUntil).toBeGreaterThan(Date.now()) // the held window as any merge
+    await until(() => treeOf(db).archived_at, 10_000, 'its workspace archived')
   }, 30_000)
 
   test("DD-131: a project's first ready PR merges: one before it whose CI hangs holds it no more, and says that it is late", async () => {
@@ -425,11 +435,7 @@ describe('the merge facts', () => {
     'a head behind the base is updated once every other fact is met; its new head on the same patch keeps the review and merges (its workspace archived: %p)',
     async (archived) => {
       const { c, view, waits, merges, sha, db, src, list, item } = await atPr({})
-      const dir = (
-        db.query('SELECT w.dir FROM workspaces w JOIN factory_items i ON i.workspace = w.id').get() as {
-          dir: string
-        }
-      ).dir
+      const { dir } = treeOf(db)
       writeFileSync(join(src, 'other.txt'), 'x\n'.repeat(901)) // the base's lines are not the PR's: it stays a small one
       await git(src, ['add', 'other.txt'])
       await commit(src, 'other')
@@ -457,8 +463,8 @@ describe('the merge facts', () => {
       db.query('UPDATE factory_items SET went = ?').run(went(sha))
       if (archived) {
         const id = (await item('ENG-1')).workspace
-        await expect(c.call('workspace.archive', { id })).rejects.toThrow('a factory item works in it')
-        await c.call('workspace.archive', { id, force: true })
+        await expect(c.call('workspace.remove', { id })).rejects.toThrow('a factory item works in it')
+        await c.call('workspace.archive', { id }) // its PR is followed without its worktree
       }
       view({ headRefOid: head })
       await until(() => (merges().some((x) => x.includes(head)) ? true : null), 10_000, 'merged at the new head')

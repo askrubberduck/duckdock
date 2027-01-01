@@ -82,7 +82,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
   }
 
   // As hostd's server/workspace.ts.
-  const ofLine = (w: Workspace) => (mods().worksIn(w.id) ? 'workspace busy: a factory item works in it' : null)
+  const ofLine = (held: boolean) => (held ? 'workspace busy: a factory item works in it' : null)
   const api = {
     ...createProjects(cx, mods, seed).api,
     ...createFiles(cx, mods, rows).api,
@@ -122,7 +122,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
       const w = ws(host, p.id)
       ofTask(w)
       const open = termsWhy(host, w.id),
-        why = (w.archivedAt ? open : busyWhy(host, w, open)) || ofLine(w)
+        why = (w.archivedAt ? open : busyWhy(host, w, open)) || ofLine(mods().worksIn(w.id))
       if (why && !p.force) throw new HostError('busy', `${why}; pass force to remove anyway`)
       dropWorkspace(host, p.id)
       emit({ type: 'hosts', host }) // its chats go with it
@@ -143,7 +143,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
       const w = ws(host, p.id)
       if (w.mode !== 'task') isWorktree(w)
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived already`)
-      const why = busyWhy(host, w, termsWhy(host, w.id)) ?? (p.movedTo ? null : ofLine(w))
+      const why = busyWhy(host, w, termsWhy(host, w.id)) ?? (p.movedTo ? null : ofLine(mods().needsTree(w.id)))
       if (why && !p.force) throw new HostError('busy', `${why}; pass force to archive anyway`)
       endTerms(host, w.id)
       for (const s of chatsIn(host, w.id)) {

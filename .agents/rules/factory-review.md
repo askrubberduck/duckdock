@@ -37,6 +37,10 @@ paths:
   that waits for an approval (`PrCheck.unrun`), goes to no builder.
 - Work sent back from its PR never waits for a workspace (the human, 2026-12-24). hostd restores an archived workspace
   and makes a removed one again.
+- Once the work of an item merges, hostd archives its workspace, with no setting (the human, 2027-01-01). It tries once.
+  Work that goes on there or uncommitted changes keep the workspace.
+- An archive of a workspace asks only while the line works in its worktree (`needsTree`; the human, 2027-01-01): not at
+  an open PR. A remove asks until the item leaves the line.
 - The first PR of the queue that is ready merges (the human, 2026-12-24). A PR that waits holds no other. Only the PR
   that has the turn (`mergeHead`) takes the base in, runs the base test and merges.
 - Past the PR, the item's limits stop nothing. `reason` is the PR's URL there, and the landed sha after the merge. A

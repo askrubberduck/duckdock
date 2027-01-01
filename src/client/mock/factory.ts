@@ -51,6 +51,7 @@ import {
   isLive,
   isEnd,
   isOffLine,
+  needsTree,
   hasWindow,
   takesWip,
   nameOf,
@@ -1029,6 +1030,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     },
     // As hostd's busy: an item still on the line works in the workspace.
     worksIn: (workspace: string) => fItems.some((i) => i.workspace === workspace && !isOffLine(placeOf(i))),
+    needsTree: (workspace: string) => fItems.some((i) => i.workspace === workspace && needsTree(i.step ?? placeOf(i))),
     // As hostd's: an item on the line works or reviews with the chat.
     onLine: (session: string) =>
       fItems.some(

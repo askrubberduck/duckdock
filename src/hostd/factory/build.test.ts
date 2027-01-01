@@ -576,8 +576,8 @@ describe('enqueue to a PR and its end', () => {
   const done = (tk: Awaited<ReturnType<typeof line>>['tk']) =>
     tk.asks.some((a) => a.op === 'move' && a.args.state === 'done')
 
-  test('a working item whose branch has a PR merged outside the line: merged, held, its ticket done, its chat interrupted', async () => {
-    const { c, p, reach, a, tk } = await line('hang')
+  test('a working item whose branch has a PR merged outside the line: merged, held, its ticket done, its chat interrupted, its workspace archived', async () => {
+    const { c, p, reach, a, tk } = await line('held')
     await c.call('project.setTrust', { project: p.id, mode: 'trusted' }) // the line moves tickets of a trusted project
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-22' })
     await reach('ENG-22', 'build')
@@ -586,6 +586,9 @@ describe('enqueue to a PR and its end', () => {
     expect([it.reason, it.why]).toEqual([SHA, { code: 'landedOutside', args: { n: 9, sha: SHA } }])
     expect(it.heldUntil).toBeGreaterThan(Date.now())
     await until(() => (done(tk) && a.interrupts() === 1 ? true : null), 10_000, 'ticket done, chat interrupted')
+    a.emits[0]!({ type: 'turn_complete' }) // as an interrupted agent ends its turn
+    const tree = async () => (await c.call<Workspace[]>('workspace.list', {})).find((w) => w.id === it.workspace)
+    await until(async () => (await tree())?.archivedAt, 10_000, 'its workspace archived')
   })
 
   test('a pr item whose own PR is open while another PR from its branch merged: merged, its own PR closed', async () => {

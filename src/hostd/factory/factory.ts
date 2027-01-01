@@ -327,6 +327,7 @@ export type Ctx = Deps & {
     fetched: Fetched,
     env: Record<string, string>,
   ): Promise<{ code: number | null; stderr: string }>
+  merged(r: ItemRow, v: ForgePr): void // its PR read as merged: into its window, its workspace archived
   prPoll(): void
   // factory/cut.ts: [factory.release]'s cut and its sign-off.
   cut(project: ProjectId, rel: FactoryRelease, heads: Map<string, Promise<string>>, fetched: Fetched): Promise<unknown>
