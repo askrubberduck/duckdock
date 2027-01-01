@@ -44,10 +44,10 @@ export function boxDocker({ id, pulls }: { id: string; pulls: boolean }): BoxEng
     tag = (image: string) => `${repo}:${sha(image)}`
   const NET = tag(['net', NET_BASE, ...NET_ADD].join(' '))
   const mine = `duckdock.host=${id}`
-  // A test's: when it was made, so that scripts/test.sh finds what a killed run left.
+  // A test's (test-setup.ts sets the pid): when it was made, so that scripts/test.sh finds what a killed run left.
   const labels = () => [
     ...['--label', mine],
-    ...(process.env.DUCKDOCK_TEST_BOXES ? ['--label', `duckdock.test=${Math.floor(Date.now() / 1000)}`] : []),
+    ...(process.env.DUCKDOCK_TEST_PID ? ['--label', `duckdock.test=${Math.floor(Date.now() / 1000)}`] : []),
   ]
   const { cli, must: docker, quietly, lines, net, over, exec, tty, out } = engineCli('docker')
   const USED = /no such|not found|conflict|is being used/i // a container took the image meanwhile
