@@ -229,8 +229,7 @@ export function Trackers({ api, client }: { api: TicketsApi; client: Client }) {
   const saveAccess = (x: Tracker, p: Access) =>
     ss
       .go(async () => {
-        // a serve before 0.17.0 knows one tracker a kind, and drops another's patch unsaid
-        if (!(x in (await configure({ [x]: p })))) throw new Error(t('trackers.oldServe'))
+        await configure({ [x]: p })
       })
       .then((ok) => {
         if (ok) (setDraft(undefined), void check(x))

@@ -1248,7 +1248,7 @@ export async function startServer(
     'helper.offers': offers,
     ...notesHandlers(notes),
     ...notesAgent.handlers,
-    ...botHandlers({ mail, talk: messengers, known: helpers.has }),
+    ...botHandlers({ mail, talk: messengers }),
     ...folderHandlers({ db, centerOf, folders }),
     ...screenHandlers({
       screens,

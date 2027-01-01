@@ -210,7 +210,6 @@ export const AUTOMATION_PARAMS = {
     kind: botKind,
     tokens: z.record(z.string(), chars(1, 500), TABLE),
     lang: chars(1, 20),
-    helper: helperId.optional(), // before 0.17.0: a messenger spoke for one bot; now it hears words with no name
   }),
   'bot.set': P({ kind: botKind, approve: bool, foreman: bool }),
   'bot.link': P({ kind: botKind }),

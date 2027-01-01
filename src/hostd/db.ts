@@ -1174,7 +1174,7 @@ type Scopes = {
   trackers: SyncedTrackers
   hold: { on?: true }
   trees: { on?: true; half?: WorkspaceId[] } // a restore's trees not all back yet (archive/restore.ts restoreTrees)
-  labs: { board?: boolean; artifacts?: boolean; browser?: boolean; automations?: boolean; bots?: boolean }
+  labs: { board?: boolean; artifacts?: boolean; browser?: boolean; bots?: boolean }
   group: Pick<DockSettings, 'env' | 'mcp' | 'autoUpdate'> // the host group's (settings.group)
   boxGrants: { from?: PeerHost[] } // the hosts whose chats may run commands here (box/box.ts)
   boxPool: Record<string, PoolList> // the pool's other hosts, by who gave the list (box/pool.ts)

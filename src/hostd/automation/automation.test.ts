@@ -62,7 +62,6 @@ test('a due schedule runs once in each place: a repository, a folder of its own,
     ],
   })
   await c.call('automation.sync', { automations: [a] })
-  await c.call('settings.labs', { board: true, artifacts: true, automations: false }) // a client before 0.17.0: it stops none
   slept(home, 3_600_000)
   const [other, own, app] = (await ended(c, 3)) as [AutomationRun, AutomationRun, AutomationRun]
   expect([app.state, own.state, other.state, other.skip]).toEqual(['ok', 'ok', 'skipped', 'place'])

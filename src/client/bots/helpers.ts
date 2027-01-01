@@ -52,8 +52,7 @@ import { clock, fmtTime } from '../time.ts'
 import type { Client } from '../types.ts'
 
 // today: dollars that its chats cost since midnight; unpriced: some of them had no price, counted at the top one. kit: the kit's file that it is from, as it is now. mail: the
-// messengers of its host. state: none from a host before 0.17.0, whose bots have no conversation. talk: its
-// conversation; tasks: the live ones, the oldest first.
+// messengers of its host. talk: its conversation; tasks: the live ones, the oldest first.
 export type HelperRow = {
   host: string
   up: boolean
@@ -76,7 +75,7 @@ export function botRows(by = scope.read('hosts').by): HelperRow[] {
     .flatMap(({ name: host, connected: up, sessions }) => {
       const v = by[host]?.reads.helpers?.v
       return (v?.helpers ?? []).map((x): HelperRow => {
-        const own = v!.state?.[x.id],
+        const own = v!.state[x.id],
           talk = own?.talk && sessions.find((s) => s.id === own.talk)
         return {
           ...{ host, up, x, today: v!.today[x.id] ?? 0, unpriced: v!.unpriced?.includes(x.id) },
@@ -90,8 +89,7 @@ export function botRows(by = scope.read('hosts').by): HelperRow[] {
     })
     .toSorted((a, b) => a.x.name.localeCompare(b.x.name))
 }
-// Every host's, read when it connects and when a bot changes there. hosts: where one can be made (an older host has no
-// conversations).
+// Every host's, read when it connects and when a bot changes there. hosts: where one can be made.
 export function useHelpers(client: Pick<Client, 'call' | 'on'>, active = true) {
   const { call } = client,
     live = connectedHosts()
@@ -116,9 +114,9 @@ export function useHelpers(client: Pick<Client, 'call' | 'on'>, active = true) {
     rows: active ? botRows(by) : [],
     offers: live.flatMap((host): Offer[] => {
       const v = by[host]?.reads.helpers?.v
-      return active && v?.state ? v.kits.flatMap((k) => (v.helpers.some((x) => isFrom(x, k)) ? [] : [{ host, k }])) : []
+      return active && v ? v.kits.flatMap((k) => (v.helpers.some((x) => isFrom(x, k)) ? [] : [{ host, k }])) : []
     }),
-    hosts: active ? live.filter((h) => by[h]?.reads.helpers?.v?.state) : [],
+    hosts: active ? live.filter((h) => by[h]?.reads.helpers?.v) : [],
   }
 }
 export type Helpers = ReturnType<typeof useHelpers>

@@ -265,21 +265,20 @@ export function createBotTalk(o: {
     const key = mail.sent(kind, to ?? place.thread)?.key,
       said = /^said:([^:]+):/.exec(key ?? '')?.[1],
       id =
-        among.find((x) => x.id === said)?.id // before 0.17.0: a number of 0.16 is no bot's
+        among.find((x) => x.id === said)?.id
         ?? (ASK.test(key ?? '') ? o.db.get(ASK.exec(key!)![1] as SessionId)?.helper : undefined)
         ?? db
           .query<{ helper: string }, Bind>('SELECT helper FROM bot_places WHERE kind = ? AND place = ?')
           .get(kind, JSON.stringify(place))?.helper
     return { key, helper: among.find((x) => x.id === id), known: !!id }
   }
-  // Words with no name, in no bot's place: to whom the human wrote last, else to the one that the messenger was made for.
+  // Words with no name, in no bot's place: to whom the human wrote last.
   const lastOf = (kind: BotKind, among: Helper[]) => {
-    const id =
-      db
-        .query<{ helper: string }, Bind>(
-          'SELECT helper FROM bot_talks WHERE kind = ? AND at > 0 ORDER BY at DESC LIMIT 1',
-        )
-        .get(kind)?.helper ?? mail.owner(kind)?.helper
+    const id = db
+      .query<{ helper: string }, Bind>(
+        'SELECT helper FROM bot_talks WHERE kind = ? AND at > 0 ORDER BY at DESC LIMIT 1',
+      )
+      .get(kind)?.helper
     return among.find((x) => x.id === id) ?? (among.length === 1 ? among[0] : undefined)
   }
   const optionOf = (q: NonNullable<ReturnType<typeof plainQuestion>>, text: string) =>

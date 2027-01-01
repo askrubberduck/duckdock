@@ -7,7 +7,7 @@ import { langOf, t } from '../../i18n/index.ts'
 import { Duration } from '../../lib/time.ts'
 import { BOT_PORTS } from '../../messengers/bots.ts'
 import { BotError, type BotPort, type Inbound, type Outbound, type Place } from '../../messengers/port.ts'
-import { type Bot, BOT_KINDS, type BotHealth, type BotKind, BOTS, type HelperId, HostError } from '../../protocol.ts'
+import { type Bot, BOT_KINDS, type BotHealth, type BotKind, BOTS, HostError } from '../../protocol.ts'
 import { type Bind, table } from '../schema.ts'
 import type { secretStore } from '../settings/secrets.ts'
 
@@ -31,7 +31,6 @@ type BotRow = {
   dm: string | null
   linked: number | null
   lang: string
-  helper: HelperId | null // before 0.17.0: the one bot that answers there
   approve: number
   foreman: number
 }
@@ -84,7 +83,6 @@ export function createBotMail(o: {
       dm TEXT,
       linked INTEGER,
       lang TEXT NOT NULL,
-      helper TEXT,
       approve INTEGER NOT NULL DEFAULT 1,
       foreman INTEGER NOT NULL DEFAULT 0
     )
@@ -385,7 +383,6 @@ export function createBotMail(o: {
       since: l?.since ?? 0,
       ...(l?.why && { why: l.why }),
       ...(lost && { unsent: lost }),
-      ...(r.helper && { helper: r.helper }),
       approve: !!r.approve,
       foreman: !!r.foreman, // as the human left it: without the approvals owner() has it off
     }
@@ -472,15 +469,15 @@ export function createBotMail(o: {
     forget: () => BOT_KINDS.forEach(drop),
 
     list: (): Bot[] => db.query<BotRow, Bind>('SELECT * FROM bots').all().map(view),
-    // What the human may do there. helper: before 0.17.0, the one bot that it was for; words with no name go to it.
+    // What the human may do there.
     owner(kind: BotKind) {
       const r = rowOf(kind)
-      return r && { ...(r.helper && { helper: r.helper }), approve: !!r.approve, foreman: !!(r.approve && r.foreman) }
+      return r && { approve: !!r.approve, foreman: !!(r.approve && r.foreman) }
     },
-    set(kind: BotKind, x: { helper?: HelperId; approve: boolean; foreman: boolean }) {
+    set(kind: BotKind, x: { approve: boolean; foreman: boolean }) {
       must(kind)
-      db.query('UPDATE bots SET helper = ifnull(?, helper), approve = ?, foreman = ? WHERE kind = ?').run(
-        ...([x.helper ?? null, +x.approve, +x.foreman, kind] as const),
+      db.query('UPDATE bots SET approve = ?, foreman = ? WHERE kind = ?').run(
+        ...([+x.approve, +x.foreman, kind] as const),
       )
       o.changed()
       return view(must(kind))

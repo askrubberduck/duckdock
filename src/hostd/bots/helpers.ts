@@ -140,8 +140,8 @@ export function createHelpers(o: {
     'CREATE TABLE IF NOT EXISTS helper_spent (helper TEXT PRIMARY KEY, day INTEGER NOT NULL, usd REAL NOT NULL, unpriced INTEGER NOT NULL DEFAULT 0)',
   )
 
-  // What a bot has beside its row (HelperState), less its talk, which is a chat's own mark. Apart from the row: a client
-  // before 0.17.0 puts the row whole and knows none of this.
+  // What a bot has beside its row (HelperState), less its talk, which is a chat's own mark. Apart from the row,
+  // which helper.put replaces whole.
   table(db, 'CREATE TABLE IF NOT EXISTS helper_states (helper TEXT PRIMARY KEY, body TEXT NOT NULL)')
   // looked: when it looked last (bots/look.ts); day: the midnight of the day that it took stock of last.
   // merges: when it asked last for the right to merge. stale: it closes its day, and its conversation starts afresh
@@ -279,7 +279,7 @@ export function createHelpers(o: {
         .join('\n\n')
     },
     handlers: {
-      'helper.list': (): Omit<Result<'helper.list'>, 'bots'> => {
+      'helper.list': (): Result<'helper.list'> => {
         const helpers = all()
         return {
           helpers,

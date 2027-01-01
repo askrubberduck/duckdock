@@ -54,20 +54,6 @@ export const syncedOf = (c: Trackers, name: string): SyncedTrackers => ({
   ...byId(c, (_, { name: _n, apiKey: _k, token: _t, ...a }) => loginAt(a, name)),
   ...(c.repos && Object.keys(c.repos).length && { repos: c.repos }),
 })
-// before 0.17.0 a host knows one tracker a kind, by its bare kind: what it can take of t. undefined: all of it.
-export const plainOf = (t: SyncedTrackers): SyncedTrackers | undefined => {
-  const plain = (x: Tracker) => x === kindOf(x),
-    on = configured(t)
-  if (on.every(plain)) return undefined
-  const repos = Object.entries(t.repos ?? {}).flatMap(([k, e]) => {
-    const left = entryOf(mapsOf(e).filter((m) => plain(m.tracker)))
-    return left ? [[k, left] as const] : []
-  })
-  return {
-    ...Object.fromEntries(on.filter(plain).map((x) => [x, t[x]])),
-    ...(repos.length && { repos: Object.fromEntries(repos) }),
-  }
-}
 const ADDED = 'DUCKDOCK_TRACKER_'
 const envOf = (x: Tracker) => x.replace('-', '_').toUpperCase()
 export const trackerSecret = (x: Tracker): string => (x === kindOf(x) ? TRACKER_SECRETS[kindOf(x)] : ADDED + envOf(x))

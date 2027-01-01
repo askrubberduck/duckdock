@@ -670,13 +670,12 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       return v
     },
     setLabs(p: Params<'settings.labs'>) {
-      const { board: on, browser, automations, bots } = db.settings('labs'),
+      const { board: on, browser, bots } = db.settings('labs'),
         was = on === true
       put('labs', {
         board: p.board,
         artifacts: p.artifacts,
         browser: p.browser ?? browser,
-        automations: p.automations ?? automations,
         bots: p.bots ?? bots,
       })
       if (p.board && !was) board.on()

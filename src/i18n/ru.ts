@@ -3242,7 +3242,6 @@ export const ru: Record<keyof typeof en, string> = {
   'trackers.new': 'Новый трекер',
   'trackers.checking': 'проверяется',
   'trackers.refused': 'Ошибка входа',
-  'trackers.oldServe': 'Обновите duckdock на компьютере с панелью: он знает только один трекер каждого вида',
   'trackers.removeAsk': 'Удалить «{name}»? Без этого трекера останутся: {repos}.',
   'trackers.unmapped': 'Не выбран',
   'trackers.choose': 'Выбрать трекер',
