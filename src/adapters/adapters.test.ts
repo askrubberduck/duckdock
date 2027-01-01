@@ -1,8 +1,9 @@
 // What every agent's adapter does alike: a table over the agents per shared rule.
 import { afterEach, expect, test } from 'bun:test'
+import { chmodSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { cleanup, temp } from '../hostd/hostd-harness.ts'
+import { cleanup, temp, until } from '../hostd/hostd-harness.ts'
 import { applyPatch, capDiff, hunk, lineOf, unified } from '../lib/diff.ts'
 import { type AdapterEvent, type AdapterStart, ASK_CAP, askNote, fitAsk, secretArgs } from '../protocol.ts'
 import { newAcpState } from './acp.ts'
@@ -379,6 +380,29 @@ test("each agent's own stdio MCP servers in its files: http, duckdock and unappr
   ])
   expect(await codex.mcpServers!({ env: { HOME: proj }, projects: [] })).toEqual([]) // no file: none
   expect([web, gh.args].map(secretArgs)).toEqual([true, false])
+  // claude runs its own server of a relayed one's name and drops the relayed one: hostd's copy and one more a chat
+  const log = join(home, 'argv'),
+    binary = join(home, 'claude')
+  await Bun.write(binary, `#!/bin/sh\nprintf '%s\\n' "$@" > ${log}.new && mv ${log}.new ${log}\n`)
+  chmodSync(binary, 0o755)
+  const mcp = { command: 'duckdock', args: ['mcp'], env: {} }
+  const o = {
+    cwd: proj,
+    trusted: true,
+    permission: 'ask' as const,
+    env: { CLAUDE_CONFIG_DIR: home },
+    binary,
+    mcp,
+    servers: { github: mcp, figma: mcp },
+  }
+  const a = await claude.start({ ...o, emit: () => {}, beforeTool: async () => {} })
+  await until(() => existsSync(log), 5000, 'the CLI starts')
+  await a.stop()
+  const argv = readFileSync(log, 'utf8').split('\n')
+  expect(JSON.parse(argv[argv.indexOf('--settings') + 1]!).deniedMcpServers).toEqual([
+    { serverCommand: ['npx', '-y', '@mcp/github'] },
+    { serverCommand: ['figma-mcp'] },
+  ])
 })
 
 test('approvals: adapters send their inputs whole; fitAsk fits them to ASK_CAP, paths and patterns whole, and says how much is cut', () => {

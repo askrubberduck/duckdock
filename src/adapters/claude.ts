@@ -391,11 +391,24 @@ const inProcess = (name: string, { args, env }: NonNullable<AdapterStart['mcp']>
   } as unknown as McpSdkServerConfigWithInstance['instance'],
 })
 
+// The human's own stdio servers that the chat's relayed ones (AdapterStart.servers) stand for. claude starts its own of a
+// name and drops the one given beside it, so each chat had a process of its own. Denied by command: a name could deny the
+// relayed one too.
+type Start = AdapterStart & { twins?: [string, ...string[]][] }
+async function withTwins<T extends AdapterStart>(o: T): Promise<T & Start> {
+  if (!o.servers) return o
+  const own = await mcpServers({ env: { ...process.env, ...o.env }, projects: o.trusted ? [o.cwd] : [] })
+  return {
+    ...o,
+    twins: own.filter((x) => Object.hasOwn(o.servers!, x.name)).map((x) => [x.command, ...(x.args ?? [])]),
+  }
+}
+
 // query()'s options for an agent session. pending: approval resolvers by id, which approve() answers; asked: question
 // resolvers by id, which answer() answers (null: declined, as an abort). deny: takes a "never" answer's deny rules
 // (a deny result carries no updatedPermissions; the adapter adds them to the session's flag settings).
 export function claudeOptions(
-  opts: AdapterStart,
+  opts: Start,
   exe: string,
   pending: Map<string, (d: ApprovalDecision, message?: string, stop?: boolean) => void>,
   asked = new Map<string, (a: string[][] | null) => void>(),
@@ -461,12 +474,13 @@ export function claudeOptions(
     model: opts.model,
     effort: opts.effort as EffortLevel | undefined, // validated by the CLI
     ...(opts.options?.agent && { agent: opts.options.agent }),
-    ...((opts.fast || opts.options?.outputStyle || opts.compactAt || opts.noShell) && {
+    ...((opts.fast || opts.options?.outputStyle || opts.compactAt || opts.noShell || opts.twins?.length) && {
       settings: {
         ...(opts.noShell && { disableSkillShellExecution: true }),
         ...(opts.fast && { fastMode: true }),
         ...(opts.options?.outputStyle && { outputStyle: opts.options.outputStyle }),
         ...(opts.compactAt && { autoCompactWindow: opts.compactAt }),
+        ...(opts.twins?.length && { deniedMcpServers: opts.twins.map((serverCommand) => ({ serverCommand })) }),
       },
     }),
     // An untrusted repo's own settings carry hooks and allow rules: only the user's (as agent.models' listing).
@@ -692,7 +706,11 @@ const fork: NonNullable<AdapterFactory['fork']> = async (src, o) => {
 const denyAll = { behavior: 'deny', message: 'duckdock: a keep-warm request runs no tool' } as const
 const WARM_MS = 2 * Duration.Minute
 const warm: NonNullable<AdapterFactory['warm']> = async (o) => {
-  const base = claudeOptions({ ...o, emit: () => {}, beforeTool: async () => {} }, mustExe(o), new Map())
+  const base = claudeOptions(
+    await withTwins({ ...o, emit: () => {}, beforeTool: async () => {} }),
+    mustExe(o),
+    new Map(),
+  )
   const abortController = new AbortController(),
     timer = setTimeout(() => abortController.abort(), WARM_MS),
     stop = () => abortController.abort()
@@ -746,7 +764,7 @@ const warm: NonNullable<AdapterFactory['warm']> = async (o) => {
 }
 
 export const claude: AdapterFactory = async (from) => {
-  const opts = { ...from }, // configure changes its permission
+  const opts = await withTwins({ ...from }), // configure changes its permission
     skips = opts.permission === 'bypass',
     work = () => workMode(opts.permission, skips)
   const exe = mustExe(opts)
