@@ -269,12 +269,12 @@ describe('the watchdog', () => {
 
   test("a question's wait ends with every way out: its chat removed, its item stopped", async () => {
     for (const out of ['remove', 'stop'] as const) {
-      const { a, c, p, item, list, it, reach } = await held()
+      const { a, c, p, item, list, it, stopped } = await held()
       a.emits[0]!({ type: 'question', id: 'q1', questions: [{ text: '?', options: [{ label: 'y' }] }] })
       await until(async () => (waitOf(await item('ENG-1'), 'approval') ? true : null), 10_000, 'the ask')
       if (out === 'remove') await c.call('session.remove', { session: it.session })
       else await act(c, p.id, 'ENG-1', { do: 'stop' })
-      await reach('ENG-1', 'hold')
+      await stopped('ENG-1')
       expect([
         waitOf(await item('ENG-1'), 'approval'),
         (await list()).log.filter((l) => l.reason?.startsWith('question ')).map((l) => l.reason),

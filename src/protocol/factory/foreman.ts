@@ -157,12 +157,12 @@ export const foremanKind = (n: Need | undefined): ForemanKind | null =>
         : null
 const FOREMAN_LEVELS = ['human', 'advise', 'rule'] as const
 export type ForemanLevel = (typeof FOREMAN_LEVELS)[number]
-// A kind's level, and the one it has unset: a failed review goes back by the rule (the human, 2026-12-24), unless the
+// A kind's level, and the one it has unset: a question is answered by the human's own earlier words, unless the
 // foreman has no model; the rest is advised on. A twin is a ticket at the gate and a fault a stop: where the human takes
 // all of those, unset, they take these too.
 export const foremanLevel = (f: FactorySettings['foreman'], kind: ForemanKind): ForemanLevel =>
   f?.levels?.[kind]
-  ?? (kind === 'review' && f?.model !== false
+  ?? (kind === 'question' && f?.model !== false
     ? 'rule'
     : (kind === 'twin' && f?.levels?.gate === 'human') || (kind === 'fault' && f?.levels?.hold === 'human')
       ? 'human'

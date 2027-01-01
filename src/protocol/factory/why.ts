@@ -14,6 +14,7 @@ export const FACTORY_WHY = {
   notReady: ['fact', 'text'],
   clarify: ['note'],
   after: ['key'],
+  blocked: ['text'], // its builder: what is left is the human's alone to do
   aside: ['text'], // the foreman read the ticket and put it off: the one reason
   asks: ['text'], // a question of the product that the ticket leaves open
   ready: [], // put on the line by its text, with no press of the human's
@@ -81,6 +82,7 @@ export const FACTORY_WHY = {
   landedOutside: ['n', 'sha'],
   revert: ['sha'],
   M1: ['sha'],
+  M1unmet: ['sha', 'what'], // what: the criteria that its last review failed
   M2: ['head', 'sha'],
   M3none: ['sha'],
   M3: ['sha', 'failing', 'pending'],
@@ -141,6 +143,7 @@ export type FactoryLogCode =
   | 'humanAnswered'
   | 'askClosed'
   | 'settled'
+  | 'disputed'
 // A journal row's words: a why, a note with its code, or a plain note.
 export type FactoryLogWhy = FactoryWhy | { code: FactoryLogCode; text: string } | string | null
 // A why with its code's args, checked against FACTORY_WHY.
@@ -161,6 +164,7 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
   notReady: (a) => `not ready: ${a.fact}: ${a.text}`,
   clarify: (a) => `clarify: ${a.note}`,
   after: (a) => `after ${a.key}`,
+  blocked: (a) => `needs the human: ${a.text}`,
   aside: (a) => `set aside: ${a.text}`,
   asks: (a) => `${a.text}`,
   ready: () => 'ready by its ticket',
@@ -228,6 +232,7 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
   landedOutside: (a) => `${a.sha}`, // the landed SHA, as landed's: the held check and blockers read it
   revert: (a) => `revert ${a.sha}`,
   M1: (a) => waitsFor(`M1 (no reviewer pass on every criterion at ${a.sha})`),
+  M1unmet: (a) => waitsFor(`M1 (not met: ${a.what}: the human's accept on ${a.sha})`),
   M2: (a) => waitsFor(`M2 (the PR head is ${a.head}, not ${a.sha})`),
   M3none: (a) => waitsFor(`M3 (CI: no checks on ${a.sha} yet)`),
   M3: (a) =>

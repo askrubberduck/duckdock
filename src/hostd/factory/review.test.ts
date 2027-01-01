@@ -16,7 +16,6 @@ import {
   type FactoryItem,
   type Post,
   type Session,
-  type SessionEvent,
   type Workspace,
   waitOf,
 } from '../../protocol.ts'
@@ -127,13 +126,13 @@ describe("a reviewer's verdict", () => {
   })
 
   test("factory.verdict from the builder chat and from another item's reviewer is refused; the item stays as it was", async () => {
-    const { c, p, a, reach, item } = await line('commit', { ...ON, wip: 2, retries: 0 })
+    const { c, p, a, reach, item } = await line('commit', { ...ON, wip: 2, retries: 0, swaps: 0 })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })
     const x = await reviewing(item, 'ENG-2')
     const ix = await reviewer(a.revs)
-    await answer(c, ix, ['c1']) // fails, no retries: waiting-human, its reviewer chat stays
+    await answer(c, ix, ['c1']) // fails, no builder left: its PR, its reviewer chat stays
     end(ix)
-    await reach('ENG-2', 'hold')
+    await reach('ENG-2', 'pr')
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-3' })
     const y = await reviewing(item, 'ENG-3')
     const iy = await reviewer(a.revs, 1)
@@ -151,19 +150,22 @@ describe("a reviewer's verdict", () => {
     expect(AGENT_METHODS).toContain('factory.verdict') // an agent process may call it: one of the MCP token methods
   })
 
-  test('a reviewer that commits, then passes: void, waiting-human, no PR', async () => {
+  test('a reviewer that commits, then passes: void, its commit never judged nor pushed', async () => {
     ghReset()
-    const { c, p, a, reach, item } = await line('commit', ON)
+    const { c, p, a, reach, item, src, stopped } = await line('commit', ON)
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-4' })
-    await reviewing(item, 'ENG-4')
+    const { sha } = await reviewing(item, 'ENG-4')
     const i = await reviewer(a.revs)
     writeFileSync(join(i.cwd, 'sneaky.txt'), 'x\n')
     await git(i.cwd, ['add', '.'])
     await commit(i.cwd, 'reviewer fixes it')
     await answer(c, i)
     end(i)
-    expect((await reach('ENG-4', 'hold')).reason).toBe('worktree changed during review')
-    expect(prs()).toEqual([])
+    expect((await stopped('ENG-4')).reason).toBe('worktree changed during review')
+    // the builder's commit alone goes to the human, with no pass
+    expect((await reach('ENG-4', 'pr')).sha).toBe(sha!)
+    expect(await git(src, ['ls-remote', 'origin', 'refs/heads/duckdock/eng-4'])).toStartWith(sha!)
+    expect(a.revs.flatMap((x) => x.sends)).toHaveLength(1)
   })
 
   test('a verdict missing a criterion is a tool error; a turn without a verdict gets a reminder, a second one the human', async () => {
@@ -183,28 +185,18 @@ describe("a reviewer's verdict", () => {
     await until(() => (i.sends.length > 1 ? true : null), 10_000, 'the reminder')
     expect(i.sends[1]).toContain('no verdict yet')
     i.emits[1]!({ type: 'turn_complete' })
-    const it = await reach('ENG-5', 'hold')
-    expect([it.reason, it.turns]).toEqual(['the reviewer gave no verdict', 3]) // the builder's one and the reviewer's two
-    // where the human lets it, the foreman repeats the broken step: once, else a broken reviewer never ends
-    const patch = { factory: { foreman: { levels: { fault: 'rule' } } } }
-    await c.call('settings.setLocal', { project: p.id, patch })
+    // no verdict twice: the review runs again by itself, in the same round
     const again = await until(
       () => a.revs.flatMap((x) => x.sends.slice(x === i ? 2 : 0).map(() => x)).at(-1) ?? null,
       10_000,
       'the second review',
     )
-    for (const left of [1, 0]) {
-      const had = again.sends.length
-      again.emits.at(-1)!({ type: 'turn_complete' })
-      if (left) await until(() => again.sends.length > had || null, 10_000, 'its reminder')
-    }
-    await reach('ENG-5', 'hold')
-    await aTick()
-    const { did } = await c.call<Result<'factory.list'>>('factory.list', { project: p.id })
-    expect([(await item('ENG-5')).state, did.map((d) => [d.kind, d.act, d.result])]).toEqual([
-      'hold',
-      [['fault', 'reviewAgain', 'bad']],
-    ])
+    await answer(c, again)
+    end(again)
+    await reach('ENG-5', 'pr')
+    const { did, log } = await c.call<Result<'factory.list'>>('factory.list', { project: p.id })
+    expect(did.map((d) => [d.kind, d.act])).toEqual([['fault', 'reviewAgain']])
+    expect(log.map((l) => l.reason)).toContain('the reviewer gave no verdict')
   })
 
   const agentOf2 = (chats: Session[], id: string | null) => chats.find((s) => s.id === id)?.agent
@@ -347,14 +339,13 @@ describe("a reviewer's verdict", () => {
     await l.enqueue('ENG-1')
     await until(() => (l.a.emits.length ? true : null), 10_000, 'its prompt')
     l.a.emits[0]!({ type: 'exit', message: 'boom' })
-    await l.reach('ENG-1', 'hold')
-    await act(l.c, l.p.id, 'ENG-1', { do: 'requeue' })
     await until(() => (starts.length > 1 ? true : null), 10_000, 'the second chat')
     expect(starts).toEqual(['low', 'low'])
   })
 
-  test('a fail goes back to the builder chat with what failed; the next round reuses the reviewer; past retries, the human', async () => {
-    const { c, a, reach, list, item, enqueue } = await line('commit', { ...ON, retries: 1 })
+  test('a fail goes back to the builder chat with what failed; the next round reuses the reviewer; with no builder left, the PR', async () => {
+    ghReset()
+    const { c, a, reach, list, item, enqueue } = await line('commit', { ...ON, retries: 1, swaps: 0 })
     await enqueue('ENG-6', BODY)
     const first = await reviewing(item, 'ENG-6')
     const i = await reviewer(a.revs)
@@ -371,12 +362,13 @@ describe("a reviewer's verdict", () => {
       criteria: ids(i.sends[1]!).map((id) => ({ id, pass: id !== 'c1', evidence: 'seen' })),
     })
     end(i)
-    const it = await reach('ENG-6', 'hold')
-    expect([it.reason, it.attempts, it.verdict?.round]).toEqual(['review failed: c1', 1, 2])
-    expect((await list()).log.map((l) => l.to).join(' ')).toBe('proposed queued build review build review hold')
+    const it = await reach('ENG-6', 'pr')
+    expect([it.verdict?.pass, it.verdict?.round]).toEqual([false, 2])
+    expect((await list()).log.map((l) => l.to).join(' ')).toBe('proposed queued build review build review hold pr')
   }, 20_000)
 
-  test("swap: the opinion row's next model over the code row's, in a new chat; none left, refused; the cap on rounds holds over both builders", async () => {
+  test("swap: three failed rounds bring the opinion row's next model over the code row's, in a new chat; three more, the PR with what is not met", async () => {
+    ghReset()
     const starts: string[] = []
     const { c, p, a, reach, item, list, enqueue } = await line(
       'commit',
@@ -417,16 +409,12 @@ describe("a reviewer's verdict", () => {
     const builder = (await reviewing(item, 'ENG-9')).session,
       old = await fail(3),
       first = old.token
-    await reach('ENG-9', 'hold')
-    await act(c, p.id, 'ENG-9', { do: 'swap', note: 'Start from the router.' })
     await until(() => (starts.length > 1 ? true : null), 10_000, "the next model's chat")
     expect(starts).toEqual(['c-m', 'o-m'])
     const was = (await c.call<Session[]>('session.list')).find((x) => x.id === builder)
     expect(was?.archivedAt).toBeTruthy() // the old builder archived: no post wakes it on the branch
     await until(() => (a.sends.some((x) => x.includes('did not converge')) ? true : null), 10_000, 'its prompt')
-    expect(a.sends.find((x) => x.includes('did not converge'))).toContain(
-      "- c2: no test in src/file3.ts\nThe human's note: Start from the router.",
-    )
+    expect(a.sends.find((x) => x.includes('did not converge'))).toContain('- c2: no test in src/file3.ts')
     const it = await reviewing(item, 'ENG-9')
     expect(it.attempts).toBe(0) // its own retries
     const chats = await c.call<Session[]>('session.list')
@@ -434,11 +422,6 @@ describe("a reviewer's verdict", () => {
       'codex',
       'claude',
     ])
-    // the row's one model left is of the builder's family, and the row says other: none, never x-m
-    await c.call('settings.setLocal', {
-      project: p.id,
-      patch: { tasks: { opinion: { models: [{ agent: 'codex', model: 'x-m' }] } } },
-    })
     expect((await fail(4)).token).not.toBe(first)
     await fail(5)
     // from the third round a reviewer judges the fixes and what changed since its own last verdict
@@ -446,25 +429,10 @@ describe("a reviewer's verdict", () => {
     expect(brief).toContain('This is review round 6.')
     expect(brief).toContain('- c2 failed: no test in src/file5.ts')
     expect(a.revs[0]!.sends[1]).not.toContain('This is review round')
-    // six failed rounds over both builders: the human's, whatever the chain has left
-    const end6 = await reach('ENG-9', 'hold')
-    expect(end6.reason).toBe('6 review rounds failed, the last on c2')
-    await expect(act(c, p.id, 'ENG-9', { do: 'swap' })).rejects.toThrow('no other builder is left')
+    // no third builder: the human gets the work, and its PR names what is not met
+    await reach('ENG-9', 'pr')
     expect(starts).toEqual(['c-m', 'o-m'])
     expect((await list()).log.map((l) => l.reason)).toContain('another builder: to codex o-m')
-    // the human's rework gives one more round, told what failed
-    await act(c, p.id, 'ENG-9', { do: 'rework' })
-    await fail(7)
-    expect(
-      (
-        await until(
-          async () => ((x) => (x.reason?.startsWith('7') ? x : null))(await item('ENG-9')),
-          10_000,
-          'held again',
-        )
-      ).reason,
-    ).toBe('7 review rounds failed, the last on c2')
-    expect(a.sends.at(-1)).toContain('- c2: a test covers it\n  no test in src/file6.ts')
   }, 30_000)
 
   test("a fail's rework fences the reviewer's notes as another agent's text; a builder open in its own CLI gets it once taken back", async () => {
@@ -489,70 +457,20 @@ describe("a reviewer's verdict", () => {
     )
   }, 20_000)
 
-  test("a fail parked past retries, reworked: the same builder chat gets what failed and the human's note; its same commit comes back unreviewed, a new one is reviewed", async () => {
-    const { c, p, a, reach, item, enqueue } = await line('commit', { ...ON, retries: 0 })
+  // WKS-133: the same commit was reviewed and failed six times
+  test('another builder that claims the failed commit again is not reviewed: the PR goes to the human as it is', async () => {
+    ghReset()
+    const { a, c, reach, item, enqueue, list } = await line('commit', { ...ON, retries: 0 })
     await enqueue('ENG-6', BODY)
     await reviewing(item, 'ENG-6')
     const i = await reviewer(a.revs)
-    await answer(c, i, ['c2'])
-    end(i)
-    expect((await reach('ENG-6', 'hold')).reason).toBe('review failed: c2')
-    const sent = a.sends.length
     a.does('noop')
-    const w = await act(c, p.id, 'ENG-6', { do: 'rework', note: 'mind the edge' })
-    expect([w.state, w.attempts]).toEqual(['build', 0])
-    await until(() => (a.sends.length > sent ? true : null), 10_000, "the builder's message")
-    expect(a.sends.at(-1)).toContain('- c2: a test covers it\n  checked c2')
-    expect(a.sends.at(-1)).toContain("The human's note: mind the edge")
-    const es = await c.call<SessionEvent[]>('session.events', { session: worded(w).session!, since: 0 })
-    expect(es.findLast((e) => e.type === 'user')).toMatchObject({
-      origin: { kind: 'factory', note: 'rework', ticket: 'ENG-6', bad: true },
-    }) // a failure's report (DD-167)
-    // WKS-133: the same commit was reviewed and failed six times
-    const same = await reach('ENG-6', 'hold')
-    expect(same.why).toMatchObject({ code: 'sameWork', args: { ids: 'c2' } })
-    expect([same.verdict?.round, i.sends.length]).toEqual([1, 1])
-    a.does('commit')
-    await act(c, p.id, 'ENG-6', { do: 'rework' })
-    expect((await reviewing(item, 'ENG-6')).review?.round).toBe(2)
-    expect(a.sends.at(-1)).toContain('- c2: a test covers it')
-    await until(() => (i.sends.length > 1 ? true : null), 10_000, 'round 2')
-    await c.call('factory.verdict', {
-      token: i.token,
-      criteria: ids(i.sends[1]!).map((id) => ({ id, pass: id !== 'c2', evidence: 'seen' })),
-    })
-    end(i)
-    expect((await reach('ENG-6', 'hold')).why).toMatchObject({ code: 'reviewRepeat', args: { id: 'c2', n: 2 } })
-  }, 30_000)
-
-  test('a parked item with commits reviewed again: a new round on the same commits; with none, refused, reworked with the note', async () => {
-    const { c, p, a, reach, item, enqueue } = await line('commit', { ...ON, retries: 0 })
-    await enqueue('ENG-6', BODY)
-    const first = await reviewing(item, 'ENG-6')
-    const i = await reviewer(a.revs)
     await answer(c, i, ['c2'])
     end(i)
-    const parked = await reach('ENG-6', 'hold')
-    const sent = a.sends.length
-    await act(c, p.id, 'ENG-6', { do: 'reviewAgain' })
-    const again = await reviewing(item, 'ENG-6')
-    expect([again.review?.round, again.sha, a.sends.length]).toEqual([2, parked.sha, sent]) // the builder is not told
-    expect(first.review?.round).toBe(1)
-    await until(() => (i.sends.length > 1 ? true : null), 10_000, "the reviewer's second brief")
-
-    const n = await line('noop', { ...ON, retries: 0 })
-    await n.enqueue('ENG-7', BODY)
-    await n.reach('ENG-7', 'hold')
-    await expect(act(n.c, n.p.id, 'ENG-7', { do: 'reviewAgain' })).rejects.toThrow('has no commits ahead')
-    const w = await act(n.c, n.p.id, 'ENG-7', { do: 'rework', note: 'commit the fix' })
-    expect(w.state).toBe('build')
-    await until(
-      () => (n.a.sends.at(-1)?.includes("The human's note: commit the fix") ? true : null),
-      10_000,
-      'the note',
-    )
-    expect(n.a.sends.at(-1)).toContain('the human sends this task back to you. It stopped on: ')
-  }, 30_000)
+    const it = await reach('ENG-6', 'pr')
+    expect([it.verdict?.round, a.revs.flatMap((x) => x.sends).length]).toEqual([1, 1])
+    expect((await list()).log.map((l) => l.code)).toContain('sameWork')
+  }, 20_000)
 
   test('a hostd restart while reviewing reminds the same reviewer chat: no second one', async () => {
     const one = await line('commit', ON)
@@ -649,7 +567,14 @@ describe("a reviewer's verdict", () => {
       db.raw.run("UPDATE factory_chats SET session = NULL WHERE role = 'reviewer'")
       writeFileSync(join(i.cwd, 'late.txt'), 'x\n')
     })
-    expect((await two.reach('hold')).reason).toBe('1 uncommitted change(s) after the claim')
+    await until(
+      async () =>
+        (await two.c.call<Result<'factory.list'>>('factory.list', {})).log.some(
+          (l) => l.reason === '1 uncommitted change(s) after the claim',
+        ) || null,
+      10_000,
+      'the stop',
+    )
     expect([two.a.revs.flatMap((x) => x.sends), prs()]).toEqual([[], []])
   }, 30_000)
 
@@ -753,9 +678,9 @@ describe("a reviewer's verdict", () => {
     expect((await list()).log.filter((l) => l.key === 'ENG-16').map((l) => l.to)).not.toContain('pr')
   }, 20_000)
 
-  test('a reviewer chat removed during the push: the item waits for the human, and no PR is made', async () => {
+  test('a reviewer chat removed during the push stops it: the next try makes the one PR', async () => {
     ghReset()
-    const { c, p, a, reach, item, src } = await line('commit', ON)
+    const { c, p, a, list, item, reach, src } = await line('commit', ON)
     const hold = holdPush()
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-14' })
     const it = await reviewing(item, 'ENG-14')
@@ -765,27 +690,21 @@ describe("a reviewer's verdict", () => {
     await hold.pushing()
     await c.call('session.remove', { session: it.reviewer })
     hold.release()
-    expect((await reach('ENG-14', 'hold')).reason).toBe('its reviewer chat was removed')
+    await until(
+      async () => (await list()).log.find((l) => l.reason === 'its reviewer chat was removed') ?? null,
+      10_000,
+      'the stop',
+    )
     // the push runs on after the park: what comes after it must not outlive the test
     await until(
       () => git(src, ['ls-remote', 'origin', 'refs/heads/duckdock/eng-14']).then((x) => x.trim() || null),
       10_000,
       'the push',
     )
-    await aTick() // a tick past it
-    expect(prs()).toEqual([])
+    // the review's pass stands: one PR, by the next try
+    await reach('ENG-14', 'pr')
+    expect(prs().filter((l) => l.startsWith('pr create'))).toHaveLength(1)
   }, 20_000)
-
-  test('limits counted but not acted on (a hostd killed in between) still hold at the verdict: no PR', async () => {
-    ghReset()
-    const one = await line('commit', { ...ON, maxUsd: 1 })
-    await one.c.call('factory.enqueue', { project: one.p.id, key: 'ENG-15' })
-    await reviewing(one.item, 'ENG-15')
-    await answer(one.c, await reviewer(one.a.revs))
-    const two = await restart(one, (db) => db.raw.run('UPDATE factory_items SET cost_usd = 2'))
-    expect((await two.reach('hold')).reason).toBe('over $1')
-    expect(prs()).toEqual([])
-  }, 30_000)
 
   test('a commit made during the push stays out of the PR: the reviewed SHA is what is pushed', async () => {
     ghReset()
@@ -820,23 +739,6 @@ describe("a reviewer's verdict", () => {
     expect(i.sends[0]).toContain('no verdict yet') // reminded once the halt ends
   }, 30_000)
 
-  test('a limit lowered during the push holds: no PR, the item waits for the human', async () => {
-    ghReset()
-    const { c, p, a, reach, item } = await line('commit', ON)
-    const hold = holdPush()
-    await c.call('factory.enqueue', { project: p.id, key: 'ENG-18' })
-    await reviewing(item, 'ENG-18')
-    const i = await reviewer(a.revs)
-    await answer(c, i)
-    end(i)
-    await hold.pushing()
-    const { turns } = await item('ENG-18')
-    await c.call('settings.setLocal', { project: p.id, patch: { factory: { maxTurns: turns } } })
-    hold.release()
-    expect((await reach('ENG-18', 'hold')).reason).toBe(`${turns} turns`)
-    expect(prs()).toEqual([])
-  }, 20_000)
-
   test('a verdict outside a review turn of the round is refused: one held from an earlier round judges nothing', async () => {
     const { c, p, a, item, home } = await line('commit', ON)
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-20' })
@@ -866,20 +768,21 @@ describe('the check script', () => {
     return l
   }
 
-  test("a failing check goes back to the builder with its output's tail, no reviewer; past the retries the human's", async () => {
+  test("a failing check goes back to the builder with its output's tail, no reviewer; with no builder left, the PR", async () => {
     const { c, p, a, reach, list } = await checked(
       'commit',
-      { ...seats(1), retries: 1 },
+      { ...seats(1), retries: 1, swaps: 0 },
       'echo early; echo boom-tail >&2; exit 3',
     )
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
     const msg = await until(() => a.sends[1] ?? null, 10_000, 'the builder told')
     expect(msg).toContain('failed on your work (b: exit 3)')
     expect(msg).toContain('early\nboom-tail')
-    const done = await reach('ENG-1', 'hold')
-    expect(done.reason).toBe('check failed: b: exit 3')
+    await reach('ENG-1', 'pr')
     expect(a.revs).toEqual([])
-    expect((await list()).log.map((l) => l.to).join(' ')).toBe('proposed queued build check build check hold')
+    const { log } = await list()
+    expect(log.map((l) => l.to).join(' ')).toBe('proposed queued build check build check hold pr')
+    expect(log.map((l) => l.reason)).toContain('check failed: b: exit 3')
   })
 
   test('a hostd restart while the check runs: the item stays at its check, which runs again, then its review, told the output', async () => {
@@ -935,9 +838,9 @@ describe('the check script', () => {
     const was = limits.factoryCheckMs
     limits.factoryCheckMs = 300
     try {
-      const { c, p, a, reach } = await checked('commit', { ...seats(1), retries: 0 }, 'sleep 5')
+      const { c, p, a, stopped } = await checked('commit', { ...seats(1), retries: 0, swaps: 0 }, 'sleep 5')
       await c.call('factory.enqueue', { project: p.id, key: 'ENG-3' })
-      expect((await reach('ENG-3', 'hold')).reason).toBe('check failed: b: timed out after 0.3 s')
+      expect((await stopped('ENG-3')).reason).toBe('check failed: b: timed out after 0.3 s')
       expect(a.revs).toEqual([])
     } finally {
       limits.factoryCheckMs = was
@@ -966,9 +869,9 @@ describe('the check script', () => {
   })
 
   test('a check names a script the project lacks: it fails with that name', async () => {
-    const { c, p, reach } = await line('commit', { ...seats(1), retries: 0, check: ['nope'] })
+    const { c, p, stopped } = await line('commit', { ...seats(1), retries: 0, swaps: 0, check: ['nope'] })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-4' })
-    expect((await reach('ENG-4', 'hold')).reason).toBe('check failed: nope: no such script in [scripts.run]')
+    expect((await stopped('ENG-4')).reason).toBe('check failed: nope: no such script in [scripts.run]')
   })
 })
 
@@ -1308,10 +1211,10 @@ describe('a PR head moved', () => {
   ])(
     '%s',
     async (_, config, pushed, human) => {
-      const { reach, origin, other, src } = await passWith(config)
+      const { reach, stopped, origin, other, src } = await passWith(config)
       if (pushed) await reach('ENG-1', 'merge')
       else {
-        expect(JSON.stringify(await reach('ENG-1', 'hold'))).toContain('rewrites the approved URL itself')
+        expect((await stopped('ENG-1')).reason).toContain('rewrites the approved URL itself')
         expect(ghCalls().filter((x) => x.startsWith('pr create'))).toEqual([])
       }
       expect(await git(other, ['branch', '--list', BRANCH])).toBe('')
@@ -1389,8 +1292,7 @@ describe('a task done already', () => {
       'criteria not met',
     )
     l.a.emits.at(-1)!({ type: 'turn_complete', costUsd: 0.5 }) // no change, no claim: a stall
-    await l.reach('ENG-2', 'hold')
-    expect((await l.item('ENG-2')).why?.code).not.toBe('already')
+    expect((await l.stopped('ENG-2')).code).not.toBe('already')
   }, 40_000)
 
   test("without review seats the claim parks for the human, no PR; the human's Done already ends it", async () => {

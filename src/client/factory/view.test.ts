@@ -88,14 +88,6 @@ test('each kind of need: the pips, the line, the board, the strip and the count 
   const rows: [NeedKind, Parameters<typeof factoryItem>[2], Partial<LineItem>, string, string, boolean][] = [
     ['question', 'build', { asking }, 'answer', 'which?', false],
     ['question', 'build', { asking, verdict: failed }, 'answer', 'which?', true],
-    [
-      'dispute',
-      'build',
-      { dispute: { criterion: 'c2', text: 'fast', why: '', evidence: '', ts: 0 } },
-      'keep c2?',
-      'c2: fast',
-      true,
-    ],
     ['approval', 'build', { ask: { id: 'q', questions: [{ text: 'ok?' }] as never, ts: 0 } }, 'answer', 'ok?', false],
     ['step', 'accept', {}, 'accept code', 'Accept the document “fix it”?', false],
     ['hold', 'hold', { why: because('stopped', {}) }, 'resolve', 'stopped by you', true],
@@ -124,7 +116,7 @@ test('each kind of need: the pips, the line, the board, the strip and the count 
     // at the gate no step is begun
     if (at !== 'proposed') expect([kind, pipsOf(i).includes('w')]).toEqual([kind, true])
   }
-  expect(new Set(rows.map(([k]) => k)).size).toBe(8)
+  expect(new Set(rows.map(([k]) => k)).size).toBe(7)
   const rel = ['DD-1', 'DD-2'].map((k) =>
     factoryItem(p1, k, 'window', 0, { releaseWhy: because('R5', { sha: 'abc1234' }) }),
   )

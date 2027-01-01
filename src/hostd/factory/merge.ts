@@ -34,7 +34,7 @@ import {
   waitCode,
 } from './policy/merge.ts'
 import { specNow, FP } from './policy/policy.ts'
-import { lastSeat } from './policy/verdict.ts'
+import { lastSeat, reviewPassed } from './policy/verdict.ts'
 import type { Fetched } from './release.ts'
 import { keysOf, whyOf, type ItemRow } from './store/store.ts'
 
@@ -66,10 +66,15 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
       x = await mods().sizeFacts(r, `${settings.remote(r.project)}/${base}`, sha, Math.max(small, usual)),
       size = sizeOf(x.binary ? Infinity : (x.lines ?? Infinity), m)
     if (r.signed === sha) return { size, wait: null }
+    const v1 = verdictOf(r)
     const by = r.bot && helpers.get(r.bot),
       now = Date.now()
     const wait = acceptWait({
       ...{ ...x, sha, rule: m, deep: r.class === 'deep' },
+      // a pass is this round's last seat's: an earlier seat's is not every reviewer's, nor is an earlier round's
+      review: reviewPassed(sha, verdictOf(r, r.round, lastSeat(r, config(r.project)!)))
+        ? null
+        : (v1?.sha === sha && v1.criteria.filter((y) => !y.pass).map((y) => `${y.id} ${y.text}`)) || [],
       // one that is paused, or gone, merges nothing
       bot: r.bot && { name: by?.name ?? 'its helper', up: by ? helpers.merges(by.id) : 'none' },
       rests:
@@ -88,10 +93,8 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     f: ForgePort,
     cx: ForgeCx,
   ): Promise<FactoryWhy | null> {
-    const at = r.sha?.slice(0, 12) ?? '?',
-      c = config(r.project)
-    // M1's pass is this round's last seat's: an earlier seat's pass is not every reviewer's, nor is an earlier round's
-    const head = mergeFirstWait(r.sha, verdictOf(r, r.round, lastSeat(r, c!)), v.headSha, v.checks, r.signed)
+    const at = r.sha?.slice(0, 12) ?? '?'
+    const head = mergeFirstWait(r.sha, v.headSha, v.checks)
     if (head) return head
     const sha = r.sha!
     const pr = whyOf(r.why)
@@ -229,7 +232,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     return (await gitRun(dir, ['merge-base', '--is-ancestor', `${o}/${base}`, sha], g)).code === 1
   }
   // Back to its builder with text (a conflict, a failed merge test: an attempt; behind: free), then the line checks and
-  // reviews it again. No attempt left: it stays with its PR and why, which
+  // reviews it again. No attempt left: another builder once, then it stays with its PR and why, which
   // the human sees, and holds no other PR (head: whose turn it is).
   async function rework(
     r: ItemRow,
@@ -238,7 +241,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     text: string,
     head?: string,
   ) {
-    if (leads(r, outcome) === 'hold') return setWait(r, why, head)
+    if (leads(r, outcome) === 'hold') return void ((await mods().swapAt(r, outcome, text)) || setWait(r, why, head))
     const f = { merge_why: null, ...(outcome === 'behind' && { stall: r.stall }) }
     await mods().sendBack(r, outcome, why, { note: 'rework', text }, f)
   }

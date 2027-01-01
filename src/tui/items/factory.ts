@@ -828,6 +828,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     clarify: () => gate('clarify'),
     defer: () => [GATE_KEY.defer!, t('factory.defer'), send({ do: 'defer' })],
     research: () => [GATE_KEY.research!, t('factory.research'), send({ do: 'research' })],
+    return: () => ['r', t('factory.return'), send({ do: 'return' })],
     sign: () => ['a', t('factory.accept.sha', { sha: short(i.sha!) }), send({ do: 'sign' })],
     signoff: () => ['l', t('factory.signoff', { sha: short(so!) }), () => signOff(x.p, a)],
     refine: () => ['f', t('factory.refine'), () => run(refine(call, host, i).then((s) => a.tabTo(key(host, s.id))))],

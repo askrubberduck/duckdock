@@ -393,6 +393,11 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       said(i, `accepted by the human at ${i.sha!.slice(0, 12)}${noteText(note)}`)
       Object.assign(i, { signed: i.sha, mergeWhy: null })
     },
+    return: (_, i, { note }) => {
+      const text = note?.trim() ?? ''
+      fMove(i, 'build', because(text ? 'rejectedNote' : 'rejected', { by: HUMAN_BY, note: text }), HUMAN_BY)
+      Object.assign(i, { result: null, acceptedBy: null, attempts: 0 })
+    },
     rerun: (_, i) => fMove(i, i.step!, i.why, HUMAN_BY),
     skip: (_, i) => {
       // hostd's: its first outcome that goes forward
@@ -1016,6 +1021,9 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       throw new Error('no line agents in the demo')
     },
     'factory.already': () => {
+      throw new Error('no line agents in the demo')
+    },
+    'factory.blocked': () => {
       throw new Error('no line agents in the demo')
     },
     'factory.dispute_open': () => {

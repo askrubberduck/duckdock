@@ -14,7 +14,7 @@ duckdock.
 | `pr` | The branch goes to a PR |
 | `merge` | duckdock merges the PR. Without `[factory.merge]`, the line has no such step, and you merge the PR |
 | `window` | duckdock watches the merged commit for a revert, for `heldDays` days (7 by default) |
-| `accept` | A task that makes a document has no PR. You accept the document |
+| `accept` | A task that makes a document has no PR. A document that passed its review is accepted by that. You can return it to its builder |
 
 ## Make a first line
 
@@ -53,7 +53,7 @@ These keys of `[factory]` set the limits of the line:
 
 The classes `light` and `deep` have limits of their own.
 
-The foreman is a model that advises you on a task that waits, and can send failed work back to its builder. The file
+The foreman is a model that reads each ticket before its start and helps with a builder's questions. The file
 cannot set its rights. Only you set them, in duckdock's settings.
 
 ## How a ticket starts
@@ -91,21 +91,34 @@ spend counts as spent. A ticket that you start goes on.
 
 An agent on the line can propose a new task. It is put off as an idea, and only you start it.
 
+## When the work stops
+
+The factory goes on by itself. Each cause takes the same way:
+
+1. The same builder gets the work back with what failed, twice at most in a task (`retries`).
+2. Another builder continues on the same branch, once.
+3. If there is a commit, its PR opens. The PR says which criteria are not met. With `[factory.merge]`, you get one
+   question: accept it without them, or not. CI must still pass. A document comes to you in the same way.
+4. If there is no commit, the ticket is put off with the reason. Its branch stays. Start it again when you want.
+
+- A builder that changes no file for several turns gets one reminder first.
+- If a step broke for a reason outside the work, such as a lost chat or a failed `git push`, that step runs again: at
+  once, after 5 minutes and after 30 minutes.
+- Another builder starts only if the week's dollars allow it.
+- A builder can say that only you can do what is left: an account, a payment, a device. The ticket is put off with its
+  words.
+- A builder can dispute a criterion that its review failed. The next review reads the reason and judges again.
+- You still decide on a change of a CI file before its push, and on a stop of your own.
+
 ## The foreman
 
-For each kind of stop you pick a level in the project's settings: **You decide**, **Advises** or **Acts alone**. Beside
-the level you see how often you agreed with its advice in 30 days. These kinds can have **Acts alone**:
-
-| Kind | What the foreman does alone | From the start |
-|---|---|---|
-| a failed review | sends the work back, or changes the builder | on |
-| a builder's question | answers with your own recorded decision and quotes it | off |
-| a broken step | repeats the review, the build or the start once | off |
-| a dispute about a criterion | keeps the criterion, once a run | off |
+For each kind of stop you pick a level in the project's settings: **You decide** or **Advises**. Beside
+the level you see how often you agreed with its advice in 30 days. A builder's
+question can have **Acts alone**: the foreman answers it with your own recorded decision and quotes it. This is on from
+the start. Without such a decision, the question is yours.
 
 - A merge, a release, work accepted over a review, a changed criterion, a removed task and the foreman's rights stay
   yours. You can let the line [merge](#who-merges) and release by a rule of its own.
-- The week's limit holds for all kinds. A kind that did not help two times in a row rests for a week.
 - The foreman's page shows each act for a week: what the foreman did, by which rule, and how to take it back. An answer has no way back: you send the builder another one.
 
 If the foreman lacks a fact that only you know, it asks you one question. It remembers your answer for the project and
@@ -336,9 +349,9 @@ use them: the line shows an error. If these keys cannot express a condition, wri
 | another | `fail` |
 
 - `$DUCKDOCK_OUT` is a file that the command may write, up to 4 KB. Its lines are `outcome=<word>` and
-  `fact.<name>=<value>`. Any other line gives the task to you.
+  `fact.<name>=<value>`. Any other line is an error, and the step runs again.
 - The scripts in `run` run in order. The first failure ends the list. The scripts and all the repeats after 75 share
-  `minutes`, 20 by default. After that time, the task goes to you.
+  `minutes`, 20 by default. After that time, the step starts again, as after any [stop](#when-the-work-stops).
 - After 75, the whole list runs again from its start. After a restart of hostd, it runs again too. If an effect must
   happen one time only, such as a deploy, use `DUCKDOCK_RUN_ID` as its key. The ID stays the same for these repeats.
 - **When you run a step again, it gets a new `DUCKDOCK_RUN_ID`.** A deploy can then run twice. If it must not, make the
@@ -375,10 +388,11 @@ minutes = 45
 - The line merges only a commit that passed its review or that you accepted. Your accept never stands in for CI.
 - The line merges one PR of a project at a time. The first one that is ready goes first. A PR with slow checks holds no
   other PR.
-- The build, the PR, the window after the merge and the accept of a document are always on the line.
+- The build, the PR, the window after the merge and the accept of a document are always on the line. To accept each
+  document yourself, give the step a question: `[factory.steps.accept]` `question`.
 - The settings come from the trusted file, never from the branch of the task.
 - `[factory]` holds names of scripts, never shell text.
 - A new commit goes back to the first step that judges it.
-- A failure that sends the work back to the build spends an attempt. If no attempt is left, the task goes to you.
+- A failure that sends the work back to the build spends an attempt. If no attempt is left, the task goes [the way of a stop](#when-the-work-stops).
   If only the base branch moved, the way back is free.
 - Each step of the project has a time limit.

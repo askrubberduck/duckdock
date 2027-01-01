@@ -1,7 +1,7 @@
 // `duckdock mcp`: the stdio MCP server hostd gives each agent it starts (AdapterStart.mcp). Ticket tools (when
 // DUCKDOCK_MCP_TICKETS), forwarded as tracker.call over $DUCKDOCK_HOME/hostd.sock with the chat's DUCKDOCK_MCP_TOKEN;
 // hostd knows the chat, its linked ticket (the default key) and where the call goes. Chat tools, outside the
-// factory line's chats: session.peers, board.post, board.read (its live chats too), session.read, session.start and factory.submit (a dispatcher's, to the gate), session.review and session.review_read (its own chat's review), artifact.publish (a file of its workspace), kit.agent_* (the kit library) with the same token; factory_verdict in a reviewer chat (DUCKDOCK_MCP_REVIEWER), factory_propose, factory_ask and factory_dispute in a line's builder chat (DUCKDOCK_MCP_BUILDER; its ticket writes, tracker.call still, go to the line's rules or gate), factory_result in one of a document kind (DUCKDOCK_MCP_DOC), factory_already in any other. MCP's legacy stdio framing (initialize handshake,
+// factory line's chats: session.peers, board.post, board.read (its live chats too), session.read, session.start and factory.submit (a dispatcher's, to the gate), session.review and session.review_read (its own chat's review), artifact.publish (a file of its workspace), kit.agent_* (the kit library) with the same token; factory_verdict in a reviewer chat (DUCKDOCK_MCP_REVIEWER), factory_propose, factory_ask, factory_blocked and factory_dispute in a line's builder chat (DUCKDOCK_MCP_BUILDER; its ticket writes, tracker.call still, go to the line's rules or gate), factory_result in one of a document kind (DUCKDOCK_MCP_DOC), factory_already in any other. MCP's legacy stdio framing (initialize handshake,
 // newline-delimited JSON-RPC 2.0): a dual-era client probing with server/discover gets "method not found" and falls
 // back to it. Never starts hostd.
 
@@ -916,7 +916,7 @@ const TOOLS = [
     name: 'factory_ask',
     for: 'builder',
     method: 'factory.ask',
-    description: `Ask the human a question you cannot settle from the code and the task. Up to ${MAX_ASKS} per attempt, one at a time. The answer comes as your next message: end your turn after asking. Word the question in short, plain sentences: the fact you lack and why it blocks you, no preamble. Offer choices as options, not as lettered prose in the question; the human can always type their own answer.`,
+    description: `Ask the human a question about what the product must do, when the task, the code and the docs leave it open and a wrong guess is hard to change later. Decide anything else yourself and write the decision into your commit message. Up to ${MAX_ASKS} per attempt, one at a time. The answer comes as your next message: end your turn after asking. Word the question in short, plain sentences: the fact you lack and why it blocks you, no preamble. Offer at most two choices, as options, not as lettered prose in the question; the human can always type their own answer.`,
     args: PARAMS['factory.ask'].omit(noToken),
     send: (a, token) => ({
       token,
@@ -930,10 +930,10 @@ const TOOLS = [
     name: 'factory_dispute',
     for: 'builder',
     method: 'factory.dispute_open',
-    description: `Dispute one criterion your last review failed, if it is wrong for this task: the human keeps or drops it, and the verdict comes as your next message: end your turn after disputing. Never the two criteria every task of its kind has. Up to 2 per run, one at a time.`,
+    description: `Dispute one criterion your last review failed, if it is wrong for this task: the next review reads your reason and judges the criterion again. Then meet the other criteria, or stop if they are met. Never the two criteria every task of its kind has. Up to 2 per run, one at a time.`,
     args: PARAMS['factory.dispute_open'].omit(noToken),
     send: (a, token) => ({ token, criterion: a.criterion, why: a.why }),
-    text: () => "Disputed: the human's verdict comes as your next message. End your turn now.",
+    text: () => 'Recorded: the next review weighs it.',
   }),
   // Only in a builder chat of a document kind (DUCKDOCK_MCP_DOC): its result, as factory.result.
   tool({
@@ -944,6 +944,17 @@ const TOOLS = [
     args: PARAMS['factory.result'].omit(noToken),
     send: (a, token) => ({ token, text: a.text }),
     text: () => 'Result recorded. Stop here: it is judged once your turn ends.',
+  }),
+  // Only in a builder chat: what is left is the human's alone to do, as factory.blocked.
+  tool({
+    name: 'factory_blocked',
+    for: 'builder',
+    method: 'factory.blocked',
+    description:
+      'Say that only the human can do what is left of this task: an account, a payment, a device, an access right that you lack. Do everything else first and commit it. Not for a question and not for a failure that you can fix. The task is put off with your reason. Then stop.',
+    args: PARAMS['factory.blocked'].omit(noToken),
+    send: (a, token) => ({ token, why: a.why }),
+    text: () => 'Recorded: the task is put off with your reason. Stop here.',
   }),
   // Only in a code builder chat (DUCKDOCK_MCP_BUILDER, not DUCKDOCK_MCP_DOC): the task done already, as factory.already.
   tool({

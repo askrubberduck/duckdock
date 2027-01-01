@@ -97,8 +97,13 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
       if (!c || !(await mods().unreviewed(r, c, false))) return // its review passed over after all
     }
     if (to === 'pr') return mods().pr(r, v)
-    // A document waits for the human's word (the act choose), holding no wip place; nothing is pushed.
-    if (to === 'accept') return void advance(r, outcome, null)
+    // A document that its review passed is accepted by that, unless the project's line puts a question of its own there;
+    // any other waits for the human's word (the act choose), holding no wip place. Nothing is pushed.
+    if (to === 'accept') {
+      const passed = v?.pass || (walks(r, 'review') && !!cx.verdictOf(r)?.pass),
+        asks = stepsIn(r).find((s) => s.id === 'accept')?.question
+      return void (advance(r, outcome, null) && passed && !asks && mods().accepted(r))
+    }
     if (advance(r, outcome, whyOf(r.why))) again(r) // in the item's lock: an act (skip) comes here without it
   }
   // Its review still ahead, for the outcomes of the project's steps to say: no claim of an unreviewed item yet.
@@ -172,7 +177,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
       mods().watch(r)
       void serial(r, () => step(r))
     }
-    for (const r of store.toAdvise()) mods().foreman(r)
+    for (const r of store.toAdvise()) r.hold ? mods().climb(r) : mods().foreman(r)
     for (const r of items) {
       if (late(r)) continue
       mods().watch(r)

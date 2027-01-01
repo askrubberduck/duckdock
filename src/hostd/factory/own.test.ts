@@ -6,7 +6,15 @@ import { join } from 'node:path'
 
 import { lineNotes } from '../../client/factory/cli.ts'
 import { git } from '../../node/git.ts'
-import { waitOf, type FactoryItem, type FactoryLineView, type Session } from '../../protocol.ts'
+import {
+  waitOf,
+  whyText,
+  type FactoryItem,
+  type FactoryLineView,
+  type FactoryWhy,
+  type Result,
+  type Session,
+} from '../../protocol.ts'
 import { openDb } from '../db.ts'
 import {
   act,
@@ -23,7 +31,6 @@ import {
   start,
   temp,
   until,
-  waitStatus,
 } from '../hostd-harness.ts'
 
 afterEach(cleanup)
@@ -124,18 +131,16 @@ test("a run keeps the model row of its review too, whatever the project's line i
   expect((await l.c.call<Session[]>('session.list')).find((s) => s.id === at)?.model).toBe('opinion')
 })
 
-test("a step's minutes end: the item is the human's, its chat stopped; their go starts the clock again", async () => {
+test("a step's minutes end: its chat stopped, its builder told once more, the clock started again", async () => {
   const l = await line('held', { steps: { build: { minutes: 5 } } })
   await l.enqueue('ENG-1')
   await l.reach('ENG-1', 'build')
   await until(() => l.a.sends[0], 10_000, 'the prompt')
   openDb(l.home).raw.run('UPDATE factory_items SET step_at = step_at - 301000')
-  const it = await l.reach('ENG-1', 'hold')
+  expect((await l.stopped('ENG-1')).code).toBe('late')
   l.a.emits[0]!({ type: 'turn_complete' })
-  await waitStatus(l.c, it.session!, 'idle')
-  expect([it.why, l.a.interrupts()]).toEqual([{ code: 'late', args: { step: 'build', n: 5 } }, 1])
-  await act(l.c, l.p.id, 'ENG-1', { do: 'rework', note: 'smaller' })
-  await l.reach('ENG-1', 'build')
+  await until(() => l.a.sends[1], 10_000, 'the builder told')
+  expect(l.a.interrupts()).toBe(1)
   await aTick()
   expect((await l.item('ENG-1')).state).toBe('build')
 })
@@ -295,11 +300,11 @@ describe('a command', () => {
     expect([new Set(l.runs().map((r) => r.id)).size, a.sends]).toEqual([1, []])
     const items = async () => (await c.call<{ items: FactoryItem[] }>('factory.list', {})).items
     openDb(l.home).raw.run('UPDATE factory_items SET step_at = step_at - 1200000')
-    const it = await until(async () => (await items()).find((i) => held(i)) ?? null, 15_000, 'its minutes over')
-    expect(held(it)).toEqual({ code: 'late', args: { step: 'ready', n: 20 } })
-    // the settings' command now, never the one that the item started with (Z3)
+    const late = async () =>
+      (await c.call<Result<'factory.list'>>('factory.list', {})).log.some((l) => l.code === 'late') || null
+    await until(late, 15_000, 'its minutes over')
+    // it runs again by itself: the settings' command now, never the one that the item started with (Z3)
     await c.call('settings.setLocal', { project: l.p.id, patch: { scripts: { run: { ready: { command: 'true' } } } } })
-    await act(c, l.p.id, 'ENG-1', { do: 'reviewAgain' })
     await until(async () => ((await items())[0]!.step === 'pr' ? true : null), 15_000, 'its PR')
   }, 60_000)
 
@@ -317,7 +322,7 @@ describe('a command', () => {
       { code: 'stepOut', args: { step: 'own', text: '$DUCKDOCK_OUT must be a plain file' } },
     ],
     ['a script gone from the trusted settings', null, { code: 'stepScript', args: { step: 'own', name: 'own' } }],
-  ])('%s is no pass: the human has it', async (_, script, why) => {
+  ])('%s is no pass', async (_, script, why) => {
     const l = await rig({ own: script ?? 'true' }, { own: { after: 'build', run: ['own'] } }, {}, 'held')
     await l.enqueue('ENG-1')
     const cwd = await until(() => (l.a.emits.length ? true : null), 10_000, 'its prompt').then(
@@ -328,8 +333,8 @@ describe('a command', () => {
     await commit(cwd, 'f')
     if (!script) await l.c.call('settings.setLocal', { project: l.p.id, patch: { scripts: { run: { own: null } } } })
     l.a.emits[0]!({ type: 'turn_complete' })
-    const it = await l.reach('ENG-1', 'hold')
-    expect([it.why, it.step]).toEqual([why, 'check/own'] as never)
+    const { code, reason, from } = await l.stopped('ENG-1')
+    expect([code, reason, from]).toEqual([why.code, whyText(why as FactoryWhy), 'check/own'] as never)
   })
 
   test("the builder's own settings change nothing: the trusted ones run, and its change is the human's (Z2)", async () => {
@@ -384,11 +389,11 @@ describe('a command', () => {
   })
 
   test("queued again, it takes the project's line of now: a step before its build is gone", async () => {
-    const l = await rig({ triage: 'exit 1' }, { triage: { before: 'build', run: ['triage'] } })
+    const l = await rig({ triage: 'exit 1' }, { triage: { before: 'build', run: ['triage'] } }, { swaps: 0 })
     await l.enqueue('ENG-1')
-    await l.reach('ENG-1', 'hold')
+    await l.reach('ENG-1', 'deferred')
     await set(l, { steps: { triage: null } })
-    await act(l.c, l.p.id, 'ENG-1', { do: 'requeue' })
+    await act(l.c, l.p.id, 'ENG-1', { do: 'go' })
     expect((await l.reach('ENG-1', 'pr')).steps.map((s) => s.id)).not.toContain('build/triage')
     expect(l.runs()).toHaveLength(1)
   })
@@ -473,7 +478,7 @@ describe('a command', () => {
     prIs(null)
   })
 
-  test('a push that fails after its outcome parks the item; To PR keeps the outcome and runs it no more', async () => {
+  test('a push that fails after its outcome goes again by itself, its builder told nothing', async () => {
     const l = await rig(
         { design: 'echo outcome=ok > "$DUCKDOCK_OUT"' },
         { design: { after: 'build', run: ['design'], outcomes: ['ok', 'redo'] } },
@@ -483,13 +488,12 @@ describe('a command', () => {
       mode: 0o755,
     })
     await l.enqueue('ENG-1')
-    const it = await l.reach('ENG-1', 'hold')
-    expect([it.why?.code, it.reason]).toEqual(['factory', expect.stringContaining('git push: error: failed to push')])
-    const pr = await act(l.c, l.p.id, 'ENG-1', { do: 'toPr' })
+    expect((await l.stopped('ENG-1')).reason).toContain('git push: error: failed to push')
+    const pr = await l.reach('ENG-1', 'pr')
     expect([pr.state, outcomes(pr)]).toEqual(['pr', { design: 'ok' }])
     const { ways } = await l.c.call<FactoryLineView>('factory.line', { project: l.p.id })
     expect(ways![0]!.steps.find((s) => s.id === 'check/design')).toMatchObject({ mark: 'done', outcome: 'ok' }) // the same commit
-    expect([l.runs().length, l.a.sends.length]).toEqual([1, 1]) // its builder told nothing
+    expect(l.a.sends).toHaveLength(1)
   })
 })
 

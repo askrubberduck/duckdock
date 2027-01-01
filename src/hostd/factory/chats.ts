@@ -155,8 +155,8 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     if (at.b.role === 'reviewer') return onReviewTurn(r, at.b, e)
     if (placeOf(r) !== 'build') return charge(at, chargeOf(e))
     if (sessions.limitOf(e.session) && outage(r, e.session, chargeOf(e))) return
-    // Asked or disputing: its turn's end waits for the answer, judged by none (as an outage's wait: no defect, stall or turn).
-    if (r.asking || r.dispute) {
+    // Asked: its turn's end waits for the answer, judged by none (as an outage's wait: no defect, stall or turn).
+    if (r.asking) {
       patch(r, paid(r, chargeOf(e)))
       const over = overOf(r, config(r.project))
       return void (over ? hold(r, over) : mods().soon(r, () => mods().judgeNow(r))) // an answer in already goes now

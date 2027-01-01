@@ -479,8 +479,8 @@ test("the ticket's dialogue: a message goes to its builder, shows in the thread 
   await frame(s)
   const w = await testRender(
     <Probe
-      f={all(el).find((e) => (e.props as { owed?: boolean }).owed)!.type as never}
-      p={all(el).find((e) => (e.props as { owed?: boolean }).owed)!.props}
+      f={all(el).find((e) => 'owed' in (e.props as object))!.type as never}
+      p={all(el).find((e) => 'owed' in (e.props as object))!.props}
       keep={(x) => (form = x)}
     />,
     { width: 20, height: 2 },
@@ -497,7 +497,7 @@ test("the ticket's dialogue: a message goes to its builder, shows in the thread 
   expect(field().props.value).toBe('')
   const said = await mock.call('local', 'factory.talk', { project: i.project, key: i.key })
   expect(said.at(-1)).toMatchObject({ kind: 'said', to: 'builder', text: 'Mind the header.' })
-  expect(needOf(await read())?.kind).toBe('dispute')
+  expect((await read()).waits.map((x) => x.kind)).toContain('dispute')
   w.renderer.destroy()
   s.renderer.destroy()
 })

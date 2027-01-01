@@ -135,7 +135,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
         cost_usd: 0,
         wait_until: null,
         stall: 0,
-        chain: chainMark(now),
+        ...(by !== FOREMAN_BY && { chain: chainMark(now) }),
         ...more,
       }
     if (isJudging(to)) {
@@ -193,8 +193,9 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
   }
   function requeueBy(r: ItemRow, by: string) {
     const lost = !chat(r) // its chat gone: start makes a new one
+    const mine = by === FOREMAN_BY // the ladder's: its tries count on
     const f = {
-      attempts: 0,
+      ...(!mine && { attempts: 0, chain: chainMark(r) }),
       turns: 0,
       cost_usd: 0,
       stall: 0,
@@ -204,13 +205,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
       ...store.refusedDoc(r),
     }
     // what its lost builder never heard goes to the next one
-    const moved = transition(
-      r,
-      'queued',
-      because('by', { by }),
-      { ...f, chain: chainMark(r), ...(lost && { due: r.due }) },
-      { by },
-    )
+    const moved = transition(r, 'queued', because('by', { by }), { ...f, ...(lost && { due: r.due }) }, { by })
     if (moved && lost) bindings.unbind(r)
     setTimeout(mods().tick)
   }
@@ -320,6 +315,9 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
       },
     } satisfies Partial<Effects>,
     doneAlready,
+    chainMark,
+    liveBuilder: live,
+    going,
     reworkBy,
     requeueBy,
     judgeAgainBy: (r: ItemRow, by: string, may: () => boolean) => judgeAgain(r, {}, undefined, by, may),

@@ -1,21 +1,11 @@
 import { Duration } from '../../../lib/time.ts'
 import {
-  hasPr,
   isAnswerAct,
   type Note,
   NOTE_CHARS,
-  isEnd,
-  isFault,
-  isJudging,
-  isOwn,
-  isReviewFail,
-  type Place,
   RULE_REST,
-  RULED,
-  type RuledKind,
   titleOf,
   whyText,
-  type ActId,
   type Advice,
   type AdvisedAct,
   type FactoryAct,
@@ -30,7 +20,7 @@ import {
 } from '../../../protocol.ts'
 import { foremanAnswer, foremanKeeps, foremanRole, foremanSpec } from '../../../schema/external/foreman.ts'
 import { acceptanceOf, kindOfBody } from '../../../trackers/shared.ts'
-import { whyOf, type ItemRow, type RuledRow, type SpecRow } from '../store/store.ts'
+import { type RuledRow, type SpecRow } from '../store/store.ts'
 import { endOfDay, line, parsed } from './causes.ts'
 import { cut, data, withCriteria, type Kinds } from './policy.ts'
 
@@ -47,66 +37,6 @@ const FACTS = 80, // the newest of a run
 // Not the human's: a rule's.
 const who = (by: string): Quote['from'] => (by === HUMAN_BY ? 'human' : 'line')
 
-// The acts that the foreman's model may pick by itself on a failed review. Past FACTORY_LOOP.rounds none. Words did not
-// move a builder that changed nothing (sameWork: no round is counted either): another builder alone, and those run out.
-export const leadsBy = (why: FactoryWhy | null): readonly (typeof RULED)['review'][number][] =>
-  !isReviewFail(why) || why!.code === 'rounds' ? [] : why!.code === 'sameWork' ? ['swap'] : RULED.review
-// Whether a rule may act on the stop of r (kind) by itself, and by which of RULED's acts; null: the human's. done: the
-// kinds that a rule acted on in this run. The caller sees to a rule that rests. pick: what the foreman's
-// model chose on this very stop; undefined, no model answers: then hostd's own turn, a rework once a run, of a review
-// that failed for the first time.
-// told: the human told the foreman to do it, so any of RULED's goes. A dispute: the run's first. A fault, a twin: once a
-// run; a fault's pick is hostd's (faultAct), a question's and a twin's are the model's with their proof.
-export const mayRule = (
-  r: Pick<ItemRow, 'why' | 'disputes'>,
-  kind: RuledKind,
-  done: readonly RuledKind[],
-  pick: AdvisedAct | null | undefined,
-  told: boolean,
-): (typeof RULED)[RuledKind][number] | null => {
-  if (kind === 'dispute') return !done.includes(kind) && r.disputes === 1 ? 'keep' : null
-  if (kind !== 'review')
-    return kind !== 'question' && done.includes(kind) ? null : (RULED[kind].find((x) => x === pick) ?? null)
-  const why = whyOf(r.why)
-  if (!leadsBy(why).length) return null
-  if (pick !== undefined) return (told ? RULED.review : leadsBy(why)).find((x) => x === pick) ?? null
-  return !done.includes(kind) && why!.code === 'reviewFailed' ? 'rework' : null
-}
-// The act that repeats the step a fault broke, if it is open now: a review judges the work again; a builder goes on, with
-// what it is owed; a run with no work yet starts again. None past a review that passed, or at a project's own step: no act
-// goes on from there, and the work would be judged for nothing.
-export function faultAct(r: Pick<ItemRow, 'why' | 'step' | 'sha'>, open: readonly ActId[], passed: boolean) {
-  const why = whyOf(r.why)
-  if (!isFault(why) || passed || (r.step && isOwn(r.step))) return undefined
-  const again: readonly (typeof RULED)['fault'][number][] =
-    why!.code === 'stuck' || r.step === 'build'
-      ? ['rework', 'requeue']
-      : r.step && isJudging(r.step)
-        ? ['reviewAgain']
-        : ['requeue']
-  return again.find((x) => open.includes(x) && (x !== 'requeue' || (why!.code === 'factory' && !r.sha)))
-}
-// How a rule's act (x) went, as the run moved to a place; null: not judged yet. why: a park's; failed: the texts of the
-// criteria that the latest review failed. Past its review, it helped. A sent back work that failed again or ran over its
-// limits did not; a kept criterion is judged by itself. Any other end or park, and what the human does after it, says
-// nothing of the rule. leads: the foreman's model reads the next failure too, so one failure judges nothing yet; a builder
-// that changed nothing does.
-const SPENT: readonly FactoryWhy['code'][] = ['checkFailed', 'turns', 'usd', 'stall']
-export const ruledWent = (
-  x: Pick<RuledRow, 'kind' | 'about'>,
-  to: Place,
-  why: FactoryWhy | null,
-  failed: readonly string[],
-  leads: boolean,
-): NonNullable<RuledRow['result']> | null => {
-  if (hasPr(to) || to === 'accept' || to === 'already') return 'good'
-  if (to !== 'hold') return isEnd(to) ? 'none' : null
-  if (x.kind === 'fault') return isFault(why) ? 'bad' : isReviewFail(why) ? 'good' : 'none'
-  if (x.kind === 'question' || x.kind === 'twin') return 'none'
-  if (x.kind === 'review' && leads && leadsBy(why).includes('rework')) return null
-  if (isReviewFail(why)) return x.kind === 'dispute' && !failed.includes(x.about ?? '') ? 'good' : 'bad'
-  return x.kind === 'review' && why && SPENT.includes(why.code) ? 'bad' : 'none'
-}
 // A rule whose last acts (RULE_REST.bad at most, the newest first) did not help rests till then, and the human decides
 // meanwhile; undefined: it does not.
 export function restsTill(last: readonly Pick<RuledRow, 'result' | 'done'>[], now: number): number | undefined {

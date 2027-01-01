@@ -42,6 +42,7 @@ import {
   alreadyOf,
   askedAt,
   chainOf,
+  dueOf,
   droppedOf,
   said,
   whyOf,
@@ -57,6 +58,8 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     config,
     db,
     transition,
+    advance,
+    halted,
     leads,
     kindsOf,
     log,
@@ -304,7 +307,8 @@ export function createReview(cx: Deps, mods: () => Ctx) {
   // Hands the branch of r, parked, to the builder next, told why, with attempts of its own: a new chat on it. r moves
   // first: its chats are idle, and no button of the human's may come between. Then they stop: the old builder's is
   // archived, so no post wakes it, and the human may restore it.
-  async function handTo(r: ItemRow, steps: ChainStep[], next: AgentConfig, why: string, by: string) {
+  // outcome: of the PR's step that it is at, not parked.
+  async function handTo(r: ItemRow, steps: ChainStep[], next: AgentConfig, why: string, by: string, outcome?: string) {
     const rev = bindings.of(r, 'reviewer')?.session,
       was = bindings.of(r, 'builder')?.session
     let moved = false
@@ -321,7 +325,12 @@ export function createReview(cx: Deps, mods: () => Ctx) {
         ...store.refusedDoc(r),
         chain: JSON.stringify([...steps, { agent: next.agent, model: next.model ?? null, why } satisfies ChainStep]),
       }
-      if (!transition(r, 'build', because('by', { by }), f, { by })) return
+      if (outcome) patch(r, { attempts: 0 }) // the way back is open to the new builder
+      const to = because('by', { by })
+      if (
+        !(outcome ? advance(r, outcome, to, { ...f, merge_why: null }, { by }) : transition(r, 'build', to, f, { by }))
+      )
+        return
       bindings.unbind(r)
       bindings.round(r, true) // its next round's seat takes the other family of the new builder
       moved = true
@@ -331,6 +340,16 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     if (was) await sessions.archive({ session: was }).catch(() => {})
     log(r, 'build', 'build', `another builder: to ${next.agent} ${next.model ?? 'default'}`)
     setTimeout(mods().tick) // its new chat (start)
+  }
+  // Another builder for a PR whose own one has no attempt left, once a run; false: none, its wait is the human's.
+  async function swapAt(r: ItemRow, outcome: string, why: string) {
+    const c = config(r.project)
+    if (!c || !mods().maySwap(r)) return false
+    const { next, steps } = await otherBuilder(r, c),
+      now = cx.current(r)
+    if (!next || !now || halted(r.project)) return false
+    await handTo(now, steps, next, why, FOREMAN_BY, outcome)
+    return true
   }
   const canSwap = async (r: ItemRow, c: FactoryConfig) => !!(await otherBuilder(r, c)).next
   // A failed review's park goes on with another builder (the act swap). by, note, may: as reworkBy's.
@@ -353,6 +372,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       [
         `${whyText(why)}:`,
         ...left.map((x) => `- ${x.id}: ${gist(x.evidence) || '(no evidence given)'}`),
+        ...dueOf(now).map((m) => m.text), // what its builder was not told yet
         ...(note?.trim() ? [`The ${by === FOREMAN_BY ? "foreman's" : "human's"} note: ${note.trim()}`] : []),
       ].join('\n'),
       by,
@@ -398,6 +418,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     openRound,
     unreviewed,
     canSwap,
+    swapAt,
     swapBy,
     reviewStep,
     reviewerOf,

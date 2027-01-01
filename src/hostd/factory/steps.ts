@@ -19,9 +19,9 @@ import type { ItemRow } from './store/store.ts'
 // The scheduler's act on an item at a tick (factory/engine.ts tick): those judged (isJudging), and one at a project's
 // step before its build with its worktree, step; a built one with no chat, and one at such a step, start (a restart between worktree and chat); a
 // working one whose chat the line owes a judgment (owed, read only then) is judged; one that owes its builder a message
-// (due) too, and one asking or disputing with none waits for the human; one whose outage wait is over resumes; a queued write batch files. null: nothing to do.
+// (due) too, and one asking with none waits for the human; one whose outage wait is over resumes; a queued write batch files. null: nothing to do.
 export const tickOf = (
-  r: Pick<ItemRow, keyof Standing | 'hold' | 'workspace' | 'asking' | 'dispute' | 'due' | 'wait_until' | 'file'> & {
+  r: Pick<ItemRow, keyof Standing | 'hold' | 'workspace' | 'asking' | 'due' | 'wait_until' | 'file'> & {
     session: SessionId | null
   },
   owed: () => boolean,
@@ -33,7 +33,7 @@ export const tickOf = (
   if (before || (at === 'build' && !r.session)) return 'start'
   if (at === 'queued') return r.file ? 'file' : null
   if (at !== 'build') return null
-  if ((r.asking || r.dispute) && !r.due) return null
+  if (r.asking && !r.due) return null
   if (r.wait_until) return r.wait_until <= now ? 'resume' : null
   return r.due || owed() ? 'judge' : null
 }

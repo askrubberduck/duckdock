@@ -538,6 +538,7 @@ const CARD = [
   'sign',
   'signoff',
   'refine',
+  'return',
   'rerun',
   'skip',
   'rework',

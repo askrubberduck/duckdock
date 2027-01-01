@@ -90,11 +90,11 @@ test('/factory: A halts and resumes the whole line; R resumes a provider', async
   }
 })
 
-// A ticket's card and its act, one card after another on one screen. A dispute's facts (criterion, the builder's why, the reviewer's evidence), k keeps it; a delivered
+// A ticket's card and its act, one card after another on one screen. A delivered
 // document in the approval block, a accepts it; a gate proposal, g lets it go; a PR's accept on its sha (M6); the
 // release candidate's sign-off (R5); a builder's question, a answers it; c sets a queued ticket's
 // class; h halts its project alone, last.
-test("/factory: a card's act each: keep a dispute, accept a document and a PR, go, sign off, answer, class, halt", async () => {
+test("/factory: a card's act each: accept a document and a PR, go, sign off, answer, class, halt", async () => {
   const h = await line()
   const back = () => h.until('back to the screen', (s) => !s.includes('i details ›') && s.includes('LINE RUN'))
   // the screen again (a card the act left open closed), k up to the ticket, else j down to it (to), its card
@@ -104,21 +104,6 @@ test("/factory: a card's act each: keep a dispute, accept a document and a PR, g
     await to(h, re)
   }
   const did = (p: object) => expect(acts(h)).toContainEqual(['local', 'factory.act', expect.objectContaining(p)])
-
-  await to(h, /›(YOU )?ENG-167/)
-  await h.until(
-    "the dispute's facts",
-    (s) =>
-      s.includes('⚖ The builder disputes c2')
-      && s.includes('the export runs under 1 s for 10k rows')
-      && s.includes('speed is another ticket')
-      && s.includes("The reviewer's evidence")
-      && s.includes('timed 1.8 s on the fixture')
-      && s.includes('k Keep · d Drop the criterion'),
-  )
-  await pick(h, 'k', 'k Keep')
-  await back()
-  did({ key: 'ENG-167', act: { do: 'keep' } })
 
   await card(/›(YOU )?ENG-164/)
   await h.until(

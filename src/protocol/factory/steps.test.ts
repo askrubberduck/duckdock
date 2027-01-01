@@ -68,10 +68,12 @@ test('what each place means, from its position on the line', () => {
   })
 })
 
-test('each place reads back from its fields, and an ended one moves nowhere', () => {
+test('each place reads back from its fields, and an ended one moves nowhere but by the return of a document', () => {
   for (const p of PLACES) if (p !== 'hold') expect(placeOf(standingAt(p))).toBe(p)
   expect(placeOf({ ...standingAt('review'), hold: 1 })).toBe('hold')
-  expect(PLACES.filter(isEnd).flatMap((a) => PLACES.filter((b) => canMove(a, b)).map((b) => `${a} ${b}`))).toEqual([])
+  expect(PLACES.filter(isEnd).flatMap((a) => PLACES.filter((b) => canMove(a, b)).map((b) => `${a} ${b}`))).toEqual([
+    'accepted build',
+  ])
 })
 
 const code: LineFacts = { doc: false, reviewers: 1, check: true, merge: true }

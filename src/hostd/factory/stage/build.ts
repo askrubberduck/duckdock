@@ -41,7 +41,6 @@ import {
   alreadyOf,
   chainOf,
   askingOf,
-  disputeOf,
   dueAdd,
   dueOf,
   said,
@@ -246,7 +245,6 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         patch(r, {
           due: rest.length ? JSON.stringify(rest) : null,
           ...(m!.closes && m!.closes === askingOf(r.asking)?.ts && { asking: null }),
-          ...(m!.closes && m!.closes === disputeOf(r)?.ts && { dispute: null }),
         }),
     })
   }
@@ -285,8 +283,8 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     // Its brief first, however late (a stop kept it from going): nothing to judge before it.
     const due = briefed(s.id) ? dueOf(r) : [{ note: 'task' as const, text: briefOf(r) }, ...dueOf(r)]
     if (due.length) return deliver(r, s, due)
-    // A queued message runs: its turn_end judges; a question or dispute open: its answer's.
-    if (s.status !== 'idle' || r.asking || r.dispute) return
+    // A queued message runs: its turn_end judges; a question open: its answer's.
+    if (s.status !== 'idle' || r.asking) return
     const turn = db.lastEvent(s.id, 'turn_start')?.seq,
       seq = bindings.lastTurn(s.id), // the turns this judgment judges (I4): its mark commits with its act
       mark = bindings.of(r, 'builder')?.judged ?? 0,
@@ -298,7 +296,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     // Removed or parked meanwhile; or its chat went on (a turn, a question, an outage's wait): that is judged instead.
     const now = chat(r),
       at = current(r)
-    if (!now || !at || now.status !== 'idle' || at.wait_until || at.asking || at.dispute) return // idle: no question pends
+    if (!now || !at || now.status !== 'idle' || at.wait_until || at.asking) return // idle: no question pends
     if (db.lastEvent(now.id, 'turn_start')?.seq !== turn) return judgeNow(r) // a whole turn ran: st is not its
     const c = config(r.project)
     if (!c) return void hold(r, because('noSettings', {}))
@@ -319,7 +317,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       if (!diff) return void hold(r, because('unlisted', {}))
       // A rework of a parked item that changed nothing: no review judges the same commit by the same criteria again.
       const same =
-        !isDoc(at) && st.ahead && store.sentBack(at)
+        !isDoc(at) && st.ahead && !at.dispute && store.sentBack(at)
           ? failedSame(store.verdictsAfter(at, at.round - 1), st.head?.sha ?? null, goneOf(at))
           : null
       if (same)

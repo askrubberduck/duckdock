@@ -67,6 +67,7 @@ const bad: Partial<Record<Method, [object, string]>> = {
   'factory.propose': [{ token, title: 'a\nb', prompt: 'p' }, 'title must be one line of 1 to 200 characters'],
   'factory.result': [{ token, text: '' }, 'text must be 1 to 100000 characters'],
   'factory.already': [{ token, ref: '', evidence: 'x' }, 'ref must be 1 to'],
+  'factory.blocked': [{ token, why: '' }, 'why must be 1 to 300 characters'],
   'factory.ask': [
     { token, question: 'q', options: [{ label: '' }] },
     'options must be up to 6, each a label of 1 to 80 characters',

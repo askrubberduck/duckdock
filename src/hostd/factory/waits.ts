@@ -9,6 +9,7 @@ import {
   type SessionId,
   type UsageLimit,
   type FactoryWhy,
+  type FactoryWhyCode,
   type AgentId,
   type Advice,
   type Wait,
@@ -62,10 +63,13 @@ export interface WaitFacts extends Pick<
   releaseWhy: FactoryWhy | null
 }
 
+const SPENT: readonly FactoryWhyCode[] = ['M3red', 'M3test', 'conflict', 'behind']
 // The merge facts that the human's accept on the sha clears, those the ticket does, those the line does.
 const mergeBy = (f: WaitFacts, w: FactoryWhy | null): WaitBy => {
   if (!w) return 'line'
   const m = factOf(w)
+  // these show only once no builder is left to send it back to (merge.ts rework): the human's, and no accept mends them
+  if (SPENT.includes(w.code)) return 'human'
   if (m === 'M1' || m === 'M5' || m === 'M6') return f.merges && f.sha && f.signed !== f.sha ? 'human' : 'line' // no rule: no sign to give
   if (m === 'M7' || m === 'M8') return 'ticket'
   return w.code === 'mergeQueue' ? 'line' : 'forge'
@@ -85,17 +89,22 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
       text: a.question,
       ...(a.options && { options: a.options }),
     },
-  dispute: ({ dispute: d }) =>
-    d && {
-      kind: 'dispute',
-      by: d.ruled ? 'line' : 'human',
-      id: String(d.ts),
-      since: d.ts,
-      criterion: d.criterion,
-      text: d.text,
-      why: d.why,
-      evidence: d.evidence,
-    },
+  // its next review weighs it
+  dispute: (f) => {
+    const d = placeOf(f) === 'build' && f.dispute
+    return (
+      d && {
+        kind: 'dispute',
+        by: 'line',
+        id: String(d.ts),
+        since: d.ts,
+        criterion: d.criterion,
+        text: d.text,
+        why: d.why,
+        evidence: d.evidence,
+      }
+    )
+  },
   approval: ({ ask }) =>
     ask && { kind: 'approval', by: 'human', id: ask.id, since: ask.ts, ask: ask.id, questions: ask.questions },
   step: (f, id) => f.asks && { kind: 'step', by: 'human', id, ...f.asks },
@@ -155,7 +164,7 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
           : [],
     },
   merge: (f, id) => {
-    const sign = f.merges && !!f.sha && f.signed !== f.sha
+    const sign = f.merges && !!f.sha && f.signed !== f.sha && !SPENT.includes(f.mergeWhy?.code as FactoryWhyCode)
     if (!hasPr(placeOf(f)) || !(f.mergeWhy || sign)) return null
     return {
       kind: 'merge',

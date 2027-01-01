@@ -225,8 +225,8 @@ export function seedFactory(
         quotes: [{ from: 'builder', text: 'Two importers still read legacy_id.' }],
       },
     }),
-    // a builder's dispute of a criterion its review failed (factory_dispute), for the human's keep or drop; its
-    // builder: chat f00f (the chat's ^a gives /factory's dispute block)
+    // a builder's dispute of a criterion its review failed (factory_dispute), which its next review
+    // weighs; its builder: chat f00f
     item('ENG-167', 'build', {
       turns: 5,
       costUsd: 1.1,
@@ -243,19 +243,6 @@ export function seedFactory(
           'median 1.8 s over 40 runs',
         ].join('\n'),
         ts: at + 35 * Duration.Minute,
-      },
-      advice: {
-        id: 2,
-        wait: String(at + 35 * Duration.Minute),
-        state: 'ready',
-        act: 'dropCriterion',
-        reason: 'The task asks for the CSV columns alone. ENG-150 covers the speed of the export.',
-        say: {
-          question: 'Must this task make the export fast too?',
-          label: 'No, only the columns',
-          other: { act: 'keep', label: 'Yes, here' },
-        },
-        quotes: [{ from: 'review', round: 1, id: 'c2', text: 'timed 1.8 s on the fixture' }],
       },
     }),
     // a document that the human accepted

@@ -158,9 +158,13 @@ export interface FactoryMethods {
   // no commits. ref (the PR, commit or ticket that did it) and evidence: untrusted, stored redacted. Its turn's end
   // claims the base as the candidate; a reviewer's pass ends the item in already (no PR), a fail sends it back.
   'factory.already': {}
+  // The MCP server's factory_blocked, token as tracker.call's: only a working item's builder chat. What is left of the
+  // task is the human's alone to do (an account, a payment, a device): why, one line, untrusted, stored redacted. Its
+  // ticket is put off with it; a go of the human's or an edit of the ticket starts it again.
+  'factory.blocked': {}
   // The MCP server's factory_dispute, token as tracker.call's: only a working item's builder chat, of a criterion the
   // latest verdict of its run failed, not one of its kind's two fixed ones, one open at a time, at most 2 a run; why
-  // 1 to MAX_ASK characters, untrusted, stored redacted (its dispute wait).
+  // 1 to MAX_ASK characters, untrusted, stored redacted. The next review reads it and judges; the human is not asked.
   'factory.dispute_open': {}
   // The journal, newest first: query matches key, verdict, reason, matter (case-insensitive); limit default 200.
   'factory.decisions': FactoryDecision[]

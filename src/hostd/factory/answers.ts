@@ -32,6 +32,7 @@ import {
 } from './store/store.ts'
 
 const HUMAN = { by: HUMAN_BY }
+const FACTORY = 'review'
 const DISPUTES = 2 // a run's at most
 // A builder's question with its options, as the journal keeps it.
 const askText = (q: { question: string; options?: AskOption[] }) =>
@@ -48,6 +49,7 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
     halted,
     logHere,
     advance,
+    transition,
     leads,
     must,
     hold,
@@ -62,17 +64,16 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
   } = cx
   // The human's verdict on a delivered document. accept: off the line, its ticket told (the document as a comment, then
   // done) unless tracker = false. reject: an attempt, as a review's fail; nothing else is reset.
-  async function acceptance(r: ItemRow, accept: boolean, note: string | null) {
+  async function acceptance(r: ItemRow, accept: boolean, note: string | null, by = HUMAN.by) {
     const c = config(r.project),
-      text = resultOf(r) ?? '',
-      by = HUMAN.by
+      text = resultOf(r) ?? ''
     if (accept) {
       advance(
         r,
         'accept',
         note ? because('byNote', { by, note }) : because('by', { by }),
-        { accepted_by: 'human' },
-        HUMAN,
+        { accepted_by: by === HUMAN.by ? 'human' : 'review' },
+        { by },
       )
       // The ticket goes to done only once it has the document: a failed comment is a log note, the ticket stays.
       if (c && c.tracker !== false) {
@@ -103,6 +104,20 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
       {},
       HUMAN,
     )
+  }
+
+  // The human returns an accepted document: its run goes on, with new limits. Its chat may be gone by now.
+  function returned(r: ItemRow, note: string | null) {
+    const here = !!mods().liveBuilder(r)
+    raw.transaction(() => {
+      const why = note ? because('rejectedNote', { by: HUMAN.by, note }) : because('rejected', HUMAN),
+        text = `duckdock factory: the human returned your document${note ? `: ${note}` : '.'}\n\nRevise it and hand it in again with the factory_result tool, then stop.`,
+        f = { attempts: 0, turns: 0, cost_usd: 0, stall: 0, doc: null, accepted_by: null, chain: mods().chainMark(r) }
+      if (!transition(r, 'build', why, { ...f, due: dueAdd(r, { note: 'rework', text }) }, HUMAN)) return
+      if (!here) bindings.unbind(r)
+    })()
+    mods().ticket(r, 'started')
+    setTimeout(mods().tick)
   }
 
   // The human's words as the thread keeps them: the builder gets them whole.
@@ -246,8 +261,7 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
         const id = sessions.caller(p.token),
           r = mods().bySession(id)
         if (!r) throw new Error('factory_dispute: this chat builds no item now')
-        if (r.dispute)
-          throw new Error("factory_dispute: a dispute is open already: end your turn, the human's verdict comes next")
+        if (r.dispute) throw new Error('factory_dispute: a dispute is open already: the next review judges it first')
         if (r.disputes >= DISPUTES)
           throw new Error(`factory_dispute: this run has disputed ${DISPUTES} criteria already`)
         const v = verdictOf(r),
@@ -262,7 +276,7 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
           throw new Error(`factory_dispute: ${c.id} always holds for this kind of task: it cannot be disputed`)
         const why = settings.redact(p.why.trim(), sessions.secrets(id))
         raw.transaction(() => {
-          logHere(r, { code: 'forHuman', text: `dispute ${c.id}: ${gist(why)}` })
+          logHere(r, { code: 'disputed', text: `dispute ${c.id}: ${gist(why)}` })
           patch(r, {
             dispute: JSON.stringify({
               criterion: c.id,
@@ -284,6 +298,7 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
         if (halted(r.project)) throw new Error(`the line is halted: ${r.key} waits for it to run again`)
         await acceptance(r, outcome === 'accept', note?.trim() || null)
       },
+      return: (r, { note }) => returned(r, note?.trim() || null),
       // Under [factory.merge]: the human's accept on the pr item's sha, a fact of its merge by rule (M1, M5, M6).
       sign(r, a) {
         const note = a.note?.trim()
@@ -311,7 +326,7 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
       keep: (r, { note }) => ruled(r, 'keep', note),
       dropCriterion: (r, { note }) => ruled(r, 'drop', note),
     } satisfies Partial<Effects>,
-    disputeBy,
+    accepted: (r: ItemRow) => void acceptance(r, true, null, FACTORY),
     answerBy: answerIn,
     correct,
   }

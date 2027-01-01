@@ -86,14 +86,15 @@ export function createCauses(cx: Deps, mods: () => Ctx) {
     stat: { dir?: string; args: string[] } | null,
   ) {
     if (cx.down) return
+    // its chats' secrets as they are now: the next builder's chat takes their place
+    const clean = mods().cleaner(r)
     await inTurn(r.project, async () => {
       const diff = stat?.dir
         ? (await runFile(['git', ...stat.args], { cwd: stat.dir, timeoutMs: gitLimits.shortMs })).stdout.trim()
         : ''
       if (cx.down) return
-      const clean = mods().cleaner(r),
-        // redacted whole, before any cut: a secret on the edge leaves no part
-        seen = clean({ title: headOf(r), what, ...facts, diff }),
+      // redacted whole, before any cut: a secret on the edge leaves no part
+      const seen = clean({ title: headOf(r), what, ...facts, diff }),
         all = store.causesOf(r.project),
         known = all.filter((c, i) => i < CAUSE_KNOWN || c.item)
       const text = await ask(r.project, namesAsk({ ...seen, known: settings.redact(known) }))

@@ -1,6 +1,6 @@
-// The foreman: a model that reads each ticket before its start (specTicket), and advises on an item that waits for the human: a
-// park, a builder's question, a dispute. The human's button acts, or hostd itself where the human's level for the kind is
-// rule: only RULED's acts, only while its own facts allow it (mayRule). The model picks the act and words the note. An advice belongs to the wait it was asked on; a wait closed since shows it no more.
+// The foreman: a model that reads each ticket before its start (specTicket), and a builder's question: it answers by the
+// human's own earlier words, or advises the human. An advice belongs to the wait it was asked on; a wait closed since
+// shows it no more. A parked item is the ladder's (ladder.ts).
 import { existsSync } from 'node:fs'
 
 import { flights } from '../../lib/cache.ts'
@@ -16,7 +16,6 @@ import {
   FOREMAN_USD,
   placeOf,
   waitOf,
-  because,
   needOf,
   foremanKind,
   actsOf,
@@ -29,15 +28,12 @@ import {
   noteHolds,
   isOffLine,
   atGate,
-  RULE_REST,
-  type RuledKind,
   titleOf,
   type Params,
   type ProjectId,
   type Need,
   type Note,
   type Opinion,
-  type Quote,
 } from '../../protocol.ts'
 import { draftOf, kindOfBody, ticketOpen, type TicketView } from '../../trackers/tickets.ts'
 import { backendOf } from '../decide.ts'
@@ -58,17 +54,12 @@ import {
   keepsAsk,
   keepsSay,
   keptText,
-  faultAct,
-  leadsBy,
   memoryFacts,
-  mayRule,
-  restsTill,
-  ruledWent,
   sameStops,
   stopText,
   type TicketWait,
 } from './policy/foreman.ts'
-import { limitsOf, overWeek } from './policy/line.ts'
+import { limitsOf } from './policy/line.ts'
 import { cut, descOf } from './policy/policy.ts'
 import { signalFacts } from './policy/signals.ts'
 import { repeatOf } from './policy/verdict.ts'
@@ -80,21 +71,20 @@ import {
   adviceOf,
   askingOf,
   closing,
-  disputeOf,
   keysOf,
   whyOf,
   type AdviceRow,
   type ItemRow,
   type SpecRow,
 } from './store/store.ts'
-import { clarifying, holdId } from './waits.ts'
+import { clarifying } from './waits.ts'
 
 const READS_MS = 5 * Duration.Minute // a call that reads files takes several turns
 const EARLIER = 5,
   NEAR = 3 // the open tasks most like a ticket, read with their text
 
 export function createForeman(cx: Deps, mods: () => Ctx) {
-  const { bindings, config, get, halted, logHere, must, on, sessions, settings, store, verdictOf, transition } = cx
+  const { bindings, config, get, halted, logHere, must, sessions, settings, store } = cx
   // The projects with a call under way, one at a time: the next park waits for the tick, and counts what this one cost.
   // A row still asked with no call under way was cut by a restart.
   const flying = new Set<ProjectId>()
@@ -140,11 +130,6 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
     if (!x || !remember(r, about, words, x)) return
     const now = get(r.project, r.key) // it may be gone, or elsewhere, by now
     if (now) logHere(now, "the foreman remembers the human's words", { by: FOREMAN_BY }) // the screens read the memory again
-  }
-  // Its builder's dispute, not ruled yet.
-  const openDispute = (r: ItemRow) => {
-    const d = disputeOf(r)
-    return !!d && !closing(r, d)
   }
   // What r waits for the human for, if the foreman may advise on it.
   const stopOf = (r: ItemRow) => {
@@ -205,170 +190,60 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       usd,
     })
   }
-  // The task that a twin repeats is on the line still. proof: as stored too.
-  const onLine = (project: ProjectId, proof: Quote | string | null | undefined) => {
-    const id = (typeof proof === 'string' ? (JSON.parse(proof) as Quote) : proof)?.id,
-      x = id && get(project, id)
-    return !!x && !isOffLine(placeOf(x))
-  }
-  // The latest review passed on the work as it stands: what broke came after it.
-  const passed = (r: ItemRow) => {
-    const v = verdictOf(r)
-    return v?.pass && v.sha === r.sha
-  }
-  // The items that a rule acts on now.
+  // The items whose question it answers now.
   const acting = new Set<string>()
-  // The advices whose human said what to do (told): the act goes ahead as they said.
-  const told = new Set<number>()
-  // The foreman's model leads after a failed review: it picks the act that a rule takes. A builder's question it answers
-  // by the human's own earlier words.
-  const leadsOn = (project: ProjectId, kind: 'review' | 'question') => {
+  // It answers a builder's question by the human's own earlier words, where their level for it allows that.
+  const leadsOn = (project: ProjectId) => {
     const f = config(project)?.foreman
-    return actsOn(f, kind) && !!foremanModel(f)
+    return actsOn(f, 'question') && !!foremanModel(f)
   }
-  const rests = (project: ProjectId, kind: RuledKind) => !!restsTill(store.ruledLast(project, kind), Date.now())
-  // It reads the wait before a rule may act on it: no answer yet, but to the human's own words.
-  const reads = (r: ItemRow, wait: string) => {
-    const a = store.adviceOn(r)
-    return a?.wait !== wait || (a.state === 'asked' && !a.ask)
-  }
-  // Whether r's stop, or its builder's question, is with the foreman now: it reads the case, or its act goes ahead. The
-  // human owes nothing meanwhile.
+  // Whether r's builder's question is with the foreman now: it reads the case, or its answer goes ahead. The human owes
+  // nothing meanwhile.
   function leading(r: ItemRow): boolean {
-    if (halted(r.project)) return false
-    if (acting.has(`${r.project}/${r.key}`)) return !!r.hold || !!r.asking
-    const why = whyOf(r.why),
-      q = askingOf(r.asking)
-    if (!r.hold && q)
-      return (
-        !openDispute(r) // the human's first: it reads one stop at a time
-        && !r.ask
-        && leadsOn(r.project, 'question')
-        && !rests(r.project, 'question')
-        && reads(r, String(q.ts))
-      )
-    if (!r.hold || !leadsBy(why).length || !leadsOn(r.project, 'review') || rests(r.project, 'review')) return false
-    return reads(r, holdId(r)) // the wait's id, as waitsOf makes a park's
+    const q = askingOf(r.asking)
+    if (!q || r.hold || halted(r.project)) return false
+    if (acting.has(`${r.project}/${r.key}`)) return true
+    const a = store.adviceOn(r)
+    return !r.ask && leadsOn(r.project) && (a?.wait !== String(q.ts) || (a.state === 'asked' && !a.ask))
   }
-  // Takes one of the kind's acts on r's stop by itself, where the human's level and hostd's facts allow it; else false,
-  // and the stop is advised on as any.
-  function rules(r: ItemRow, stop: NonNullable<ReturnType<typeof stopOf>>): boolean {
-    const id = `${r.project}/${r.key}`,
-      { kind } = stop
+  // Answers the builder's question by itself, where the advice has its proof; else false, and the question is the human's.
+  function answers(r: ItemRow, stop: NonNullable<ReturnType<typeof stopOf>>): boolean {
+    const id = `${r.project}/${r.key}`
     if (acting.has(id)) return true
-    if (!actsOn(config(r.project)?.foreman, kind)) return false
-    const last = store.adviceOn(r),
-      a = last?.wait === stop.id ? last : null
-    // a dispute, a fault: before any advice. A question, a twin: on an advice with its proof. A review: once the model has
-    // answered, or gave none. The human who spoke to the foreman on this stop decides, unless they said what to do
-    const proof = a?.state === 'ready' ? adviceOf(a).proof : undefined
-    if (
-      kind === 'dispute' || kind === 'fault'
-        ? a
-        : kind === 'review'
-          ? leadsOn(r.project, 'review') && (!a || a.state === 'asked')
-          : !proof
-    )
+    const a = store.adviceOn(r)
+    // the human who spoke to the foreman on this question decides
+    if (stop.kind !== 'question' || a?.wait !== stop.id || a.state !== 'ready' || a.ask || a.act !== 'answer')
       return false
-    if (a?.ask && !told.has(a.id)) return false
-    // an act that failed is not tried again on this review's findings, however many stops it makes: only a new verdict or
-    // the human's word lets the next one go
-    const since = a && told.has(a.id) ? a.ts : (store.verdictsAfter(r, 0).at(-1)?.ts ?? 0)
-    if (store.ruledOn(r).some((x) => x.kind === kind && x.result === 'failed' && x.ts >= since)) return false
-    const pick = a?.state === 'ready' ? a.act : undefined
-    // read anew at each call: the level, the halt and the week may have changed
-    const may = (x: ItemRow, at: typeof stop) => {
-      const c = config(x.project)
-      if (
-        !c
-        || cx.down
-        || halted(x.project)
-        || !actsOn(c.foreman, kind)
-        || rests(x.project, kind)
-        || (kind === 'twin' && !onLine(x.project, proof))
-      )
-        return null
-      const open = openOn(at)
-      const act = mayRule(
-        x,
-        kind,
-        store.ruledOn(x).map((y) => y.kind),
-        kind === 'fault' ? faultAct(x, open, !!passed(x)) : pick,
-        !!a && told.has(a.id),
-      )
-      return act
-        && open.includes(act)
-        && overWeek({ cap: c.weekUsd, spent: () => mods().weekSpent(x.project), usd: limitsOf(x, c).maxUsd }) === null
-        ? act
-        : null
-    }
-    if (!may(r, stop)) return false
+    const { proof, note } = adviceOf(a)
+    const may = (x: ItemRow) =>
+      !cx.down
+      && !halted(x.project)
+      && leadsOn(x.project)
+      && !store.ruledOn(x).some((y) => y.kind === 'question' && y.ts >= a.ts)
+    if (!proof || !note || !may(r)) return false
     acting.add(id)
-    let done = false
     setTimeout(
       () =>
         void mods()
           .serial(r, async () => {
-            const now = get(r.project, r.key),
-              open = now && stopOf(now)
-            const act = now && open?.id === stop.id ? may(now, open) : null
-            if (!now || !act || (a && store.adviceOn(now)?.id !== a.id)) return
-            const why = whyOf(now.why)
-            let row: number | undefined
-            const put = () =>
-                (row ??= store.putRuled(now, {
-                  kind,
-                  act,
-                  about:
-                    kind === 'dispute'
-                      ? disputeOf(now)!.text
-                      : kind === 'question'
-                        ? askingOf(now.asking)!.question
-                        : null,
-                  words: (pick && a?.note) || null,
-                  proof: proof ? JSON.stringify(proof) : null,
-                  stop: kind === 'fault' ? JSON.stringify(why) : null,
-                })),
-              // on record right before the move: a stop of hostd after it takes no second turn
-              still = () => may(now, open!) === act && !!put()
+            const now = get(r.project, r.key)
+            if (!now || stopOf(now)?.id !== stop.id || store.adviceOn(now)?.id !== a.id || !may(now)) return
+            const row = store.putRuled(now, {
+              ...{ kind: 'question', act: 'answer', words: note, stop: null },
+              about: askingOf(now.asking)!.question,
+              proof: JSON.stringify(proof),
+            })
             try {
-              if (act === 'rework' || act === 'swap') {
-                const by = act === 'swap' ? mods().swapBy : mods().reworkBy
-                await by(now, (pick && a?.note) || undefined, FOREMAN_BY, still)
-              } else if (act === 'reviewAgain') await mods().judgeAgainBy(now, FOREMAN_BY, still)
-              else if (act === 'requeue') {
-                put()
-                mods().requeueBy(now, FOREMAN_BY)
-              } else if (act === 'answer') {
-                put()
-                mods().answerBy({ project: now.project, key: now.key, text: a!.note! }, proof!.text)
-              } else if (act === 'defer') {
-                const id = put()
-                transition(
-                  now,
-                  'deferred',
-                  because('deferredNote', { by: FOREMAN_BY, note: `the same as ${proof!.id}` }),
-                  {},
-                  { by: FOREMAN_BY },
-                )
-                store.ruledDone(id, 'good') // till the human brings it back (on move)
-              } else {
-                put()
-                mods().disputeBy({ project: now.project, key: now.key, verdict: 'keep' }, FOREMAN_BY)
-              }
-              done = row !== undefined
+              mods().answerBy({ project: now.project, key: now.key, text: note }, proof.text)
             } catch (e) {
               if (cx.down) return
-              store.ruledDone(put(), 'failed')
-              done = true
-              logHere(now, `the foreman's rule failed: ${(e as Error)?.message ?? e}`)
+              store.ruledDone(row, 'failed')
+              logHere(now, `the foreman's answer failed: ${(e as Error)?.message ?? e}`)
             }
           })
           .finally(() => {
             acting.delete(id)
-            if (a) told.delete(a.id)
-            const now = done && !cx.down && get(r.project, r.key)
-            if (now) look(now) // failed: advised on
+            bindings.shown(r)
           }),
     )
     return true
@@ -377,10 +252,10 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
   function look(r: ItemRow) {
     const c = config(r.project),
       model = foremanModel(c?.foreman)
-    if (!(r.hold || r.asking || r.dispute)) return
+    if (r.hold || !r.asking) return // a park is the ladder's (ladder.ts)
     if (!c || cx.down || halted(r.project)) return
     const stop = stopOf(r)
-    if (!stop || rules(r, stop)) return
+    if (!stop || answers(r, stop)) return
     if (!model || flying.has(r.project) || !advisesOn(c.foreman, stop.kind)) return
     const { i, n, id: wait } = stop,
       last = store.adviceOn(r)
@@ -449,9 +324,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       })),
       c = config(r.project),
       cap = c && limitsOf(r, c).maxUsd,
-      open = all.includes('swap') && !(c && (await mods().canSwap(r, c))) ? all.filter((x) => x !== 'swap') : all,
-      leads =
-        kind === 'review' && leadsOn(r.project, 'review') ? leadsBy(whyOf(r.why)).filter((x) => open.includes(x)) : []
+      open = all
     const about: ForemanCase = {
       key: r.key,
       ticket: clean(r.prompt),
@@ -462,7 +335,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       stop: clean(stopText(n, whyOf(r.why))),
       spent: `Spent $${r.spent.toFixed(2)} in this run${cap ? `; one attempt may cost $${cap}` : ''}.`,
       open,
-      leads,
+      leads: [],
       own,
       earlier: store.adviceTaken(r.project, EARLIER),
       same: sameStops(
@@ -485,7 +358,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
     const kept = a.opinions ?? store.opinionsBefore(a),
       got = kept ? (JSON.parse(kept) as Opinion[]) : [],
       keep = (xs: Opinion[]) => store.setAdvice(a.id, { opinions: JSON.stringify(xs) })
-    if (a.ask || leads.length || !advisesOn(c?.foreman, kind)) {
+    if (a.ask || !advisesOn(c?.foreman, kind)) {
       about.opinions = got
       if (got.length) keep(got)
     } else about.opinions = await roles.opinions(r, kind, about, clean, got, keep)
@@ -511,7 +384,6 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
         // one of the answers offered is remembered already, at the call
         if (said.ok.settled && asked && !asked.answers?.some((x) => x.label === a.ask))
           remember(r, asked.question, a.ask!)
-        if (said.ok.told && kind === 'review' && leadsOn(r.project, 'review')) told.add(a.id)
         return void store.setAdvice(a.id, {
           state: 'ready',
           act,
@@ -531,32 +403,6 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
     }
     none(a, 'failed', usd)
   }
-  on('move', (r, was, to) => {
-    // a twin that the human brings back while the other task is on the line was none; closed, it was one
-    if (placeOf(was) === 'deferred' && (to === 'proposed' || to === 'queued'))
-      for (const x of store.ruledOn(was))
-        if (x.kind === 'twin' && !x.undone && onLine(r.project, x.proof)) store.ruledUndone(x.id)
-    // how the acts of a rule went
-    const why = whyOf(r.why),
-      failed = (verdictOf(r)?.criteria ?? []).filter((x) => !x.pass).map((x) => x.text)
-    // an act under way whose send failed parks the item again: its own catch settles it
-    for (const x of acting.has(`${r.project}/${r.key}`) ? [] : store.ruledOn(r)) {
-      const went = x.result ? null : ruledWent(x, to, why, failed, leadsOn(r.project, 'review'))
-      if (!went) continue
-      store.ruledDone(x.id, went)
-      if (went === 'bad' && rests(r.project, x.kind))
-        logHere(
-          r,
-          `the foreman's rule for ${x.kind} rests for ${RULE_REST.days} days: ${RULE_REST.bad} times in a row it did not help`,
-          { by: FOREMAN_BY },
-        )
-    }
-    if (to === 'hold')
-      setTimeout(() => {
-        const now = !cx.down && get(r.project, r.key)
-        if (now) look(now)
-      })
-  })
   // A ticket as the foreman reads it, once for its very text (desc: the hash of the tracker's own): the kind and the
   // criteria that it lacks, and why it does not start, if so (wait). fill: read now, when it can go on the line; force: the
   // human lets it go, so a kind that the project lacks is none. No model, no answer or the day's dollars spent: the ticket
