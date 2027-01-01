@@ -18,8 +18,8 @@ paths:
 - Two bad results in a row rest the foreman's rule for `RULE_REST.days`.
 - An advice form (`QuestionForm`) has at most two answers.
 - The foreman's model reads the files of a stopped task's folder (the human, 2026-12-31): reads and searches alone,
-  bounded to that folder by hostd (`reads`, `src/hostd/decide.ts`). Never at the gate, where its words go back to the
-  tracker, and never in the talk. A file is no proof (`proves`). It has no other tool.
+  bounded to that folder by hostd (`reads`, `src/hostd/decide.ts`). Never for a ticket before its start, and never in
+  the talk. A file is no proof (`proves`). It has no other tool.
 - The foreman (the human, 2026-12-22) moves nothing: the human's button acts, or hostd by
   the level `rule`. It never advises on a write batch. hostd checks each answer and quotes the facts itself.
 - The foreman may advise to drop a task (the human, 2026-12-28), never to kill a ticket at the gate. A drop is never a
@@ -34,12 +34,12 @@ paths:
 - What the line around a task tells the foreman is a row of `SIGNALS` (`src/hostd/factory/policy/signals.ts`): code finds
   it, with no model. A new signal needs real cases that it is right on: words that two titles share do not find a
   duplicate.
-- Tasks that one task off the line holds up ask the human one question, not one each (`heldBy`, `src/client/factory/held-by.ts`).
-  `waitingOn` finds them for the foreman and for the screens. A queued task that waits for a blocker drops with them.
 - A quote from the line has two texts: `text` for the model, `signal` for the screens to say in the human's language.
-- Right before a ticket's first start the foreman's model says what only the human can give (`ownerNeeds`), once for its
-  text. Anything named sends the ticket back to the gate (`owner`), with no work done. The human's go starts it.
-  Change the question (`needsAsk`) only after a run on past tickets: a wider one took finished tasks for the human's.
+- Before a ticket's first start the foreman's model says once what the line does with it: start, aside or ask
+  (`specAsk`, `src/hostd/factory/policy/foreman.ts`). In doubt it starts. Change that text only after a run on past
+  tickets: a wider one took finished tasks for the human's.
+- A question at the intake is one of the product that is hard to change later. An answer, a ready one or the human's own
+  words, is the go. The builder and its reviewers get it (`goNote`), and the foreman remembers it.
 - An advice with no act is a question to the human (`askedBy`), with two answers at most. `ANSWER_ACTS` may go ahead with
   one: acts that need no words and that a later act undoes. Never add a drop, a merge or an accept to it.
 - The human's answer is a `decision` in the foreman's memory (`notes`, owner `foreman`). The memory enters each case as
@@ -67,9 +67,6 @@ paths:
   stay on the task's own card.
 - The model never says that something was done: hostd's own line says it (`did`). An order goes into the memory
   (`order`) only on the human's yes.
-- `split` makes a proposal of the part that an agent can do. The ticket goes to deferred, and stays the human's.
-- Past half of its dollars a day the foreman asks nothing new at the gate, so that proposals leave the rest to the
-  work under way.
 - The foreman's model names the cause of each failed review and of each escape (`src/hostd/factory/causes.ts`). Only
   `foreman.model = false` stops it. No level does. Its dollars are the foreman's: past half of a day's limit it waits.
 - A cause goes to the human after two tasks failed for it (the human, 2026-12-27). The card shows each failure and the
@@ -93,8 +90,8 @@ paths:
   the human turned that on (the human, 2026-12-28). The builder gets the record's text with the answer.
 - An act on a question or a twin needs its `proof` (`proves`): one fact that settles it alone. A builder's, a ticket's or
   the model's words are never a proof. Without one, the question is the human's.
-- A twin is put off once a run, and only while the other task is on the line. `nearest` (`src/hostd/factory/similar.ts`)
-  only picks whose text the model reads: it never decides that two tasks are the same.
+- `nearest` (`src/hostd/factory/similar.ts`) only picks whose text the model reads: it never decides that two tasks are
+  the same.
 - A fault (`isFault`) is a step that broke for a reason outside the work. hostd picks its act (`faultAct`), no model
   does, once a run: the step that broke, never another. Past a review that passed, and at a project's own step, it has
   none. A new cause goes there only if a repeat can help and loses nothing.

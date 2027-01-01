@@ -254,6 +254,7 @@ export type SpecRow = {
   desc: string
   kind: string
   criteria: string // a JSON list
+  wait: string // JSON: why it does not start (TicketWait), or null
   usd: number
   ts: number
 }

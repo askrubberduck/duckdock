@@ -20,19 +20,7 @@ import {
   type Workspace,
 } from '../../protocol.ts'
 import { openDb } from '../db.ts'
-import {
-  putAt,
-  act,
-  aTick,
-  cleanup,
-  fakeFetch,
-  line,
-  linearMove,
-  repo,
-  temp,
-  until,
-  waitStatus,
-} from '../hostd-harness.ts'
+import { putAt, cleanup, fakeFetch, line, linearMove, repo, temp, until, waitStatus } from '../hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -178,31 +166,25 @@ test("session_read: status, the last result, the diffstat, turns and $; an unkno
   void p
 }, 40_000)
 
-test("factory_enqueue: proposed with its ticket's text, kind and blockers, from the chat; waits for the human's go; refusals", async () => {
+test("factory_enqueue: queued with its ticket's text, kind and blockers, from the chat; refusals", async () => {
   const { c, p, token, lineToken, item, chat, home } = await rig()
   blocks['ENG-1'] = ['ENG-5']
   expect(await c.call('factory.submit', { token, key: 'eng-1' })).toEqual({
     key: 'ENG-1',
-    at: 'proposed',
-    reason: null,
+    at: 'queued',
+    reason: 'waits for ENG-5',
   })
   expect(await item('ENG-1')).toMatchObject({
-    state: 'proposed',
+    state: 'queued',
     source: 'chat',
     spawnedFrom: 'chat hi',
     kind: 'code',
     blockedBy: ['ENG-5'],
-    reason: null,
-  })
-  expect((await item('ENG-1')).prompt).toContain('the login form drops the password')
-  await aTick() // a tick past it: still at the gate
-  expect((await item('ENG-1')).state).toBe('proposed')
-  expect(await act(c, p.id, 'ENG-1', { do: 'go' })).toMatchObject({
-    state: 'queued',
     waits: [{ kind: 'blockers' }],
   })
+  expect((await item('ENG-1')).prompt).toContain('the login form drops the password')
   await expect(c.call('factory.submit', { token, key: 'ENG-5' })).rejects.toThrow('ENG-5 has been on the line (build)')
-  expect(await c.call('factory.submit', { token, key: 'ENG-6' })).toMatchObject({ key: 'ENG-6', at: 'proposed' }) // a duplicate is by key
+  expect(await c.call('factory.submit', { token, key: 'ENG-6' })).toMatchObject({ key: 'ENG-6', at: 'queued' }) // a duplicate is by key
   blocks['ENG-7'] = ['ENG-1']
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-7' })
   putAt(openDb(home).raw, 'dropped', "key = 'ENG-7'")
@@ -227,19 +209,19 @@ test("factory_enqueue: proposed with its ticket's text, kind and blockers, from 
   expect(AGENT_METHODS).not.toContain('factory.enqueue') // the user's own, never an agent's
 }, 40_000)
 
-test('factory_enqueue: blockers that make a cycle, a failed fact: proposed, not ready, the reason returned', async () => {
+test('factory_enqueue: blockers that make a cycle, a failed fact: put off, not ready, the reason returned', async () => {
   const { c, p, token } = await rig()
   blocks['ENG-7'] = ['ENG-1']
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-7' })
   blocks['ENG-1'] = ['ENG-7']
   expect(await c.call('factory.submit', { token, key: 'ENG-1' })).toEqual({
     key: 'ENG-1',
-    at: 'proposed',
+    at: 'deferred',
     reason: 'not ready: blockers: blockedBy makes a cycle: ENG-1 → ENG-7 → ENG-1',
     notReady: true,
   })
   expect(await c.call('factory.submit', { token, key: 'ENG-1' }).catch((e) => String(e))).toContain(
-    'ENG-1 has been on the line (proposed)',
+    'ENG-1 has been on the line (deferred)',
   )
 }, 30_000)
 

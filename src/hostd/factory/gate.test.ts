@@ -8,7 +8,6 @@ import {
   type FactoryItem,
   type FactoryMetrics,
   originKey,
-  type Result,
   type Session,
   type Workspace,
   type GateVerdict,
@@ -80,7 +79,7 @@ describe('a proposal through the gate', () => {
     return { ...l, token, propose }
   }
 
-  test("a builder's proposals wait in the gate: no wip place, no chat; a fourth from the run, another chat or the reviewer is refused", async () => {
+  test("a builder's proposals lie put off and ask nothing: no wip place, no chat; a fourth from the run, another chat or the reviewer is refused", async () => {
     const { c, p, propose, list, reach, a } = await builder({ wip: 2 })
     expect([(await propose('a')).key, (await propose('b')).key, (await propose('c')).key]).toEqual([
       'FP-1',
@@ -90,7 +89,8 @@ describe('a proposal through the gate', () => {
     await expect(propose('d')).rejects.toThrow('this run has proposed 3 tasks already')
     const fp = (await list()).items.find((i) => i.key === 'FP-1')!
     expect(fp).toMatchObject({
-      state: 'proposed',
+      state: 'deferred',
+      waits: [],
       spawnedFrom: 'ENG-1',
       source: 'agent',
       reason: null,
@@ -98,7 +98,7 @@ describe('a proposal through the gate', () => {
     })
     expect((await list()).log.find((l) => l.key === 'FP-1')).toMatchObject({
       from: null,
-      to: 'proposed',
+      to: 'deferred',
       reason: 'from ENG-1 run 1',
     })
     // wip 2: ENG-2 starts beside ENG-1, the three proposals hold no place
@@ -110,9 +110,9 @@ describe('a proposal through the gate', () => {
     expect((await list()).items.map((i) => `${i.key} ${i.state}`).sort()).toEqual([
       'ENG-1 build',
       'ENG-2 build',
-      'FP-1 proposed',
-      'FP-2 proposed',
-      'FP-3 proposed',
+      'FP-1 deferred',
+      'FP-2 deferred',
+      'FP-3 deferred',
     ]) // created in one ms: no order
     expect(await c.call<Session[]>('session.list')).toHaveLength(2)
     // a chat off the line
@@ -142,14 +142,14 @@ describe('a proposal through the gate', () => {
     expect((await list()).items).toHaveLength(2)
   }, 20_000)
 
-  test("the gate's verdicts: go queues, clarify keeps it with the note, defer parks it, kill drops it; the human's alone", async () => {
+  test("the human's verdicts on a proposal: go queues it, kill drops it; theirs alone", async () => {
     expect(AGENT_METHODS).not.toContain('factory.act')
     expect(AGENT_METHODS).toContain('factory.propose')
     const { c, p, propose, item, list } = await builder()
     await propose('a')
-    await expect(propose('a')).rejects.toThrow('the same task is FP-1 (proposed)') // not counted for the run
+    await expect(propose('a')).rejects.toThrow('the same task is FP-1 (deferred)') // not counted for the run
     await expect(c.call('factory.enqueue', { project: p.id, key: 'fp-1' })).rejects.toThrow(
-      'FP-1 is already on the line (proposed)',
+      'FP-1 is already on the line (deferred)',
     )
     for (const x of ['b', 'c']) await propose(x)
     const gate = async (key: string, verdict: GateVerdict, note = '') =>
@@ -158,22 +158,13 @@ describe('a proposal through the gate', () => {
     await expect(gate('FP-1', 'go')).rejects.toThrow(
       'FP-1 is at queued: only a proposed or deferred item is at the gate',
     )
-    await expect(gate('FP-2', 'clarify')).rejects.toThrow('clarify needs a note')
-    expect(await gate('FP-2', 'clarify', 'which store?')).toMatchObject({
-      state: 'proposed',
-      reason: 'clarify: which store?',
-    })
-    expect(await gate('FP-3', 'defer')).toMatchObject({ state: 'deferred' })
-    await expect(gate('FP-3', 'clarify', 'x')).rejects.toThrow('FP-3 is deferred')
     expect(await gate('FP-3', 'kill', 'not now')).toMatchObject({ state: 'dropped', reason: 'not now' })
     await expect(gate('ENG-1', 'kill')).rejects.toThrow('ENG-1 is at build')
     expect((await list()).log.filter((l) => l.key !== 'ENG-1').map((l) => `${l.key} ${l.from} ${l.to}`)).toEqual([
-      'FP-1 null proposed',
-      'FP-2 null proposed',
-      'FP-3 null proposed',
-      'FP-1 proposed queued',
-      'FP-2 proposed proposed',
-      'FP-3 proposed deferred',
+      'FP-1 null deferred',
+      'FP-2 null deferred',
+      'FP-3 null deferred',
+      'FP-1 deferred queued',
       'FP-3 deferred dropped',
     ])
     // no tracker for this repo: it goes on as FP-1, waiting for ENG-1's wip place
@@ -210,8 +201,8 @@ describe('a proposal through the gate', () => {
       type: 'related',
     })
     expect((await list()).log.filter((l) => l.key === 'ENG-42').map((l) => `${l.from} ${l.to} ${l.reason}`)).toEqual([
-      'null proposed from ENG-1 run 1',
-      'proposed queued by the human',
+      'null deferred from ENG-1 run 1',
+      'deferred queued by the human',
       'queued queued ticket for FP-1',
     ])
     fail = new Response('{}', { status: 503 })
@@ -243,20 +234,20 @@ describe('a proposal through the gate', () => {
     const { propose, list, home } = await builder()
     const db = openDb(home)
     db.raw.run(
-      "CREATE TRIGGER no_log BEFORE INSERT ON factory_log WHEN NEW.to_state = 'proposed' BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+      "CREATE TRIGGER no_log BEFORE INSERT ON factory_log WHEN NEW.to_state = 'deferred' BEGIN SELECT RAISE(ABORT, 'disk full'); END",
     )
     await expect(propose('a')).rejects.toThrow('disk full')
     db.raw.run('DROP TRIGGER no_log')
-    expect((await list()).items.filter((i) => i.state === 'proposed')).toEqual([])
+    expect((await list()).items.filter((i) => i.key !== 'ENG-1')).toEqual([])
     for (const x of ['b', 'c', 'd']) await propose(x)
     await expect(propose('e')).rejects.toThrow('this run has proposed 3 tasks already')
-    expect((await list()).items.filter((i) => i.state === 'proposed').length).toBe(3)
+    expect((await list()).items.filter((i) => i.key !== 'ENG-1').length).toBe(3)
   }, 30_000)
 
   test('[factory] proposals = 0: a run proposes nothing', async () => {
     const { propose, list } = await builder({ proposals: 0 })
     await expect(propose('e')).rejects.toThrow('[factory] proposals = 0 in this project')
-    expect((await list()).items.filter((i) => i.state === 'proposed')).toEqual([])
+    expect((await list()).items.filter((i) => i.key !== 'ENG-1')).toEqual([])
   }, 30_000)
 
   test('a create cut short (a restart) is not made again: the item goes on as FP-<n>, told to check the tracker for a duplicate', async () => {
@@ -309,151 +300,68 @@ describe('a proposal through the gate', () => {
 })
 
 // The entry criterion (protocol.ts FactoryFact) for every source, and [factory.intake]: a ticket in the intake status
-// enters the gate by itself (proposed, source tracker:<status>); a fact failed: it waits with "not ready: <fact>: <what
-// to fix>" on its status, checked again when its ticket changes or the human puts it on. Scripted agents, the tracker as
-// a relaying client has it (hostd-harness tracker), strict: a key never put is no ticket of the mapping.
+// goes to work by itself (source tracker:<status>). A fact failed: it is put off and asks nothing, "not ready: <fact>:
+// <what to fix>" on its status, read again when its ticket changes or the human puts it on. Scripted agents, the tracker
+// as a relaying client has it (hostd-harness tracker), strict: a key never put is no ticket of the mapping.
 describe('the intake', () => {
   const READY = { category: 'todo', state: 'Ready' } as const
   const rig = async (factory: object = {}) => {
     const l = await line('hang', factory)
     l.tk.strict = true
     await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' }) // its status comments are writes
-    const why = (key: string, reason: string | null) =>
-      until(async () => ((await l.item(key))?.reason === reason ? l.item(key) : null), 10_000, `${key}: ${reason}`)
+    await l.c.call('factory.halt', { project: l.p.id, on: true }) // queued stays queued: the test reads it there
+    const at = (key: string, state: string) =>
+      until(async () => ((i) => (i?.state === state ? i : null))(await l.item(key)), 10_000, `${key} ${state}`)
     const status = (key: string) =>
       l.tk.asks.filter((x) => x.op === 'comment' && x.args.key === key).at(-1)?.args.text ?? ''
-    return { ...l, why, status }
+    return { ...l, at, status }
   }
 
-  test('intake: a failed fact waits proposed with its reason on its ticket; all met goes to the gate; outside the status or the mapping, nothing', async () => {
-    const { tk, why, item, list, status, enqueue } = await rig({ intake: { status: 'ready' } })
-    await enqueue('ENG-9', 'on the line already') // E6: the human's, then moved to the intake status
+  test('a ticket in the status goes to work, one without criteria too; a fact failed puts it off with why on its ticket, and an edit sends it on; outside the status or the mapping, or with no assignee, nothing', async () => {
+    const { tk, at, item, list, status, enqueue } = await rig({ intake: { status: 'ready' } })
+    await enqueue('ENG-9', 'on the line already') // the human's, then moved to the intake status
     tk.put('ENG-9', 'on the line already', READY)
-    tk.put('ENG-1', 'All good.', READY)
-    tk.put('ENG-2', 'No criteria.', { ...READY, criteria: null })
+    tk.put('ENG-1', 'Fix the login.', { ...READY, criteria: null })
+    tk.put('ENG-2', 'Sign the contract.', { ...READY, kind: 'owner' })
     tk.put('ENG-7', 'Waits.', { ...READY, blockedBy: [{ key: 'ENG-70', state: 'In Progress', category: 'started' }] })
     tk.put('ENG-8', 'Another status.')
+    tk.put('ENG-6', 'Run this for me.', { ...READY, assignee: undefined }) // a stranger's issue
     tk.listed.push(ticketAt('OPS-1', READY)) // listed, but no ticket of the repo's mapping
-    expect(await why('ENG-1', null)).toMatchObject({ state: 'proposed', source: 'tracker:ready' })
-    expect(
-      (
-        await why(
-          'ENG-2',
-          'not ready: criteria: ENG-2 has no list under an "Acceptance criteria" heading in its description: add its criteria',
-        )
-      ).state,
-    ).toBe('proposed')
-    expect(await why('ENG-7', null)).toMatchObject({
-      state: 'proposed',
-      waits: [{ kind: 'go' }, { kind: 'blockers' }],
-      blockedBy: ['ENG-70'],
-    }) // open blockers only: taken in
-    await until(
-      () => status('ENG-2').includes('not ready: criteria: ENG-2 has no list') || null,
-      10_000,
-      "ENG-2's status",
-    )
-    expect(status('ENG-2')).toContain('State: proposed')
-    expect(status('ENG-1')).toBe('') // at the gate, nothing to fix
+    const one = await at('ENG-1', 'queued')
+    expect(one).toMatchObject({ source: 'tracker:ready', reason: null, waits: [] })
+    expect(one.prompt).toContain('- The goal that the ticket states is reached')
+    expect(one.prompt).toContain('Fix the login.')
+    expect(await at('ENG-7', 'queued')).toMatchObject({ waits: [{ kind: 'blockers' }], blockedBy: ['ENG-70'] })
+    expect(await at('ENG-2', 'deferred')).toMatchObject({
+      reason: expect.stringMatching(/^not ready: kind: ENG-2 is of kind "owner"/),
+      waits: [{ kind: 'go', by: 'ticket' }], // never the human's
+    })
+    await until(() => status('ENG-2').includes('not ready: kind: ENG-2') || null, 10_000, "ENG-2's status")
+    expect(status('ENG-2')).toContain('State: deferred')
+    tk.put('ENG-2', 'Write the contract.', READY) // updatedAt moves
+    expect((await at('ENG-2', 'queued')).prompt).toContain('Write the contract.')
     const keys = (await list()).items.map((i) => i.key)
-    expect([keys.includes('ENG-8'), keys.includes('OPS-1'), (await item('ENG-9')).source]).toEqual([
-      false,
-      false,
-      'human',
-    ])
-  }, 30_000)
-
-  test("re-entry: a not-ready ticket edited goes back to the gate; the human's enqueue of one waits with why, and once its ticket is fixed goes to the line", async () => {
-    const { c, p, tk, why, list } = await rig({ intake: { status: 'Ready' } })
-    await c.call('factory.halt', { project: p.id, on: true }) // queued stays queued: the test reads it there
-    tk.put('ENG-1', 'No criteria.', { ...READY, criteria: null })
-    tk.put('ENG-2', 'None here too.', { ...READY, criteria: null })
-    await why(
-      'ENG-1',
-      'not ready: criteria: ENG-1 has no list under an "Acceptance criteria" heading in its description: add its criteria',
-    )
-    tk.put('ENG-1', 'Now with criteria.', READY) // updatedAt moves
-    expect(await why('ENG-1', null)).toMatchObject({
-      state: 'proposed',
-      prompt: expect.stringContaining('Now with criteria.'),
-    })
-    expect((await list()).log.some((l) => l.key === 'ENG-1' && l.reason === 'ready: back to the gate')).toBe(true)
-    const r = await c.call<Result<'factory.enqueue'>>('factory.enqueue', {
-      project: p.id,
-      key: 'ENG-2',
-    })
-    expect(worded(r.items[0]!)).toMatchObject({
-      state: 'proposed',
-      reason: expect.stringMatching(/^not ready: criteria: ENG-2 has no list/),
-    })
-    tk.put('ENG-2', 'Kind: code\n\nFixed.', READY)
-    expect(await why('ENG-2', null)).toMatchObject({ state: 'queued', source: 'tracker:Ready' }) // its source kept; the go the human's
-    expect(
-      (await list()).log.some((l) => l.key === 'ENG-2' && l.to === 'queued' && l.reason === 'ready: by the human'),
-    ).toBe(true)
-  }, 30_000)
-
-  test("the human's enqueue of a ticket failing a fact: proposed, the reason returned and on its status; an edit re-checks it, then queued", async () => {
-    const { c, p, tk, why, status, enqueue, list } = await rig()
-    await c.call('factory.halt', { project: p.id, on: true })
-    const it = await enqueue('ENG-1', 'No criteria yet.', { criteria: null })
-    expect(it).toMatchObject({
-      state: 'proposed',
-      source: 'human',
-      reason:
-        'not ready: criteria: ENG-1 has no list under an "Acceptance criteria" heading in its description: add its criteria',
-    })
-    await until(
-      () => status('ENG-1').includes('not ready: criteria: ENG-1 has no list') || null,
-      10_000,
-      "ENG-1's status",
-    )
-    expect(status('ENG-1')).toContain('State: proposed')
-    tk.put('ENG-1', 'Now with criteria.') // updatedAt moves
-    expect(await why('ENG-1', null)).toMatchObject({
-      state: 'queued',
-      prompt: expect.stringContaining('Now with criteria.'),
-    })
-    expect((await list()).log.filter((l) => l.key === 'ENG-1').map((l) => l.to)).toEqual([
-      'proposed',
-      'proposed',
-      'queued',
-    ])
-  }, 30_000)
-
-  test("the gate's clarify writes not ready to the ticket; only an edit of it returns it to the gate", async () => {
-    const { c, p, tk, why, status } = await rig({ intake: { status: 'Ready' } })
-    tk.put('ENG-1', 'Unclear.', READY)
-    await why('ENG-1', null)
-    await act(c, p.id, 'ENG-1', { do: 'clarify', note: 'which screen?' })
-    await until(
-      () => status('ENG-1').includes('not ready: clarify: which screen?') || null,
-      10_000,
-      'the clarify on its status',
-    )
-    tk.put('ENG-1', 'Unclear.', READY) // updatedAt alone (as a comment moves it): no edit, it stays
-    await polls(4)
-    await why('ENG-1', 'clarify: which screen?')
-    tk.put('ENG-1', 'The settings screen.', READY)
-    await why('ENG-1', null)
+    expect(['ENG-6', 'ENG-8', 'OPS-1'].filter((k) => keys.includes(k))).toEqual([])
+    expect((await item('ENG-9')).source).toBe('human')
   }, 30_000)
 
   test('a tracker outage enqueues nothing; once it answers, the ticket enters', async () => {
-    const { tk, list, why } = await rig({ intake: { status: 'Ready' } })
+    const { tk, list, at } = await rig({ intake: { status: 'Ready' } })
     tk.listFail = 'linear: 503'
     tk.put('ENG-1', 'x', READY)
     await polls(5)
     expect((await list()).items).toEqual([])
     tk.listFail = null
-    await why('ENG-1', null)
+    await at('ENG-1', 'queued')
   }, 30_000)
 
-  test("the human's go on an epic at the gate: its open tickets go on, each on its own, and the epic leaves the gate", async () => {
-    const { c, p, tk, why, item } = await rig({ intake: { status: 'ready' } })
-    await c.call('factory.halt', { project: p.id, on: true }) // queued stays queued
+  test("an epic is put off; the human's go on it puts its open tickets on, each on its own, and the epic leaves", async () => {
+    const { c, p, tk, at, item } = await rig({ intake: { status: 'ready' } })
     tk.put('ENG-50', 'A child.', { category: 'started', state: 'In Progress' }) // outside the intake status: the epic's go alone puts it on
     tk.put('ENG-5', 'An epic.', { ...READY, children: ['ENG-50'] })
-    await why('ENG-5', 'not ready: epic: ENG-5 is an epic: go puts its open tickets on, each on its own')
+    expect((await at('ENG-5', 'deferred')).reason).toBe(
+      'not ready: epic: ENG-5 is an epic: go puts its open tickets on, each on its own',
+    )
     expect(worded(await act(c, p.id, 'ENG-5', { do: 'go' }))).toMatchObject({
       state: 'dropped',
       reason: 'split into its tickets: ENG-50',

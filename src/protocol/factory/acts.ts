@@ -56,8 +56,6 @@ export const ACTS: Record<ActId, ActRow> = {
   defer: { ...gate, offer: isProposed },
   clarify: { ...gate, offer: isProposed },
   research: { ...gate, offer: (i) => gated(i) && !i.writes }, // a write batch never runs
-  // a task that needs what only the human has: its part that an agent can do becomes one of its own
-  split: { ...gate, when: (i) => isProposed(i) && i.why?.code === 'owner' },
   sign: { on: 'merge', when: (i) => !!waitOf(i, 'merge')?.sign },
   rerun: fast, // the step again
   skip: fast, // on past it, as if it had passed
@@ -84,7 +82,7 @@ export const ACTS: Record<ActId, ActRow> = {
   drop: {
     on: 'hold',
     from: (p) => p === 'queued' || hasPr(p),
-    // queued: it waits for another task and goes with it (client/factory/held-by.ts). No screen offers it by itself.
+    // queued: it waits for another task. No screen offers it by itself.
     when: (i) => parked.when(i) || hasPr(placeOf(i)) || !!waitOf(i, 'blockers'),
     only: 'only a parked item, a blocked one or one with an open PR is dropped',
     offer: (i) => hasPr(placeOf(i)) || (parked.when(i) && !waitOf(i, 'dispute')),

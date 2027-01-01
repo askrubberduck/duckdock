@@ -10,6 +10,7 @@ import {
   takesWip,
   type FactoryEvent,
   type EndId,
+  atGate,
   baseOf,
   placeOf,
   queueOf,
@@ -22,7 +23,6 @@ import {
   type ProjectId,
   type SessionId,
   whyText,
-  deadBlockerOf,
   loggedAs,
   HUMAN_BY,
 } from '../../../protocol.ts'
@@ -249,18 +249,12 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           `SELECT * FROM factory_items WHERE ${PLACE} IN (${inPlaces(hasPr)}) AND (comment IS NOT NULL OR closes = 1)`,
         )
         .all(),
-    // Proposals a fact or the gate's clarify holds (factory-policy unready): prPoll reads their tickets again.
+    // Tickets that an edit may let go (factory-policy unready): prPoll reads them again.
     unready: () =>
       raw
-        .query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE ${PLACE} = 'proposed'`)
+        .query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE ${PLACE} IN (${inPlaces(atGate)})`)
         .all()
         .filter((r) => unready(r, whyOf(r.why))),
-    // Parked for a blocker that will never land (blocks): prPoll looks again whether it still holds.
-    deadBlocked: () =>
-      raw
-        .query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE ${PLACE} = 'hold' AND blocked = 1`)
-        .all()
-        .filter((r) => deadBlockerOf(whyOf(r.why)) !== null),
     queuedBlocked: () =>
       raw.query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE ${PLACE} = 'queued' AND blocked = 1`).all(),
     // The merged runs held, the items' then the runs' rows.
@@ -322,6 +316,7 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
       from: string,
       kind: string,
       done: string,
+      at: 'deferred' | 'proposed',
       now: number,
     ) =>
       raw
@@ -329,9 +324,9 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           INSERT INTO factory_items (
             project, key, phase, prompt, run, source, spawned_from, kind, done, created_at, updated_at
           )
-          VALUES (?, ?, 'proposed', ?, 1, 'agent', ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, 1, 'agent', ?, ?, ?, ?, ?)
         `)
-        .run(project, key, prompt, from, kind, done, now, now),
+        .run(project, key, at, prompt, from, kind, done, now, now),
     // A line chat's write batch: the open one of its item, a new one.
     openBatch: (project: string, from: string) =>
       raw
@@ -567,6 +562,15 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           WHERE project = ? AND key = ? AND run = ? AND ${baseSql('to_state')} IN (${inPlaces(isBegun)})
         `)
         .get(r.project, r.key, r.run),
+    // Whether it was last queued by its ticket alone, with no press of the human's.
+    readyAlone: (r: Run) =>
+      raw
+        .query<Pick<LogRow, 'code'>, Bind>(`
+          SELECT code FROM factory_log
+          WHERE project = ? AND key = ? AND run = ? AND to_state = 'queued' AND from_state IS NOT 'queued'
+          ORDER BY rowid DESC LIMIT 1
+        `)
+        .get(r.project, r.key, r.run)?.code === 'ready',
     // Whether the run was at its build: a project's step before it is done then.
     wasBuilt: (r: Run) =>
       !!raw
@@ -575,12 +579,21 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           WHERE project = ? AND key = ? AND run = ? AND to_state = 'build'
         `)
         .get(r.project, r.key, r.run),
-    // The week cap's runs: those that the foreman sent back or started again since.
+    // The week cap's runs: those at work since then that started with no press of the human's (the last move to
+    // the queue before it says so; counted from their work), and those that the foreman sent back or started again since.
     goesSince: (project: string, since: number) =>
       raw
         .query<Pick<LogRow, 'key' | 'run'>, Bind>(`
           SELECT DISTINCT key, run FROM factory_ruled
-          WHERE project = ? AND ts >= ? AND kind IN ('review', 'fault') AND result IS NOT 'failed'
+          WHERE project = ?1 AND ts >= ?2 AND kind IN ('review', 'fault') AND result IS NOT 'failed'
+          UNION
+          SELECT DISTINCT key, run FROM factory_log l
+          WHERE project = ?1 AND ts >= ?2 AND ${baseSql('to_state')} IN (${inPlaces(isBegun)})
+            AND (
+              SELECT code FROM factory_log e
+              WHERE ${sameRun('e')} AND e.rowid < l.rowid AND e.to_state = 'queued' AND e.from_state IS NOT 'queued'
+              ORDER BY e.rowid DESC LIMIT 1
+            ) = 'ready'
         `)
         .all(project, since),
     // The project's merges (reason: the landed SHA; from pr, or a run's work landed outside the line), a later run's merge or the human's settle of a run, escapes since.
@@ -673,7 +686,7 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
       raw
         .query<{ n: number }, Bind>(`
           SELECT count(*) AS n FROM factory_log
-          WHERE project = ? AND from_state IS NULL AND to_state = 'proposed' AND reason = ?
+          WHERE project = ? AND from_state IS NULL AND reason = ?
         `)
         .get(project, by)!.n,
     listLog: (project: string | undefined) => {

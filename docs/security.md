@@ -62,7 +62,14 @@ hostd started may call only the methods in `AGENT_METHODS` (`src/protocol/rpc/rp
 send, approve, deliver, trust, merge. hostd refuses them.
 
 - An agent in `bypass` cannot approve its own work. It cannot write to another chat as you.
-- What an agent puts on the factory line waits for your go, for a rule that you set, or for a right that you gave a helper.
+- A ticket can start an agent on the factory line, and you do not read it first. Its text can come from another person
+  or from an agent. These limits hold:
+  - The tracker's tickets enter only from the status that you named, and only with an assignee. In a public repository
+    anyone can open an issue, but only its members can assign it. The author can still edit the text later.
+  - A chat's agent needs your approval for `factory_enqueue`. In `bypass` it needs none.
+  - Work that started without your press stops at the project's dollars for a week, and each task has its own limit.
+  - A change of a protected path waits for you before the merge, and each merge does unless you set a rule.
+  - What an agent on the line proposes waits for your go. A helper's task starts only by the right that you gave it.
 - Once a day the factory's foreman, a model without tools, reads your short messages to the agents of a project with a
   factory line, and why its tasks stopped. duckdock hides known secrets first. A proposal changes nothing before your
   yes. `foreman.model = false` stops the reading.
@@ -73,7 +80,7 @@ send, approve, deliver, trust, merge. hostd refuses them.
   its own rights. An agent cannot undo its acts for you.
 - For a task that stopped, the foreman's model may read the files of that task's folder, with file reads and searches
   alone. duckdock refuses each read outside the folder. The model runs nothing and writes nothing. It reads no folder
-  for a ticket at the gate, and none in your talk with it. Its advice can quote a file. The advice shows on your
+  for a ticket before its start, and none in your talk with it. Its advice can quote a file. The advice shows on your
   screens and in your messenger, and its note goes to the builder, who reads that folder already. A new text of a
   criterion goes to the tracker and to the PR only by your act. duckdock hides only the secrets that it knows in the
   advice.

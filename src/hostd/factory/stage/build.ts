@@ -78,7 +78,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     settings,
     store,
   } = cx
-  const { blocksOf } = createPrompt(cx, mods)
+  const { blocksOf, goNote } = createPrompt(cx, mods)
   // A new builder chat's: the router's best for the kind (why: its log note; one with FACTORY_ROUTE.minN finished runs)
   // when it is one of the class's row's models and in the human's bounds; else the row's pick (linePick).
   const builderOf = (
@@ -124,6 +124,10 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     mods().serial(r, async () => {
       const c = config(r.project)
       if (!c || halted(r.project) || (placeOf(r) === 'queued' && !cx.lineOf(r.project).line)) return
+      // Started once a run: back from a park, its ticket already is (and Jira may have no transition to it).
+      const again = store.startedRun(r)
+      // read before its builder is picked: an edit may change its kind. Its retries and resumes keep the text it read.
+      if (placeOf(r) === 'queued' && !again && !FP.test(r.key) && !(await mods().fresh(r))) return
       const outs = await mods().outsOf(c, r.project),
         b = author(r, 'picked', c, outs)
       if (!b) return hold(r, noBuilder(c, r.class)) // linePick's null
@@ -131,9 +135,6 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       if (!settings.agentOn(a)) return hold(r, because('agentOff', { agent: a })) // the human turns it on, then resolves the item
       if (await mods().outFor(a, r.project)) return // its provider out: it starts once back
       if (placeOf(r) === 'queued') {
-        // Started once a run: back from a park, its ticket already is (and Jira may have no transition to it).
-        const again = store.startedRun(r)
-        if (!again && !FP.test(r.key) && !(await mods().fresh(r))) return // its retries and resumes keep the text it read
         // Its line as it is now, its run's from here on. Moved (the human's stop, a hold), or the settings broken
         // meanwhile: not now, no ticket move, no chat.
         const now = current(r)
@@ -220,7 +221,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       : r.sha && store.prOf(r)
         ? `duckdock factory: another agent did this task. Its work is on this branch, and its PR is open: ${store.prOf(r)}\nDo not start over. ${dueOf(r).length ? 'Read the branch, change nothing yet, then stop. The next message says what is left to do.' : 'Compare the branch with the task below and finish what is missing.'}\n\n---\n`
         : ''
-    return b.instruction + b.kind + b.why + before + r.prompt + amendNote(r) + b.similar
+    return b.instruction + b.kind + b.why + before + r.prompt + amendNote(r) + goNote(r) + b.similar
   }
   // The line told the chat its task: its first message (the human may have spoken to it before).
   const briefed = (id: SessionId) => {

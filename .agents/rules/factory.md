@@ -67,12 +67,18 @@ and merge), `factory-foreman.md` (the foreman) and `factory-screens.md` (what th
 
 ## Tickets and the gate
 
+- A ticket asks for no go (the human, 2027-01-01). `admit` (`src/hostd/factory/gate.ts`) is the one way in for each
+  source: the ticket starts, it is put off (`deferred`, no question), or it asks the human one question (`asks`).
+  Never add another stop before the build. An agent on the line proposes only: its `FP-<n>` is put off for the human.
+- The tracker's intake takes only a ticket with an assignee: in a public repository anyone writes an issue.
 - A ticket whose `Kind:` line names no kind of the project (`Kind: owner`) stays off the line (the human, 2026-12-27).
 - A ticket needs no `Kind:` line and no criteria (the human, 2026-12-23). `specTicket`
-  (`src/hostd/factory/foreman.ts`) is the one way the line reads a ticket.
-- Criteria that the foreman wrote (`isDrafted`) wait at the gate for the human: no rule confirms them. A go covers
-  only the criteria that the item showed. Later ones (`unseen`) bring the item back to the gate.
-- An `FP-<n>` blocker off the line has no ticket: its dependent goes to the human at once (`blockerNoTicket`).
+  (`src/hostd/factory/foreman.ts`) is the one way the line reads a ticket: one call of the model for its text. Without a
+  model the ticket starts.
+- The human's go holds for the run (`letGo`): no later reading puts that ticket off again, only a fact (`notReady`) does.
+- A blocker that left the line asks nothing. Its dependents wait in the queue until its ticket is done, the link is
+  gone or the blocker is back.
+- `weekUsd` holds back each ticket that started without the human's press (`weekWaits`), never one that they started.
 
 ## Steps
 

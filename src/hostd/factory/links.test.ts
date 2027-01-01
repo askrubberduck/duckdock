@@ -1,14 +1,10 @@
-// An item's links (factory/factory.ts blocks, cycleOf): it waits for its blockers, a cycle goes to the human. Scripted agents,
+// An item's links (factory/factory.ts blocks, cycleOf): it waits for its blockers, a cycle puts it off. Scripted agents,
 // a fake gh, a real origin, the tracker as a relaying client.
 import { afterEach, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
-import { heldBy } from '../../client/factory/held-by.ts'
-import { needsYou } from '../../client/factory/lane.ts'
-import { factoryScreen } from '../../client/factory/screen.ts'
-import type { Client } from '../../client/types.ts'
 import { git } from '../../node/git.ts'
-import { deadBlockerOf, type FactoryItem, type Method, type Project, type TicketDraft, waitOf } from '../../protocol.ts'
+import { type FactoryItem, type Project, type TicketDraft, waitOf } from '../../protocol.ts'
 import { type Ticket } from '../../trackers/tickets.ts'
 import {
   act,
@@ -74,66 +70,25 @@ describe('blockers and cycles', () => {
     await cleared('ENG-2', 'ENG-1')
   }, 30_000)
 
-  // A dropped blocker's why: factory/policy/policy.test.ts's blockerWhy.
-  // A blocker closed parks its dependent; the tracker fixed (done, or the link gone), it goes back by itself.
+  // Else one decision of the human's on a task asks them about each task behind it.
   for (const [n, fix, what] of [
     ['3', 'its ticket done', 'ENG-1'],
     ['3b', 'the link gone', 'none left'],
   ] as const)
-    test(`${n}: a blocker closed sends its dependent to the human, with why; ${fix}, the dependent goes by itself`, async () => {
-      const { enqueue, reach, list, tk } = await rig()
+    test(`${n}: a blocker closed keeps its dependents in the queue, and nobody is asked; ${fix}, the dependent goes by itself`, async () => {
+      const { enqueue, reach, why, item, left, cleared, tk } = await rig()
       await enqueue('ENG-1')
       await enqueue('ENG-2', ['ENG-1'])
+      await enqueue('ENG-3', ['ENG-2'])
       await reach('ENG-1', 'pr')
       prIs({ state: 'CLOSED', mergeCommit: null })
       await reach('ENG-1', 'closed')
-      expect((await reach('ENG-2', 'hold')).reason).toBe(
-        'blocker ENG-1 closed: mark ENG-1 done or drop the link in the tracker; it goes on by itself then',
-      )
+      expect((await why('ENG-2', 'waits for ENG-1 (Todo in the tracker)')).waits).toMatchObject([{ kind: 'blockers' }])
+      expect((await item('ENG-3')).waits).toMatchObject([{ kind: 'blockers' }])
       tk.put('ENG-2', 'x', n === '3' ? { blockedBy: [{ key: 'ENG-1', category: 'done', state: 'Done' }] } : {})
-      const logged = (reason: string) =>
-        until(
-          async () => (await list()).log.some((x) => x.key === 'ENG-2' && x.reason === reason) || null,
-          10_000,
-          reason,
-        )
-      await logged(`blockers cleared (${n === '3' ? 'ENG-1' : 'none'}): back in the queue`)
-      await logged(`blockers cleared: ${what}`)
+      await left('ENG-2')
+      await cleared('ENG-2', what)
     }, 30_000)
-
-  // Else the human answers the same question once for each task, or a drop of the parked ones parks those behind them.
-  test('3c: one blocker off the line asks one question for all that wait for it; its drop takes them all, its return frees them', async () => {
-    const { c, p, enqueue, reach, list, item } = await rig('hang', { wip: 1 })
-    await enqueue('ENG-1')
-    await reach('ENG-1', 'build')
-    await enqueue('ENG-2', ['ENG-1'])
-    await enqueue('ENG-3', ['ENG-1'])
-    await enqueue('ENG-4', ['ENG-3'])
-    const off = async () => {
-      await act(c, p.id, 'ENG-1', { do: 'stop' })
-      await reach('ENG-1', 'hold')
-      await act(c, p.id, 'ENG-1', { do: 'drop' })
-      for (const k of ['ENG-2', 'ENG-3']) await reach(k, 'hold')
-      const r = await list(),
-        s = factoryScreen({ local: r }, { connected: ['local'], projectsOf: () => [p], sessionsOf: () => [] }, 0)
-      expect([s.yous.length, needsYou(r)]).toEqual([1, 1])
-      return heldBy(s.yous[0]!)!
-    }
-    const call = ((_: string, m: Method, x: object) => c.call(m, x)) as Client['call'],
-      one = await off()
-    expect(one.held.map((i) => i.key).toSorted()).toEqual(['ENG-2', 'ENG-3', 'ENG-4'])
-    await one.answers[1]!.send(call)
-    for (const k of ['ENG-2', 'ENG-3']) await reach(k, 'queued')
-    await reach('ENG-1', 'build')
-    await (await off()).answers[0]!.send(call)
-    for (const k of ['ENG-2', 'ENG-3', 'ENG-4']) expect((await item(k)).state).toBe('dropped')
-    // two off the line hold one task: once the first is back, it asks about the second
-    await enqueue('ENG-5', ['ENG-3', 'ENG-4'])
-    const asks = async (k: string) => until(async () => deadBlockerOf((await item('ENG-5')).why) === k, 10_000, k)
-    await asks('ENG-3')
-    await enqueue('ENG-3')
-    await asks('ENG-4')
-  }, 40_000)
 
   test('4: a ticket off the line: open, it waits; its own ticket unreadable, it waits; the link gone, done or canceled, it starts', async () => {
     const { enqueue, why, left, cleared, item, tk } = await rig('hang')
@@ -191,12 +146,12 @@ describe('blockers and cycles', () => {
     const { c, p, a, enqueue, reach, item, tk, why } = await rig('hang')
     await enqueue('ENG-3', ['ENG-2'])
     expect(await enqueue('ENG-2', ['ENG-3'])).toMatchObject({
-      state: 'proposed',
+      state: 'deferred',
       reason: 'not ready: blockers: blockedBy makes a cycle: ENG-2 → ENG-3 → ENG-2',
       waits: [{ kind: 'go', by: 'ticket' }],
     })
     expect(await enqueue('ENG-4', ['ENG-4'])).toMatchObject({
-      state: 'proposed',
+      state: 'deferred',
       reason: 'not ready: blockers: blockedBy makes a cycle: ENG-4 → ENG-4',
       waits: [{ kind: 'go', by: 'ticket' }],
     })
@@ -221,7 +176,7 @@ describe('blockers and cycles', () => {
     await expect(act(c, p.id, one, { do: 'go', blockedBy: ['ENG-42'] })).rejects.toThrow(
       `blockedBy makes a cycle: ${one} → ENG-42 → ${one}`,
     )
-    expect((await item(one)).state).toBe('proposed')
+    expect((await item(one)).state).toBe('deferred')
     await expect(act(c, p.id, 'ENG-4', { do: 'go', blockedBy: ['ENG-1'] })).rejects.toThrow(
       "ENG-4's kind and blockers are its ticket's",
     )

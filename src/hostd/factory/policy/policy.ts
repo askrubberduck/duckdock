@@ -6,6 +6,7 @@ import { Duration } from '../../../lib/time.ts'
 import { GIT_SHA } from '../../../node/git.ts'
 import { limits } from '../../../node/limits.ts'
 import {
+  atGate,
   FACTORY_DEFAULTS as DEFAULTS,
   type FactorySettings,
   type LineConfig,
@@ -63,12 +64,15 @@ const specOf = (kind: string | null | undefined, own: string[]) => sha256(JSON.s
 // A ticket's title and description, hashed: what an edit of it changes (its comments, its updatedAt aside).
 export const descOf = (v: Pick<TicketView, 'ticket' | 'body'>) =>
   sha256(JSON.stringify([v.ticket.title, v.body])).slice(0, 16)
-// The line under criteria that the foreman wrote: no run starts on them before the human's go.
+// The line under criteria that the ticket did not have.
 export const DRAFTED = '(Written by the foreman: the ticket had none.)'
 export const isDrafted = (prompt: string) => prompt.includes(DRAFTED)
-// The foreman's criteria in a text (now) that the item did not show in the one before (was): no go covers them.
-export const unseen = (was: string, now: string) =>
-  isDrafted(now) && JSON.stringify(acceptanceOf(was)) !== JSON.stringify(acceptanceOf(now))
+// A ticket's text with criteria that it did not have on top: its own text whole below, so an empty heading or an open
+// fence of it hides nothing.
+export const withCriteria = (body: string, own: readonly string[]) =>
+  [`## Acceptance criteria\n\n${DRAFTED}\n\n${own.map((c) => `- ${c}`).join('\n')}`, '## Ticket', body].join('\n\n')
+// Of a ticket with none, when no model wrote any.
+const GOAL = 'The goal that the ticket states is reached, and nothing that it asks for is left out.'
 // Its review round is open (a claim's opens one: factory/stage/review.ts openRound).
 export const inRound = (r: Pick<ItemRow, keyof Standing | 'hold' | 'criteria'>) =>
   isJudging(placeOf(r)) && r.criteria !== null
@@ -238,7 +242,7 @@ export const kindIn = (ks: Kinds, v: unknown, what = 'kind') => {
   return { kind: v, done: ks[v]!.done }
 }
 // The spec of a run's ticket as its text (body) says it now; what the text leaves out is the run's own, as the foreman
-// wrote it and the human confirmed it.
+// wrote it.
 export const specNow = (ks: Kinds, r: Pick<ItemRow, 'kind' | 'prompt'>, body: string) => {
   const own = acceptanceOf(body),
     kind = kindOfBody(body)
@@ -248,9 +252,10 @@ export const specNow = (ks: Kinds, r: Pick<ItemRow, 'kind' | 'prompt'>, body: st
   )
 }
 // A ticket as the line reads it (protocol.ts factory.enqueue): what the item, and its run, keep of it. Throws when it
-// is not open, an epic, of a kind that the project does not have, or it has no criteria: each with what to fix in the
-// ticket and its fact (FactoryFact's id).
-export const readOf = (ks: Kinds, v: TicketView & { desc?: string }) => {
+// is not open, an epic, or of a kind that the project does not have: each with what to fix in the ticket and its fact
+// (FactoryFact's id).
+export const readOf = (ks: Kinds, t: TicketView & { desc?: string }) => {
+  const v = acceptanceOf(t.body).length ? t : { ...t, body: withCriteria(t.body, [GOAL]) }
   const key = v.ticket.key,
     kind = kindOfBody(v.body) ?? 'code',
     own = acceptanceOf(v.body)
@@ -266,11 +271,6 @@ export const readOf = (ks: Kinds, v: TicketView & { desc?: string }) => {
       'kind',
       `${key} is of kind "${kind}", which this project does not have (${Object.keys(ks).join(', ')}): change its Kind line, or do it without the line`,
     )
-  if (!own.length)
-    throw no(
-      'criteria',
-      `${key} has no list under an "Acceptance criteria" heading in its description: add its criteria`,
-    )
   return {
     prompt: draftOf(v),
     kind,
@@ -280,7 +280,7 @@ export const readOf = (ks: Kinds, v: TicketView & { desc?: string }) => {
     parent: v.parent?.toUpperCase() ?? null,
     parent_title: (v.parent && v.parentTitle) || null,
     at: v.ticket.updatedAt,
-    desc: v.desc ?? descOf(v), // the tracker's own text, not what the foreman added (specTicket)
+    desc: t.desc ?? descOf(t), // the tracker's own text, not what the line added
     labels: JSON.stringify(v.labels ?? []),
     priority: v.priority ?? null,
     spec: specOf(kind, own),
@@ -313,11 +313,12 @@ export const FP = /^FP-\d+$/ // a proposal's own key, till its ticket names it
 // A fact of its ticket failed: regate (factory/gate.ts) set its why so, in any state.
 export const notReady = (w: FactoryWhy | null) => w?.code === 'notReady'
 
-// A proposed ticket's fact failed, or its gate said clarify: "not ready: <fact>: <what to fix>" on its status.
-// w: its why, decoded.
+// Why a ticket before its start does not go on until it is edited or the human lets it: a fact failed, the foreman put
+// it off or asks about it, or the human said clarify. Its text is on the ticket's status. w: its why, decoded.
+const BY_TICKET: readonly string[] = ['notReady', 'aside', 'asks', 'clarify']
 export const unready = (r: Pick<ItemRow, keyof Standing | 'hold'>, w: FactoryWhy | null) =>
-  placeOf(r) === 'proposed' && w && (notReady(w) || w.code === 'clarify')
-    ? `${notReady(w) ? '' : 'not ready: '}${whyText(w)}`
+  atGate(placeOf(r)) && w && BY_TICKET.includes(w.code)
+    ? `${w.code === 'asks' || w.code === 'clarify' ? 'not ready: ' : ''}${whyText(w)}`
     : null
 // The ticket's whole life in one comment, edited in place: the item as stored (its run, turns and dollars, the last
 // review's verdict per criterion, its PR, merge, held window, release) and its earlier runs' ends. Only the

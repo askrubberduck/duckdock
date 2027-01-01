@@ -200,8 +200,8 @@ export const placesWhere = (f: (p: Place) => boolean) => PLACES.filter(f)
 // whatever its step says.
 const MOVES: Partial<Record<Place, readonly Place[]>> = {
   proposed: ['queued', 'deferred', 'dropped'],
-  deferred: ['queued', 'dropped', 'proposed'], // proposed: the human's go on it, its ticket not ready
-  queued: ['build', 'hold', 'dropped', 'applied', 'proposed', 'window'], // dropped: its ticket closed outside before it starts; applied: a write batch; proposed: its kind changed at its start
+  deferred: ['queued', 'dropped', 'proposed'], // proposed: its ticket changed, and now asks a question
+  queued: ['build', 'hold', 'dropped', 'applied', 'proposed', 'deferred', 'window'], // dropped: its ticket closed outside before it starts; applied: a write batch; proposed, deferred: its ticket, edited meanwhile, asks a question or is put off
   hold: ['queued', 'dropped', 'pr', 'already', 'build', 'window'], // pr: the human's, over the reviewer (the act toPr); already: the human's accept of a done-already claim; build: the human's rework, in the builder chat; also a judging step (canMove): the human's review again of its work (the act reviewAgain)
 }
 // hold: from each step before the PR, from accept and from a project's step. dropped: the human, or a split.

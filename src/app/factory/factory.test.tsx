@@ -11,7 +11,16 @@ import { createMockClient, mockTickets } from '../../client/mock.ts'
 import { scope, typeNote } from '../../client/scope.ts'
 import { connect, loadTickets, resetStore, state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import { because, type ActId, type Result, needOf, waitIdOf, placeOf } from '../../protocol.ts'
+import {
+  type Advice,
+  because,
+  type ActId,
+  type FactoryItem,
+  type Result,
+  needOf,
+  waitIdOf,
+  placeOf,
+} from '../../protocol.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../protocol/ids.ts'
 import { LineQuestion } from '../chat/cards.tsx'
 import { QuestionCard } from '../chat/chat-composer.tsx'
@@ -1043,24 +1052,20 @@ test("the foreman's page: one question open with its form, kept as another comes
     session: asSessionId('s1'),
     workspace: asWorkspaceId('w1'),
   }
-  items = [
-    factoryItem(p1, 'DD-4', 'hold', 9, {
-      ...park,
-      advice: {
-        id: 7,
-        wait: needOf(factoryItem(p1, 'DD-4', 'hold', 9, park))!.id,
-        state: 'ready',
-        act: 'toPr',
-        reason: 'The page is lost after a login.',
-        quotes: [],
-        say: {
-          question: 'May the login lose the page?',
-          label: 'Yes, accept it',
-          other: { act: 'rework', label: 'No, keep it', note: 'Keep the page.' },
-        },
-      },
-    }),
-  ]
+  // the item with the foreman's advice on its one wait
+  const advised = (key: string, phase: 'hold' | 'proposed', o: Partial<FactoryItem>, a: Partial<Advice>) => {
+    const wait = needOf(factoryItem(p1, key, phase, 9, o))!.id
+    return factoryItem(p1, key, phase, 9, {
+      ...o,
+      advice: { id: 7, wait, state: 'ready', act: null, reason: '', quotes: [], ...a },
+    })
+  }
+  const say = {
+    question: 'May the login lose the page?',
+    label: 'Yes, accept it',
+    other: { act: 'rework' as const, label: 'No, keep it', note: 'Keep the page.' },
+  }
+  items = [advised('DD-4', 'hold', park, { act: 'toPr', say })]
   await again()
   sent.length = 0
   expect(html(card('DD-4'))).toMatch(
@@ -1071,25 +1076,12 @@ test("the foreman's page: one question open with its form, kept as another comes
   expect(sent).toMatchObject([{ key: 'DD-4', act: { do: 'rework', note: 'Keep the page.' } }])
   // protected files: hostd names them over the model's words, and a note of another builder's goes with its press
   const paths = { ...park, why: because('protected', { paths: '.github/ci.yml' }) }
-  const advised = (at: typeof park | typeof paths, act: 'toPr' | 'swap') =>
-    factoryItem(p1, 'DD-4', 'hold', 9, {
-      ...at,
-      advice: {
-        id: 8,
-        wait: needOf(factoryItem(p1, 'DD-4', 'hold', 9, at))!.id,
-        state: 'ready',
-        act,
-        reason: 'The build is faster.',
-        quotes: [],
-        note: 'Use one query.',
-        say: { question: 'Is the faster build ready?', label: 'Yes' },
-      },
-    })
-  expect(foremanOf(advised(paths, 'toPr'))).toMatchObject({
+  const faster = { note: 'Use one query.', say: { question: 'Is the faster build ready?', label: 'Yes' } }
+  expect(foremanOf(advised('DD-4', 'hold', paths, { act: 'toPr', ...faster }))).toMatchObject({
     guard: expect.stringContaining('.github/ci.yml'),
     plain: { answers: [{ does: expect.stringContaining('protected files'), send: { do: 'toPr' } }] },
   })
-  expect(foremanOf(advised(park, 'swap'))!.plain!.answers).toMatchObject([
+  expect(foremanOf(advised('DD-4', 'hold', park, { act: 'swap', ...faster }))!.plain!.answers).toMatchObject([
     { words: 'Use one query.', send: { do: 'swap', note: 'Use one query.' } },
   ])
   // a verdict's key acts on the open card from the page, never from another control (the enqueue form)
@@ -1110,6 +1102,14 @@ test("the foreman's page: one question open with its form, kept as another comes
   expect(sent).toEqual([])
   await key('d')
   expect(sent).toMatchObject([{ key: 'DD-5', act: { do: 'defer' } }])
+  // a ticket's question in its card: the answers, and no go past them
+  const format = { question: 'Which format?', answers: [{ label: 'CSV', act: 'go' as const }] }
+  items = [advised('DD-3', 'proposed', { why: because('asks', { text: format.question }) }, { say: format })]
+  await again()
+  await m.open('DD-3')
+  const drawer = m.drawer()!
+  expect(all(drawer).find((e) => e.type === QuestionForm)!.props.plain.answers).toMatchObject([{ label: 'CSV' }])
+  expect(all(drawer).some((e) => 'data-verdicts' in e.props)).toBe(false)
   m.done()
 })
 

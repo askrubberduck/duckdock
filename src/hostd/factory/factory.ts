@@ -86,6 +86,7 @@ import { createMetrics } from './metrics.ts'
 import { createOffers } from './offers.ts'
 import { createOutage } from './outage.ts'
 import type { Failed } from './policy/causes.ts'
+import type { TicketWait } from './policy/foreman.ts'
 import { takenRow } from './policy/merge.ts'
 import { inRound, kindsFrom, type FactoryConfig, type Kinds } from './policy/policy.ts'
 import { createRelease, type Fetched } from './release.ts'
@@ -246,9 +247,13 @@ export type Ctx = Deps & {
   didOf(project: ProjectId | undefined): ForemanDid[] // factory/did.ts
   leading(r: ItemRow): boolean // factory/foreman.ts
   act(p: Params<'factory.act'>): FactoryItem | Promise<FactoryItem> // factory/acts.ts
-  // a ticket with the kind and the criteria that the foreman wrote for its text; fill: it writes what is missing now
-  specTicket(project: ProjectId, key: string, fill?: boolean): Promise<(TicketView & { desc: string }) | null>
-  ownerNeeds(r: ItemRow, v: TicketView & { desc: string }): Promise<string[]>
+  // a ticket as the foreman read its text; fill: it reads it now; force: the human lets it go
+  specTicket(
+    project: ProjectId,
+    key: string,
+    fill?: boolean | 'force',
+  ): Promise<(TicketView & { desc: string; wait?: TicketWait | null }) | null>
+  asks(r: ItemRow, q: Extract<TicketWait, { to: 'ask' }>): void
   canSwap(r: ItemRow, c: FactoryConfig): Promise<boolean>
   parked(r: ItemRow): ItemRow // throws unless it is parked still, with nothing under way on it
   prGoing(r: Pick<ItemRow, 'project' | 'key'>): Promise<void> | undefined
@@ -281,6 +286,7 @@ export type Ctx = Deps & {
   cycleOf(project: ProjectId, key: string, ks: string[]): void
   intakePoll(project: ProjectId, status: string): Promise<void>
   recheck(r: ItemRow): Promise<void>
+  putOff(r: ItemRow, why: FactoryWhy): void
   sync(r: ItemRow, read: Deps['ticketOf']): Promise<void>
   fpKey(project: ProjectId): string
   putMade(project: ProjectId, from: string, prompt: string, by: string): string

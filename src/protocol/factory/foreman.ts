@@ -27,7 +27,6 @@ export const ADVISED = [
   'clarify',
   'defer',
   'research',
-  'split',
   'drop',
 ] as const satisfies readonly ActId[]
 export type AdvisedAct = (typeof ADVISED)[number]
@@ -56,8 +55,8 @@ export interface Quote {
   id?: string
   text: string
   // what hostd saw in the line (hostd/factory/policy/signals.ts), for the screens to say in the human's language; text is the
-  // model's. of: the task off the line; tasks: those that wait, the first ones by title; more: how many are left out.
-  signal?: { code: 'heldBy' | 'holds'; of?: string; tasks: string[]; more: number }
+  // model's. tasks: those that wait, the first ones by title; more: how many are left out.
+  signal?: { code: 'holds'; tasks: string[]; more: number }
 }
 // What one of the human's helpers thinks of the case (hostd's hostd/factory/roles.ts): the act that it would take, null: none
 // fits, and why. It acts on nothing. No text: it gave no opinion. usd: its own dollars.
@@ -117,9 +116,11 @@ export type AnswerAct = (typeof ANSWER_ACTS)[number]
 export const isAnswerAct = (a: string): a is AnswerAct => ANSWER_ACTS.some((x) => x === a)
 // The question that the foreman asks the human by the advice, if it asks one.
 export const askedBy = (a: Advice | undefined) => (a?.state === 'ready' && !a.act ? a.say : undefined)
-// The act that goes ahead with an answer. A builder reads no memory: it gets the question and the answer as its note.
+// The act that goes ahead with an answer. A builder reads no memory: it gets the question and the answer with its work.
 export const actOfAnswer = (question: string, x: { label: string; act: AnswerAct }): FactoryAct =>
-  x.act === 'rework' || x.act === 'swap' ? { do: x.act, note: `${question} ${x.label}` } : { do: x.act }
+  x.act === 'rework' || x.act === 'swap' || x.act === 'go'
+    ? { do: x.act, note: `${question} ${x.label}` }
+    : { do: x.act }
 // A question with no answer is pushed once more after this.
 export const REMIND_MS = Duration.Day
 // The kinds of decision that it may advise on, in the order that the settings show, each with the human's level for it

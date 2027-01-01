@@ -12,20 +12,15 @@ export const FACTORY_WHY = {
   other: ['text'],
   unreadable: ['text'],
   notReady: ['fact', 'text'],
-  unfit: ['text'],
-  kindChanged: ['from', 'to'],
   clarify: ['note'],
   after: ['key'],
-  drafted: [],
-  owner: ['what'],
+  aside: ['text'], // the foreman read the ticket and put it off: the one reason
+  asks: ['text'], // a question of the product that the ticket leaves open
+  ready: [], // put on the line by its text, with no press of the human's
   by: ['by'],
   byNote: ['by', 'note'],
-  readyHuman: [],
   blockers: ['keys', 'off'], // off: those of them that nobody put on the line
-  blockerDead: ['key', 'state'],
-  blockerNoTicket: ['key', 'state'],
-  blockerBack: ['keys'],
-  cycle: ['text'],
+  week: ['usd'],
   outside: ['how'],
   moved: ['to'],
   split: ['keys'],
@@ -164,22 +159,15 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
   other: (a) => `${a.text}`,
   unreadable: (a) => `ticket unreadable: ${a.text}`,
   notReady: (a) => `not ready: ${a.fact}: ${a.text}`,
-  unfit: (a) => `ticket not ready: ${a.text}`,
-  kindChanged: (a) =>
-    `the ticket changed its kind from ${a.from} to ${a.to} since it was put on the line: back at the gate`,
   clarify: (a) => `clarify: ${a.note}`,
   after: (a) => `after ${a.key}`,
-  drafted: () => 'the ticket had no criteria: the foreman wrote them, yours to check',
-  owner: (a) => `only the human can give: ${a.what}`,
+  aside: (a) => `set aside: ${a.text}`,
+  asks: (a) => `${a.text}`,
+  ready: () => 'ready by its ticket',
   by: (a) => `by ${a.by}`,
   byNote: (a) => `by ${a.by}: ${a.note}`,
-  readyHuman: () => 'ready: by the human',
   blockers: (a) => waitsFor(`${a.keys}`),
-  blockerDead: (a) =>
-    `blocker ${a.key} ${a.state}: mark ${a.key} done or drop the link in the tracker; it goes on by itself then`,
-  blockerNoTicket: (a) => `blocker ${a.key} ${a.state} with no ticket: it never lands, so this task needs the human`,
-  blockerBack: (a) => `blockers cleared (${a.keys}): back in the queue`,
-  cycle: (a) => `${a.text}`,
+  week: (a) => `waits: the week's $${a.usd} for work without the human is spent`,
   outside: (a) => `${a.how} outside`,
   moved: (a) => `moved to ${a.to} by the hub`,
   split: (a) => `split into its tickets: ${a.keys}`,
@@ -309,8 +297,3 @@ export const whyText = (w: FactoryWhy) =>
     : typeof w.args?.text === 'string'
       ? w.args.text
       : JSON.stringify(w)
-
-// The blocker of a park for one that will never land (hostd's blockerWhy); null: parked for something else. hostd's
-// poll looks again whether it still holds.
-export const deadBlockerOf = (w: FactoryWhy | null) =>
-  w?.code === 'blockerDead' || w?.code === 'blockerNoTicket' ? String(w.args.key) : null

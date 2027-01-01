@@ -19,7 +19,7 @@ import {
   takesWip,
 } from '../../protocol.ts'
 import { board, fmt, type Fmt, type FmtCtx } from './codes.ts'
-import { lineProjects, owedOf, needText, oncePerBlocker, queueIn, short, titleOf, whyLine, wipMax } from './lane.ts'
+import { lineProjects, owedOf, needText, queueIn, short, titleOf, whyLine, wipMax } from './lane.ts'
 import { offerText } from './offer.ts'
 
 type Lists = Record<string, Result<'factory.list'>> // by host
@@ -130,14 +130,9 @@ export function factoryScreen(lists: Lists, h: ScreenHosts, now: number, o: { pr
   const at = (phase: string) => toks.filter((x) => x.f.phase === phase)
   // the YOU strip: its items, a failure's first, then the oldest; a release to sign off, one a project
   const signoffs = projects.filter((p) => p.signoff)
-  const waiting = toks
+  const yous = toks
     .filter((x) => needsHuman(x.i))
     .toSorted((a, b) => +failing(b.i) - +failing(a.i) || a.i.updatedAt - b.i.updatedAt)
-  const yous = oncePerBlocker(
-    waiting,
-    (x) => x.i,
-    (x) => x.p.host,
-  )
   const owed = o.project
     ? projects.map((p) => ({
         host: p.host,

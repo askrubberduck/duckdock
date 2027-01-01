@@ -4,10 +4,17 @@ import { ADVISED, TALK_DOES } from '../../protocol.ts'
 import { str as s } from '../settings.ts'
 import { n, obj } from './external.ts'
 
-// What the foreman's model writes for a ticket that lacks it (hostd/factory/foreman.ts): its kind and its criteria.
-export const foremanSpec = obj({ kind: s, criteria: z.array(s) })
-// What a ticket needs that only the human can give or do.
-export const foremanNeeds = obj({ needs: z.array(s) })
+// How the foreman's model reads a ticket (hostd/factory/foreman.ts): its kind, its criteria, and what to do with it. why:
+// of aside and ask. same: the key of the open task that does the same work. answers: the likely ones to question.
+export const foremanSpec = obj({
+  kind: s,
+  criteria: z.array(s),
+  do: z.enum(['start', 'aside', 'ask']).catch('start'),
+  why: s.nullish(),
+  same: s.nullish().catch(null),
+  question: s.nullish(),
+  answers: z.array(s).nullish().catch(null),
+})
 // Whether the human's words at one task hold for the project's others: till when (a date), which earlier ones they replace.
 export const foremanKeeps = obj({ keep: z.boolean(), until: s.nullish(), replaces: n.nullish() })
 // Why a review failed (hostd/factory/causes.ts): each cause, a known one's id or a new name, and the criterion that shows it.

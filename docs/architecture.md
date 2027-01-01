@@ -190,8 +190,9 @@ term and brings the chat back, so each client shows the same.
 
 ## The factory line
 
-The factory takes a ticket from your tracker to a merged PR. Before the line, a task waits for your go and then for a
-free place. A small or a usual task of a helper needs no go, if you gave the helper that right. Each step ends with an outcome, and the outcome selects the next step. [factory.md](factory.md) tells what
+The factory takes a ticket from your tracker to a merged PR. A ticket from you, a chat or the tracker
+goes to work as soon as a place is free. Before that, the foreman reads it: it starts it, puts it off or asks you one
+question. A task that an agent on the line proposes waits for your go, and so does a big task of a helper. Each step ends with an outcome, and the outcome selects the next step. [factory.md](factory.md) tells what
 each step does.
 
 This is the line for code, with a project's check and automatic merge both on:

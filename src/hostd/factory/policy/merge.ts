@@ -111,18 +111,17 @@ export const openBlockers = (
     return b ? !cleared.includes(k) || !landed(placeOf(b), isDoc(b)) : !cleared.includes(k)
   })
 // What a queued item's blocker k (b: its line's item) holds it for, at a check: 'ticket' when that is for its ticket
-// to say (t: what it waits for, as tracked: null, cleared); one off the line by hand clears by its ticket alone, else
-// the human must act (dead). An FP-<n> off the line has no ticket to clear it: dead at once (the human's). A landed document clears; landed code ('landed') only once its SHA is in the base.
+// to say (t: what it waits for, as tracked: null, cleared); one off the line by hand clears by its ticket alone. An
+// FP-<n> off the line has no ticket to clear it: it holds till it is back. A landed document clears; landed code ('landed') only once its SHA is in the base.
 export const blockerWhy = (
   k: string,
   b: Pick<ItemRow, keyof Standing | 'hold' | 'done'> | null | undefined,
   t?: string | null,
-): 'ticket' | 'landed' | { wait: string } | { dead: FactoryWhy } | null => {
-  if (b && isDead(placeOf(b)) && FP.test(k)) return { dead: because('blockerNoTicket', { key: k, state: placeOf(b) }) }
+): 'ticket' | 'landed' | { wait: string } | null => {
+  if (b && isDead(placeOf(b)) && FP.test(k)) return { wait: placeOf(b) }
   if (!b || isDead(placeOf(b))) {
     if (t === undefined) return 'ticket'
-    if (!b || t?.startsWith('tracker: ')) return t ? { wait: t } : null
-    return t ? { dead: because('blockerDead', { key: k, state: placeOf(b) }) } : null
+    return t ? { wait: t } : null
   }
   if (!landed(placeOf(b), isDoc(b))) return { wait: placeOf(b) }
   return isDoc(b) ? null : 'landed'
@@ -139,7 +138,7 @@ export const mergeBlockers = (
   keys.flatMap((k) => {
     const l = links.find((x) => x.key.toUpperCase() === k)
     const w = blockerWhy(k, rows.get(k), l ? (blockerCleared(l) ? null : l.state || l.category) : null)
-    return w && typeof w === 'object' ? [`${k} (${'wait' in w ? w.wait : w.dead.code})`] : []
+    return w && typeof w === 'object' ? [`${k} (${w.wait})`] : []
   })
 // A merge wait's code: its fact (M1–M9), or a failure's kind (ghFailed, ghWait); else its text (the merge queue's).
 export const waitCode = (w: FactoryWhy | null) =>

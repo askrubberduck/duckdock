@@ -10,7 +10,7 @@ import { runFile } from '../../node/proc.ts'
 import {
   originKey,
   because,
-  deadBlockerOf,
+  atGate,
   HostError,
   canMove,
   whyText,
@@ -174,14 +174,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       if (cx.down) return // its database is closed
       const r = get(project, key),
         c = config(project)
-      if (
-        !r
-        || !c
-        || c.tracker === false
-        || (placeOf(r) === 'proposed' && !unready(r, whyOf(r.why)))
-        || placeOf(r) === 'deferred'
-      )
-        return
+      if (!r || !c || c.tracker === false || (atGate(placeOf(r)) && !unready(r, whyOf(r.why)))) return
       // Its own comments move the ticket's updatedAt too: only a changed title or description is an edit. A failed read
       // keeps what the last one found.
       const v = r.ticket_at ? await ticketOf(project, key).catch(() => null) : null,
@@ -545,8 +538,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const d = heldOf(r, reverts, windowEnd(r.merged_at!, config(r.project)), Date.now())
     if (d && !settings.isMoved(r.project)) decide(r, d.to, d.to === 'escaped' ? d.reason : null) // a set-url since: undecided
   }
-  // A queued item's blockers as they are now (protocol.ts FactoryItem.blockedBy): all cleared, it may start; one that
-  // never will, it needs the human; else reason says what it waits for. A git or tracker failure: not cleared, the next
+  // A queued item's blockers as they are now (protocol.ts FactoryItem.blockedBy): all cleared, it may start;
+  // else reason says what it waits for, one off the line too: it asks the human nothing. A git or tracker failure: not cleared, the next
   // poll looks again.
   async function blocks(r: ItemRow, heads: Map<string, Promise<string>>, fetched: Fetched, read: typeof ticketOf) {
     const dir = db.project(r.project)?.path,
@@ -569,7 +562,6 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       links = new Map((v.blockedBy ?? []).map((x) => [x.key.toUpperCase(), x]))
       keys = [...new Set([...links.keys(), ...keysOf(r.gate_by)])]
     }
-    const dead: FactoryWhy[] = []
     // Its ticket as the tracker has it: null when cleared, else what it waits for.
     // todo: those that nobody works on yet.
     const todo = new Set<string>()
@@ -591,8 +583,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       const b = get(r.project, k)
       let w = blockerWhy(k, b)
       if (w === 'ticket') w = blockerWhy(k, b, await tracked(k))
-      if (w && typeof w === 'object' && 'dead' in w) dead.push(w.dead)
-      else if (w && typeof w === 'object') why.set(k, w.wait)
+      if (w && typeof w === 'object') why.set(k, w.wait)
       else if (w === 'landed' && settings.isMoved(r.project)) why.set(k, whyText(because('originChanged', {})))
       else if (w === 'landed' && b) {
         // Its landed SHA (the merge's log row: kept has none on the item) in the branch the dependent starts from
@@ -623,26 +614,12 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       const v = await read(r.project, k).catch(() => null)
       for (const x of v ? (v.children?.filter(idle) ?? [v.ticket]) : []) off.add(x.key.toUpperCase())
     }
-    let now = current(r)
+    const now = current(r)
     if (!now?.blocked || now.blocked_by !== r.blocked_by) return
-    const parked = placeOf(now) === 'hold' // for a dead blocker (deadBlocked)
-    if (dead.length) {
-      if (!parked) return hold(now, dead[0]!)
-      const of = deadBlockerOf(whyOf(now.why))
-      if (dead.some((w) => deadBlockerOf(w) === of)) return
-      // the one it was parked for is back, another is dead: a new question
-      transition(now, 'queued', because('blockerBack', { keys: of ?? 'none' }))
-      return hold(must(r.project, r.key), dead[0]!)
-    }
-    // Parked for a dead blocker that is not dead any more (done or unlinked in the tracker, back on the line): queued
-    // again by itself, still blocked; what follows clears it or says what it waits for.
-    if (parked)
-      (transition(now, 'queued', because('blockerBack', { keys: keys.join(', ') || 'none' })),
-        (now = must(r.project, r.key)))
     try {
       mods().cycleOf(r.project, r.key, keys)
     } catch (e) {
-      return hold(now, because('cycle', { text: (e as Error).message }))
+      return mods().putOff(now, because('notReady', { fact: 'blockers', text: (e as Error).message }))
     } // made later, through the tickets' links
     const by = keys.length ? JSON.stringify(keys) : null // as read: what it is shown waiting for
     if (!why.size)
@@ -750,8 +727,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       heads = new Map<string, Promise<string>>(), // a project's origin, once a poll
       logs: Reverts = new Map(),
       tags: Tags = new Map() // a project's tags, once a poll
-    for (const r of [...store.queuedBlocked(), ...store.deadBlocked()])
-      once(`blocks\n${runKey(r)}`, () => blocks(r, heads, fetched, seen))
+    for (const r of store.queuedBlocked()) once(`blocks\n${runKey(r)}`, () => blocks(r, heads, fetched, seen))
     for (const r of store.held()) once(runKey(r), () => held(r, heads, fetched, logs, tags))
     // Kept, its release still to come: looked for while it is recent.
     // ponytail: a release more than 30 days after the merge is never set; a release rule (DD-38) sets it itself.

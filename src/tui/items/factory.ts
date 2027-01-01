@@ -21,7 +21,6 @@ import {
   type OffLine,
 } from '../../client/factory/foreman-feed.ts'
 import { adviceLine, foremanOf, mainAct, type Told } from '../../client/factory/foreman.ts'
-import { heldBy, shortTitle } from '../../client/factory/held-by.ts'
 import { type InspectSection, inspectOf, inspectReads } from '../../client/factory/inspect.ts'
 import {
   actsFor,
@@ -80,17 +79,7 @@ import { keyWords, RESOLVE_KEYS, writesDoc, stepKeys } from '../ticket-page.ts'
 import { C } from '../views.tsx'
 import { inspectLines } from './factory-inspect.ts'
 import { cutCells, segW } from './factory-term.ts'
-import {
-  answerOpts,
-  askKey,
-  askOpt,
-  draftOf,
-  foremanDoc,
-  headOf,
-  needOpts,
-  resolveOpts,
-  viewsDoc,
-} from './lane-answer.ts'
+import { answerOpts, askKey, askOpt, draftOf, foremanDoc, headOf, needOpts, resolveOpts } from './lane-answer.ts'
 import { closeBoth, sure, type Cell, type Item, type Pop, type Run, type SetPop } from './pop.ts'
 
 type Lists = Record<string, Result<'factory.list'>>
@@ -239,7 +228,7 @@ export function factoryLayout(m: FactoryModel, hosts: Hosts) {
   const on = o.yous.map((x): Chip => ({
     id: `you/${x.k}`,
     x,
-    cells: youCells(x.i.key, x.f.detail, heldBy(x)?.question ?? (boss ? feedQuestion(x.i) : questionOf(x))),
+    cells: youCells(x.i.key, x.f.detail, boss ? feedQuestion(x.i) : questionOf(x)),
   }))
   // folded, YOU_N of them, releases before items: no other row of this screen says one. The +N under them unfolds the
   // rest; a window of them keeps the selected one in view where the screen has no room for all
@@ -316,9 +305,8 @@ export function factoryLayout(m: FactoryModel, hosts: Hosts) {
     order.push(...cards, ...offs, ...dids, ...talks)
     const waits = cards.flatMap((c): Seg[][] => {
       const f = c.x && foremanOf(c.x.i),
-        held = c.x && heldBy(c.x),
-        best = (held ?? f?.plain)?.answers.find((a) => a.best),
-        line = held || f?.plain ? best && `${t('factory.feed.best')}: ${best.label}` : f && adviceLine(f)
+        best = f?.plain?.answers.find((a) => a.best),
+        line = f?.plain ? best && `${t('factory.feed.best')}: ${best.label}` : f && adviceLine(f)
       return [[c], ...(line ? [[[`     ${line}`, C.dim]] satisfies Seg[]] : [])]
     })
     const under = (title: string, xs: FeedRow[]): Seg[][] =>
@@ -506,7 +494,7 @@ export function factoryItems(m: FactoryModel, a: FactoryActions): Item[] {
       run: () => {
         const out = waitOf(x.i, 'outage')
         if (out?.limit && out.session) return (a.setPop(null), a.tabTo(key(x.p.host, out.session)))
-        a.setPop((id.startsWith('you/') && heldCard(x, a, m.now)) || cardOf(x, a, m.now))
+        a.setPop(cardOf(x, a, m.now))
       },
       view: () =>
         a.run(
@@ -768,47 +756,6 @@ function historyLines({ i, p }: Tok): Cell[][] {
         : []),
     ]
   })
-}
-
-// One question for all the tasks that one task off the line holds up (client/factory/held-by.ts); null: a card of its own.
-function heldCard(x: Tok, a: FactoryActions, now: number): Extract<Pop, { k: 'choose' }> | null {
-  const h = heldBy(x)
-  if (!h) return null
-  const { host } = x.p,
-    cx = { host, setPop: a.setPop, call: a.call, after: reload(a, host) }
-  return {
-    k: 'choose',
-    at: now,
-    text: h.reason,
-    card: h.question,
-    note: '',
-    doc: [
-      ...h.answers.map((o, n) => `${n + 1} ${o.label}${o.best ? ` · ${t('factory.feed.best')}` : ''}\n${o.does}`),
-      `${t('factory.held.list', { n: h.held.length })}\n${h.held.map((i) => `${i.key}  ${shortTitle(i)}`).join('\n')}`,
-      ...(h.f?.talk ?? []).map((y) => `${y.who}:\n${y.text}`),
-      ...h.views.flatMap((v) => [viewsDoc(v), v.cost]),
-      ...h.why.map((q) => `${q.by}:\n${q.text.replace(/^/gm, '> ')}`),
-      h.cost,
-    ]
-      .filter(Boolean)
-      .join('\n\n'),
-    hint: [...h.answers.map((o, n) => `${n + 1} ${o.label}`), askKey(h.lead)].filter(Boolean).join(' · '),
-    opts: {
-      ...Object.fromEntries(
-        h.answers.map((o, n) => {
-          const go = () => a.run(o.send(a.call).finally(reload(a, host)))
-          return [String(n + 1), o.confirm ? () => sure(a.setPop, o.confirm!, go) : go]
-        }),
-      ),
-      ...(askKey(h.lead) && { w: () => askOpt(h.lead, cx) }),
-    },
-    // the foreman's answer comes, or a task goes, while the card is open
-    relist: async (ls: { h: string; r: Result<'factory.list'> }[]) => {
-      const y =
-        screenOf(Object.fromEntries(ls.map((l) => [l.h, l.r])), a, Date.now()).toks.find((y) => y.k === x.k) ?? x
-      return heldCard(y, a, now) ?? cardOf(y, a, now)
-    },
-  }
 }
 
 // The ticket card (the app's app/factory/card.tsx), the same from the strip, the Floor and the Board: KEY · project ·

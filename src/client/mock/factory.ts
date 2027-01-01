@@ -90,7 +90,7 @@ import type {
   TalkBody,
   TalkSaid,
 } from '../../protocol.ts'
-import { draftOf, onLineOf, rankOf, readyRowOf, ticketOpen } from '../../trackers/shared.ts'
+import { draftOf, kindOfBody, onLineOf, rankOf, readyRowOf, ticketOpen } from '../../trackers/shared.ts'
 import { factsIn, lineItem, type LineItem, shownItem, stand } from '../factory/lane-fixture.ts'
 import { createMetrics } from './factory-metrics.ts'
 import { createRelease } from './factory-release.ts'
@@ -389,21 +389,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       })
       if (placeOf(i) === 'proposed') fMove(i, 'deferred', because('after', { key }), HUMAN_BY)
     },
-    split: (_, i, { note }) => {
-      const key = fpNext(),
-        now = Date.now(),
-        prompt = note.trim(),
-        same = fItems.find((x) => x.prompt === prompt && !isOffLine(placeOf(x)))
-      if (same) throw new Error(`the same task is ${same.key} (${placeOf(same)})`)
-      fItems.push({
-        ...i,
-        ...{ key, ...stand('proposed'), kind: 'code', doc: undefined, source: 'agent', spawnedFrom: i.key },
-        ...{ why: null, advice: null, prompt, url: null, createdAt: now, updatedAt: now },
-      })
-      const at = { project: i.project, key, run: 1, ts: now, by: null }
-      fLog.push({ ...at, from: null, to: 'proposed', reason: `from ${i.key}` })
-      fMove(i, 'deferred', because('split', { keys: key }), HUMAN_BY)
-    },
     sign: (_, i, { note }) => {
       said(i, `accepted by the human at ${i.sha!.slice(0, 12)}${noteText(note)}`)
       Object.assign(i, { signed: i.sha, mergeWhy: null })
@@ -621,7 +606,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           kinds,
           onLineOf(fItems.find((i) => i.project === p.project && i.key === key)),
           no,
-          f.foreman?.model !== false,
         ),
         blocks: [
           {
@@ -720,11 +704,16 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (asked) mods().hubAsk(host, asked.epoch, asked.hub, asked.origin, p.key.toUpperCase(), p.hub !== undefined)
       try {
         const old = fItems.find((i) => i.project === p.project && i.key === p.key)
-        // hostd's read of the ticket (readOf): open, its kind one of the project's, its criteria; a fact failed: its
-        // why (regate's), a blockers cycle's too (hostd's cycleOf).
+        // hostd's read of the ticket (readOf): open, its kind one of the project's; a fact failed: its why (regate's), a
+        // blockers cycle's too (hostd's cycleOf).
         const read = (): { t: ReturnType<typeof readOf>; why?: never } | { t?: never; why: FactoryWhy } => {
           try {
-            const t = readOf(kindsFrom(cx.call(host, 'settings.get', { project: p.project }).effective.factory), v)
+            const ks = kindsFrom(cx.call(host, 'settings.get', { project: p.project }).effective.factory),
+              own = kindOfBody(v.body)
+            // put off already: the human's word lets a kind go that the project lacks
+            const as =
+              old && atGate(placeOf(old)) && own && !Object.hasOwn(ks, own) ? `Kind: code\n\n${v.body}` : v.body
+            const t = readOf(ks, { ...v, body: as })
             try {
               cycleIn(p.key.toUpperCase(), t.blockers, (k) => {
                 const b = fItems.find((i) => i.project === p.project && i.key === k)
@@ -752,7 +741,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           blocked: !!t.blockers.length,
         })
         const row = (i: LineItem) => ({ project: p.project, key: p.key, run: i.run, ts: Date.now() })
-        // at the gate (hostd's put, gated): its ticket read again; a fact failed, it stays, its why journaled once a
+        // put off already (hostd's put, gated): its ticket read again; a fact failed, it stays, its why journaled once a
         // change; else the human's go
         if (old && atGate(placeOf(old))) {
           if (!why) return (Object.assign(old, facts(t)), toLine(old), place(old))
@@ -761,25 +750,23 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
             fLog.push({ ...row(old), from: placeOf(old), to: placeOf(old), ...loggedAs(why), by: null })
             Object.assign(old, { why, updatedAt: Date.now() })
           }
-          if (placeOf(old) === 'deferred') fMove(old, 'proposed', why)
           return place(old)
         }
         if (old && !isOffLine(placeOf(old))) throw new Error(`${p.key} is on the line already`)
         const run = (old?.run ?? 0) + 1,
           rank = old?.rank ?? rankOf(v.ticket) // hostd's atGate
-        // hostd's put and regate: at the gate; a fact failed, with why, journaled; else the human's go (toLine)
+        // hostd's put and regate: a fact failed, put off with why; else to work (toLine)
         const i = why
           ? lineItem(p.project, p.key, 'proposed', Date.now(), {
               prompt: draftOf(v),
               url: v.ticket.url,
               run,
               rank,
-              why,
             })
           : lineItem(p.project, p.key, 'proposed', Date.now(), { ...facts(t), run, rank })
         fItems.splice(0, fItems.length, ...fItems.filter((x) => x.project !== p.project || x.key !== p.key), i)
         fLog.push({ ...row(i), from: null, to: 'proposed', reason: null, by: null })
-        if (why) fLog.push({ ...row(i), from: 'proposed', to: 'proposed', ...loggedAs(why), by: null })
+        if (why) fMove(i, 'deferred', why)
         else toLine(i)
         return place(i)
       } catch (e) {
@@ -830,13 +817,13 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         projects,
       }
     },
-    // hostd's: the listing's keys in the intake status the line never had.
+    // hostd's: the listing's assigned keys in the intake status the line never had.
     'factory.intake': (host, p) => {
       const st = cx.call(host, 'settings.get', { project: p.project }).effective.factory?.intake?.status
       return {
         keys: st
           ? mockListed()
-              .filter((t) => t.state.toLowerCase() === st.toLowerCase())
+              .filter((t) => t.assignee && t.state.toLowerCase() === st.toLowerCase())
               .map((t) => t.key.toUpperCase())
               .filter((k) => !fItems.some((i) => i.project === p.project && i.key === k))
           : [],

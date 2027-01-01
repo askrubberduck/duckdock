@@ -26,7 +26,7 @@ runs inside hostd. Another agent starts it as a process (`duckdock mcp`) and tal
 | `ticket_search` | my open tickets, filtered by key or title | no |
 | `ticket_comment`, `ticket_create`, `ticket_edit`, `ticket_link` | write a comment, tickets, a title or description, links | yes |
 | `ticket_move` | the ticket to its tracker's first `started` or `done` status | yes |
-| `factory_enqueue` | propose a ticket for the factory line; it waits for your go | yes |
+| `factory_enqueue` | give a ticket to the factory line; it goes to work at once | yes |
 | `kit_list`, `kit_read` | read your kits | no |
 | `kit_save` | save a kit; it goes to no host until you approve it | yes |
 | `memory_save`, `memory_forget` | save, replace or drop a note for later chats; only in a chat of a routine with a memory, or of a helper | no |

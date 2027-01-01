@@ -19,9 +19,7 @@ export function factText(f: FactoryFact): { label: string; text: string } {
   if (f.id === 'criteria')
     return {
       label,
-      text: f.ok
-        ? t('factory.ready.criteriaN', { n: Number(f.detail) })
-        : t(f.writes ? 'factory.ready.criteriaFix' : 'factory.ready.criteriaAdd'),
+      text: f.ok ? t('factory.ready.criteriaN', { n: Number(f.detail) }) : t('factory.ready.criteriaFix'),
     }
   if (f.id === 'kind')
     return {

@@ -2,7 +2,6 @@
 // The Factory page's YOU strip: an entry for each item that waits for the human, one a project for a release's sign-off,
 // then the entries on no item (a repeated cause, a chat's approval, broken settings…): as many as Needs you counts. An
 // act that needs no words is the entry's button, else Answer opens its card. The foreman's page lists the same entries.
-import { heldBy } from '../../client/factory/held-by.ts'
 import { short } from '../../client/factory/lane.ts'
 import { type factoryScreen, failing, questionOf, signoffText } from '../../client/factory/screen.ts'
 import { t } from '../../i18n/index.ts'
@@ -40,7 +39,6 @@ type YouModel = Pick<ReturnType<typeof factoryScreen>, 'signoffs' | 'others'> & 
 }
 type YouActions = {
   open: (k: string) => void
-  toForeman: (k: string) => void
   verdict: (x: Tok, v: GateVerdict) => unknown
   call: (x: Tok, a: FactoryAct) => () => unknown
   signoff: (p: FactoryProject) => { label: string; act: () => unknown }
@@ -52,15 +50,14 @@ type YouActions = {
 
 export function yousOf(
   { mine, signoffs, others, projects, pc, forms, chatIn }: YouModel,
-  { open, toForeman, verdict, call, signoff, openRelease, openChat, openProject, where }: YouActions,
+  { open, verdict, call, signoff, openRelease, openChat, openProject, where }: YouActions,
 ): You[] {
   const answer = (k: string) => ({ label: t('factory.you.open'), act: () => open(k) })
   return [
     ...mine.map((x): You => {
       const { p, i } = x,
         n = needOf(i),
-        held = heldBy(x),
-        card = () => (held ? { label: t('factory.you.open'), act: () => toForeman(x.k) } : answer(x.k))
+        card = () => answer(x.k)
       // the one click of what it waits for; a kind that needs words or a choice opens its card
       const btn =
         n
@@ -71,7 +68,10 @@ export function yousOf(
             approval: card,
             step: card,
             hold: card,
-            go: () => (i.writes ? card() : { label: t('factory.enqueue'), act: () => verdict(x, 'go') }),
+            go: () =>
+              i.writes || i.why?.code === 'asks'
+                ? card()
+                : { label: t('factory.enqueue'), act: () => verdict(x, 'go') },
             watch: card,
             merge: () => ({ label: t('factory.accept.sha', { sha: short(i.sha!) }), act: call(x, { do: 'sign' }) }),
           },
@@ -82,7 +82,7 @@ export function yousOf(
         key: i.key,
         pc: x.pc,
         action: x.f.detail,
-        q: held?.question ?? questionOf(x),
+        q: questionOf(x),
         where: where(p),
         btn: btn ?? card(),
         fail: failing(i),

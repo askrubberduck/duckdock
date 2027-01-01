@@ -14,7 +14,6 @@ import {
 import { onLineOf, ticketOpen, readyRowOf, type TicketView } from '../../trackers/tickets.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { lineView, pathView, ticketReads, waysView } from './path.ts'
-import { foremanModel } from './policy/foreman.ts'
 import { wentSo } from './policy/verdict.ts'
 import type { ItemRow } from './store/store.ts'
 
@@ -96,7 +95,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         const rowOf = (t: TicketView | Error, k: string): FactoryReadyRow => {
           if (t instanceof Error) return unread(k, t)
           const old = get(proj.id, k),
-            r = readyRowOf(t, kinds, onLineOf(old), no, !!foremanModel(c.foreman)) // at the gate: the human's go is to the line
+            r = readyRowOf(t, kinds, onLineOf(old), no) // at the gate: the human's go is to the line
           const kind = r.kind && kinds.includes(r.kind) ? r.kind : 'code',
             b = mods().blocksOf({
               project: proj.id,

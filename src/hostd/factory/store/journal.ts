@@ -242,8 +242,8 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
         .run(r.project, r.key, r.run, done, reason, by, t, t),
     humanGate: (r: Run) =>
       raw
-        .query<Pick<DecisionRow, 'verdict'>, Bind>(`
-          SELECT verdict FROM factory_decisions
+        .query<Pick<DecisionRow, 'verdict' | 'reason'>, Bind>(`
+          SELECT verdict, reason FROM factory_decisions
           WHERE project = ? AND key = ? AND run = ? AND subject = 'gate' AND by = 'human'
           ORDER BY id DESC
           LIMIT 1
@@ -297,26 +297,21 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
         .query<{ n: number }, Bind>(
           `SELECT (SELECT coalesce(sum(usd), 0) FROM factory_advice WHERE project = ?1 AND ts >= ?2)
             + (SELECT coalesce(sum(usd), 0) FROM factory_specs WHERE project = ?1 AND ts >= ?2)
-            + (SELECT coalesce(sum(usd), 0) FROM factory_needs WHERE project = ?1 AND ts >= ?2)
             + (SELECT coalesce(sum(usd), 0) FROM factory_cause_usd WHERE project = ?1 AND ts >= ?2) AS n`,
         )
         .get(project, since)!.n,
-    needsAsked: (project: string, key: string, desc: string) =>
-      !!raw.query('SELECT 1 FROM factory_needs WHERE project = ? AND key = ? AND desc = ?').get(project, key, desc),
-    putNeedsAsked: (project: string, key: string, desc: string, usd: number, ts: number) =>
-      raw
-        .query('INSERT OR REPLACE INTO factory_needs (project, key, desc, usd, ts) VALUES (?, ?, ?, ?, ?)')
-        .run(project, key, desc, usd, ts),
     specOn: (project: string, key: string, desc: string) =>
       raw
-        .query<SpecRow, Bind>('SELECT * FROM factory_specs WHERE project = ? AND key = ? AND desc = ?')
+        .query<SpecRow, Bind>(
+          'SELECT * FROM factory_specs WHERE project = ? AND key = ? AND desc = ? AND wait IS NOT NULL',
+        )
         .get(project, key, desc),
     putSpec: (x: SpecRow) =>
       raw
         .query(
-          'INSERT OR REPLACE INTO factory_specs (project, key, desc, kind, criteria, usd, ts) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          'INSERT OR REPLACE INTO factory_specs (project, key, desc, kind, criteria, wait, usd, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         )
-        .run(x.project, x.key, x.desc, x.kind, x.criteria, x.usd, x.ts),
+        .run(x.project, x.key, x.desc, x.kind, x.criteria, x.wait, x.usd, x.ts),
     // The last n that the human acted on, oldest first.
     adviceTaken: (project: string, n: number) =>
       raw
