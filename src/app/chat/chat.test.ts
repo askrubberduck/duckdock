@@ -289,7 +289,7 @@ test('a step or message with a part not shown has a line to open it, which opens
   expect(opened).toEqual([3])
 })
 
-test('a running command shows its live lines; ended, none of them, and its exit code', () => {
+test("a running ! shell shows its live lines, a closed call's row none; ended, none of them, and its exit code", () => {
   const html = (events: SessionEvent[], status: 'working' | 'idle') =>
     renderToString(
       createElement(Chat, {
@@ -317,7 +317,7 @@ test('a running command shows its live lines; ended, none of them, and its exit 
       ),
       'working',
     )
-    expect(run).toContain('<pre class="log live">PASS a.test\nPASS b.test</pre>')
+    expect(run).not.toContain('PASS a.test')
     expect(run).toContain('<pre class="log live">building</pre>')
     const done = html(
       evs(
@@ -339,7 +339,7 @@ test('a running command shows its live lines; ended, none of them, and its exit 
 })
 
 // A codex sub-agent's spawn and a codex terminal end after their turn: a running background task (BgTask.tool) keeps
-// them running, with their age and output, not "interrupted".
+// them running, with their age, not "interrupted".
 test('a call a running background task carries on runs past its turn', () => {
   const html = () =>
     renderToString(
@@ -373,8 +373,7 @@ test('a call a running background task carries on runs past its turn', () => {
   })
   state.outputs.set('h/s#t', 'listening on 3000\n')
   try {
-    expect(html()).not.toContain('listening on 3000') // no task: the turn's end ended them
-    expect(html()).toContain('interrupted')
+    expect(html()).toContain('interrupted') // no task: the turn's end ended them
     state.hosts = [
       {
         name: 'h',
@@ -382,7 +381,7 @@ test('a call a running background task carries on runs past its turn', () => {
       } as unknown as HostState,
     ]
     const on = html()
-    expect(on).toContain('<pre class="log live">listening on 3000</pre>')
+    expect(on).not.toContain('listening on 3000') // its row is closed
     expect(on).not.toContain('interrupted')
   } finally {
     state.outputs.clear()

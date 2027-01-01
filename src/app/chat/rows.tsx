@@ -36,7 +36,7 @@ export const ChatKey = createContext<Key | undefined>(undefined)
 // Where the open chat's files are read; none: its steps show their text output alone.
 export const ChatFiles = createContext<FileAt | undefined>(undefined)
 
-const LIVE = 10 // a running command's last output lines shown under its row
+const LIVE = 10 // a running command's last output lines shown: a ! shell's under its row, a call's in its open row
 
 // Subscribes to live:k, as LiveRows does, so a command tick does not rebuild the transcript.
 function LiveTail({ k, id }: { k: Key; id: string }) {
@@ -46,7 +46,7 @@ function LiveTail({ k, id }: { k: Key; id: string }) {
   return tail ? <pre className="log live">{liveLines(tail, LIVE).join('\n')}</pre> : null
 }
 
-// A running command's row's right side and the lines under it: its age, then as its output comes, its last lines.
+// A running command's row's right side and its output's last lines as they come: its age, then lines.
 export function liveOf(k: Key | undefined, id: string, from: number | undefined, on: boolean) {
   return {
     age:

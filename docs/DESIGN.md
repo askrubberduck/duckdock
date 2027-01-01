@@ -853,7 +853,8 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
   not fit wraps or ends in "…".
 - Tool step (`.tool-line`): one `--t-xs` `--fg-muted` line with a 16px state slot, the verb, the target in `--fg`,
   and meta up to 35% wide. It opens to its input and output, indented by `--indent`. A log is up to 300px. A
-  running step pulses in muted grey, not green. A failed step is `--err`.
+  running step pulses in muted grey, not green. A running command's last lines of output show only while its row is
+  open, so a closed row keeps its height. A failed step is `--err`.
 - Group of steps (`.fold-row`): what they did in words, the failed count in `--err`, the changed lines. Written tickets
   come first, their keys as links; above three keys for one act, their count. Closed, it shows one line for each step
   that still runs (`.fold-preview`). A subagent's line has its name in 600, its task, its step now and its age.

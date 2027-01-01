@@ -12,6 +12,7 @@ import { rowKey } from '../../client/chat/transcript.ts'
 import { retryOf, retrySend } from '../../client/chat/turns.ts'
 import { createMockClient } from '../../client/mock.ts'
 import { keptAnswer } from '../../client/scope.ts'
+import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { AgentEvent, BgTask, SessionEvent, Wait } from '../../protocol.ts'
 import { asWorkspaceId } from '../../protocol/ids.ts'
@@ -52,7 +53,7 @@ afterEach(() => {
   done.splice(0).forEach((f) => f())
   delete (globalThis as { document?: unknown }).document
 })
-async function mount(events: AgentEvent[], k = 'h/s') {
+async function mount(events: AgentEvent[], k = 'h/s', status: 'idle' | 'working' = 'idle') {
   let el: ReactNode = null,
     more: (es: AgentEvent[]) => void = () => {}
   Object.assign(globalThis, {
@@ -65,7 +66,7 @@ async function mount(events: AgentEvent[], k = 'h/s') {
     el = Chat({
       k,
       agent: 'claude',
-      status: 'idle',
+      status,
       ws: 'w',
       dir: '/w',
       changes: () => {},
@@ -99,6 +100,15 @@ test('a row the human opened stays open as new events come', async () => {
   await c.more([{ type: 'assistant_text', text: 'later' }])
   expect(c.text()).toContain('later')
   expect(c.text()).toContain('its body')
+})
+
+test("a running command's output shows in its open row alone, so a closed one keeps its height", async () => {
+  state.outputs.set('h/s#x', 'building\n')
+  done.push(() => state.outputs.clear())
+  const c = await mount(turn.slice(0, 3), 'h/s', 'working')
+  expect(c.text()).not.toContain('building')
+  await c.act(() => c.opens().toggle(rowKey(3), false))
+  expect(c.text()).toContain('<pre class="log live">building</pre>')
 })
 
 // Regression: the running strip's Show in chat of a background command, its row still its only card.
