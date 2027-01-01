@@ -52,6 +52,18 @@ brew install askrubberduck/tap/duckdock          # Linux: CLI, TUI and hostd
 Upgrade with `brew upgrade --cask askrubberduck/tap/duckdock` (macOS) or `brew upgrade askrubberduck/tap/duckdock`
 (Linux).
 
+### macOS dmg
+
+1. Download `duckdock-macos-arm64.dmg` from the
+   [latest release](https://github.com/askrubberduck/homebrew-tap/releases/latest). It needs Apple Silicon.
+2. Open it and drag duckdock to Applications.
+3. The app is not notarized, so macOS blocks it. Before the first start, run
+   `xattr -dr com.apple.quarantine /Applications/duckdock.app`.
+4. For the `duckdock` command, run
+   `sudo mkdir -p /usr/local/bin && sudo ln -s /Applications/duckdock.app/Contents/MacOS/duckdock /usr/local/bin/duckdock`.
+
+To update, do steps 1 to 3 again. Homebrew does this for you.
+
 ### Manual release binaries
 
 Download `duckdock-darwin-arm64`, `duckdock-linux-{x64,arm64}.gz` (`gunzip`, `chmod +x`) or
