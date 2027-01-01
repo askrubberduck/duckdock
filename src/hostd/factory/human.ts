@@ -193,8 +193,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
       if (takesWip(placeOf(r))) transition(r, 'hold', because('stopped', {}), { wait_until: null }, BY)
       f()
     })()
-    if (chats.length)
-      return Promise.all(chats.map((s) => sessions.interrupt({ session: s.id }))).then(() => {})
+    if (chats.length) return Promise.all(chats.map((s) => sessions.interrupt({ session: s.id }))).then(() => {})
   }
   return {
     api: {

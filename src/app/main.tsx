@@ -90,7 +90,7 @@ import {
   type DialogsModel,
 } from './layout/overlays.tsx'
 import { termKey } from './layout/pane-menu.ts'
-import { isPage, type MenuOn, type OpenBot, type OpenForeman, type ShowChanges } from './overlay.ts'
+import { isPage, type MenuOn, type OpenBot, type ShowChanges } from './overlay.ts'
 import { usePanel } from './panel/panel.tsx'
 import { type BarActions, type BarModel, phoneHead } from './panes/bar.tsx'
 import {
@@ -393,14 +393,13 @@ function App({ client }: { client: WsClient }) {
   const facLab = lab('factory')
   const foremen = useForemen(client, facLab)
   const { settings, projectSettings, facSetUp, openFactory, curH, curHost, addProject, addHost, hostCard, feedback } =
-    useOpeners({ wsRow, foremen: foremen.rows, setScreen, setDialog, setHostOpen })
+    useOpeners({ wsRow, setScreen, setDialog, setHostOpen })
   const autos = useAutomations(client, true)
   const bots = useHelpers(client, botLab)
   const openBot: OpenBot = (host, id) => (drawers.picked(), setScreen({ k: 'bot', host, id }))
-  const openForeman: OpenForeman = (at) => (drawers.picked(), setScreen({ k: 'foreman', ...(at && { at }) }))
   const newBot = (host: string, o?: Offer) =>
     void run(newHelper(call, host, loadout(), o).then((id) => openBot(host, id)))
-  useWatch({ client, screen, setScreen, leaveScreen, foremen, facLab, autos: autos.rows })
+  useWatch({ client, screen, setScreen, leaveScreen, facLab, autos: autos.rows })
   const { dock, unfoldSide, showRun, showPanel, defScript } = useDockPanel({
     client,
     wsRow,
@@ -775,13 +774,6 @@ function App({ client }: { client: WsClient }) {
           add: isRemote ? [] : newBotItems(bots, newBot),
         }
       : null,
-    foreman: foremen.rows.length
-      ? {
-          needs: foremenNeeds(foremen.rows),
-          on: screen?.k === 'foreman',
-          open: () => openForeman(),
-        }
-      : null,
     automations: {
       rows: autos.rows,
       on: screen?.k === 'automations',
@@ -793,8 +785,9 @@ function App({ client }: { client: WsClient }) {
       open: (host, project, all) => setScreen({ k: 'board', host, project, ...(all && { all }) }),
     },
     factory: {
+      n: foremenNeeds(foremen.rows),
       on: screen?.k === 'factory',
-      open: openFactory,
+      open: () => openFactory(),
     },
   }
 
@@ -821,7 +814,6 @@ function App({ client }: { client: WsClient }) {
       screens: screens(),
       canAway: !!cur?.host.connected && !composing && canPutAway(cur.session),
       canSplit: panes.canSplit,
-      foreman: foremen.rows.length > 0,
       botHosts: botLab && !isRemote ? bots.hosts.toSorted((a, b) => +(b === curHost) - +(a === curHost)) : [],
     },
     {
@@ -837,7 +829,6 @@ function App({ client }: { client: WsClient }) {
         void (done ? away.back(cur.host.name, cur.session) : away.put(away.ofChat(cur.host, cur.session)))
       },
       newBot,
-      openForeman,
       setScreen,
       leaveScreen,
       setDialog,
@@ -1186,7 +1177,6 @@ function App({ client }: { client: WsClient }) {
   const boardsActs: BoardsActions = {
     setScreen,
     setDialog,
-    openForeman,
     setCtx,
     pickChat,
     archiveWs,

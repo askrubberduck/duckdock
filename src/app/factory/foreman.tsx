@@ -8,13 +8,12 @@ import { t } from '../../i18n/index.ts'
 import { type FactoryItem, needOf } from '../../protocol.ts'
 import { AskCard } from '../chat/cards.tsx'
 import { Chev } from '../ui/icons.tsx'
-import { Talk } from './views.tsx'
 
 // A form's unsent words, kept by its stop: the feed and the ticket card hand the form to each other.
 const draftKey = (i: FactoryItem, what: string) => `foreman/${i.project}/${i.key}/${needOf(i)?.id}/${what}`
 
 // The human's word to the foreman: a question, or what to do otherwise. Refused: the text stays.
-export function AskForeman({
+function AskForeman({
   i,
   ask,
   label = t('foreman.ask'),
@@ -39,17 +38,22 @@ export function OwnWords({
   label,
   ask,
   wait,
+  bare = false,
+  focus = false,
 }: {
   k: string
   label: string
   ask: (text: string) => Promise<unknown>
   wait?: string
+  bare?: boolean // it goes without words too
+  focus?: boolean // opened by the human's press
 }) {
   const [text, setText] = useState(() => keptAnswer(k)?.typed[0] ?? ''),
     [busy, setBusy] = useState(false)
   useKeepAnswer(k, () => (text ? { i: 0, picked: [], typed: [text] } : null))
+  const none = busy || !(bare || text.trim())
   const send = () => {
-    if (!text.trim() || busy) return
+    if (none) return
     setBusy(true)
     ask(text)
       .then(
@@ -65,6 +69,7 @@ export function OwnWords({
     >
       <input
         className="input grow"
+        autoFocus={focus}
         aria-label={label}
         placeholder={label}
         maxLength={4000}
@@ -73,7 +78,7 @@ export function OwnWords({
       />
       <button
         className="btn sm"
-        disabled={busy || !text.trim()}
+        disabled={none}
       >
         {t('foreman.send')}
       </button>
@@ -81,6 +86,17 @@ export function OwnWords({
     </form>
   )
 }
+
+const Talk = ({ f }: { f: Foreman }) =>
+  f.talk.map((x, n) => (
+    <div
+      key={n}
+      className="fac-said"
+    >
+      <span className="xs muted">{x.who}</span>
+      <div>{x.text}</div>
+    </div>
+  ))
 
 // ask: the human's word to it.
 export function ForemanCard({ f, i, ask }: { f: Foreman; i: FactoryItem; ask: (text: string) => Promise<unknown> }) {

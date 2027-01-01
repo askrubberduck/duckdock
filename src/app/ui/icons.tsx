@@ -252,6 +252,12 @@ const P = {
       <path d="M8 16H3v5" />
     </>
   ),
+  pause: (
+    <>
+      <path d="M8 5v14" />
+      <path d="M16 5v14" />
+    </>
+  ),
   play: <polygon points="6 3 20 12 6 21 6 3" />,
   stop: (
     <rect

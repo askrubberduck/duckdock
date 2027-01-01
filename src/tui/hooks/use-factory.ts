@@ -1,55 +1,50 @@
-import { useMetrics } from '../../client/factory/metrics.ts'
+import { useRef } from 'react'
+
+import { foremenNeeds, useForemen } from '../../client/factory/foremen.ts'
+import { type HostTalk, useLineTalk } from '../../client/factory/line-talk.ts'
 import { readFactory, useFactoryLists } from '../../client/factory/reads.ts'
 import { haltLine, type ScreenProject } from '../../client/factory/screen.ts'
 import { run } from '../../client/notices.ts'
+import { labOn } from '../../client/scope.ts'
 import { connectedHosts } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
-import { type Result } from '../../protocol.ts'
+import { type Tickets } from '../../trackers/tickets.ts'
+import type { Pop } from '../items/pop.ts'
 import { type Nav } from './use-nav.ts'
 
-type FactoryModel = Pick<Nav, 'pop'> & {
-  call: Client['call']
-  client: Client
-}
-
-export function useFactory(m: FactoryModel) {
-  const { call, client, pop } = m
-
-  // /factory: every connected host's line (factory.list, read while open: client/factory/reads.ts), by project: its andon, then its
-  // items. A waiting item asks the human: queue again or drop; a running one: stop; a proposed or deferred one (the gate;
-  // its text an agent's, shown to read): go or kill; a delivered document: accept or reject (the document is read in
-  // its chat, or the app); a queued one shows its ticket's text read only, with its link; any with a chat opens it. A
-  // document kind shows after the $. Enqueueing goes through the readiness card: f on a ticket's page (toLine), the
-  // app's, or `duckdock factory enqueue <project> <KEY>`. A builder's open question shows as
-  // "asks <to>", its choice showing it as its chat does; one to the human is answered from its chat's prompt (o), in the
-  // app or by `duckdock factory answer`. A builder's dispute of a
-  // criterion: keep or drop it, in the running item's choice; a document a role accepted under role+report: seen.
-  // a dropped host's list goes with its drop (client/domains/host.ts), so its reconnect is a first read (nothing moves)
-  const facOpen = pop?.k === 'menu' && pop.kind === 'factory'
-  const fac = useFactoryLists(client, connectedHosts(), facOpen)
-  // m: the numbers (client/factory/metrics.ts useMetrics) of each connected host while they show; closed: gone.
-  const met = useMetrics(client, connectedHosts(), facOpen && !!pop.metrics)
-
-  // each connected host's calls (calls: its list's), then its list again
-  const eachHost = (calls: (h: string, r: Result<'factory.list'>) => Promise<unknown>[]) =>
-    run(
-      Promise.all(
-        connectedHosts().flatMap((h) => {
-          const r = fac[h]
-          return r ? [Promise.all(calls(h, r)).then(() => readFactory(call, h))] : []
-        }),
-      ),
-    )
-  // /factory's A: the whole line halted (client/factory/screen.ts haltLine), or resumed when it stopped; then each list again, a failed halt too.
-  const toggleLine = (projects: ScreenProject[], on: boolean) =>
-    run(
-      haltLine((h, project, on) => call(h, 'factory.halt', { project, on }), projects, on).finally(() =>
-        connectedHosts().forEach((h) => void readFactory(call, h).catch(() => {})),
-      ),
-    )
-  // /factory's R: each out provider of each connected host back (factory.providerResume).
-  const resumeProviders = () =>
-    eachHost((h, r) => r.providers.map((x) => call(h, 'factory.providerResume', { key: x.key })))
-
-  return { fac, met, toggleLine, resumeProviders }
+// What /factory reads while it is open, also under a popup of its own: each connected host's list and the foreman's talk.
+// needs: what waits for the human there, for the palette's row.
+export function useFactory(m: Pick<Nav, 'pop'> & { call: Client['call']; client: Client; tickets: Tickets }) {
+  const { call, client, tickets, pop } = m
+  const inPage = (p?: Pop | null): boolean => !!p && ((p.k === 'menu' && p.kind === 'factory') || inPage(p.up))
+  const open = inPage(pop),
+    up = connectedHosts(),
+    fac = useFactoryLists(client, up, open)
+  const reread = () => up.forEach((h) => void readFactory(call, h).catch(() => {}))
+  const lines = Object.entries(fac).flatMap(([host, r]) =>
+    Object.entries(r.projects).flatMap(([id, p]) => (p?.config ? [{ host, id, foreman: p.config.foreman }] : [])),
+  )
+  const talk = useLineTalk(
+    call,
+    up.filter((h) => lines.some((x) => x.host === h)),
+    lines.map((x) => `${x.id}/${JSON.stringify(x.foreman)}`).join(),
+    reread,
+  )
+  const last = useRef(talk) // a popup's save outlives the render that made it
+  last.current = talk
+  const halt = (projects: readonly ScreenProject[], on: boolean) =>
+    run(haltLine((h, project, on) => call(h, 'factory.halt', { project, on }), projects, on).finally(reread))
+  return {
+    fac,
+    talk,
+    ask: (text: string, again?: HostTalk) => last.current.ask(text, again),
+    step: (...x: Parameters<typeof talk.act>) => last.current.act(...x),
+    create: (d: { title: string; body: string }, origin: string) =>
+      tickets.create([{ ref: 'new', ...d }], origin).then((r) => {
+        if (!r.created[0]) throw new Error(r.error ?? 'the ticket was not created')
+        return r.created[0].key
+      }),
+    halt,
+    needs: foremenNeeds(useForemen(client, labOn('factory')).rows),
+  }
 }

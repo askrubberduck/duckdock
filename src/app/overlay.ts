@@ -15,7 +15,7 @@ import type {
   PostId,
 } from '../protocol.ts'
 import type { AddMode } from './dialogs/add-project.tsx'
-import type { Enqueue, FactoryView } from './factory/factory.tsx'
+import type { Enqueue } from './factory/factory.tsx'
 import type { SettingsTab } from './settings/settings.tsx'
 import type { MenuItems } from './ui/menu.tsx'
 
@@ -33,8 +33,7 @@ export type SettingsLink = {
 export type Screen =
   | ({ k: 'settings' } & SettingsLink)
   | { k: 'work'; item?: string } // the Work board (work/work.tsx), or the item with that id (Card.id)
-  | { k: 'factory'; pre?: Enqueue; fv?: FactoryView; item?: string } // the Factory (factory/factory.tsx) in its view (default floor); pre: its enqueue form filled in; item: the card open
-  | { k: 'foreman'; at?: string } // the foreman's conversation (factory/foreman-page.tsx); at: the question open, its host/project/key
+  | { k: 'factory'; pre?: Enqueue; item?: string } // the Factory (factory/factory.tsx); pre: the ticket in its field; item: the task open
   | { k: 'board'; host: string; project: ProjectId; at?: PostId; view?: BoardFilter; all?: true } // a project's board (board/board.tsx); at: scrolled to, in view (absent: the project stream); all: every project's (board/all.tsx), host and project its post's default
   | { k: 'term'; pane: string } // a terminal in its space (client/spaces.ts shellPane) or a host's command (t<id>) in place of the chat (hosts/host-terms.tsx)
   | { k: 'report' } // the Spend page (report.tsx): every host's spend
@@ -79,7 +78,6 @@ export const isPage = (s: Screen) => s.k !== 'settings'
 // App's own helpers, typed once for the modules it hands them to.
 export type OpenSettings = (tab?: SettingsTab, extra?: Omit<SettingsLink, 'tab'>) => void
 export type OpenBot = (host: string, id: HelperId) => void
-export type OpenForeman = (at?: string) => void
 export type AddProject = (host?: string, q?: string) => void
 // pick: client/changes.ts diffParams; at: a workspace not shown yet, else the shown one
 export type ShowChanges = (path?: string, pick?: string, at?: { host: string; ws: WorkspaceId }) => void
@@ -87,5 +85,5 @@ export type MenuOn = (items: () => MenuItems) => {
   onMouseDown: (e: MouseEvent) => false | void
   onContextMenu: (e: MouseEvent) => void
 }
-// item: the card to open, an item's host/project/key
-export type OpenFactory = (fv?: FactoryView | 'settings', pre?: Enqueue, item?: string) => void
+// pre: a ticket for its field; item: the task to open, its host/project/key
+export type OpenFactory = (o?: { pre?: Enqueue; item?: string }) => void

@@ -16,7 +16,6 @@ import { rowId, type Running } from './hooks/use-running.ts'
 import { type Scripts } from './hooks/use-scripts.ts'
 import { type Slash } from './hooks/use-slash.ts'
 import { boardOf } from './items/board.ts'
-import { nextView } from './items/factory.ts'
 import { NEW_WS_SRC, type Pop, type Item } from './items/pop.ts'
 import { latin, CONFIRM_DELAY, selAt, parentDir, pathParts } from './keys.ts'
 import { parentOf, scrolls } from './nav.ts'
@@ -33,8 +32,7 @@ type PopKeysModel = Pick<Nav, 'cur' | 'docRef' | 'focusOn' | 'mode' | 'opener' |
   & Pick<Slash, 'slashKey'> & {
     call: Client['call']
     copyOut: (s: string) => void
-    toggleLine: () => unknown // /factory's A: the line halted, or resumed when stopped
-    resumeProviders: () => unknown // /factory's R: its out providers back
+    facKeys: (m: Extract<Pop, { k: 'menu' }>) => Record<string, () => unknown> // /factory's own, beside its rows'
     lines: number
     menuItems: (m: Extract<Pop, { k: 'menu' }>) => Item[]
   }
@@ -70,14 +68,13 @@ export function popKeys(m: PopKeysModel) {
     cycle,
     defaultWs,
     docRef,
+    facKeys,
     focusOn,
     formFields,
     formPrompt,
     lines,
-    resumeProviders,
     taskIdx,
     taskRows,
-    toggleLine,
     listed,
     menuItems,
     mode,
@@ -138,18 +135,16 @@ export function popKeys(m: PopKeysModel) {
       if (b === pop && boardKey(b, id, k, it)) return true
       const r = pop.kind === 'add' ? listed(pop) : undefined,
         up = r && parentDir(r.path, r.home)
-      // /factory: its letters are its keys (no filter typed here): j/k move, enter a ticket's card
-      const fac = pop.kind === 'factory',
-        line = fac && !pop.boss, // the line's own keys, not the foreman's page's
-        dir = id === 'down' || (fac && k.sequence === 'j') ? 1 : id === 'up' || (fac && k.sequence === 'k') ? -1 : 0
-      if (id === 'escape')
-        pop.legend || pop.metrics ? setPop({ ...pop, legend: undefined, metrics: undefined }) : popBack(pop) // the legend or the numbers shown: they close
+      // /factory: its letters are its keys (no filter typed here): j/k move
+      const fac = pop.kind === 'factory' ? facKeys(pop) : undefined,
+        dir = id === 'down' || (fac && id === 'j') ? 1 : id === 'up' || (fac && id === 'k') ? -1 : 0
+      if (id === 'escape') popBack(pop)
       else if (k.shift && it?.shift && (id === 'down' || id === 'up')) it.shift(id === 'up' ? -1 : 1)
       else if (dir) {
         let idx = at + dir
         while (items[idx]?.head) idx += dir // a heading: the row past it
         if (!items[idx]) idx = Math.max(0, Math.min(items.length - 1, at))
-        setPop({ ...pop, idx, sel: items[idx]?.id })
+        setPop({ ...pop, idx, sel: items[idx]?.id, ...(pop.fac && { fac: { ...pop.fac, top: undefined } }) })
       } else if (pop.kind === 'add' && id === 'shift+tab') cycle(pop)
       else if (pop.kind === 'add' && id === 'ctrl+o') nextOwner(pop)
       else if (pop.kind === 'add' && id === 'return') it ? it.run?.() : listed(pop) && addProject(pop) // a typed path nothing matched
@@ -162,14 +157,8 @@ export function popKeys(m: PopKeysModel) {
       else if (pop.kind === 'subs' && id === 'tab' && it?.add) (setPop(parentOf(pop) ?? null), it.add()) // as enter: closed first
       else if (pop.kind === 'newWs' && pop.src === 'ticket' && id === 'right') it?.view?.()
       else if ((pop.kind === 'tickets' || pop.kind === 'factory') && id === 'right') it?.view?.()
-      else if (line && k.sequence === 'A') toggleLine()
-      else if (line && k.sequence === 'R') resumeProviders()
-      else if (LETTERS.has(pop.kind) && it?.keys?.[id]) it.keys[id]!()
-      else if (line && (id === 'tab' || k.sequence === 'v'))
-        setPop({ ...pop, fv: nextView(pop.fv), idx: 0, sel: undefined })
-      else if (line && k.sequence === '?') setPop({ ...pop, legend: pop.legend ? undefined : true, metrics: undefined })
-      else if (line && k.sequence === 'm')
-        setPop({ ...pop, metrics: pop.metrics ? undefined : true, legend: undefined })
+      else if ((fac || LETTERS.has(pop.kind)) && it?.keys?.[id]) it.keys[id]!()
+      else if (fac?.[id]) fac[id]!()
       else if (pop.kind === 'add' && id === 'backspace' && !pathParts(pop.q).tail && up)
         setPop({ ...pop, q: up, idx: 0, sel: undefined })
       else if (pop.kind === 'add' && (id === 'left' || id === 'right')) {

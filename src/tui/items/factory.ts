@@ -1,463 +1,407 @@
+// /factory: the app's Factory page in monospace, by client/factory/page.ts. The field on top with the foreman's last answer,
+// what needs the human, what goes on, what is put off and what got done. factoryBlocks says what shows; the layout cuts it
+// to the screen and the items carry out the keys.
 import { didLine, stepLabel } from '../../client/bots/talk.ts'
-import { answerOffer, doAct, enqueueAll, sendTold } from '../../client/factory/act.ts'
-import { COLUMNS, type Fmt, QUEUE_N, STATIONS, YOU_N, type board } from '../../client/factory/codes.ts'
-import { didsOf, didText, undoDid } from '../../client/factory/foreman-did.ts'
-// /factory in the TUI (design-factory-floor §6): the app's Factory screen in monospace text, the same vocabulary
-// (client/factory/codes.ts). On top the board's cells (LINE, WORK, YOU, WAIT, FAIL, a provider out; a zero dim), then the YOU
-// strip (its first YOU_N entries, +N: enter unfolds); then the view: the Floor (the stations as columns from FLOOR_WIDE, else a
-// list by station, the queue QUEUE_N and +N) or the Board (the phase columns). Each ticket is its key, COND and DETAIL. j/k move over
-// the strip's entries and the view's tickets (a column's down, then the next column), enter opens its card (cardOf).
+import { fieldFor, fieldOf, giveTask } from '../../client/factory/field.ts'
+import { undoDid } from '../../client/factory/foreman-did.ts'
+import { itemWorkspace } from '../../client/factory/lane.ts'
+import type { HostTalk, useLineTalk } from '../../client/factory/line-talk.ts'
 import {
-  doneToday,
-  feedQuestion,
-  goingOn,
-  offLine,
-  offText,
-  otherQuestion,
-  signoffQuestion,
-  type FeedRow,
-  type OffLine,
-} from '../../client/factory/foreman-feed.ts'
-import { adviceLine, foremanOf, mainAct, type Told } from '../../client/factory/foreman.ts'
-import { type InspectSection, inspectOf, inspectReads } from '../../client/factory/inspect.ts'
-import {
-  actsFor,
-  type CardAct,
-  GATE_KEY,
-  itemWorkspace,
-  limitsOf,
-  linkOf,
-  pathText,
-  rankBefore,
-  short,
-  trailOf,
-  titleOf,
-  whoOf,
-  refine,
-  resolveLabel,
-  type ResolveAct,
-} from '../../client/factory/lane.ts'
-import { askLine, type HostTalk, lineAct, type LineTalkView, readTalk } from '../../client/factory/line-talk.ts'
-import { offerText } from '../../client/factory/offer.ts'
-import { readFactory, readReady, readReviews } from '../../client/factory/reads.ts'
-import {
-  factoryScreen,
-  questionOf,
-  type ScreenChat,
-  type ScreenOther,
-  type ScreenProject,
-  type ScreenTok,
-  signoffText,
-  projectName,
-} from '../../client/factory/screen.ts'
-import { REWORK_GLYPH, trimDollars } from '../../client/look.ts'
+  calm,
+  chatOn,
+  detailsOf,
+  factoryPage,
+  type PageAct,
+  type PageDo,
+  type PageNeed,
+  type PageOn,
+  type PageRow,
+  press,
+  releaseNotes,
+} from '../../client/factory/page.ts'
+import { readFactory } from '../../client/factory/reads.ts'
+import { factoryScreen, projectName, type ScreenProject } from '../../client/factory/screen.ts'
+import { trimDollars } from '../../client/look.ts'
+import { notify } from '../../client/notices.ts'
 import { key, state, type Key } from '../../client/store.ts'
 import { fmtTime } from '../../client/time.ts'
 import type { Client } from '../../client/types.ts'
-import { kindName, t } from '../../i18n/index.ts'
-import {
-  type ForemanDid,
-  builderOf,
-  rankable,
-  type Project,
-  type Params,
-  type ProjectId,
-  type Result,
-  type WorkspaceId,
-  waitOf,
-  placeOf,
-  atGate,
-  needOf,
-} from '../../protocol.ts'
-import { askAnswer } from '../cards.tsx'
-import { keyWords, RESOLVE_KEYS, writesDoc, stepKeys } from '../ticket-page.ts'
+import { t } from '../../i18n/index.ts'
+import { Duration } from '../../lib/time.ts'
+import type { Params, ProjectId, Result, Session, WorkspaceId } from '../../protocol.ts'
+import { writesDoc } from '../ticket-page.ts'
 import { C } from '../views.tsx'
-import { inspectLines } from './factory-inspect.ts'
 import { cutCells, segW } from './factory-term.ts'
-import { answerOpts, askKey, askOpt, draftOf, foremanDoc, headOf, needOpts, resolveOpts } from './lane-answer.ts'
-import { sure, type Cell, type Item, type Pop, type Run, type SetPop } from './pop.ts'
+import { numbered } from './notes.ts'
+import type { Cell, Item, Pop, Run, SetPop } from './pop.ts'
 
-type Lists = Record<string, Result<'factory.list'>>
-const VIEWS = ['floor', 'board'] as const
-export type FactoryView = (typeof VIEWS)[number]
-export const nextView = (v: FactoryView = 'floor') => VIEWS[(VIEWS.indexOf(v) + 1) % VIEWS.length]!
-const FLOOR_WIDE = 140
-const KEY_W = 10
-
-// A ticket on the screen (client/factory/screen.ts).
-type Tok = ScreenTok
-// sessionsOf: a host's chats, for the chats awaiting an approval that Needs you counts (client/factory/lane.ts needsYou).
-type Hosts = {
-  connectedHosts: () => string[]
-  findProject: (host: string, id: ProjectId) => Project | undefined
-  sessionsOf: (host: string) => readonly ScreenChat[]
-}
-// The screen's model over every connected host's line (client/factory/screen.ts), the app's.
-export const screenOf = (fac: Lists, { connectedHosts, sessionsOf }: Hosts, now: number) =>
-  factoryScreen(
-    fac,
-    {
-      connected: connectedHosts(),
-      projectsOf: (host) => state.hosts.find((h) => h.name === host)?.projects ?? [],
-      sessionsOf,
-    },
-    now,
-  )
-
-// COND (its object) and DETAIL in their colours: FAIL and STOP red, YOU the accent (the only one), WAIT warn.
-const condFg = (f: Fmt) =>
-  f.cond === 'FAIL' || f.cond === 'STOP' ? C.err : f.cond === 'YOU' ? C.accentText : f.cond === 'WAIT' ? C.warn : C.dim
-const condCells = (f: Fmt, gap = '  '): Cell[] => [
-  ...(f.cond ? [[`${[f.cond, f.obj].filter(Boolean).join(' ')}${gap}`, condFg(f), 'b'] satisfies Cell] : []),
-  [f.detail, f.cond ? C.text : C.dim],
-]
-const keyFg = (f: Fmt) => (f.cond === 'YOU' ? C.accentText : f.cond === 'FAIL' ? C.err : C.text)
-const boardCells = (cells: ReturnType<typeof board>): Cell[] =>
-  cells.flatMap((c, n): Cell[] => [
-    ...(n ? [[' · ', C.faint] satisfies Cell] : []),
-    [
-      c.text,
-      !c.lit
-        ? C.faint
-        : c.id === 'you'
-          ? C.accentText
-          : c.id === 'fail' || c.id === 'line'
-            ? C.err
-            : c.id === 'out' || c.id === 'wait'
-              ? C.warn
-              : C.text,
-      'b',
-    ],
-  ])
-
-// A line of the screen: cells, and chips (a selectable ticket: its mark, its key, the rest; the selected one's mark is
-// ›, its key reversed).
-// release: the project whose release waits for the sign-off, in a ticket's place; other: what waits on no item; more: the strip's fold;
-// talk: the hosts with a line, whose foreman the human talks to; did: what it did without the human.
-type Entry = {
-  x: Tok
-  release: ScreenProject
-  other: ScreenOther
-  more: true
-  off: OffLine
-  talk: readonly string[]
-  did: { host: string; d: ForemanDid }
-}
-type Chip = { id: string; cells: Cell[] } & {
-  [K in keyof Entry]: { [P in K]: Entry[P] } & { [P in Exclude<keyof Entry, K>]?: undefined }
-}[keyof Entry]
-type Seg = Cell | Chip
-const isChip = (s: Seg): s is Chip => typeof s === 'object' && !Array.isArray(s)
-const segsW = (l: Seg[]) => l.reduce((n, s) => n + (isChip(s) ? segW(s.cells) : segW([s])), 0)
-const chip = (id: string, x: Tok, rest: Cell[], keyW = KEY_W): Chip => ({
-  id,
-  x,
-  cells: [[' ', C.dim], [x.i.key.padEnd(keyW), keyFg(x.f)], ...rest],
-})
-export function paint(l: Seg[], sel?: string): Cell[] {
-  return l.flatMap((s): Cell[] => {
-    if (!isChip(s)) return [s]
-    if (s.id !== sel) return s.cells
-    const [, k, ...rest] = s.cells
-    return [['›', C.accentText, 'b'], k && k !== 'spin' ? [k[0], k[1], 'rev'] : ' ', ...rest].filter(
-      (c): c is Cell => c !== ' ',
-    )
-  })
-}
-// cut to w columns, a chip's cells too
-const cutSegs = (l: Seg[], w: number): Seg[] => {
-  let room = w
-  return l.flatMap((s): Seg[] => {
-    if (room <= 0) return []
-    const cs = isChip(s) ? s.cells : [s],
-      cut = cutCells(cs, room)
-    room -= segW(cut)
-    return isChip(s) ? [{ ...s, cells: cut }] : cut
-  })
-}
-const pad = (l: Seg[], w: number): Seg[] => {
-  const c = cutSegs(l, w),
-    n = segsW(c)
-  return n < w ? [...c, [' '.repeat(w - n), C.dim]] : c
-}
-
+// What the human opened on the page; proj: the one project shown (host/id); open: whose details show; top: how far they
+// are scrolled.
+export type FactoryUi = { proj?: string; open?: string; off?: true; done?: true; top?: number }
+type Talk = Pick<ReturnType<typeof useLineTalk>, 'v' | 'err' | 'busy'>
 export type FactoryModel = {
-  fac: Lists
-  fv?: FactoryView
-  boss?: boolean // the foreman's page in place of the views: every YOU entry with its advice, what it did
-  all?: boolean
+  fac: Record<string, Result<'factory.list'>> // by host
+  hosts: readonly string[] // the connected ones
+  sessionsOf: (host: string) => readonly Session[]
+  ui: FactoryUi
+  talk: Talk
   cols: number
   lines: number
   now: number
   sel?: string
 }
-// The screen's rows inside its frame (cols − 4 wide, lines − 4 high, its keys under them) and its tickets in j/k's order.
-export function factoryLayout(m: FactoryModel, hosts: Hosts) {
-  const { cols, lines, fv = 'floor', boss } = m
-  const w = cols - 4,
-    h = lines - 4
-  const o = screenOf(m.fac, hosts, m.now)
-  const order: Chip[] = []
-  const rows: Seg[][] = [boardCells(o.cells)]
-  const youCells = (name: string, what: string, q: string): Cell[] => [
-    [' ', C.dim],
-    ['YOU ', C.accentText, 'b'],
-    [name, C.accentText],
-    [` · ${what}`.padEnd(Math.max(0, 26 - name.length)), C.accentText],
-    [q, C.dim],
-  ]
-  const releases = o.signoffs.map((p): Chip => ({
-    id: `you/${p.host}/${p.id}/signoff`,
-    release: p,
-    cells: youCells(
-      p.releases?.next ?? p.name,
-      'sign off',
-      boss ? signoffQuestion(p.releases?.next ?? p.name) : signoffText(p),
-    ),
-  }))
-  const others = o.others.map((e): Chip => ({
-    id: `you/${e.k}`,
-    other: e,
-    cells: youCells(e.key, e.what, (boss ? otherQuestion(e) : e.q).replace(/\s+/g, ' ')),
-  }))
-  const on = o.yous.map((x): Chip => ({
-    id: `you/${x.k}`,
-    x,
-    cells: youCells(x.i.key, x.f.detail, boss ? feedQuestion(x.i) : questionOf(x)),
-  }))
-  // folded, YOU_N of them, releases before items: no other row of this screen says one. The +N under them unfolds the
-  // rest; a window of them keeps the selected one in view where the screen has no room for all
-  const total = on.length + releases.length + others.length
-  const items = on.slice(0, m.all ? total : Math.max(0, YOU_N - releases.length))
-  const you = [...items, ...releases, ...others].slice(0, m.all ? total : YOU_N)
-  if (total > YOU_N)
-    you.push({
-      id: 'you/more',
-      more: true,
-      cells: [
-        [' ', C.dim],
-        [m.all ? t('factory.you.less') : t('factory.floor.more', { n: total - you.length }), C.dim],
-      ],
-    })
-  const tallest = Math.max(YOU_N + 1, h - 14),
-    sel = you.findIndex((c) => c.id === m.sel),
-    top = Math.max(0, Math.min(you.length - tallest, sel - Math.floor(tallest / 2)))
-  if (!boss) {
-    order.push(...you)
-    rows.push(...you.slice(top, top + tallest).map((c) => [c]))
-  }
-  const tab = (v: FactoryView): Cell =>
-    v === fv ? [`[${t(`factory.tab.${v}`)}]`, C.text, 'b'] : [` ${t(`factory.tab.${v}`)} `, C.dim]
-  if (!boss)
-    rows.push(
-      [],
-      VIEWS.flatMap((v, n): Seg[] => [...(n ? [[' ', C.dim] satisfies Cell] : []), tab(v)]),
-    )
-  // on the foreman's page its entry says it
-  const said = (b: { host: string; id: string }) =>
-    !!boss && o.others.some((e) => e.what === 'settings' && e.host === b.host && e.project === b.id)
-  for (const b of o.broken.filter((b) => !said(b)))
-    rows.push([[`! ${b.name} · ${t('factory.settingsBroken', { error: b.error.replace(/\s+/g, ' ') })}`, C.err]])
-  if (!o.projects.length && !(boss && total)) {
-    if (!o.none) rows.push([], [[t('common.loading'), C.dim]])
-    else rows.push([], [[t('factory.empty'), C.text, 'b']], [[t('factory.emptyHow'), C.dim]])
-    return { ...o, rows: rows.map((l) => cutSegs(l, w)), order }
-  }
-  if (boss) {
-    const cards = [...on, ...releases, ...others],
-      offs = offLine(o.toks).map((x): Chip => ({
-        id: x.k,
-        off: x,
-        cells: [
-          [' ', C.dim],
-          [offText(x), C.text],
-        ],
-      }))
-    const talks: Chip[] = o.projects.some((p) => p.config)
-      ? [
-          {
-            id: 'talk',
-            talk: [...new Set(o.projects.flatMap((p) => (p.config ? [p.host] : [])))],
-            cells: [
-              ['› ', C.accentText],
-              [t('foreman.write'), C.dim],
-            ],
-          },
-        ]
-      : []
-    const named = (p: ScreenProject, text: string) =>
-      o.projects.length > 1 ? `${projectName(o.projects, p)} · ${text}` : text
-    // what the foreman did without the human: enter tells more and takes it back
-    const dids = didsOf(o.projects).map(({ p, d }): Chip => ({
-      id: `did/${p.host}/${d.id}`,
-      did: { host: p.host, d },
-      cells: [
-        [' ', C.dim],
-        [d.title.replace(/\s+/g, ' '), C.text],
-        [` · ${named(p, didText(d).what).replace(/\s+/g, ' ')}`, C.dim],
-      ],
-    }))
-    order.push(...cards, ...offs, ...dids, ...talks)
-    const waits = cards.flatMap((c): Seg[][] => {
-      const f = c.x && foremanOf(c.x.i),
-        best = f?.plain?.answers.find((a) => a.best),
-        line = f?.plain ? best && `${t('factory.feed.best')}: ${best.label}` : f && adviceLine(f)
-      return [[c], ...(line ? [[[`     ${line}`, C.dim]] satisfies Seg[]] : [])]
-    })
-    const under = (title: string, xs: FeedRow[]): Seg[][] =>
-      xs.length
-        ? [
-            [],
-            [[title, C.text, 'b']],
-            ...xs.map((r): Seg[] => [
-              [r.title.replace(/\s+/g, ' '), C.text],
-              [` · ${named(r.x.p, r.text)}`, C.dim],
-              [` · ${r.cost}`, C.dim],
-            ]),
-          ]
-        : []
-    const body: Seg[][] = [
-      [
-        [
-          cards.length === 1
-            ? t('factory.feed.one')
-            : cards.length
-              ? t('factory.feed.waits', { n: cards.length })
-              : t('factory.feed.none'),
-          C.text,
-          'b',
-        ],
-      ],
-      ...waits,
-      ...offs.flatMap((c): Seg[][] => [[], [c]]),
-      ...(dids.length
-        ? [[], [[t('foreman.did.title', { n: dids.length }), C.text, 'b']] satisfies Seg[], ...dids.map((c) => [c])]
-        : []),
-      ...under(t('factory.feed.leads'), goingOn(o.toks)),
-      ...under(t('factory.feed.done'), doneToday(o.toks, m.now)),
-      ...(talks.length ? [[]] : []),
-      ...talks.map((c) => [c]),
-    ]
-    const tall = Math.max(4, h - rows.length - 1),
-      at = body.findIndex((l) => l.some((s) => isChip(s) && s.id === m.sel)),
-      // the last entry's window goes on to what is under it: no key moves there
-      last = order.length > 0 && order.at(-1)!.id === m.sel,
-      from = Math.max(0, Math.min(body.length - tall, last ? at : at - Math.floor(tall / 2)))
-    rows.push([], ...body.slice(from, from + tall))
-    return { ...o, rows: rows.map((l) => cutSegs(l, w)), order }
-  }
-  const room = Math.max(4, h - rows.length - 1)
-  // the queue in its order, each project's (the model's)
-  const at = (phases: readonly string[]) => o.toks.filter((x) => phases.includes(x.f.phase))
-  const ended = o.kept,
-    failed = o.failed.length
-  const foot: Seg[] = [
-    [`KEPT ${ended}`, ended ? C.text : C.faint],
-    [' · ', C.faint],
-    [`FAILED ${failed}`, failed ? C.err : C.faint],
-  ]
-  // columns: a header, then two lines a ticket (its key; COND DETAIL), +N for those past the room (the queue past QUEUE_N)
-  const columns = (cs: [string, readonly string[]][], tall: number) => {
-    const cw = Math.max(8, Math.floor(w / cs.length))
-    const cols_ = cs.map(([name, phases]) => {
-      const xs = at(phases),
-        cap = Math.max(1, Math.floor((tall - 1) / 2)),
-        n = fv === 'floor' && name === 'QUEUE' ? Math.min(QUEUE_N, cap) : cap,
-        fit = xs.length > n ? xs.slice(0, Math.max(0, n - (fv === 'floor' && name === 'QUEUE' ? 0 : 1))) : xs
-      const ls: Seg[][] = [[[`${name} ${xs.length}`, xs.length ? C.text : C.faint, 'b']]]
-      for (const x of fit) {
-        const c = chip(x.k, x, [], 0)
-        ;(order.push(c), ls.push([c], [['  ', C.dim], ...condCells(x.f, ' ')]))
-      }
-      if (fit.length < xs.length) ls.push([[` ${t('factory.floor.more', { n: xs.length - fit.length })}`, C.dim]])
-      return ls
-    })
-    const deep = Math.max(...cols_.map((c) => c.length))
-    for (let r = 0; r < deep; r++) rows.push(cols_.flatMap((c) => pad(c[r] ?? [], cw - 1).concat([[' ', C.dim]])))
-  }
-  if (fv === 'board') columns(Object.entries(COLUMNS), room)
-  else if (cols >= FLOOR_WIDE)
-    (columns(
-      STATIONS.map((s) => [s, [s]]),
-      room - 1,
-    ),
-      rows.push(foot))
-  else {
-    // a list by station, a ticket a line; the window keeps the selected one in view
-    const list: Seg[][] = []
-    for (const s of STATIONS) {
-      const xs = at([s]),
-        fit = s === 'QUEUE' ? xs.slice(0, QUEUE_N) : xs
-      list.push(
-        xs.length
-          ? [[s, C.text, 'b']]
-          : [
-              [s.padEnd(KEY_W + 1), C.faint, 'b'],
-              ['idle', C.faint],
-            ],
-      )
-      for (const x of fit) {
-        const c = chip(x.k, x, condCells(x.f))
-        ;(order.push(c), list.push([['  ', C.dim], c]))
-      }
-      if (fit.length < xs.length) list.push([[`   ${t('factory.floor.more', { n: xs.length - fit.length })}`, C.dim]])
-    }
-    const tall = room - 1,
-      on = list.findIndex((l) => l.some((s) => isChip(s) && s.id === m.sel)),
-      from = list.length <= tall || on < 0 ? 0 : Math.max(0, Math.min(list.length - tall, on - Math.floor(tall / 2)))
-    rows.push(...list.slice(from, from + tall), foot)
-  }
-  return { ...o, rows: rows.map((l) => cutSegs(l, w)), order }
+
+const screenOf = ({ fac, hosts, sessionsOf, ui }: Pick<FactoryModel, 'fac' | 'hosts' | 'sessionsOf' | 'ui'>) =>
+  factoryScreen(
+    fac,
+    {
+      connected: hosts,
+      projectsOf: (host) => state.hosts.find((h) => h.name === host)?.projects ?? [],
+      sessionsOf,
+    },
+    { project: ui.proj },
+  )
+
+// A part of the page: its lines; with an id, one that the keys stop at.
+type Step =
+  | { label: string; x: HostTalk; a: Omit<Params<'factory.chat_do'>, 'id'> }
+  | { label: string; again: HostTalk }
+type Block = { lines: Cell[][]; id?: string } & {
+  need?: PageNeed
+  row?: PageRow
+  fold?: 'off' | 'done'
+  step?: Step
 }
 
-// The legend (?): each code of the vocabulary and what it means.
-export const legendLines = (): Cell[][] => [
-  ...(
-    [
-      'BACKLOG',
-      'GATE',
-      'QUEUE',
-      'BUILD',
-      'CHECK',
-      'INSPECT',
-      'REVIEW',
-      'MERGE',
-      'HELD',
-      'RELEASE',
-      'KEPT',
-      'DONE',
-      'FAILED',
-    ] as const
-  ).map((p): Cell[] => [
-    [p.padEnd(9), C.text, 'b'],
-    [t(`factory.vocab.${p}`), C.dim],
-  ]),
-  [],
-  [
-    ['A'.padEnd(9), C.text, 'b'],
-    [`LINE  ${t('factory.halt')} · ${t('factory.resume')}`, C.dim],
-  ],
-  [
-    ['h'.padEnd(9), C.text, 'b'],
-    [`${t('factory.card.open')} › ${t('factory.halt')} · ${t('factory.resume')}`, C.dim],
-  ],
-  [
-    ['m'.padEnd(9), C.text, 'b'],
-    [t('factory.met.open'), C.dim],
-  ],
-  [],
-  ...(['FAIL', 'YOU', 'STOP', 'WAIT'] as const).map((c): Cell[] => [
-    [c.padEnd(9), condFg({ phase: 'BUILD', cond: c, detail: '' }), 'b'],
-    [t(`factory.vocab.${c}`), C.dim],
-  ]),
-]
+const wrap = (s: string, w: number, fg: string, pre: Cell = ['  ', C.dim]): Cell[][] =>
+  s
+    ? Bun.wrapAnsi(s.replace(/\s+/g, ' '), Math.max(8, w - segW([pre])), { hard: true })
+        .split('\n')
+        .map((l): Cell[] => [pre, [l, fg]])
+    : []
+const flat = (s: string) => s.replace(/\s+/g, ' ')
+// left, and right at the line's end; the left gives way.
+function ends(left: Cell[], right: Cell[], w: number): Cell[] {
+  const room = w - segW(right) - 2,
+    l = cutCells(left, room)
+  return [...l, [' '.repeat(Math.max(2, w - segW(l) - segW(right))), C.dim], ...right]
+}
+const keysLine = (xs: readonly (readonly [string, string])[]): Cell[] =>
+  xs.flatMap(([k, label], n): Cell[] => [
+    ...(n ? [['   ', C.dim] satisfies Cell] : []),
+    [`${k} `, C.accentText],
+    [label, C.text],
+  ])
 
-export type FactoryActions = Hosts & {
+const mainOf = (x: PageNeed | PageRow) => ('acts' in x ? x.acts.find((a) => a.main) : x.act)
+// b: the act that sends the work back with a note.
+const backOf = (x: PageNeed | PageRow) =>
+  [...('acts' in x ? x.acts : []), ...x.menu].find((a) => a.words && a.id !== 'escape')
+
+function details(x: Pick<PageRow, 'k' | 'p' | 'i'>, w: number): Cell[][] {
+  const d = detailsOf(x),
+    head = (s: string): Cell[] => [
+      ['    ', C.dim],
+      [s, C.dim, 'b'],
+    ],
+    pre: Cell = ['      ', C.dim]
+  return [
+    ...(d.checked.length || d.notes ? [head(t('factory.page.checked'))] : []),
+    ...d.checked.flatMap((c) => [
+      ...wrap(c.text, w, C.text, [
+        `    ${c.ok === null ? '·' : c.ok ? '✓' : '✕'} `,
+        c.ok === null ? C.faint : c.ok ? C.ok : C.err,
+      ]).map((l, n): Cell[] => (n ? [pre, l[1]!] : l)),
+      ...wrap(c.proof ?? '', w, C.dim, pre),
+    ]),
+    ...wrap(d.notes, w, C.dim, pre),
+    ...(d.did.length ? [head(t('factory.page.decided'))] : []),
+    ...d.did.flatMap(({ x }) => [
+      ...wrap([x.what, x.note].filter(Boolean).join(' · '), w, C.text, pre),
+      ...wrap(x.quote ? `${x.quote.by}: ${x.quote.text}` : '', w, C.dim, pre),
+    ]),
+    head(t('factory.page.steps')),
+    ...d.steps.map((s): Cell[] => [pre, [`${fmtTime(s.ts)}  `, C.dim], [flat(s.text), s.bad ? C.err : C.text]]),
+    head(t('factory.page.spent')),
+    ...wrap(d.cost, w, C.text, pre),
+  ]
+}
+
+// Its row's id is not its task's: an answered task that goes on below takes no selection, so no second key, with it.
+const needId = (n: PageNeed) => `need/${n.k}`
+// A need: one line, or whole where it is selected.
+function needLines(n: PageNeed, m: FactoryModel, w: number): Cell[][] {
+  const sel = m.sel === needId(n),
+    from: Cell[] = [[flat([n.from, n.title].filter(Boolean).join('  ')), C.dim]],
+    bar: Cell = ['▌ ', C.accentText]
+  if (!sel)
+    return [
+      ends(
+        [
+          ['  ', C.dim],
+          [flat(n.q), C.text],
+        ],
+        cutCells(from, Math.floor(w / 3)),
+        w,
+      ),
+    ]
+  const main = mainOf(n),
+    back = backOf(n),
+    keys: [string, string][] = [
+      ...n.answers.map((a, x): [string, string] => [String(x + 1), a.label]),
+      ...(n.own ? [['a', n.own.label] as [string, string]] : []),
+      ...(main ? [['y', main.label] as [string, string]] : []),
+      ...(back ? [['b', back.label] as [string, string]] : []),
+    ]
+  const q = wrap(n.q, Math.max(20, Math.floor((w * 2) / 3)), C.text, bar).map((l): Cell[] => [
+    l[0]!,
+    [(l[1] as Cell)[0], C.text, 'b'],
+  ])
+  return [
+    ends(q[0] ?? [bar], cutCells(from, Math.floor(w / 3) - 2), w),
+    ...q.slice(1),
+    ...wrap(n.why, w, C.dim, bar),
+    // an answer's own line where it says more than its label
+    ...(n.answers.some((a) => a.tip)
+      ? n.answers.flatMap((a, x) => wrap(`${x + 1} ${a.label} · ${a.tip ?? ''}`, w, C.dim, bar))
+      : []),
+    ...(keys.length ? [[bar, ...keysLine(keys)]] : []),
+    ...(m.ui.open === needId(n)
+      ? n.detail === 'release'
+        ? releaseNotes(n.p!).flatMap((s) => wrap(s, w, C.text, ['    – ', C.dim]))
+        : n.i
+          ? details({ k: n.k, p: n.p!, i: n.i }, w)
+          : []
+      : []),
+  ]
+}
+function rowLines(x: PageRow, m: FactoryModel, w: number): Cell[][] {
+  const sel = m.sel === x.k,
+    tail: Cell =
+      x.run !== undefined ? [' ', C.dim, 'since', x.run, true] : [x.at === undefined ? '' : fmtTime(x.at), C.dim],
+    tailW = 14,
+    infoW = Math.min(52, Math.floor(w * 0.45)),
+    info = cutCells([[flat([x.from, x.say].filter(Boolean).join('  ')), C.dim]], infoW),
+    left = cutCells(
+      [
+        [sel ? '› ' : '  ', C.accentText, 'b'],
+        ...(x.run !== undefined ? [['● ', C.ok] satisfies Cell] : []),
+        sel ? [flat(x.title), C.text, 'b'] : [flat(x.title), C.text],
+      ],
+      w - infoW - tailW - 2,
+    )
+  return [
+    [
+      ...left,
+      [' '.repeat(Math.max(1, w - infoW - tailW - segW(left))), C.dim],
+      ...info,
+      [' '.repeat(Math.max(1, infoW - segW(info) + 1)), C.dim],
+      tail,
+    ],
+    // the whole reason, and the way on
+    ...(sel && x.act
+      ? [
+          ...wrap(x.say, w, C.dim, ['    ', C.dim]),
+          [['    ', C.dim], ...keysLine([['y', x.act.label]])] satisfies Cell[],
+        ]
+      : []),
+    ...(m.ui.open === x.k ? details(x, w) : []),
+  ]
+}
+
+const SAID = Duration.Hour // the last answer stays under the field for a while: it may offer a step
+function saidBlocks({ talk, now }: FactoryModel, w: number, projects: readonly ScreenProject[]): Block[] {
+  const x = talk.v?.lines.at(-1),
+    bar: Cell = ['│ ', C.faint],
+    err = talk.err ? [{ lines: wrap(talk.err, w, C.err) }] : []
+  if (!x || now - x.ts > SAID) return err
+  const of = projects.find((p) => p.id === x.order?.project),
+    scope = projects.length > 1 ? (of ? `${projectName(projects, of)}. ` : `${t('factory.chat.keep.all')} `) : ''
+  const steps: Step[] = [
+    ...(x.state === 'failed' ? [{ label: t('factory.chat.again'), again: x }] : []),
+    // a task's own question is on its card below
+    ...x.acts.flatMap(({ do: d, title, project, key, seen }): Step[] =>
+      d === 'open' ? [] : [{ label: stepLabel({ do: d, title }), x, a: { do: d, project, key, seen } }],
+    ),
+    ...(x.order?.state === 'open'
+      ? [
+          { label: `${t('factory.chat.keep.yes')}: ${x.order.text}`, x, a: { do: 'keep' as const } },
+          { label: t('factory.chat.keep.no'), x, a: { do: 'leave' as const } },
+        ]
+      : []),
+  ]
+  return [
+    {
+      lines: [
+        [],
+        ...wrap(x.ask, w, C.dim, bar),
+        ...wrap(
+          x.state === 'asked' ? t('factory.chat.wait') : x.state === 'failed' ? t('factory.chat.failed') : x.say,
+          w,
+          x.state === 'failed' ? C.err : x.state === 'asked' ? C.dim : C.text,
+          bar,
+        ),
+        ...wrap(x.did ? didLine(x.did) : '', w, C.text, bar),
+        ...wrap(x.order?.state === 'open' ? `${t('factory.chat.keep.q')} ${scope}` : '', w, C.dim, bar),
+        ...wrap(x.order?.state === 'kept' ? t('factory.chat.kept', { text: x.order.text }) : '', w, C.dim, bar),
+      ],
+    },
+    ...steps.map((step, n): Block => ({ id: `say/${x.host}/${x.id}/${n}`, step, lines: [] })),
+    ...err,
+  ]
+}
+
+function factoryBlocks(m: FactoryModel) {
+  const w = m.cols - 4,
+    s = screenOf(m),
+    page = factoryPage(s, m.now),
+    title = (name: string, n?: number): Cell[] => [
+      [name, C.text, 'b'],
+      ...(n === undefined ? [] : [[` ${n}`, C.dim] satisfies Cell]),
+    ]
+  const empty = !m.hosts.length ? t('foreman.noHosts') : s.none ? t('factory.emptyHow') : ''
+  const rows = (xs: readonly PageRow[]) => xs.map((row): Block => ({ id: row.k, row, lines: rowLines(row, m, w) }))
+  const fold = (id: 'off' | 'done', name: string, n: number, body: () => Block[]): Block[] =>
+    n
+      ? [
+          { lines: [[]] },
+          {
+            id,
+            fold: id,
+            lines: [
+              [
+                [m.sel === id ? '› ' : '  ', C.accentText, 'b'],
+                [`${m.ui[id] ? '▾' : '▸'} ${name} ${n}`, m.sel === id ? C.text : C.dim],
+              ],
+            ],
+          },
+          ...(m.ui[id] ? body() : []),
+        ]
+      : []
+  const quiet = calm(page)
+  const blocks: Block[] = empty
+    ? [{ lines: [[], ...wrap(empty, w, C.dim)] }]
+    : [
+        ...saidBlocks(
+          m,
+          w,
+          s.every.filter((p) => p.config),
+        ).map((b) =>
+          b.step
+            ? {
+                ...b,
+                lines: [
+                  [
+                    [m.sel === b.id ? '› ' : '  ', C.accentText, 'b'] satisfies Cell,
+                    [flat(b.step.label), C.text] satisfies Cell,
+                  ],
+                ],
+              }
+            : b,
+        ),
+        { lines: [[]] },
+        ...(page.needs.length
+          ? [
+              {
+                lines: [
+                  [
+                    [t('factory.page.needs'), C.text, 'b'],
+                    [` ${page.needs.length}`, C.accentText],
+                  ] satisfies Cell[],
+                ],
+              },
+              ...page.needs.map((need): Block => ({ id: needId(need), need, lines: needLines(need, m, w) })),
+            ]
+          : [{ lines: [title(quiet.title), ...wrap(quiet.text, w, C.dim, ['', C.dim])] }]),
+        ...(page.doing.length + page.queue.length
+          ? [
+              {
+                lines: [[], title(t(page.stopped ? 'factory.page.stopped' : 'factory.page.doing'), page.doing.length)],
+              },
+              ...rows(page.doing),
+              ...(page.queue.length
+                ? [
+                    {
+                      lines: [
+                        [
+                          ['  ', C.dim],
+                          [t('factory.page.next'), C.dim],
+                        ] satisfies Cell[],
+                      ],
+                    },
+                  ]
+                : []),
+              ...rows(page.queue),
+            ]
+          : []),
+        ...fold('off', t('factory.page.off'), page.off.length + page.ideas.length, () => [
+          ...rows(page.off),
+          ...(page.ideas.length
+            ? [
+                {
+                  lines: [
+                    [
+                      ['  ', C.dim],
+                      [t('factory.page.ideas'), C.dim],
+                    ] satisfies Cell[],
+                  ],
+                },
+              ]
+            : []),
+          ...rows(page.ideas),
+        ]),
+        ...fold('done', t('factory.page.done'), page.done.length, () => rows(page.done)),
+      ]
+  const picked = s.every.find((p) => `${p.host}/${p.id}` === m.ui.proj)
+  const scope =
+    s.every.length > 1 ? (picked ? projectName(s.every, picked) : t('factory.page.all')) : (s.every[0]?.name ?? '')
+  return {
+    s,
+    page,
+    blocks,
+    head: [
+      ends([[scope, C.dim]], s.every.some((p) => p.config) ? [[page.week, C.dim]] : [], w),
+      ...(page.stopped ? [cutCells([[t('factory.page.paused'), C.warn]], w)] : []),
+      [],
+      [
+        ['/ ', C.accentText],
+        [t('factory.page.ask'), C.dim],
+      ],
+    ] satisfies Cell[][] as Cell[][],
+  }
+}
+
+// The page's rows in its frame (cols − 4 wide, lines − 4 high): the head stays, the selected part is in view.
+export function factoryLayout(m: FactoryModel) {
+  const { blocks, head, page } = factoryBlocks(m),
+    w = m.cols - 4,
+    tall = Math.max(4, m.lines - 4 - head.length),
+    at = blocks.findIndex((b) => !!b.id && b.id === m.sel),
+    above = blocks.slice(0, Math.max(0, at)).reduce((n, b) => n + b.lines.length, 0),
+    size = at < 0 ? 1 : blocks[at]!.lines.length,
+    body = blocks.flatMap((b) => b.lines)
+  // all of the selected part, its start first where it is taller than the room; top scrolls such a one
+  const over = Math.max(0, size - tall),
+    start = size >= tall ? above + Math.min(over, m.ui.top ?? 0) : above - Math.floor((tall - size) / 2),
+    from = Math.max(0, Math.min(Math.max(0, body.length - tall), start))
+  return {
+    stopped: page.stopped,
+    rows: [...head, ...body.slice(from, from + tall)].map((l) => cutCells(l, w)),
+  }
+}
+
+export type FactoryActions = {
   setPop: SetPop
   call: Client['call']
   run: Run
+  ask: (text: string, again?: HostTalk) => Promise<boolean>
+  step: (x: HostTalk, a: Omit<Params<'factory.chat_do'>, 'id'>) => Promise<boolean>
+  create: (d: { title: string; body: string }, origin: string) => Promise<string>
+  halt: (projects: readonly ScreenProject[], on: boolean) => unknown
   tabTo: (k: Key | undefined) => unknown
   changesOf: (host: string, ws: WorkspaceId) => unknown // a workspace's changes (its branch against its base)
+  openLink: (url: string, host: string) => unknown
+  openSettings: (host: string) => unknown
   showTicket: (
     k: string,
     origin?: string,
@@ -466,448 +410,197 @@ export type FactoryActions = Hosts & {
   ) => Promise<unknown>
 }
 
-// /factory's rows for the key router (pop-keys.ts): the screen's tickets in j/k's order, enter its card, → its ticket.
-export function factoryItems(m: FactoryModel, a: FactoryActions): Item[] {
-  return factoryLayout(m, a).order.map(({ id, x, release, other, more, off, talk, did }): Item => {
-    if (did) return { id, left: did.d.title, right: '', run: () => a.setPop(didPop(did, a, m.now)) }
-    if (talk !== undefined) return { id, left: id, right: '', run: () => a.run(openTalk(talk, a)) }
-    if (off) return { id, left: off.p.name, right: '', run: () => a.setPop(offOf(off, a, m.now)) }
-    if (release) return { id, left: release.name, right: '', run: () => a.setPop(releaseOf(release, a, m.now)) }
-    if (more)
-      return {
-        id,
-        left: '',
-        right: '',
-        keep: true, // the screen stays under it
-        run: () => a.setPop((p) => (p?.k === 'menu' && p.kind === 'factory' ? { ...p, unfold: !p.unfold } : p)),
-      }
-    if (other) return { id, left: other.key, right: '', run: () => openOther(other, a, m.now) }
-    return {
-      id,
-      left: x.i.key,
-      right: '',
-      run: () => {
-        const out = waitOf(x.i, 'outage')
-        if (out?.limit && out.session) return (a.setPop(null), a.tabTo(key(x.p.host, out.session)))
-        a.setPop(cardOf(x, a, m.now))
-      },
-      view: () =>
-        a.run(
-          a.showTicket(x.i.key, a.findProject(x.p.host, x.p.id)?.approvedOrigin ?? undefined, undefined, {
-            host: x.p.host,
-            project: x.p.id,
-          }),
-        ),
-      ...(rankable(x.i) && {
-        shift: (d: -1 | 1) => {
-          const before = rankBefore(x.p.r.items, x.i, d)
-          if (before !== undefined)
-            a.run(doAct(a.call, x.p.host, x.i, { do: 'rank', before }).then(reload(a, x.p.host)))
-        },
-      }),
-    }
-  })
-}
-// A project's release that waits for the human: its question, l signs it off.
-const releaseOf = (p: ScreenProject, a: FactoryActions, now: number): Pop => ({
-  k: 'choose',
-  at: now,
-  title: p.name,
-  text: signoffText(p),
-  hint: `l ${t('factory.signoff', { sha: short(p.signoff!) })}`,
-  opts: { l: () => signOff(p, a) },
-})
-// The tickets that a project's queue waits for off the line: l puts them all on it.
-const offOf = (x: OffLine, a: FactoryActions, now: number): Pop => ({
-  k: 'choose',
-  at: now,
-  title: x.p.name,
-  text: offText(x),
-  hint: `l ${t('factory.feed.offAll')}`,
-  opts: { l: () => a.run(enqueueAll(a.call, x.p.host, x.p.id, x.keys).finally(reload(a, x.p.host))) },
-})
-const signOff = (p: Pick<ScreenProject, 'host' | 'id' | 'signoff'>, a: FactoryActions) =>
-  a.run(a.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! }).then(reload(a, p.host)))
-// What the foreman did without the human, and the way back.
-function didPop({ host, d }: { host: string; d: ForemanDid }, a: FactoryActions, now: number): Pop {
-  const x = didText(d)
-  const undo = (text?: string) =>
-    undoDid(a.call, host, d, text)
-      .then(reload(a, host))
-      .then(() => a.setPop(null))
-  const go = () =>
-    d.undo === 'answer'
-      ? a.setPop({ k: 'rename', text: t('foreman.did.right'), q: '', save: (y) => undo(y.trim()) })
-      : a.run(undo())
-  return {
-    k: 'choose',
-    at: now,
-    title: d.title,
-    text: x.what,
-    note: '',
-    doc: [x.quote && `${x.quote.by}:\n${x.quote.text.replace(/^/gm, '> ')}`, x.note].filter(Boolean).join('\n\n'),
-    hint: x.undo ? `u ${x.undo}` : '',
-    opts: x.undo ? { u: go } : {},
-  }
-}
-// The human's talk with the foreman over hosts, those with a line: its last answers, their steps by number, w asks. back: the popup that esc
-// goes to; none on the first open, when the router sets it.
-async function openTalk(hosts: readonly string[], a: FactoryActions, back?: Pop): Promise<void> {
-  const at = Date.now(),
-    mine = (now: Pop | null) => now?.k === 'choose' && now.at === at
-  const base = { k: 'choose', at, title: t('foreman.name'), opts: {} } as const
-  a.setPop({ ...base, text: t('common.loading'), hint: '', ...(back && { up: back }) }) // at once, so that it nests
-  // over its own popup alone: one closed meanwhile stays closed
-  const put = (next: Pop) =>
-    a.setPop((now) => (mine(now) ? ((back = now!.up), { ...next, ...(back && { up: back }) }) : now))
-  let home: string | undefined // whose foreman answers next
-  const send = async (text: string, again?: HostTalk) => {
-    const at = again?.host ?? home
-    if (at) await askLine(a.call, at, text, again?.id)
-    await openTalk(hosts, a, back)
-  }
-  const step = (x: HostTalk, y: Omit<Params<'factory.chat_do'>, 'id'>) => async () => {
-    await lineAct(a.call, hosts, x, y)
-    await Promise.all(hosts.map((h) => readFactory(a.call, h)))
-    await openTalk(hosts, a, back)
-  }
-  // whose an order is, where there are several projects
-  const projects = state.hosts.flatMap((h) => (hosts.includes(h.name) ? h.projects : []))
-  const scope = (id?: ProjectId) =>
-    projects.length > 1
-    && (id ? `(${projects.find((p) => p.id === id)?.name ?? id})` : `(${t('factory.chat.keep.all')})`)
-  const own: Pop = { k: 'rename', text: t('foreman.write'), q: '', save: (text) => send(text.trim()) }
-  let seen: LineTalkView | undefined
-  for (;;) {
-    const r = await readTalk(a.call, hosts, seen).catch((e) => {
-        a.setPop((now) => (mine(now) ? (now!.up ?? null) : now)) // the error shows aside
-        throw e
-      }),
-      lines = r.lines.slice(-3),
-      waits = lines.some((x) => x.state === 'asked'),
-      shut = r.off ? t('factory.chat.off') : r.spent ? t('factory.chat.spent', { usd: trimDollars(r.maxUsd) }) : ''
-    home = r.home
-    seen = r
-    if (!lines.length && !shut) return put(own)
-    // a task that waits is answered on its own card, in the feed above: only the steps that act show here
-    const acts: [string, () => Promise<unknown>][] = []
-    for (const x of lines) {
-      for (const { do: d, ...y } of x.acts)
-        if (d !== 'open')
-          acts.push([
-            stepLabel({ do: d, title: y.title }),
-            step(x, { do: d, project: y.project, key: y.key, seen: y.seen }),
-          ])
-      if (x.order?.state === 'open')
-        acts.push(
-          [`${t('factory.chat.keep.yes')}: ${x.order.text}`, step(x, { do: 'keep' })],
-          [t('factory.chat.keep.no'), step(x, { do: 'leave' })],
-        )
-      if (x.state === 'failed' && !shut && !waits)
-        acts.push([`${t('factory.chat.again')}: ${x.ask}`, () => send(x.ask, x)])
-    }
-    const ask = !shut && !waits
-    put({
-      ...base,
-      text: shut,
-      note: '',
-      doc: [
-        ...lines.flatMap((y) => [
-          `${t('factory.chat.you')}: ${y.ask}`,
-          `${t('foreman.name')}: ${y.state === 'asked' ? t('factory.chat.wait') : y.state === 'failed' ? t('factory.chat.failed') : y.say}`,
-          y.did && didLine(y.did),
-          y.order?.state === 'open'
-            && [t('factory.chat.keep.q'), y.order.text, scope(y.order.project)].filter(Boolean).join(' '),
-          y.order?.state === 'kept' && t('factory.chat.kept', { text: y.order.text }),
-        ]),
-        acts.map(([l], n) => `${n + 1} ${l}`).join('\n\n'),
-      ]
-        .filter(Boolean)
-        .join('\n\n'),
-      hint: [acts.length && `1–${acts.length} ${t('factory.chat.do')}`, ask && `w ${t('factory.chat.send')}`]
-        .filter(Boolean)
-        .join(' · '),
-      opts: {
-        ...Object.fromEntries(acts.map(([, f], n) => [`${n + 1}`, () => a.run(f())])),
-        ...(ask && { w: () => a.setPop(own) }),
-      },
-    })
-    if (!waits && !r.late) return
-    await new Promise((done) => setTimeout(done, 1500))
-    let open = false
-    a.setPop((now) => ((open = mine(now)), now))
-    if (!open) return
-  }
-}
-// What waits for you on no item: a chat opens; a proposal is answered; broken settings say why.
-function openOther(e: ScreenOther, a: FactoryActions, now: number) {
-  if (e.what === 'approval') return (a.setPop(null), a.tabTo(key(e.host, e.chat.id)))
-  const pop = (acts: [string, string, () => Promise<unknown>][], o: Partial<Extract<Pop, { k: 'choose' }>> = {}) =>
-    a.setPop({
-      k: 'choose',
-      at: now,
-      title: e.name,
-      text: `${e.key}: ${e.q}`,
-      hint: keyWords(acts),
-      opts: Object.fromEntries(acts.map(([k, , f]) => [k, () => a.run(f().then(reload(a, e.host)))])),
-      ...o,
-    })
-  if (e.what === 'offer') {
-    const o = e.offer,
-      x = offerText(o)
-    const send = (y: Parameters<typeof answerOffer>[3]) =>
-      answerOffer(a.call, e.host, o, y).then(async (r) => {
-        await readFactory(a.call, e.host)
-        // the rule it took may go at once
-        a.setPop(
-          r.did === 'take'
-            ? {
-                k: 'choose',
-                at: Date.now(),
-                title: e.name,
-                text: `${o.rule}\n${t('factory.offer.taken')}`,
-                hint: `u ${t('factory.offer.undo')}`,
-                opts: { u: () => a.run(answerOffer(a.call, e.host, o, { do: 'undo' })) },
-              }
-            : null,
-        )
-      })
-    const own = () =>
-      a.setPop({
-        k: 'rename',
-        text: t('factory.feed.own'),
-        q: '',
-        save: (y) => send({ do: 'ask', text: y.trim() }),
-      })
-    return pop([], {
-      text: x.lead,
-      card: x.question,
-      note: '',
-      doc: [
-        `1 ${x.yes.label} · ${t('factory.feed.best')}\n${x.yes.does}`,
-        `2 ${x.no.label}\n${x.no.does}`,
-        ...x.quotes.map((q) => `${q.by}:\n${q.text.replace(/^/gm, '> ')}`),
-        x.cost,
-      ]
-        .filter(Boolean)
-        .join('\n\n'),
-      hint: `1 ${x.yes.label} · 2 ${x.no.label} · w ${t('factory.feed.own')}`,
-      opts: { 1: () => a.run(send({ do: 'take' })), 2: () => a.run(send({ do: 'decline' })), w: own },
-    })
-  }
-  pop([])
-}
-const reload = (a: Pick<FactoryActions, 'call'>, host: string) => () => readFactory(a.call, host)
+const isPage = (p: Pop | null | undefined): p is Extract<Pop, { k: 'menu' }> => p?.k === 'menu' && p.kind === 'factory'
+// The page under whatever is open over it: what a press opens goes back to it.
+const pageUnder = (p: Pop | null | undefined): Pop | undefined => (!p || isPage(p) ? (p ?? undefined) : pageUnder(p.up))
+const setUi = (a: Pick<FactoryActions, 'setPop'>, f: (u: FactoryUi) => FactoryUi) =>
+  a.setPop((p) => (isPage(p) ? { ...p, fac: f(p.fac ?? {}) } : p))
+const over = (a: Pick<FactoryActions, 'setPop'>, next: Pop) => a.setPop((p) => ({ ...next, up: pageUnder(p) }))
 
-// Its history, a step a line: time, who, what (a rework ↺), its verdict; its reason or link under it.
-function historyLines({ i, p }: Tok): Cell[][] {
-  return trailOf(i, p.log).flatMap((s): Cell[][] => {
-    const verdict = s.gate ?? (s.verdict ? (s.verdict.pass ? 'pass' : 'fail') : s.mark === 'x' ? 'fail' : null),
-      bad = verdict === 'fail' || verdict === 'kill'
-    const now = s.mark === 'c' || s.mark === 'w'
+type On = PageOn & Pick<PageRow, 'menu' | 'from' | 'title'> & { q?: string }
+const hostOf = (x: PageOn) => x.p?.host ?? x.other!.host
+const sending = new Set<string>() // whose press is under way: a second key waits for its answer
+
+function acts(m: FactoryModel, a: FactoryActions) {
+  const sent = (x: On, act: PageAct, d: Exclude<PageDo, { open: unknown }>) => {
+    if (sending.has(x.k)) return Promise.resolve()
+    sending.add(x.k)
+    return press(a.call, x, d)
+      .then(() => void (act.done && notify(act.done, 'ok')))
+      .finally(() => {
+        sending.delete(x.k)
+        void readFactory(a.call, hostOf(x)).catch(() => {})
+      })
+  }
+  const places = {
+    chat: (x: PageOn) => {
+      const c = chatOn(m.sessionsOf(hostOf(x)), x)
+      if (c) (a.setPop(null), a.tabTo(key(hostOf(x), c.id)))
+    },
+    ticket: ({ p, i }: PageOn) =>
+      a.run(a.showTicket(i!.key, p!.origin ?? undefined, undefined, { host: p!.host, project: p!.id })),
+    pr: (x: PageOn) => a.openLink(x.i!.pr!.url, hostOf(x)),
+    settings: (x: PageOn) => a.openSettings(hostOf(x)),
+  }
+  const go = (x: On, act: PageAct) => {
+    const d = act.words ? null : act.go('')
+    if (act.words)
+      return over(a, {
+        k: 'rename',
+        text: `${x.from ? `${x.from}: ` : ''}${act.words.label}`,
+        q: '',
+        note: x.q,
+        save: (words) => {
+          const d = words.trim() || !act.words!.needed ? act.go(words) : null
+          return d && !('open' in d) ? sent(x, act, d) : Promise.reject(new Error(act.words!.label))
+        },
+      })
+    if (d && 'open' in d) return places[d.open](x)
+    const send = () => a.run(sent(x, act, d as Exclude<PageDo, { open: unknown }>))
+    if (act.sure) return over(a, { k: 'choose', text: act.sure.text, at: Date.now(), opts: { y: () => void send() } })
+    return send()
+  }
+  return { go, places }
+}
+
+// m: what else there is to do with a task, its chat and ticket first.
+function menuOf(x: On & { acts?: PageAct[] }, m: FactoryModel, a: FactoryActions): Item[] {
+  const { go } = acts(m, a),
+    { i, p } = x,
+    all = [...(x.acts ?? []).filter((y) => !y.main), ...x.menu].filter(
+      (y) => y.id !== 'chat' || chatOn(m.sessionsOf(hostOf(x)), x),
+    ),
+    ws = i && itemWorkspace(p!.host, i)
+  const undos = i
+    ? detailsOf({ k: x.k, p: p!, i }).did.flatMap(({ d, x: did }): Item[] => {
+        const undo = (text?: string) =>
+          undoDid(a.call, p!.host, d, text).finally(() => void readFactory(a.call, p!.host).catch(() => {}))
+        return did.undo
+          ? [
+              {
+                left: `${did.undo}: ${did.what}`,
+                right: '',
+                run: () =>
+                  d.undo === 'answer'
+                    ? over(a, { k: 'rename', text: t('foreman.did.right'), q: '', save: (y) => undo(y.trim()) })
+                    : a.run(undo()),
+              },
+            ]
+          : []
+      })
+    : []
+  return [
+    ...(ws
+      ? [{ left: t('factory.page.changes'), right: '', run: () => (a.setPop(null), a.changesOf(p!.host, ws.id)) }]
+      : []),
+    ...all.map((y): Item => ({ left: y.label, right: '', ...(y.danger && { fg: C.err }), run: () => go(x, y) })),
+    ...undos,
+  ]
+}
+
+// The page's rows for the key router (pop-keys.ts): enter opens, the letters are the row's own.
+export function factoryItems(m: FactoryModel, a: FactoryActions): Item[] {
+  const { go } = acts(m, a),
+    { blocks } = factoryBlocks(m),
+    first = blocks.find((b) => b.need ?? b.row)?.id,
+    toggle = (k: string) => setUi(a, (u) => ({ ...u, open: u.open === k ? undefined : k, top: undefined }))
+  return blocks.flatMap((b): Item[] => {
+    const { id, need, row, step } = b
+    if (!id) return []
+    const base = { id, left: id, right: '', keep: true, ...(id === first && { cur: true }) }
+    if (b.fold) {
+      const f = b.fold
+      return [{ ...base, run: () => setUi(a, (u) => ({ ...u, [f]: u[f] ? undefined : true })) }]
+    }
+    if (step)
+      return [
+        {
+          ...base,
+          run: () => void a.run('again' in step ? a.ask(step.again.ask, step.again) : a.step(step.x, step.a)),
+        },
+      ]
+    const x = (need ?? row)!,
+      main = mainOf(x),
+      back = backOf(x),
+      menu = menuOf(x, m, a)
+    const keys: Item['keys'] = {
+      ...(main && { y: () => go(x, main) }),
+      ...(back && { b: () => go(x, back) }),
+      ...(need && Object.fromEntries(need.answers.map((y, n) => [String(n + 1), () => go(x, y)]))),
+      ...(need?.own && { a: () => go(x, need.own!) }),
+      ...(menu.length && {
+        m: () => over(a, { k: 'menu', kind: 'statuses', q: '', idx: 0, title: x.from || x.title, rows: menu }),
+      }),
+    }
+    // its document or its changes in the tracker, whole, with the answer's keys
+    const doc = need?.detail === 'doc' ? need.i?.result : need?.i?.writes && writesDoc(need.i.writes, [])
+    const open = () => {
+      if (doc) {
+        const own = [['y', main] as const, ['b', back] as const].flatMap(([k, y]) => (y ? [[k, y] as const] : []))
+        return over(a, {
+          k: 'choose',
+          at: m.now,
+          title: x.from,
+          text: x.title,
+          card: need!.q,
+          note: '',
+          doc,
+          hint: [`↑↓ ${t('factory.scroll')}`, ...own.map(([k, y]) => `${k} ${y.label}`)].join(' · '),
+          opts: Object.fromEntries(own.map(([k, y]) => [k, () => go(x, y)])),
+        })
+      }
+      // nothing to open but the place that answers it
+      if (need && !need.i && need.detail !== 'release') return main && go(x, main)
+      toggle(id)
+    }
     return [
-      [
-        [(s.ts ? fmtTime(s.ts) : '').padEnd(7), C.dim],
-        [`${whoOf(s, i)}`.padEnd(12), s.mark === 'f' ? C.faint : C.text],
-        ...(s.back ? [[`${REWORK_GLYPH} `, C.warn] satisfies Cell] : []),
-        [
-          pathText(s),
-          s.mark === 'x' ? C.err : s.mark === 'f' ? C.faint : now ? C.text : C.dim,
-          ...(now ? (['b'] as const) : []),
-        ] as Cell,
-        ...(verdict ? [[` ${verdict}`, bad ? C.err : C.ok] satisfies Cell] : []),
-      ],
-      ...(s.reason
-        ? [[[`${' '.repeat(19)}${linkOf(s.reason) ?? s.reason.replace(/\s+/g, ' ')}`, C.dim] satisfies Cell]]
-        : []),
+      {
+        ...base,
+        run: open,
+        ...(x.i?.url && { view: () => acts(m, a).places.ticket(x) }),
+        keys,
+      },
     ]
   })
 }
 
-// The ticket card (the app's app/factory/card.tsx), the same from the strip, the Floor and the Board: KEY · project ·
-// kind, its title, PHASE COND DETAIL, the answer on top while it waits for the human (its question, document
-// or verdict), its acts as letters, its history; i its details (the inspector's sections and its prompt).
-export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSection[]): Extract<Pop, { k: 'choose' }> {
-  const {
-    p: { host, r, id: project, name, config: c, signoff: so, halted },
-    i,
-  } = x
-  const { call, run, setPop } = a
-  const title = `${i.key} · ${name} · ${kindName(i.kind)}`
-  const acts: [string, string, () => unknown][] = []
-  const act = (k: string, label: string, f: () => unknown) => acts.push([k, label, f])
-  const send = (x: Told) => () => run(sendTold(call, host, i, x))
-  const chat = state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === builderOf(i)?.session)
-  const open = chat ? () => a.tabTo(key(host, chat.id)) : undefined
-  const q = waitOf(i, 'question')
-  let doc: string | undefined, card: string | undefined
-  // its document or matter on top: a delivered one's result, a write batch's rows
-  // as the agent wrote them (shown, never rendered)
-  const step = waitOf(i, 'step')
-  if (step) ((doc = i.result ?? ''), (card = step.question ?? titleOf(i)))
-  const need = needOf(i)
-  const f = foremanOf(i) // the foreman's advice
-  if (f?.reason || f?.talk.length) ((card = headOf(f)), (doc = foremanDoc(f)))
-  if (atGate(placeOf(i)) && i.writes) doc = writesDoc(i.writes, [])
-  // a note asked first, then sent with it (an empty one goes too where hostd refuses it, its words shown)
-  const asked =
-    (text: string, save: (s: string) => Promise<unknown>, draft = '') =>
-    () =>
-      setPop({ k: 'rename', text: `${i.key}: ${text}`, q: draft, save })
-  // the acts that ^a gives too, as it gives them (lane-answer.ts)
-  const cx = { host, setPop, call, did: run, after: reload(a, host) }
-  const isResolve = (k: CardAct): k is ResolveAct => k in RESOLVE_KEYS
-  // each other act (client/factory/lane.ts actsFor), its key, label and call
-  const ACT: Record<Exclude<CardAct, 'choose' | ResolveAct>, () => [string, string, () => unknown]> = {
-    answer: () => [
-      'a',
-      t('factory.answer'),
-      asked(
-        q?.text.replace(/\s+/g, ' ') ?? '',
-        (text) =>
-          text.trim()
-            ? doAct(call, host, i, { do: 'answer', text: askAnswer(text, q?.options) }).then(reload(a, host))
-            : Promise.reject(new Error(t('factory.answerField'))),
-        draftOf(i),
-      ),
-    ],
-    // g applies the rows not changed since, G re-confirms the changed ones too, on their tickets as they are now
-    go: () => [
-      'g',
-      t('factory.go'),
-      send({
-        do: 'go',
-        ...(i.writes && { rows: i.writes.flatMap((w, n) => (w.changed ? [] : [n])) }),
-      }),
-    ],
-    goAll: () => ['G', t('factory.writes.goAll'), send({ do: 'go', rows: (i.writes ?? []).map((_, n) => n) })],
-    kill: () => {
-      const k = GATE_KEY.kill!,
-        label = t('factory.kill')
-      return [k, label, needOpts(i, [[k, label, { do: 'kill' }]], cx)[k]!]
-    },
-    defer: () => [GATE_KEY.defer!, t('factory.defer'), send({ do: 'defer' })],
-    return: () => ['r', t('factory.return'), send({ do: 'return' })],
-    sign: () => ['a', t('factory.accept.sha', { sha: short(i.sha!) }), send({ do: 'sign' })],
-    signoff: () => ['l', t('factory.signoff', { sha: short(so!) }), () => signOff(x.p, a)],
-    refine: () => ['f', t('factory.refine'), () => run(refine(call, host, i).then((s) => a.tabTo(key(host, s.id))))],
-    stop: () => [
-      'x',
-      t('factory.stop'),
-      () => sure(setPop, t('factory.stopAsk', { key: i.key }), send({ do: 'stop' })),
-    ],
-    settle: () => ['u', t('factory.settle'), () => run(doAct(call, host, i, { do: 'settle' }).then(reload(a, host)))],
-    escape: () => [
-      'e',
-      t('factory.escape'),
-      asked(t('factory.escapeWhy'), (why) =>
-        why.trim()
-          ? doAct(call, host, i, { do: 'escape', reason: why.trim() }).then(reload(a, host))
-          : Promise.reject(new Error(t('factory.escapeWhy'))),
-      ),
-    ],
+// The page's own keys: / the field, P the pause, tab the project shown, pgup and pgdn a tall part.
+export function factoryKeys(m: FactoryModel, a: FactoryActions): Record<string, () => unknown> {
+  const s = screenOf(m),
+    top = (d: number) => () => setUi(a, (u) => ({ ...u, top: Math.max(0, (u.top ?? 0) + d) })),
+    page = Math.max(4, m.lines - 12)
+  const give = async (text: string): Promise<unknown> => {
+    const f = fieldOf(text)
+    if (!f) return
+    if (f.is === 'question') {
+      const { v } = m.talk
+      if (v?.off) throw new Error(t('factory.chat.off'))
+      if (v?.spent) throw new Error(t('factory.chat.spent', { usd: trimDollars(v.maxUsd) }))
+      if (!(await a.ask(text.trim()))) throw new Error(t('factory.chat.failed'))
+      return
+    }
+    const fit = fieldFor(f, s.projects),
+      take = (p: ScreenProject) =>
+        giveTask(a.call, f, p, a.create).then((k) => {
+          notify(t('factory.page.took', { key: k }), 'ok')
+          void readFactory(a.call, p.host).catch(() => {})
+        })
+    if (!fit.length) throw new Error(t('factory.emptyHow'))
+    if (fit.length === 1) return take(fit[0]!)
+    over(a, {
+      ...{ k: 'choose', text: t('factory.page.which'), at: Date.now() },
+      ...numbered(fit.slice(0, 9).map((p) => ({ label: projectName(s.projects, p), act: () => take(p) }))),
+    })
   }
-  // a parked item's main one first: the TUI has no main button
-  const own = actsFor(i, { signoff: x.f.phase === 'RELEASE' && !!so }, now),
-    pick = mainAct(i)
-  for (const k of pick ? own.toSorted((a, b) => Number(b === pick) - Number(a === pick)) : own)
-    if (isResolve(k)) act(RESOLVE_KEYS[k], resolveLabel(i, k), resolveOpts(i, [k], cx)[RESOLVE_KEYS[k]]!)
-    else if (k !== 'choose') act(...ACT[k]())
-    else for (const [n, w, outcome] of stepKeys(waitOf(i, 'step'))) act(n, w, send({ do: 'choose', outcome }))
-  // the word to the foreman, second: the hint is cut at its end
-  if (askKey(i))
-    acts.splice(1, 0, ['w', t('foreman.ask'), () => askOpt(i, { host, setPop, call, after: reload(a, host) })])
-  if (open) act('o', t('tui.k.open'), open)
-  // D: its branch's diff against its base, its workspace's changes (the app's Diff tab), while its host lists it
-  const ws = itemWorkspace(host, i)
-  if (ws) act('D', t('factory.card.diff'), () => a.changesOf(host, ws.id))
-  // h: its project halted, or resumed (A: the whole line)
-  const halt = !!halted
-  act('h', t(halt ? 'factory.resume' : 'factory.halt'), () =>
-    run(call(host, 'factory.halt', { project, on: !halt }).then(reload(a, host))),
-  )
-  // i: its details, read (the line's facts, its reviews), then this card again with them
-  const details = () =>
-    (more
-      ? Promise.resolve(undefined)
-      : Promise.all([
-          readReady(call, host, project, i.key).catch(() => undefined),
-          readReviews(call, host, i).catch(() => undefined),
-        ]).then(([ready, reviews]) => inspectReads(i, ready, reviews))
-    ).then((v) =>
-      setPop((p) =>
-        p?.k === 'choose' && p.title === title
-          ? {
-              ...cardOf(
-                x,
-                a,
-                now,
-                more
-                  ? undefined
-                  : inspectOf(i, {
-                      items: r.items,
-                      log: r.log,
-                      config: c,
-                      ...v,
-                      now: Date.now(),
-                    }),
-              ),
-              at: 0,
-              up: p.up,
-            }
-          : p,
-      ),
-    )
-  act('i', `${t('factory.card.details')} ${more ? '‹' : '›'}`, details)
-  const lines: Cell[][] = [
-    [],
-    ...(i.writes
-      ? []
-      : [
-          [[t('factory.card.limits'), C.dim, 'b'] satisfies Cell],
-          [[limitsOf(i).join(' · '), C.text] satisfies Cell],
-          [],
-        ]),
-    [[t('factory.card.history'), C.dim, 'b']],
-    ...historyLines(x),
-    ...(more
-      ? [
-          [],
-          [[t('factory.card.details'), C.dim, 'b'] satisfies Cell],
-          ...inspectLines(more, 96, {
-            ...(c?.goal && { goal: c.goal }),
-            where: t('factory.insp.where', { project: name, host }),
-          }),
-          [],
-          [[t('factory.card.prompt'), C.dim, 'b'] satisfies Cell],
-          ...i.prompt.split('\n').map((l): Cell[] => [[l, C.text]]),
-        ]
-      : []),
-  ]
   return {
-    k: 'choose',
-    at: now,
-    title,
-    text: titleOf(i),
-    fmt: [[x.f.phase.padEnd(9), C.text, 'b'], ...condCells(x.f)],
-    ...(q && { ask: q }),
-    ...(i.verdict && { verdict: i.verdict }),
-    ...(doc !== undefined && { doc }),
-    ...(card && { card, note: '' }),
-    story: lines,
-    // the foreman's advice or its answer comes while the card is open
-    ...(need
-      && 'advice' in need && {
-        relist: async (ls: { h: string; r: Result<'factory.list'> }[]) => {
-          const all = screenOf(Object.fromEntries(ls.map((l) => [l.h, l.r])), a, Date.now())
-          return cardOf(all.toks.find((y) => y.k === x.k) ?? x, a, now, more)
-        },
-      }),
-    hint: `↑↓ ${t('factory.scroll')} · ${[...acts.filter(([k]) => k === 'i'), ...acts.filter(([k]) => k !== 'i')].map(([k, l]) => `${k} ${l}`).join(' · ')}`,
-    opts: {
-      ...Object.fromEntries(acts.map(([k, , f]) => [k, f])),
-      // the foreman's answers: its text above numbers them, the line of keys has no room for them
-      ...answerOpts(f, send),
+    '/': () => over(a, { k: 'rename', text: t('factory.page.ask'), q: '', save: give }),
+    P: () => s.projects.length && a.halt(s.projects, !s.stopped),
+    tab: () => {
+      const ks = [undefined, ...s.every.map((p) => `${p.host}/${p.id}`)]
+      if (s.every.length > 1)
+        setUi(a, (u) => ({ ...u, proj: ks[(ks.indexOf(u.proj) + 1) % ks.length], top: undefined }))
     },
+    pageup: top(-page),
+    pagedown: top(page),
   }
 }

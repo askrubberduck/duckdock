@@ -28,6 +28,7 @@ export function paletteItems(
     now,
     live,
     msgs = [],
+    factory = 0,
   }: {
     q: string
     msgs?: Item[] // the message hits' group (items/search.ts messageRows), after the chats
@@ -37,6 +38,7 @@ export function paletteItems(
     cur: Cur | undefined
     now: number
     live: (b: Binding) => boolean
+    factory?: number // what waits for the human on /factory
   },
   {
     ACT,
@@ -94,7 +96,12 @@ export function paletteItems(
       : []),
     ...Object.entries(SLASH)
       .filter(([, id]) => !keyed.some((b) => b.id === id) && !unlisted(id, q))
-      .map(([name, id]) => ({ left: desc(id), right: `/${name}`, run: () => slashRun(name) })),
+      .map(([name, id]) => ({
+        left: desc(id),
+        right: id === 'factory' && factory ? `${t('helper.waits', { n: factory })}  /${name}` : `/${name}`,
+        ...(id === 'factory' && factory && { fg: C.warn }),
+        run: () => slashRun(name),
+      })),
     { left: t('cmd.decisions'), right: '', run: decisions },
   ]
   const ql = q.toLowerCase(),

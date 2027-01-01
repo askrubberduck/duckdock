@@ -3,11 +3,12 @@
 // laid out at 390×844 (phone-harness layout). Nothing may scroll sideways; each screen's own checks below.
 import { afterAll, expect, test } from 'bun:test'
 
-import { act, createElement, type ReactNode } from 'react'
+import { createElement, type ReactNode } from 'react'
 
 import { createMockClient, mockTickets } from '../../client/mock.ts'
 import { readHost, readSettings } from '../../client/scope.ts'
 import { rows, state } from '../../client/store.ts'
+import { t } from '../../i18n/index.ts'
 import type { AgentEvent, SessionEvent } from '../../protocol.ts'
 import { asSessionId } from '../../protocol/ids.ts'
 import { ApprovalStrip, QuestionCard } from '../chat/chat-composer.tsx'
@@ -43,9 +44,8 @@ const SELECTORS = [
   '.work .card',
   '.wi-grid',
   '.wi-grid > *',
-  '.stn',
-  '.floor-wrap .decision',
-  '.bcell',
+  '.fp-row',
+  '.fp-need',
   '.settings-nav',
   '.ls-row',
   '.ls-row > *',
@@ -71,9 +71,8 @@ async function render() {
   const a = new Proxy(
     {
       wsAt: () => [],
-      factory: { on: false, open() {} },
+      factory: { n: 0, on: false, open() {} },
       bots: { rows: [], add: [] },
-      foreman: null,
       work: { n: 3, on: false, open() {} },
       report: { on: false, open() {} },
       accounts: { on: false, open() {} },
@@ -233,23 +232,10 @@ async function render() {
   const il = await board('ENG-142', {}, true),
     itemLong = html(il.el()) // DD-70's long title, branch and code block
   il.done()
-  const f = await mount(client),
-    floor = html(f.v.el)
-  await f.view('board')
-  const boardView = html(f.v.el)
+  const f = await mount(client, { item: 'local/p1/ENG-168' }) // a task opened in its section
+  await f.press(t('factory.return'), f.need('ENG-160')) // and a field for a note
+  const factory = html(f.v.el)
   f.done()
-  const fm = await mount(client) // the numbers open (⚙): a popover above 1100 px, a drawer below, the screen on a phone
-  await act(async () => fm.find((e) => e.props['data-met-open'])!.props.onClick())
-  await fm.settle()
-  const metrics = html(fm.v.el)
-  fm.done()
-  const fd = await mount(client)
-  await fd.open('ENG-161') // a ticket's card, the drawer
-  const doc = globalThis.document
-  ;(globalThis as any).document = undefined // the drawer's portal (factory-card's Layer) inline, as no document has it
-  const drawer = html(fd.v.el)
-  ;(globalThis as any).document = doc
-  fd.done()
   const s = await host(() =>
     Settings({
       client: { call: mock.call, ...noDock } as never,
@@ -403,14 +389,12 @@ async function render() {
     composer,
     slash,
     menu,
-    metrics,
     barPhone,
     barTablet,
     workHtml,
     itemHtml,
     itemLong,
-    floor,
-    boardView,
+    factory,
     settings,
     hostEnv,
     groups,
@@ -418,7 +402,6 @@ async function render() {
     rightOpen,
     sub,
     pair,
-    drawer,
     modal,
   }
 }
@@ -434,8 +417,7 @@ test('every screen group at 390×844: nothing wider than the phone, Pair and the
     workHtml,
     itemHtml,
     itemLong,
-    floor,
-    boardView,
+    factory,
     settings,
     hostEnv,
     groups,
@@ -448,8 +430,7 @@ test('every screen group at 390×844: nothing wider than the phone, Pair and the
     work: shell('on-work', side, '', workHtml),
     ticket: shell('on-work', side, '', itemHtml),
     ticketLong: shell('on-work', side, '', itemLong),
-    floor: shell('on-work', side, '', floor),
-    board: shell('on-work', side, '', boardView),
+    factory: shell('on-work', side, '', factory),
     settings: shell('', side, `${barPhone}${chat}${composer}`, settings),
     hostEnv: shell('', side, `${barPhone}${chat}${composer}`, hostEnv),
     groups: shell('', side, `${barPhone}${chat}${composer}`, groups),
@@ -461,9 +442,8 @@ test('every screen group at 390×844: nothing wider than the phone, Pair and the
   const b = (k: string, sel: string) => L[k]!.boxes[sel]!.filter((x) => x.display !== 'none') // display: none, as hidden
   // what the checks below measure is there to measure
   for (const [k, sel] of [
-    ['floor', '.stn'],
-    ['floor', '.floor-wrap .decision'],
-    ['board', '.bcell'],
+    ['factory', '.fp-row'],
+    ['factory', '.fp-need'],
     ['work', '.work .card'],
     ['ticket', '.wi-grid > *'],
     ['hostEnv', '.ls-row'],
@@ -495,10 +475,8 @@ const tablet = (m: Awaited<ReturnType<typeof render>>, w: number): Record<string
     sub: pad('', `${bar}${m.chat}${m.composer}`, m.sub),
     slash: pad('', `${bar}${m.chat}${m.slash}`),
     menu: pad('', `${bar}${m.chat}${m.menu}`),
-    metrics: pad('on-work', '', m.metrics),
     work: pad('on-work', '', m.workHtml),
-    factory: pad('on-work', '', m.floor),
-    drawer: pad('on-work', '', m.drawer),
+    factory: pad('on-work', '', m.factory),
     settings: pad('', '', m.settings),
     // Settings over a left drawer left open: the screen on top, the drawer under it (z), whatever the state says
     ...(w < WIDE && { settingsOver: pad('l-open', chat, `<div class="drawer-scrim"></div>${m.settings}`) }),
@@ -521,10 +499,8 @@ async function reach(devices: Record<string, Device>) {
     sub: shell('', m.side, chat, m.sub),
     slash: shell('', m.side, `${m.barPhone}${m.chat}${m.slash}`),
     menu: shell('', m.side, `${m.barPhone}${m.chat}${m.menu}`),
-    metrics: shell('on-work', m.side, chat, m.metrics),
     work: shell('on-work', m.side, chat, m.workHtml),
-    factory: shell('on-work', m.side, chat, m.floor),
-    drawer: shell('on-work', m.side, chat, m.drawer),
+    factory: shell('on-work', m.side, chat, m.factory),
     settings: shell('', m.side, `${m.barPhone}${m.chat}${m.composer}`, m.settings),
     settingsOver: shell(
       'l-open',

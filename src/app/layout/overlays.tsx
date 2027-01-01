@@ -44,7 +44,6 @@ import type {
   AddProject as AddProjectAct,
   MenuOn,
   OpenFactory,
-  OpenForeman,
   OpenSettings,
   Dialog as Dialogs,
   Screen,
@@ -75,7 +74,6 @@ export type BoardsModel = {
 export type BoardsActions = {
   setScreen: SetScreen
   setDialog: SetDialog
-  openForeman: OpenForeman
   setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
   pickChat: WorkspaceActs['pickChat']
   archiveWs: WorkspaceActs['archiveWs']
@@ -138,13 +136,11 @@ export const boards = (
   {
     setScreen,
     setDialog,
-    openForeman,
     setCtx,
     pickChat,
     archiveWs,
     newWsIn,
     facSetUp,
-    projectSettings,
     settings,
     confirm,
     openFactory,
@@ -168,33 +164,28 @@ export const boards = (
           nav={nav}
           openChat={pickChat}
           start={(host, project, ticket) => (setScreen(null), newWsIn(host, project, ticket))}
-          factory={(pre) => openFactory(undefined, pre)}
+          factory={(pre) => openFactory({ pre })}
           archive={archiveWs}
           confirm={confirm}
           menu={{ on: menuOn, dots, at: (at, items) => setCtx({ at, items }) }}
         />
       </Boundary>
     )}
-    {(screen?.k === 'factory' || screen?.k === 'foreman') && lab('factory') && (
+    {screen?.k === 'factory' && lab('factory') && (
       <Boundary
-        key={screen.k}
+        key="factory"
         className="work"
         close={() => setScreen(null)}
       >
         <Factory
-          key={screen.k === 'foreman' ? screen.at : undefined}
+          key={screen.item}
           client={client}
-          {...(screen.k === 'foreman'
-            ? { boss: true, item: screen.at }
-            : { pre: screen.pre, item: screen.item, fv: screen.fv })}
-          go={(fv) => openFactory(fv)}
-          toForeman={openForeman}
-          close={() => setScreen(null)}
+          pre={screen.pre}
+          item={screen.item}
           nav={nav}
           openChat={pickChat}
           openTicket={(item) => setScreen({ k: 'work', item })}
           setUp={facSetUp}
-          openProject={projectSettings}
         />
       </Boundary>
     )}
@@ -228,9 +219,7 @@ export const boards = (
             openTicket={(item) => setScreen({ k: 'work', item })}
             openChat={(h, s) => (setScreen(null), pickChat(h, s))}
             openFactory={
-              lab('factory')
-                ? (key) => openFactory(undefined, undefined, `${screen.host}/${screen.project}/${key}`)
-                : undefined
+              lab('factory') ? (key) => openFactory({ item: `${screen.host}/${screen.project}/${key}` }) : undefined
             }
           />
         )}

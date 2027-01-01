@@ -3,130 +3,113 @@ import { expect, test } from 'bun:test'
 import { because, type FactoryItem, type NeedKind, type Result } from '../../protocol.ts'
 import { asProjectId } from '../../protocol/ids.ts'
 import { createMockClient } from '../mock.ts'
+import { fieldFor, fieldOf } from './field.ts'
 import { factoryItem, type LineItem, lineProject } from './lane-fixture.ts'
 import { needsYou, pipsOf, queueIn, shownNeed, standing } from './lane.ts'
-import { factoryScreen, failing, questionOf, type ScreenHosts, signoffText } from './screen.ts'
+import { factoryPage } from './page.ts'
+import { factoryScreen, type ScreenHosts } from './screen.ts'
 
-const p1 = asProjectId('p1'),
-  p3 = asProjectId('p3')
+const p1 = asProjectId('p1')
 
-// The Factory screen's model, the app's and the TUI's (the human, 2026-11-29), over the mock's own factory.list: the
-// board's cells, the YOU strip, the queue, the week's FAILED, the empty screen and the broken settings.
-test('the factory screen: the queue, the needs count, the cap, empty and broken settings', async () => {
+test('the page: every owed thing is one card, the queue in its order, an empty line only once every host answered', async () => {
   const c = createMockClient()
   const r = await c.call('local', 'factory.list', {}),
-    known = c.hosts().find((h) => h.name === 'local')!.projects
+    local = c.hosts().find((h) => h.name === 'local')!
   const hosts = (connected: string[]): ScreenHosts => ({
     connected,
-    projectsOf: (h) => (h === 'local' ? known : []),
-    sessionsOf: () => [],
+    projectsOf: (h) => (h === 'local' ? local.projects : []),
+    sessionsOf: (h) => (h === 'local' ? local.sessions : []),
   })
-  const s = factoryScreen({ local: r }, hosts(['local']), Date.now())
-  const keys = (xs: { i: { key: string } }[]) => xs.map((x) => x.i.key)
-
+  const s = factoryScreen({ local: r }, hosts(['local'])),
+    page = factoryPage(s, Date.now())
+  expect(page.needs.length).toBe(needsYou(r, local.sessions))
   // the queue in hostd's order (queueIn), a queued one it does not start (blocked) after
-  const queue = s.toks.filter((x) => x.f.phase === 'QUEUE')
   const q = queueIn(r.items, p1).map((i) => i.key)
-  expect(keys(queue).slice(0, q.length)).toEqual(q)
-  expect(queue.length).toBeGreaterThan(q.length)
-  expect(s.yous.length + s.signoffs.length + s.others.length).toBe(needsYou(r, []))
+  expect(page.queue.map((x) => x.i.key).slice(0, q.length)).toEqual(q)
+  // no ticket shows twice
+  const shown = [page.needs, page.doing, page.queue, page.off, page.ideas, page.done]
+    .flat()
+    .flatMap((x) => x.i?.key ?? [])
+  expect(shown.length).toBe(new Set(shown).size)
 
-  // WIP: a host's cap once, however many of its projects show
-  const two: Result<'factory.list'> = {
-    ...r,
-    host: { ...r.host, wip: 2 },
-    projects: { ...r.projects, [p3]: lineProject({ config: r.projects[p1]!.config! }) },
-  }
-  const w = factoryScreen({ local: two }, hosts(['local']), Date.now())
-  expect(w.projects.length).toBe(2)
-  expect(w.cells.find((x) => x.id === 'work')!.text).toMatch(/\/2$/)
-
-  // empty: once every connected host answered and no project is on a line; before, it loads
   const none: Result<'factory.list'> = { ...r, items: [], projects: {} }
-  expect(factoryScreen({ local: none }, hosts(['local']), 0).none).toBe(true)
-  expect(factoryScreen({ local: none }, hosts(['local', 'server-1']), 0).none).toBe(false)
-
-  // broken settings: a project its host knows, the picked one's alone
-  const bad = {
-    ...r,
-    projects: {
-      [p1]: { ...r.projects[p1]!, settingsError: 'bad toml' },
-      [asProjectId('p9')]: lineProject({ settingsError: 'bad toml' }),
-    },
-  }
-  const broken = (project?: string) =>
-    factoryScreen({ local: bad }, hosts(['local']), 0, { project }).broken.map((b) => b.id)
-  expect([broken(), broken('local/p1'), broken('server-1/p2')]).toEqual([[p1], [p1], []])
+  expect(factoryScreen({ local: none }, hosts(['local'])).none).toBe(true)
+  expect(factoryScreen({ local: none }, hosts(['local', 'server-1'])).none).toBe(false)
 })
 
-// One wait, one order (the human, 2026-12-19): what an item owes the human is the same on its pips, its line, the board,
-// the YOU strip and the counts, for each kind. A release's sign-off is its project's one entry, never a ticket's.
-test('each kind of need: the pips, the line, the board, the strip and the count agree', () => {
+// One wait, one order (the human, 2026-12-19): what an item owes the human is the same on its pips, its line, the page
+// and the counts, for each kind. A release's sign-off is its project's one entry, never a ticket's.
+test('each kind of need: its question, its main press, and the same count everywhere', () => {
   const h = { connected: ['a'], projectsOf: () => [], sessionsOf: () => [] } satisfies ScreenHosts
-  const screen = (items: FactoryItem[], o: Partial<Result<'factory.list'>> = {}) =>
-    factoryScreen(
-      {
-        a: {
-          items,
-          log: [],
-          events: [],
-          offers: [],
-          providers: [],
-          projects: { [p1]: lineProject({ config: {} }) },
-          host: { wip: null },
-          ...o,
-        } as unknown as Result<'factory.list'>,
-      },
-      h,
+  const pageOf = (items: FactoryItem[], o: Partial<Result<'factory.list'>> = {}) =>
+    factoryPage(
+      factoryScreen(
+        {
+          a: {
+            ...{ items, log: [], events: [], offers: [], providers: [], did: [] },
+            projects: { [p1]: lineProject({ config: {} }) },
+            host: { wip: null },
+            ...o,
+          } as unknown as Result<'factory.list'>,
+        },
+        h,
+      ),
       0,
     )
-  const asking = { question: 'which?', ts: 0 },
-    failed = { run: 1, round: 1, sha: 'a', pass: false, criteria: [], notes: '', ts: 0 }
-  // kind, where, its facts, the board's detail, the strip's question, a failure's entry
-  const rows: [NeedKind, Parameters<typeof factoryItem>[2], Partial<LineItem>, string, string, boolean][] = [
-    ['question', 'build', { asking }, 'answer', 'which?', false],
-    ['question', 'build', { asking, verdict: failed }, 'answer', 'which?', true],
-    ['approval', 'build', { ask: { id: 'q', questions: [{ text: 'ok?' }] as never, ts: 0 } }, 'answer', 'ok?', false],
-    ['step', 'accept', {}, 'accept code', 'Accept the document “fix it”?', false],
-    ['hold', 'hold', { why: because('stopped', {}) }, 'resolve', 'stopped by you', true],
-    ['go', 'proposed', {}, 'put on line?', 'Put “fix it” on the line?', false],
-    ['watch', 'build', { watch: 'silent 15m' }, 'watch silent 15m', 'silent 15m', false],
-    [
-      'merge',
-      'pr',
-      { sha: 'abc', merges: true, mergeWhy: because('M6', { sha: 'abc' }) },
-      'merge PR?',
-      'Accept the merge at abc: M6: your accept on abc',
-      false,
-    ],
+  const sha = 'a'.repeat(40),
+    asking = { question: 'which?', ts: 0 },
+    merge = (code: 'M5' | 'M1unmet' | 'M4', args = {}) => ({
+      sha,
+      merges: true,
+      mergeWhy: because(code, { sha, ...args } as never),
+    })
+  // kind, where, its facts, the question, its presses
+  const rows: [NeedKind, Parameters<typeof factoryItem>[2], Partial<LineItem>, string, string[]][] = [
+    ['question', 'build', { asking }, 'which?', ['own']],
+    ['approval', 'build', { ask: { id: 'q', questions: [{ text: 'ok?' }] as never, ts: 0 } }, 'ok?', ['chat']],
+    ['step', 'accept', {}, 'Do you accept this document?', ['accept', 'reject']],
+    ['hold', 'hold', { why: because('stopped', {}) }, 'The task stopped. What is next?', ['requeue']],
+    ['go', 'proposed', {}, 'Start work on this ticket?', ['go']],
+    ['watch', 'build', { watch: 'silent 15m' }, 'The agent looks stuck', ['chat', 'requeue']],
+    ['merge', 'merge', merge('M5', { paths: 'x' }), 'Accept this work?', ['sign', 'return']],
+    ['merge', 'merge', merge('M1unmet', { what: 'docs' }), 'Accept the work without this?', ['sign', 'return']],
   ]
-  for (const [kind, at, o, detail, q, fails] of rows) {
+  for (const [kind, at, o, q, presses] of rows) {
     const i = factoryItem(p1, 'DD-1', at, 0, o),
-      s = screen([i]),
-      you = s.yous[0]
+      { needs, doing } = pageOf([i])
+    const n = needs[0]
     expect([
       shownNeed(i)?.kind,
-      s.yous.length,
-      s.cells.find((c) => c.id === 'you')!.text,
+      needs.length + doing.length,
       standing(i, [i]).tone,
-      you && [you.f.detail, questionOf(you), failing(you.i)],
-    ]).toEqual([kind, 1, 'YOU 1', 'need', [detail, q, fails]])
-    // at the gate no step is begun
-    if (at !== 'proposed') expect([kind, pipsOf(i).includes('w')]).toEqual([kind, true])
+      n?.q,
+      n && [...(n.own ? [n.own.id] : []), ...n.acts.map((a) => a.id)],
+    ]).toEqual([kind, 1, 'need', q, presses])
+    if (at !== 'proposed') expect([kind, pipsOf(i).includes('w')]).toEqual([kind, true]) // at the gate no step is begun
   }
-  expect(new Set(rows.map(([k]) => k)).size).toBe(7)
   const rel = ['DD-1', 'DD-2'].map((k) =>
     factoryItem(p1, k, 'window', 0, { releaseWhy: because('R5', { sha: 'abc1234' }) }),
   )
-  const s = screen(rel, {
+  const { needs, done } = pageOf(rel, {
     projects: {
-      [p1]: lineProject({
-        config: {},
-        signoff: 'abc1234',
-        releases: { next: 'v1.3.0', sha: 'abc1234', tags: [] },
-      }),
+      [p1]: lineProject({ config: {}, signoff: 'abc1234', releases: { next: 'v1.3.0', sha: 'abc1234', tags: [] } }),
     },
   })
-  expect([s.yous.length, s.signoffs.map(signoffText)]).toEqual([0, ['Sign off release v1.3.0 at abc1234?']])
-  expect(s.cells.filter((c) => c.id === 'you' || c.id === 'wait').map((c) => c.text)).toEqual(['YOU 1', 'WAIT 2'])
+  expect([needs.map((n) => n.acts.map((a) => a.id)), done.length]).toEqual([[['signoff']], 2])
+})
+
+test('the field: a key or a link is a ticket, a question is the foreman’s, the rest is a task', () => {
+  const rows: [string, ReturnType<typeof fieldOf>][] = [
+    ['  ', null],
+    [' eng-12 ', { is: 'ticket', key: 'ENG-12' }],
+    ['https://x.atlassian.net/browse/ENG-12?a=1', { is: 'ticket', key: 'ENG-12' }],
+    ['Why is ENG-12 late?', { is: 'question' }],
+    ['Fix ENG-12 again\nIt broke.', { is: 'task', title: 'Fix ENG-12 again', body: 'It broke.' }],
+  ]
+  for (const [text, f] of rows) expect(fieldOf(text)).toEqual(f)
+  const project = (id: string, keys: string[], config: object | null = {}) =>
+    ({ id, config, items: keys.map((key) => ({ key, url: 'u' })) }) as never
+  const ps = [project('a', ['ENG-1']), project('b', ['WEB-1']), project('c', ['WEB-9'], null)]
+  const ids = (text: string) => fieldFor(fieldOf(text)!, ps).map((p) => p.id as string)
+  expect([ids('ENG-7'), ids('WEB-1'), ids('OPS-1'), ids('a task')]).toEqual([['a'], ['b'], ['a', 'b'], ['a', 'b']])
 })

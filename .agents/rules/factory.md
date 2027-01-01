@@ -28,8 +28,8 @@ and merge), `factory-foreman.md` (the foreman) and `factory-screens.md` (what th
   one table per decision, not one test per threshold.
 - A new reason to wait is a kind in `WAITS` (`src/protocol/factory/waits.ts`) plus its entry in `BRANCH`
   (`src/hostd/factory/waits.ts`). It is never a new item field. `WAITS` is the one order of importance.
-- The human's acts on a stopped item are three: `accept`, `requeue` and `drop` (the human, 2027-01-01). Another
-  builder, one more review or a new class is the ladder's, never a button.
+- The human's acts on a stopped item are four: `accept`, `requeue`, `defer` and `drop` (the human, 2027-01-01). The last
+  three hold for an item at work too. Another builder, one more review or a new class is the ladder's, never a button.
 - A new act of the human's on an item is a row in `ACTS` (`src/protocol/factory/acts.ts`), a member of the `act`
   schema, and an effect in hostd's and the mock's records. It is never a new method or a predicate in a client. A
   screen sends an act with `doAct` and the item that it drew.

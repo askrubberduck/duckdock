@@ -1,7 +1,7 @@
 // The factory's reads, one copy for each key in the hosts domain (scope.ts readHost): a host's factory.list (key
 // factory) and a project's (factory/<project>), a run's factory.reviews (reviews/<project>/<key>/<run>), a key's
 // factory.ready (ready/<project>/<key>), a host's factory.counts (counts). Each key with readers is read while its host is up: at once, then as its kind
-// says (EVERY, ON_PUSH). A host's list that lands is set against the one its readers saw last (noteMotion). ponytail:
+// says (EVERY, ON_PUSH). ponytail:
 // a key's answer stays in the domain after its last reader (a run's rounds, a key's card): a session's opened items
 // bound it; forget a key on its last leave if that grows.
 import { useEffect } from 'react'
@@ -15,25 +15,9 @@ import { connectedHosts, state } from '../store.ts'
 import { FACTORY_FALLBACK_MS } from '../tickets/lane.ts'
 import type { Client } from '../types.ts'
 import { ownPolicy } from './keys.ts'
-import { noteMotion } from './motion.ts'
 
-// Each host's list that lands, set against the last one its readers saw (none: a key new to its readers, or its host
-// dropped since): the motion, and the app's ticket dropped outside.
-type Landed = (host: string, was: Result<'factory.list'> | undefined, r: Result<'factory.list'>) => void
-const landed = new Set<Landed>([noteMotion])
-export const onLanded = (f: Landed) => (landed.add(f), () => void landed.delete(f))
-export function readFactory(call: Client['call'], host: string, project?: ProjectId) {
-  return readHost(call, host, 'factory', { project }).then((r) => {
-    const k = project ? undefined : keys.get(keyOf({ kind: 'factory', host }))
-    if (k) {
-      // the list shown now: this answer, or the equal one it kept (the domain keeps an unchanged answer's reference)
-      const v = scope.read('hosts').by[host]?.reads.factory?.v
-      if (v === r) for (const f of landed) f(host, k.last, r)
-      if (v) k.last = v
-    }
-    return r
-  })
-}
+export const readFactory = (call: Client['call'], host: string, project?: ProjectId) =>
+  readHost(call, host, 'factory', { project })
 type Run = Pick<FactoryItem, 'project' | 'key' | 'run'>
 // A run's review rounds, a key's readiness card: read into the domain, for every reader of their key.
 export const readReviews = (call: Client['call'], host: string, i: Run) =>
@@ -76,15 +60,13 @@ const ON_PUSH: Record<Kind, (w: What, project: ProjectId) => boolean> = {
 const domainKey = <K extends Kind>(w: Of<K>) => readKey(w.kind, w)
 
 // The keys with readers: their count, the latest reader's call, whether it reads (its host up) and its timer, and
-// whether the host was seen up (its first connect reads again: a read sent before it failed), the host's list its
-// readers saw last.
+// whether the host was seen up (its first connect reads again: a read sent before it failed).
 type Key = What & {
   n: number
   call: Client['call']
   on: boolean
   iv?: ReturnType<typeof setInterval>
   wasUp: boolean
-  last?: Result<'factory.list'>
 }
 const keys = new Map<string, Key>()
 const keyOf = (w: What) => `${w.host}/${domainKey(w)}`
@@ -123,7 +105,7 @@ function sync() {
       k.on = true
       if (EVERY[k.kind] && !(k.kind === 'line' && k.key)) k.iv = setInterval(() => read(k), EVERY[k.kind])
       if (!asking(k)) read(k)
-    } else if (!on && k.on) (clearInterval(k.iv), (k.on = false), (k.iv = undefined), (k.last = undefined))
+    } else if (!on && k.on) (clearInterval(k.iv), (k.on = false), (k.iv = undefined))
     else if (back) read(k)
   }
 }
@@ -194,15 +176,6 @@ export const useReady = (
   key: string | undefined,
   on = true,
 ) => useRead(client, host && project && key ? { kind: 'ready', host, project, key } : undefined, on)
-
-// A project's line with its tickets' ways, or with a key that ticket's way, read while on and shown.
-export const useLineView = (
-  client: Pick<Client, 'call' | 'on'>,
-  host: string,
-  project: ProjectId | undefined,
-  key: string | undefined,
-  on: boolean,
-) => useRead(client, project ? { kind: 'line', host, project, ...(key && { key }) } : undefined, on)
 
 // Each of hosts' own lists as last read, read while on; a host without one (none landed, or it dropped) is absent.
 export function useFactoryLists(client: Pick<Client, 'call' | 'on'>, hosts: string[], on = true) {

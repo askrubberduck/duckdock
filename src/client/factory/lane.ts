@@ -7,14 +7,12 @@ import {
   agentOf,
   builderOf,
   reviewerOf,
-  because,
   askedBy,
   REMIND_MS,
   factOf,
   type AgentKind,
   FACTORY_DEFAULTS,
   FACTORY_LOOP,
-  type FactoryHalt,
   type FactoryItem,
   type FactoryLog,
   type FactoryReview,
@@ -68,7 +66,7 @@ import { asProjectId } from '../../protocol/ids.ts'
 import { acceptanceOf, type Ticket, type TicketAt, ticketId, type TicketView } from '../../trackers/shared.ts'
 import { BLOCKED_GLYPH, REVIEW_ROLE, type Rework, type Role, itemWord, trimDollars } from '../look.ts'
 import { msg, startChat, state, ticketIdOf } from '../store.ts'
-import { ago, fmtTime } from '../time.ts'
+import { ago } from '../time.ts'
 import type { Client } from '../types.ts'
 import type { Card, WorkWs } from '../work.ts'
 import { whyLine } from './words.ts'
@@ -104,13 +102,7 @@ export const STATION_LOOK: Record<Station['mark'], { glyph: string; role: Role }
   h: pipLook('h'),
   f: { glyph: '◌', role: PIP_ROLE[''] },
 }
-export const pipText = (i: FactoryItem) =>
-  pipsOf(i)
-    .map((p) => PIP_GLYPH[p])
-    .join('')
 
-// The facts waiting on the human: M1 (no review passed), M5, M6 (their accept), R5 (their sign-off).
-const HUMAN_FACTS: readonly string[] = ['M1', 'M5', 'M6', 'R5']
 // What needs you on a host, each thing once: the app's badge, serve's push, the open Factory, its YOU strip and the
 // TUI's board read this one list (the human's, 2026-11-22, 2026-11-23 and 2026-12-19). The
 // foreman's own proposals, items the human owes (needsHuman), a project's release to sign off, its chats waiting for an approval, and a
@@ -142,9 +134,6 @@ export const lateAsks = (r: FactoryCounted, now: number) =>
   }).length
 export const needsYou = (r: FactoryCounted, sessions?: readonly Pick<Session, 'id' | 'status'>[]) =>
   Object.values(owedOf(r, sessions)).reduce((n, xs) => n + xs.length, 0)
-// The line's places over the hosts shown: their wip caps summed (null: a host has none).
-export const wipMax = (lists: Result<'factory.list'>[]) =>
-  lists.every((r) => r.host.wip != null) ? lists.reduce((n, r) => n + (r.host.wip ?? 0), 0) : null
 
 // A series as a spark, a block a value from its lowest to its highest (all equal: the lowest); null a blank. range: a
 // fixed scale instead, a value past it clamped.
@@ -166,8 +155,6 @@ export const lineProjects = (r: Result<'factory.list'>) => {
     Object.entries(r.projects).flatMap(([id, p]) => (p[k] ? [asProjectId(id)] : []))
   return [...new Set([...having('config'), ...r.items.map((i) => i.project), ...having('halted')])]
 }
-// A halt as the line shows it: who, and when.
-export const haltText = (h: FactoryHalt) => `${byText(h.by)} · ${fmtTime(h.at)}`
 
 const LANES = ['needs', 'running', 'queued', 'blocked', 'held', 'done'] as const
 type Lane = (typeof LANES)[number]
@@ -181,10 +168,6 @@ export const refusalText = (key: string, e: unknown) =>
     : msg(e)
 
 export const short = (sha: string) => sha.slice(0, 12)
-// A ticket that does not start for its text: an agent can fix it with the human (refine). Its chat works in the project's folder workspace, with ticket_get and
-// ticket_edit, which asks the human before it writes.
-const UNFIT: readonly string[] = ['notReady', 'asks']
-export const refinable = (i: FactoryItem) => atGate(placeOf(i)) && UNFIT.includes(i.why?.code ?? '')
 const refinePrompt = (i: FactoryItem) =>
   [
     `The duckdock factory holds ticket ${i.key}: ${i.why ? whyText(i.why) : 'its ticket is not ready'}.`,
@@ -218,26 +201,9 @@ export const queueIn = (items: FactoryItem[], project: ProjectId) =>
     items.filter((x) => x.project === project),
     (x) => x.createdAt,
   )
-// The place a queued item moves to, d rows up (-1) or down (1) its project's queue: the key it goes before (null:
-// last); undefined: nowhere (an end, or not in the queue).
-export const rankBefore = (items: FactoryItem[], i: FactoryItem, d: -1 | 1) => {
-  const q = queueIn(items, i.project),
-    j = q.indexOf(i)
-  if (j < 0 || j + d < 0 || j + d >= q.length) return undefined
-  return q[j + (d < 0 ? -1 : 2)]?.key ?? null
-}
 
 // A log row's reason as a link (an https URL alone: a PR's, the tracker's).
 export const linkOf = (reason: string | null) => (reason && /^https:\/\/\S+$/.test(reason) ? reason : undefined)
-// The backlog: the tracker's open tickets not started that have no item on the line, the newest updated first.
-const BACKLOG_N = 6 // its rows a client shows at most
-export const backlogOf = (tickets: Ticket[], items: FactoryItem[], n = BACKLOG_N) => {
-  const on = new Set(items.filter((i) => placeOf(i) !== 'dropped').map((i) => i.key))
-  const ts = tickets
-    .filter((x) => x.category === 'todo' && !on.has(x.key))
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-  return { rows: ts.slice(0, n), of: ts.length }
-}
 
 // A blocked item's open blockers: those on the line not landed, and those off it (the tracker's to say).
 export const openBlockers = (i: FactoryItem, items: FactoryItem[]) => {
@@ -271,7 +237,7 @@ export const needText = (n: Shown): string =>
     n,
   )
 // A merged run's window: what is left of it (ms) and how long it is (days); null without one.
-export const heldWindow = (i: FactoryItem, c?: FactorySettings, now = Date.now()) =>
+const heldWindow = (i: FactoryItem, c?: FactorySettings, now = Date.now()) =>
   i.heldUntil ? { left: Math.max(0, i.heldUntil - now), days: c?.heldDays ?? FACTORY_DEFAULTS.heldDays } : null
 // Where it stands, in one sentence; tone: need (the human's: accent), blocked (red, naming its open blockers).
 export function standing(
@@ -331,9 +297,6 @@ export function standing(
   return { text: [text, ...waits(i)].join(' · '), tone: '' }
 }
 
-// Dollars to the cent, trailing zeros cut ($14, $5.5): a cap and what spends against it, not a turn's cost (look.ts usd).
-// Its epic as the row names it: key and title.
-export const epicOf = (i: FactoryItem) => [i.parent, i.parentTitle].filter(Boolean).join(' ')
 // Why it runs: its key, its epic, the project's goal; no epic, "no initiative" in its place.
 export const chainOf = (i: FactoryItem, goal?: string) =>
   [
@@ -352,10 +315,9 @@ const ticketPips = (x?: Pick<Ticket, 'category'>): Pip[] => {
   const n = x?.category === 'done' ? CODE_LINE.length : x?.category === 'started' ? 0 : -1
   return CODE_LINE.map((_, k) => (k < n ? 'd' : k === n ? 'c' : ''))
 }
-// A step's name: a project's own by its title, else its name.
-export const stepWord = (s: Pick<LineStep, 'id' | 'title'>) =>
-  isOwn(s.id) ? (s.title ?? nameOf(s.id)) : t(`lane.st.${s.id}`)
 // Its pips' steps in words.
+// A project's own step by its title, else its name.
+const stepWord = (s: Pick<LineStep, 'id' | 'title'>) => (isOwn(s.id) ? (s.title ?? nameOf(s.id)) : t(`lane.st.${s.id}`))
 const stepWords = (xs: readonly Pick<LineStep, 'id' | 'title'>[]) => xs.map(stepWord).join(' · ')
 export const pipsTitle = (i?: Pick<FactoryItem, 'steps'>) => (i ? stepWords(i.steps) : stepWords(CODE_LINE))
 export const pagePips = (i?: FactoryItem, x?: Pick<Ticket, 'category'>) => (i ? pipsOf(i) : ticketPips(x))
@@ -437,7 +399,7 @@ export function blockersOf(
 // Its steps past build are stations (StepId), its build one: its run.
 type StationKind = Exclude<StepId, 'build'> | 'in' | 'gate' | 'queue' | 'run' | 'prReview' | 'human' | 'ws'
 // The station it stands at now: c, or w when it waits for you.
-export const isCurrent = (s: Pick<Station, 'mark'>) => s.mark === 'c' || s.mark === 'w'
+const isCurrent = (s: Pick<Station, 'mark'>) => s.mark === 'c' || s.mark === 'w'
 // Who took a step: its agent, who decided it, else the line.
 export const whoOf = (s: Station, i: FactoryItem) =>
   s.agent ?? s.by ?? (s.kind === 'run' && s.run === i.run ? agentOf(i) : null) ?? t('factory.card.line')
@@ -503,8 +465,8 @@ export const classTip = (i: FactoryItem) =>
     n: i.limits.reviewers,
   })
 
-// A gate proposal's verdicts other than go, each its key (the app's card, the TUI's card).
-export const GATE_KEYS: Record<string, Exclude<GateVerdict, 'go'>> = {
+// A gate proposal's verdicts other than go, each its key (the TUI's card).
+const GATE_KEYS: Record<string, Exclude<GateVerdict, 'go'>> = {
   k: 'kill',
   d: 'defer',
 }
@@ -514,36 +476,6 @@ export const gateVerdicts = (i: FactoryItem) => {
   return Object.values(GATE_KEYS).filter((v) => acts.includes(v))
 }
 
-// A factory card's acts, in order, the same on each screen (the human, 2026-11-29): the item's own (actsOf), choose as
-// a button for each outcome of its step (outcomeText), a write batch's go as go (its unchanged rows) and goAll (its changed ones too); and those on
-// no item: its release's sign-off (signoff), a chat to refine its ticket.
-const CARD = [
-  'answer',
-  'choose',
-  'go',
-  'goAll',
-  'kill',
-  'defer',
-  'sign',
-  'signoff',
-  'refine',
-  'return',
-  'requeue',
-  'accept',
-  'drop',
-  'stop',
-  'settle',
-  'escape',
-] as const
-export type CardAct = (typeof CARD)[number]
-export function actsFor(i: FactoryItem, { signoff }: { signoff?: boolean }, now: number): CardAct[] {
-  const on = new Set<string>(
-    actsOf(i, now).flatMap((a) => (a === 'go' && i.writes ? i.writes.map((w) => (w.changed ? 'goAll' : 'go')) : [a])),
-  )
-  if (signoff) on.add('signoff')
-  if (refinable(i)) on.add('refine')
-  return CARD.filter((a) => on.has(a))
-}
 // A step's outcome on its button: the line's own words in the language, a project's as its settings have it (data).
 const OUTCOME: Record<string, 'factory.accept' | 'factory.reject' | 'factory.pass' | 'factory.fail'> = {
   accept: 'factory.accept',
@@ -898,11 +830,6 @@ export const nowOf = (
       : null
 }
 
-// [factory.merge]'s facts M1–M9 and [factory.release]'s R1–R5 as a scale, from the wait its item carries (merge,
-// release, its fact: factOf): those before it met (d), it the current (c), the rest ahead; no wait, or one of no
-// fact (ready at …): all met.
-export const MERGE_FACTS = ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9'] as const
-export const RELEASE_FACTS = ['R1', 'R2', 'R3', 'R4', 'R5'] as const
 export function factsOf(
   wait: FactoryWhy | null | undefined,
   ids: readonly string[],
@@ -910,22 +837,6 @@ export function factsOf(
   const at = ids.indexOf(factOf(wait) ?? '')
   return ids.map((id, n) => ({ id, mark: at < 0 || n < at ? 'd' : n === at ? 'c' : '' }))
 }
-// A fact on its scale: met ✓, the current ✋ when it waits for the human, else ✕; ahead ·. Its role: met ok, the
-// current the human's accent or err, ahead dim.
-export const factGlyph = (f: ReturnType<typeof factsOf>[number]) =>
-  f.mark === 'd' ? '✓' : f.mark === 'c' ? (HUMAN_FACTS.includes(f.id) ? '✋' : '✕') : '·'
-export const factRole = (f: ReturnType<typeof factsOf>[number]) =>
-  f.mark === 'd' ? 'ok' : f.mark === 'c' ? (HUMAN_FACTS.includes(f.id) ? 'accent' : 'err') : 'muted'
 // The project's runs joined to its release candidate: landed, merged, not yet released.
 export const candidateOf = (items: FactoryItem[]) =>
   items.filter((i) => baseOf(placeOf(i)) === 'window' && waitOf(i, 'release'))
-// Its R1–R5: from its runs' wait; none left but the human's sign-off (signoff, its sha) pending, R5 the current one.
-export const candidateFacts = (runs: FactoryItem[], signoff?: string) =>
-  factsOf(
-    (runs[0] && waitOf(runs[0], 'release')?.why) ?? (signoff ? because('R5', { sha: short(signoff) }) : null),
-    RELEASE_FACTS,
-  )
-// The candidate's line after its facts: hold when all hold and the recipe runs in this tick (recipeRunning), else its
-// runs' wait, or null.
-export const releaseLine = (wait: FactoryWhy | null | undefined) =>
-  wait?.code === 'recipeRunning' ? 'hold' : wait ? whyLine(wait) : null

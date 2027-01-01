@@ -6,9 +6,7 @@ import { type ReactNode, useState } from 'react'
 import {
   draftOf,
   ended,
-  foremanOwner,
   goneMeta,
-  justKept,
   noRoom,
   NOTE_TERMS,
   noteMeta,
@@ -18,13 +16,11 @@ import {
   sizeText,
   termOf,
   termText,
-  useNotes,
 } from '../client/notes.ts'
 import { notify, run } from '../client/notices.ts'
 import { sessionOf, key } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import { type Note, NOTE_CHARS, HUMAN_KINDS, type ProjectId, type Session } from '../protocol.ts'
-import type { WsClient } from './app-types.ts'
+import { type Note, NOTE_CHARS, HUMAN_KINDS, type Session } from '../protocol.ts'
 import { modEnter } from './keys.ts'
 import { useSave } from './settings/kit.tsx'
 import { isRemote } from './tauri.ts'
@@ -52,14 +48,14 @@ export function NotesPanel({
   host: string
   head?: ReactNode
   none?: string // what an empty memory says
-  openChat: (host: string, s: Session) => void
+  openChat?: (host: string, s: Session) => void // none: this page opens no chat
 }) {
   const [edit, setEdit] = useState<Editing>() // here, not in the form: the note under it may go meanwhile
   const { v, err, up } = notes,
     all = v?.notes ?? [],
     { groups, live, gone } = notesView(all),
     was = edit?.was && live.find((x) => x.id === edit.was!.id) // none: a new note, or the one edited is gone
-  const chat = (n: Note) => n.session && sessionOf(key(host, n.session))
+  const chat = (n: Note) => openChat && n.session && sessionOf(key(host, n.session))
   const begin = (n?: Note) => setEdit({ was: n, kind: n?.kind ?? 'order', text: n?.text ?? '', term: termOf(n) })
   const form = edit && (
     <NoteForm
@@ -90,7 +86,7 @@ export function NotesPanel({
               const s = chat(n)
               return [
                 ...(isRemote ? [] : [{ label: t('auto.edit'), act: () => begin(n) }]),
-                ...(s ? [{ label: t('auto.openChat'), act: () => openChat(host, s) }] : []),
+                ...(s ? [{ label: t('auto.openChat'), act: () => openChat!(host, s) }] : []),
                 ...(isRemote ? [] : [{ label: t('common.remove'), danger: true, act: () => void forget(notes, n) }]),
               ]
             }}
@@ -254,60 +250,4 @@ function NoteForm({
       <p className="xs muted">{t('notes.kindsNote')}</p>
     </form>
   )
-}
-
-// What the foreman kept of the human's words at a task a moment ago: under the questions, each with its way back.
-// task: the task's title, how it stands and its card, while it is on the line; changed: useNotes'.
-export function JustKept({
-  client,
-  p,
-  again,
-  task,
-  changed,
-}: {
-  client: WsClient
-  p: { host: string; id: ProjectId }
-  again: string // useNotes'
-  task: (key: string) => { title: string; word: string; open: () => void } | undefined
-  changed: () => void
-}) {
-  const notes = useNotes(client.call, p.host, foremanOwner(p.id), again, changed)
-  return justKept(notes.v?.notes ?? []).map((n) => {
-    const x = task(n.task!)
-    return (
-      <article
-        key={n.id}
-        className="card"
-      >
-        <div className="spread">
-          {x ? (
-            <button
-              className="link"
-              title={n.task}
-              onClick={x.open}
-            >
-              {x.title}
-            </button>
-          ) : (
-            <span>{n.task}</span>
-          )}
-          {x && <span className="muted">{x.word}</span>}
-        </div>
-        <div className="fac-q">
-          <p>{n.text}</p>
-          <div className="hstack">
-            <span className="grow muted">{t('notes.kept')}</span>
-            {!isRemote && (
-              <button
-                className="btn sm"
-                onClick={() => void forget(notes, n)}
-              >
-                {t('notes.forget')}
-              </button>
-            )}
-          </div>
-        </div>
-      </article>
-    )
-  })
 }

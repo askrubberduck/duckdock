@@ -172,10 +172,9 @@ export function useKeys(
         && ov.k !== 'settings'
         && !(ov.k === 'bot' && view === 'chat') // a chat of its own: its Esc is the composer's
         && !(ov.k === 'term' && (inTerm || t.closest?.('.term-find'))) // its program's, its find line's
-        && !document.querySelector('.ff-drawer')
         && !t.closest?.('.report-table input, .acc-bill input, .q-card, .add-new')
       )
-        return dialog ? setDialog(null) : setScreen(null) // a question card's Esc declines it; the Factory's ticket card closes itself; a new folder's name cancels it
+        return dialog ? setDialog(null) : setScreen(null) // a question card's Esc declines it; a new folder's name cancels it
       if ((ov && ov.k !== 'bot') || quick || inTerm || modal) return // y in a dialog never answers the chat under it; a bot's page is one
       // 1–9 with no field focused: the open question card's option; a focused card takes its own keys (chat/chat-composer.tsx)
       const n = keyChar(e)

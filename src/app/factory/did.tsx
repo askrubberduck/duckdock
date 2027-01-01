@@ -1,24 +1,24 @@
 /** @jsxImportSource react */
-// What the foreman did without the human (ForemanDid), folded in its conversation: by which setting, and the way back.
+// What the foreman did with a task without the human (ForemanDid): what it rests on, and the way back.
 import { useState } from 'react'
 
 import { didText, undoDid } from '../../client/factory/foreman-did.ts'
-import type { ScreenProject } from '../../client/factory/screen.ts'
+import { msg } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { ForemanDid } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
 import { OwnWords } from './foreman.tsx'
 
-type DidRow = { p: Pick<ScreenProject, 'host' | 'id' | 'name'>; d: ForemanDid; pc?: string }
-
-export function DidCard({
+export function Did({
   client,
-  x: { p, d, pc },
+  host,
+  d,
   changed,
 }: {
   client: WsClient
-  x: DidRow
-  changed: (host: string) => void
+  host: string
+  d: ForemanDid
+  changed: () => void
 }) {
   const [open, setOpen] = useState(false), // the right answer's field
     [busy, setBusy] = useState(false),
@@ -28,62 +28,48 @@ export function DidCard({
     setBusy(true)
     setErr('')
     try {
-      await undoDid(client.call, p.host, d, text)
+      await undoDid(client.call, host, d, text)
       setOpen(false)
-      changed(p.host)
+      changed()
     } catch (e) {
-      setErr((e as Error).message)
+      setErr(msg(e))
       throw e
     } finally {
       setBusy(false)
     }
   }
   return (
-    <article
-      className="card"
+    <div
+      className="vstack gap-1"
       data-did={d.id}
     >
-      <div className="spread">
-        <span className="hstack gap-2">
-          {pc && (
-            <i
-              className="pc"
-              style={{ ['--pc' as string]: pc }}
-            />
-          )}
-          <span className="meta">{p.name}</span>
-          <span title={d.key}>{d.title}</span>
-        </span>
-        <span className="xs muted">{x.when}</span>
-      </div>
-      <div className="fac-q">
-        <p>
-          <b>{x.what}</b>
+      <span>{x.what}</span>
+      {x.quote && (
+        <blockquote className="muted">
+          {x.quote.by}: {x.quote.text}
+        </blockquote>
+      )}
+      {err && (
+        <p
+          className="err"
+          role="alert"
+        >
+          {err}
         </p>
-        {x.quote && (
-          <blockquote>
-            <span className="xs muted">{x.quote.by}</span>
-            <div>{x.quote.text}</div>
-          </blockquote>
-        )}
-        {err && (
-          <p
-            className="err"
-            role="alert"
-          >
-            {err}
-          </p>
-        )}
-        {open ? (
-          <OwnWords
-            k={`did/${d.project}/${d.id}`}
-            label={t('foreman.did.right')}
-            ask={undo}
-          />
-        ) : (
+      )}
+      {open ? (
+        <OwnWords
+          k={`did/${d.project}/${d.id}`}
+          label={t('foreman.did.right')}
+          ask={undo}
+          focus
+        />
+      ) : (
+        (x.undo || x.note) && (
           <div className="hrow gap-2">
             {x.undo && (
               <button
+                type="button"
                 className="btn sm"
                 disabled={busy}
                 onClick={() => (d.undo === 'answer' ? setOpen(true) : void undo().catch(() => {}))}
@@ -93,8 +79,8 @@ export function DidCard({
             )}
             {x.note && <span className="xs muted">{x.note}</span>}
           </div>
-        )}
-      </div>
-    </article>
+        )
+      )}
+    </div>
   )
 }

@@ -1,23 +1,19 @@
-import { cutCells, frameTitle } from '../items/factory-term.ts'
+import { frameTitle } from '../items/factory-term.ts'
 import { type Cell } from '../items/pop.ts'
 import { cut } from '../keys.ts'
 import { segsText } from '../popup.tsx'
 import { C } from '../views.tsx'
 
-// /factory (items/factory.ts lays it out): the whole screen in a faint frame (red while the line is stopped), its rows
-// inside; ? the legend or m the numbers, a panel centred over it (w wide at most).
+// /factory (items/factory.ts lays it out): the whole screen in a faint frame, red while the factory is stopped.
 export function factoryScreen(m: {
   cols: number
   lines: number
   stopped: boolean
   rows: Cell[][]
   title: string
-  panel?: { title: string; lines: Cell[][]; w: number }
-  hint: string // its keys, on the last line (tui.factoryKeys; the panel's while one is open)
+  hint: string // its keys, on the last line
 }) {
-  const { cols, lines, panel } = m
-  const lw = Math.min(panel?.w ?? 0, cols - 8),
-    lh = Math.min(lines - 4, (panel?.lines.length ?? 0) + 3)
+  const { cols, lines } = m
   return (
     <box
       position="absolute"
@@ -44,27 +40,6 @@ export function factoryScreen(m: {
       >
         {cut(m.hint, cols - 4)}
       </text>
-      {panel && (
-        <box
-          position="absolute"
-          left={Math.floor((cols - lw) / 2)}
-          top={Math.max(1, Math.floor((lines - lh) / 2))}
-          width={lw}
-          height={lh}
-          zIndex={11}
-          border
-          borderColor={C.dim}
-          title={frameTitle(panel.title, 'esc', lw)}
-          titleColor={C.text}
-          backgroundColor={C.panel}
-          flexDirection="column"
-          paddingLeft={1}
-          paddingRight={1}
-          paddingTop={1}
-        >
-          {panel.lines.slice(0, lh - 3).map((l, n) => segsText(cutCells(l, lw - 2), '', n))}
-        </box>
-      )}
     </box>
   )
 }

@@ -75,14 +75,6 @@ export function notesView(notes: readonly Note[], now = Date.now()) {
     gone: notes.filter((x) => !live.includes(x)).toSorted((a, b) => goneAt(b) - goneAt(a)),
   }
 }
-// The human's words that the foreman kept from a task in the last day, the newest first: each may be forgotten where they
-// were said.
-const JUST = 3
-export const justKept = (notes: readonly Note[], now = Date.now()) =>
-  notes
-    .filter((x) => x.by === 'human' && x.task && noteHolds(x, now) && x.at > now - Duration.Day)
-    .toSorted((a, b) => b.at - a.at)
-    .slice(0, JUST)
 const goneAt = (x: Note) => x.gone ?? x.until ?? 0
 export const ended = (x: Note, now = Date.now()) => !!x.until && x.until <= now
 

@@ -243,10 +243,7 @@ test('Feed, Automations, Factory and Work fit 390 px without horizontal overflow
     [
       '.feed-col > .topbar .feed-dup',
       '.feed-comp > .hrow:last-child > .grow',
-      '.ff > .topbar h1',
-      '.ff > .topbar > .icon-btn',
-      '.ff > .topbar .tabs',
-      '.ff > .topbar > .ff-acts',
+      '.factory > .topbar',
       '.work > .topbar',
       '.work .col-h',
     ],
@@ -265,12 +262,8 @@ test('Feed, Automations, Factory and Work fit 390 px without horizontal overflow
   // Feed: duplicate title and composer hint hidden on phone
   expect(L.feed!.boxes['.feed-col > .topbar .feed-dup']!.every((x) => x.display === 'none')).toBe(true)
   expect(L.feed!.boxes['.feed-comp > .hrow:last-child > .grow']!.every((x) => x.display === 'none')).toBe(true)
-  // Factory: close button sits on row 1 beside the title; tabs and tools stay single-row
-  const fTitle = L.factory!.boxes['.ff > .topbar h1']![0]!
-  const fClose = L.factory!.boxes['.ff > .topbar > .icon-btn']!.at(-1)!
-  expect(Math.abs(fClose.y - fTitle.y)).toBeLessThanOrEqual(16)
-  expect(L.factory!.boxes['.ff > .topbar .tabs']![0]!.h).toBeLessThanOrEqual(52)
-  expect(L.factory!.boxes['.ff > .topbar > .ff-acts']![0]!.h).toBeLessThanOrEqual(56)
+  // Factory: one row: the title, the project, pause and settings
+  expect(L.factory!.boxes['.factory > .topbar']![0]!.h).toBeLessThanOrEqual(56)
   // Work: single-row topbar and redundant column header hidden
   expect(L.work!.boxes['.work > .topbar']![0]!.h).toBeLessThanOrEqual(56)
   expect(L.work!.boxes['.work .col-h']!.every((x) => x.display === 'none')).toBe(true)

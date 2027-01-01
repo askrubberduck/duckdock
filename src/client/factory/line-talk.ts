@@ -1,11 +1,9 @@
-// The foreman's conversation as the app and the TUI show it, one over all the hosts: the human's words and its answers,
-// what goes on, got done today or was done without the human, each at its time.
+// The foreman's conversation as the app and the TUI show it, one over all the hosts: the human's words and its answers.
 import { useEffect, useRef, useState } from 'react'
 
 import { t } from '../../i18n/index.ts'
 import {
   type FactoryLineTalk,
-  type ForemanDid,
   type OthersFacts,
   HostError,
   type Params,
@@ -16,34 +14,14 @@ import { foremanOwner } from '../notes.ts'
 import { msg, state } from '../store.ts'
 import type { Client } from '../types.ts'
 import { orStale } from './act.ts'
-import { didsOf } from './foreman-did.ts'
-import { doneToday, type FeedRow, goingOn } from './foreman-feed.ts'
-import type { ScreenProject, ScreenTok } from './screen.ts'
 
 // host: where the answer was made, and is kept.
 export type HostTalk = FactoryLineTalk & { host: string }
-export type TalkRow =
-  | { k: string; ts: number; say: HostTalk }
-  | { k: string; ts: number; task: FeedRow; on: boolean } // on: it goes on
-  | { k: string; ts: number; did: { p: ScreenProject; d: ForemanDid } }
-
-export const talkRows = (
-  lines: readonly HostTalk[],
-  toks: readonly ScreenTok[],
-  projects: readonly ScreenProject[],
-  now: number,
-): TalkRow[] =>
-  [
-    ...lines.map((say) => ({ k: `say/${say.host}/${say.id}`, ts: say.ts, say })),
-    ...goingOn(toks).map((task) => ({ k: `task/${task.x.k}`, ts: task.ts, task, on: true })),
-    ...doneToday(toks, now).map((task) => ({ k: `task/${task.x.k}`, ts: task.ts, task, on: false })),
-    ...didsOf(projects).map((did) => ({ k: `did/${did.p.host}/${did.d.id}`, ts: did.d.ts, did })),
-  ].toSorted((a, b) => a.ts - b.ts)
 
 type Call = Client['call']
 // The talk of every host as one. home: the host whose foreman answers next: that of the newest words, so that it knows what was
 // said, else the first that can; none: every one is off, or has spent its dollars.
-export type LineTalkView = Omit<Result<'factory.chat'>, 'lines'> & {
+type LineTalkView = Omit<Result<'factory.chat'>, 'lines'> & {
   lines: HostTalk[]
   home?: string
   by: { host: string; v: Result<'factory.chat'> }[] // each host's own

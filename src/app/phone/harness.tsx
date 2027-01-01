@@ -229,14 +229,10 @@ export const TABLETS: Record<string, Device> = Object.fromEntries(
 )
 // The layers that cover the whole screen (position: fixed from the top edge): each pads the edges its box touches
 // (style.css's frame).
-const FULL_SCREEN = ['.app', '.settings-screen', '.pair-screen', '.modal-bg', '.lightbox', '.ff-met', '.ff-drawer']
+const FULL_SCREEN = ['.app', '.settings-screen', '.pair-screen', '.modal-bg', '.lightbox']
 // What covers a control under it, so that it does not count: a full-screen layer, a tablet's drawers and scrim, a
 // popover.
 const COVERS = [...FULL_SCREEN.slice(1), '.drawer-scrim', 'aside.right', '.subpane', '.l-open > .side', '.pop'].join()
-// What the app renders into document.body (ui.tsx's InBody): a server render has it inline. A Popover stays where
-// it is rendered (chat/slash.tsx's), as in the app; Menu's portal is no fixture's.
-const PORTALED = '.ff-drawer'
-
 export async function layout(
   selectors: string[],
   screens: Record<string, string | ({ body: string } & Partial<Device>)>,
@@ -274,7 +270,6 @@ addEventListener("load", () => { const out = {}; const sel = ${JSON.stringify(se
       const a = p.parentElement.getBoundingClientRect();
       if (p.dataset.stretch) p.style.width = stretchW(a.width, w) + "px";
       placePop(p, a, p.dataset.side || "down", w); }
-    for (const e of d.querySelectorAll(${JSON.stringify(PORTALED)})) d.body.append(e); // in body, as the app portals them
     const shown = (e) => e && e.getClientRects().length && w.getComputedStyle(e).visibility !== "hidden";
     // seen: not made transparent or hidden (a layer so still takes the taps under it: an island)
     const seen = (e) => { for (let p = e; p && p !== d.documentElement; p = p.parentElement) if (w.getComputedStyle(p).opacity === "0") return false; return w.getComputedStyle(e).visibility !== "hidden"; };

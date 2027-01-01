@@ -118,7 +118,8 @@ own recorded decision and quotes it. Without such a decision, the question is yo
 
 - A merge, a release, work accepted over a review, a removed task and the foreman's rights stay
   yours. You can let the line [merge](#who-merges) and release by a rule of its own.
-- The foreman's page shows each act for a week: what the foreman did and how to take it back. For a wrong answer, you send the builder another one.
+- A task's details show each act of the foreman for a week, and how to take it back. For a wrong answer, you send the
+  builder another one.
 
 If the foreman lacks a fact that only you know, it asks you one question. It remembers your answer for the project and
 does not ask again. After a day with no answer it reminds your phone once.
@@ -130,12 +131,13 @@ The foreman also proposes a rule for the agents of the project, if you asked the
 days or more. It goes to **Agent rules** in the project's settings. Your new chats follow it, the factory's builders and
 reviewers do not. Nothing changes before your yes. A new proposal needs new messages. `foreman.model = false` stops it.
 
-The foreman can bring its questions to your messenger. Open **About** on its page and turn on **Write to me
-in …**. A helper must have the messenger, with the approvals from it on. You answer with a button or in your own words.
+The foreman can bring its questions to your messenger. Connect the messenger to a helper, with the approvals from it on.
+Then turn on **Factory questions** on the messenger's card. You answer with a button or in your own words.
 
-The foreman has a page of its own, first in the group **Helpers** of the sidebar. In the TUI it is the first row of `/helpers`.
-One foreman leads the projects of all your connected hosts. Its questions, its tasks and your talk with it are there. It sees the tasks, the queue,
-what landed, the money and its own notes on every host. In a messenger it knows only the host that the helper is on. It has no tools, so it answers from these alone.
+To ask the foreman, write a question in the field of the **Factory** page. One foreman leads the projects of all your
+connected hosts. It sees the tasks, the queue, what landed, the money and its own notes on every host. In a messenger
+it knows only the host that the helper is on. It has no tools, so it answers from these alone. Its notes of a project are in
+the project's settings, on the **Factory** tab.
 
 In a chat, write `@` and the foreman's name to ask it there. It reads the end of that chat too.
 

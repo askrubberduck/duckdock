@@ -8,9 +8,9 @@ paths:
   - "src/schema/params/factory.ts"
   - "src/hostd/server/factory.ts"
   - "src/schema/external/foreman.ts"
-  - "src/client/factory/{foreman,foreman-did,foreman-settings,foreman-feed,foremen,line-talk,offer}.ts"
+  - "src/client/factory/{foreman,foreman-did,foreman-settings,foremen,line-talk,page}.ts"
   - "src/client/mock/factory*.ts"
-  - "src/app/factory/{did,feed,foreman,foreman-about,foreman-page,offer}*.tsx"
+  - "src/app/factory/{ask,did,foreman,said}*.tsx"
   - "src/tui/items/foreman.ts"
 ---
 # Factory: the foreman
@@ -58,7 +58,7 @@ paths:
 - An advice belongs to one wait (`factory_advice.wait`). An act carries the advice's id, and `refusalOf` refuses a
   stale one.
 - `factory.foreman_ask` and `factory.foreman_undo` are the human's alone, never an agent's.
-- An advice, and each text of the foreman's page (`src/client/factory/foreman-feed.ts`), has no codes: no ticket key, criterion
+- An advice, and each card of the Factory page (`src/client/factory/page.ts`), has no codes: no ticket key, criterion
   id, round or commit. hostd's own words (`doesOf`) say what an answer does, never the model's.
 - No setting gives the foreman more or less to decide (the human, 2027-01-01): `foreman.model = false` turns it off
   whole. Merge, release and work over a failed review are never its.

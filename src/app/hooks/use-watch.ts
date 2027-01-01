@@ -1,11 +1,10 @@
 // A board post tagging the human while its board is closed; an automation that failed; a push tapped on a paired device
-// opens its chat or the foreman that waits.
-import { useEffect, useRef, useState } from 'react'
+// opens its chat or the Factory.
+import { useEffect, useRef } from 'react'
 
 import { type AutoRow, failNote } from '../../client/automations/automations.ts'
 import { useAutoFails } from '../../client/automations/reads.ts'
 import { onTagged } from '../../client/board/board.ts'
-import type { Foremen } from '../../client/factory/foremen.ts'
 import { key, type Key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { WsClient } from '../app-types.ts'
@@ -19,7 +18,6 @@ export function useWatch({
   screen,
   setScreen,
   leaveScreen,
-  foremen,
   facLab,
   autos,
 }: {
@@ -27,7 +25,6 @@ export function useWatch({
   screen: Screen | null
   setScreen: SetScreen
   leaveScreen: LeaveScreen
-  foremen: Foremen
   facLab: boolean
   autos: readonly AutoRow[] | null
 }) {
@@ -55,15 +52,7 @@ export function useWatch({
     if (!prefs().notify.auto || document.hasFocus() || (r.session && toldErrors.get(key(host, r.session)))) return
     invoke('notify', failNote(row, host, r))
   })
-  useEffect(() => void (!facLab && leaveScreen((s) => s.k === 'factory' || s.k === 'foreman')), [facLab])
-  // Needs you tapped: the foreman if it waits, as the push counted, once that is known; answered since, the Factory.
-  const [tapped, setTapped] = useState(false),
-    waits = foremen.rows.some((r) => r.own)
-  useEffect(() => {
-    if (!tapped || !(waits || foremen.read)) return
-    setTapped(false)
-    setScreen(waits ? { k: 'foreman' } : { k: 'factory' })
-  }, [tapped, waits, foremen.read])
+  useEffect(() => void (!facLab && leaveScreen((s) => s.k === 'factory')), [facLab])
   // A push tapped (serve --remote's sw.js): its open, /?needs or /?chat=<key>, as the page's URL if the tap opened it, else
   // as a message to it.
   useEffect(() => {
@@ -71,7 +60,7 @@ export function useWatch({
     const open = (at: string) => {
       const q = new URL(at, location.origin).searchParams,
         chat = q.get('chat')
-      if (q.has('needs')) setTapped(true)
+      if (q.has('needs')) setScreen({ k: 'factory' })
       else if (chat) {
         setScreen(null)
         ;(globalThis as { ddNotify?: (k: Key) => void }).ddNotify?.(chat)

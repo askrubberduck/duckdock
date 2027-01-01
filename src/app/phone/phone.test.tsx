@@ -167,26 +167,7 @@ test("settings on a paired phone: every page but the Mac's and the hub's, no Add
   hp.done()
 })
 
-test('the factory at 390 px: the YOU strip; the board a column at a time, each in reach', async () => {
-  const mock = createMockClient()
-  state.hosts = mock.hosts()
-  const client = { tickets: mockTickets(), call: mock.call } as never
-  ;(width(390), asRemote(true))
-  const m = await mount(client)
-  expect(all(m.v.el).some((e) => e.props['data-you'])).toBe(true)
-  await m.press(t('factory.tab.board'))
-  expect(m.find((e) => e.props.className === 'bgrid')!.props['data-col']).toBe('QUEUE') // the phone's column
-  await act(async () =>
-    all(m.find((e) => e.props['data-cols']))
-      .find((e) => e.type === 'button' && e.props.children[0] === 'WORK')!
-      .props.onClick(),
-  )
-  await m.settle()
-  expect(m.find((e) => e.props.className === 'bgrid')!.props['data-col']).toBe('WORK')
-  m.done()
-})
-
-test("an escaped defect: a held row's own action (a kept one's window is over), a reason required; the row escapes", async () => {
+test("an escaped defect: a held run's own act (a kept one's window is over), with a reason; the run escapes", async () => {
   const mock = createMockClient(),
     sent: unknown[] = []
   state.hosts = mock.hosts()
@@ -195,28 +176,13 @@ test("an escaped defect: a held row's own action (a kept one's window is over), 
     call: (h: string, k: string, p: any) => (k === 'factory.act' && sent.push(p), (mock.call as any)(h, k, p)),
   } as never
   ;(width(390), asRemote(true))
-  const m = await mount(client)
-  const action = async (k: string) => (await m.menu(k)).includes(t('factory.escape'))
-  await m.view('board') // the kept one at its end
-  expect([m.stateOf('ENG-158'), await action('ENG-158'), m.stateOf('ENG-157'), await action('ENG-157')]).toEqual([
-    'window',
-    true,
-    'kept',
-    false,
-  ])
-  await m.menu('ENG-158', t('factory.escape'))
-  const send = () => m.find((e) => e.type === 'button' && e.props.children === t('factory.escapeSend'))!
-  expect(send().props.disabled).toBe(true)
-  await act(async () =>
-    m
-      .find((e) => e.type === 'input' && e.props['aria-label'] === t('factory.escapeWhy'))!
-      .props.onChange({ target: { value: 'the redirect loops again' } }),
-  )
-  await m.settle()
-  await act(async () => send().props.onClick())
-  await m.settle()
+  const m = await mount(client, { item: 'local/p1/ENG-158' })
+  expect((await m.menu(m.row('ENG-157'))).includes(t('factory.page.escape'))).toBe(false)
+  await m.menu(m.row('ENG-158'), t('factory.page.escape'))
+  expect(sent).toEqual([])
+  await m.say('the redirect loops again', m.row('ENG-158'))
   expect(sent).toEqual([{ project: 'p1', key: 'ENG-158', act: { do: 'escape', reason: 'the redirect loops again' } }])
-  expect(m.stateOf('ENG-158')).toBe('escaped')
+  expect(html(m.row('ENG-158'))).toContain(t('factory.page.end.undone'))
   m.done()
 })
 
