@@ -356,7 +356,7 @@ test('a message waits for its own turn in a busy chat, lets no paused queue go a
 })
 
 test("a ticket goes to the repository's tracker and on its line; a line that refuses it leaves its key in sight", async () => {
-  const { c, p, src, tk, item, reach, enqueue } = await line('noop', { retries: 0, wip: 2 })
+  const { c, p, src, tk, item, a: agents, enqueue } = await line('held', { wip: 2 })
   await c.call('project.setTrust', { project: p.id, mode: 'trusted' })
   const { id: machine } = await c.call<Result<'library.state'>>('library.state'),
     origin = await git(src, ['remote', 'get-url', 'origin'])
@@ -380,8 +380,12 @@ test("a ticket goes to the repository's tracker and on its line; a line that ref
   await c.call('automation.run', { id: a.id })
   expect(await ended(c, 1)).toMatchObject([{ state: 'ok', ticket: 'ENG-1' }])
   expect((await item('ENG-1')).prompt).toContain('Update the packages')
-  await reach('ENG-1', 'hold')
   await enqueue('ENG-9')
+  for (const n of [0, 1]) {
+    const token = await until(() => (agents.emits[n] && agents.tokens[n]) || null, 10_000, 'a builder')
+    await c.call('factory.ask', { token, question: 'Which port?' })
+    agents.emits[n]!({ type: 'turn_complete' })
+  }
   expect((await ended(c, 2))[0]).toMatchObject({
     automation: waits.id,
     state: 'ok',

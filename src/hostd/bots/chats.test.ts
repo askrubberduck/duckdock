@@ -124,7 +124,9 @@ test('a bot agrees on its job, looks around by itself, works in tasks, answers a
   for (const [n, got] of ['refused', { key: 'FP-2', at: 'build' }, 'refused'].entries()) {
     await until(async () => (await line()).some((i) => i.key === 'FP-2' && i.step === 'build' && i.chats.length))
     await act(c, project.id, 'FP-2', { do: 'stop' }).catch(() => {}) // parked already
-    edit("UPDATE factory_items SET why = json_set(why, '$.code', ?) WHERE key = 'FP-2'", n ? 'stuck' : 'stopped')
+    // a chat's approval: the line does not go on from it by itself
+    const why = n ? { code: 'chat', args: { status: 'needs-approval' } } : { code: 'stopped', args: {} }
+    edit("UPDATE factory_items SET why = ? WHERE key = 'FP-2'", JSON.stringify(why))
     expect(await until(back)).toEqual(got)
   }
 
