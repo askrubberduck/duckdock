@@ -20,6 +20,12 @@ export function Details({ client, x, changed }: { client: WsClient; x: ScreenTok
       className="fp-det"
       data-details={x.i.key}
     >
+      {d.brief && (
+        <>
+          <dt>{t('factory.page.brief')}</dt>
+          <dd className="fp-brief">{d.brief}</dd>
+        </>
+      )}
       {(d.checked.length > 0 || d.notes) && (
         <>
           <dt>{t('factory.page.checked')}</dt>

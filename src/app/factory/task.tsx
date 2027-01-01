@@ -17,11 +17,13 @@ import { Details, TaskDiff } from './details.tsx'
 import { OwnWords } from './foreman.tsx'
 import { WriteRows } from './writes.tsx'
 
-type Of = { k: string; menu: PageAct[] }
+type Of = { k: string; menu: PageAct[]; ask?: string; i?: { run: number } }
+// Whose words are typed: this question's, or this run's of a task.
+export const askOf = (x: Of) => x.ask ?? `run/${x.i?.run}`
 type Model = {
   client: WsClient
-  busy: string // whose press is under way
-  saying: { k: string; act: PageAct } | null // whose words the human types
+  busy: ReadonlySet<string> // whose presses are under way
+  saying: { k: string; ask: string; act: PageAct } | null // whose words the human types
   open: boolean // its details
   drafts: Record<string, ItemDraft>
 }
@@ -48,8 +50,8 @@ const dots = <T extends Of>(x: T, a: TaskActs<T>) =>
 const words = <T extends Of>(x: T, act: PageAct, a: TaskActs<T>, focus: boolean) => (
   <div className="fp-words">
     <OwnWords
-      key={act.id}
-      k={`factory/${x.k}/${act.id}`}
+      key={`${askOf(x)}/${act.id}`}
+      k={`factory/${x.k}/${askOf(x)}/${act.id}`}
       label={act.words!.label}
       bare={!act.words!.needed}
       focus={focus}
@@ -57,9 +59,10 @@ const words = <T extends Of>(x: T, act: PageAct, a: TaskActs<T>, focus: boolean)
     />
   </div>
 )
-const saying = <T extends Of>(x: T, m: Model, a: TaskActs<T>) => m.saying?.k === x.k && words(x, m.saying.act, a, true)
+const saying = <T extends Of>(x: T, m: Model, a: TaskActs<T>) =>
+  m.saying?.k === x.k && m.saying.ask === askOf(x) && words(x, m.saying.act, a, true)
 
-// Its own look at what it asks about.
+// What there is to read before the press: the release's contents, or the task's document, its changes and its details.
 function detail(n: PageNeed, m: Model, a: TaskActs<PageNeed>): { label: string; body: () => ReactNode } | null {
   const { p, i } = n
   if (n.detail === 'release')
@@ -73,40 +76,38 @@ function detail(n: PageNeed, m: Model, a: TaskActs<PageNeed>): { label: string; 
         </ul>
       ),
     }
-  if (n.detail === 'doc' && i?.result)
-    return {
-      label: t('factory.page.document'),
-      body: () => (
-        <div className="fac-doc">
-          <Markdown text={i.result!} />
-        </div>
-      ),
-    }
-  const ws = n.detail === 'changes' && itemWorkspace(p!.host, i!)?.id
-  return ws
-    ? {
-        label: t('factory.page.changes'),
-        body: () => (
-          <>
-            <Details
-              client={m.client}
-              x={{ k: n.k, p: p!, i: i! }}
-              changed={a.changed}
-            />
-            <TaskDiff
-              client={m.client}
-              host={p!.host}
-              ws={ws}
-            />
-          </>
-        ),
-      }
-    : null
+  if (!i) return null
+  const doc = n.detail === 'doc' && i.result,
+    ws = n.detail === 'changes' && itemWorkspace(p!.host, i)?.id
+  return {
+    label: t(doc ? 'factory.page.document' : ws ? 'factory.page.changes' : 'factory.page.details'),
+    body: () => (
+      <>
+        {doc && (
+          <div className="fac-doc">
+            <Markdown text={doc} />
+          </div>
+        )}
+        <Details
+          client={m.client}
+          x={{ k: n.k, p: p!, i }}
+          changed={a.changed}
+        />
+        {ws && (
+          <TaskDiff
+            client={m.client}
+            host={p!.host}
+            ws={ws}
+          />
+        )}
+      </>
+    ),
+  }
 }
 
 export function needCard(n: PageNeed, m: Model, a: TaskActs<PageNeed>) {
   const { i } = n,
-    busy = m.busy === n.k,
+    busy = m.busy.has(n.k),
     d = detail(n, m, a)
   return (
     <article
@@ -222,7 +223,7 @@ export function taskRow(x: PageRow, m: Model, a: TaskActs<PageRow>) {
             <button
               type="button"
               className="btn sm"
-              disabled={m.busy === x.k}
+              disabled={m.busy.has(x.k)}
               onClick={() => a.press(x, x.act!)}
             >
               {x.act.label}

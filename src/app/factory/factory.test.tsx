@@ -2,10 +2,13 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { bindHosts } from '../../client/domains/host.ts'
 import { fieldOf } from '../../client/factory/field.ts'
+import { detailsOf } from '../../client/factory/page.ts'
 import { createMockClient, mockTickets } from '../../client/mock.ts'
 import { resetStore, state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { Ask } from './ask.tsx'
+import { Details } from './details.tsx'
+import { OwnWords } from './foreman.tsx'
 import { all, html, mount } from './harness.tsx'
 import { WriteRows } from './writes.tsx'
 
@@ -126,5 +129,30 @@ test('a write batch goes with the rows that the human left checked', async () =>
   expect(rows().off).toEqual([0])
   await m.press(t('factory.page.apply'), m.need('FP-1'))
   expect(m.sent.at(-1)![1]).toEqual({ do: 'go', rows: [1] })
+  m.done()
+})
+
+test('what is typed for one question never goes to the next one; a card shows what it asks about', async () => {
+  const list = await createMockClient().call('local', 'factory.list', {})
+  let next = false
+  const m = await open({}, (k) =>
+    k === 'factory.list' && next
+      ? {
+          ...list,
+          items: list.items.map((i) =>
+            i.key === 'ENG-166' ? { ...i, waits: i.waits!.map((w) => ({ ...w, id: 'next' })) } : i,
+          ),
+        }
+      : undefined,
+  )
+  const field = () => all(m.need('ENG-166')).find((e) => e.type === OwnWords)!
+  const was = field()
+  next = true
+  await m.press(t('factory.page.requeue'), m.need('ENG-161')) // any press reads the list again
+  expect([field().key === was.key, field().props.k === was.props.k]).toEqual([false, false])
+  // an agent's proposal has no ticket to open: its words are on the page before the go
+  await m.press(t('factory.page.details'), m.need('FP-1'))
+  const d = all(m.need('FP-1')).find((e) => e.type === Details)!.props
+  expect(detailsOf(d.x).brief).toBe(list.items.find((i) => i.key === 'FP-1')!.prompt)
   m.done()
 })

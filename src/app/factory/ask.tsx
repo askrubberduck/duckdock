@@ -2,7 +2,7 @@
 // The Factory page's one field: a ticket or a task goes to the factory, a question to the foreman.
 import { useState } from 'react'
 
-import { type Field, fieldFor, fieldHint, fieldOf, fieldVerb } from '../../client/factory/field.ts'
+import { fieldFor, fieldHint, fieldOf, fieldVerb, type Given } from '../../client/factory/field.ts'
 import { projectName, type ScreenProject } from '../../client/factory/screen.ts'
 import { keptAnswer, useKeepAnswer } from '../../client/scope.ts'
 import { t } from '../../i18n/index.ts'
@@ -21,7 +21,7 @@ export function Ask({
   projects: readonly ScreenProject[] // those that a task may be for
   busy: boolean
   mute?: string // why the foreman answers nothing now
-  give: (f: Exclude<Field, { is: 'question' }>, p: ScreenProject) => Promise<unknown>
+  give: (f: Given, p: ScreenProject) => Promise<unknown>
   ask: (text: string) => Promise<unknown>
   setUp?: () => void // where a factory is set up, while no project here has one
 }) {
@@ -29,7 +29,8 @@ export function Ask({
     [which, setWhich] = useState(false) // several projects fit: which one is it?
   useKeepAnswer(DRAFT, () => (text ? { i: 0, picked: [], typed: [text] } : null))
   const f = fieldOf(text),
-    fit = f && f.is !== 'question' ? fieldFor(f, projects) : [],
+    given = f?.is === 'ticket' || f?.is === 'task' ? f : null,
+    fit = given ? fieldFor(given, projects) : [],
     off = busy || !f || (f.is === 'question' ? !!mute : !fit.length)
   const sent = (p: Promise<unknown>) =>
     void p.then(
@@ -38,9 +39,9 @@ export function Ask({
     )
   const go = () => {
     if (off) return
-    if (f.is === 'question') return sent(ask(text.trim()))
+    if (!given) return sent(ask(text.trim()))
     if (fit.length > 1) return setWhich(true)
-    sent(give(f, fit[0]!))
+    sent(give(given, fit[0]!))
   }
   return (
     <>
@@ -67,7 +68,7 @@ export function Ask({
         className="fp-hint"
         id="fp-hint"
       >
-        {which && f && f.is !== 'question' ? (
+        {which && given ? (
           <span
             className="hrow flex-wrap gap-2"
             role="group"
@@ -80,7 +81,7 @@ export function Ask({
                 type="button"
                 className="btn sm"
                 disabled={busy}
-                onClick={() => sent(give(f, p))}
+                onClick={() => sent(give(given, p))}
               >
                 {projectName(projects, p)}
               </button>
@@ -88,7 +89,7 @@ export function Ask({
           </span>
         ) : f?.is === 'question' && mute ? (
           mute
-        ) : f && f.is !== 'question' && !fit.length && setUp ? (
+        ) : given && !fit.length && setUp ? (
           <button
             type="button"
             className="link"

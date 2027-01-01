@@ -218,7 +218,8 @@ describe('the watchdog', () => {
   }, 20_000)
 
   test('a task at work is put off, started over or dropped in one act: its chat stops, and it never asks the human', async () => {
-    const { a, c, p, item, list } = await held()
+    const { a, c, p, item, list, home } = await held()
+    openDb(home).raw.run('UPDATE factory_items SET due = ?', [JSON.stringify([{ note: 'notice', text: 'use tabs' }])])
     const off = worded(await act(c, p.id, 'ENG-1', { do: 'defer', note: 'after the release' }))
     expect([off.state, off.reason, a.interrupts()]).toEqual(['deferred', 'deferred by the human: after the release', 1])
     a.emits[0]!({ type: 'turn_complete' })
@@ -226,6 +227,10 @@ describe('the watchdog', () => {
     expect(await item('ENG-1')).toMatchObject({ state: 'deferred', waits: [] })
     await act(c, p.id, 'ENG-1', { do: 'go' })
     await until(async () => (await item('ENG-1')).state === 'build' || null, 10_000, 'it is at work again')
+    // what its builder had not heard yet went along
+    await until(() => a.emits[1] ?? null, 10_000, 'its new chat')
+    a.emits[1]!({ type: 'turn_complete' })
+    await until(() => a.sends.slice(1).some((x) => x.includes('use tabs')) || null, 10_000, 'the message')
     expect((await act(c, p.id, 'ENG-1', { do: 'requeue' })).phase).toBe('queued')
     await until(async () => (await item('ENG-1')).state === 'build' || null, 10_000, 'it started over')
     await act(c, p.id, 'ENG-1', { do: 'drop' })

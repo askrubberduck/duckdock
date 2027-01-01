@@ -2,7 +2,7 @@
 // what needs the human, what goes on, what is put off and what got done. factoryBlocks says what shows; the layout cuts it
 // to the screen and the items carry out the keys.
 import { didLine, stepLabel } from '../../client/bots/talk.ts'
-import { fieldFor, fieldOf, giveTask } from '../../client/factory/field.ts'
+import { fieldFor, fieldHint, fieldOf, giveTask } from '../../client/factory/field.ts'
 import { undoDid } from '../../client/factory/foreman-did.ts'
 import { itemWorkspace } from '../../client/factory/lane.ts'
 import type { HostTalk, useLineTalk } from '../../client/factory/line-talk.ts'
@@ -106,6 +106,8 @@ function details(x: Pick<PageRow, 'k' | 'p' | 'i'>, w: number): Cell[][] {
     ],
     pre: Cell = ['      ', C.dim]
   return [
+    ...(d.brief ? [head(t('factory.page.brief'))] : []),
+    ...d.brief.split('\n').flatMap((l) => wrap(l, w, C.text, pre)),
     ...(d.checked.length || d.notes ? [head(t('factory.page.checked'))] : []),
     ...d.checked.flatMap((c) => [
       ...wrap(c.text, w, C.text, [
@@ -493,6 +495,20 @@ function menuOf(x: On & { acts?: PageAct[] }, m: FactoryModel, a: FactoryActions
     ...(ws
       ? [{ left: t('factory.page.changes'), right: '', run: () => (a.setPop(null), a.changesOf(p!.host, ws.id)) }]
       : []),
+    // y takes the rows as they were proposed
+    ...(i?.writes?.some((y) => y.changed)
+      ? [
+          {
+            left: t('factory.page.applyAll'),
+            right: '',
+            run: () =>
+              go(x, {
+                ...{ id: 'goAll', label: t('factory.page.applyAll') },
+                go: () => ({ told: { do: 'go', rows: i.writes!.map((_, n) => n) } }),
+              }),
+          },
+        ]
+      : []),
     ...all.map((y): Item => ({ left: y.label, right: '', ...(y.danger && { fg: C.err }), run: () => go(x, y) })),
     ...undos,
   ]
@@ -572,6 +588,7 @@ export function factoryKeys(m: FactoryModel, a: FactoryActions): Record<string, 
   const give = async (text: string): Promise<unknown> => {
     const f = fieldOf(text)
     if (!f) return
+    if (f.is === 'link') throw new Error(fieldHint(f))
     if (f.is === 'question') {
       const { v } = m.talk
       if (v?.off) throw new Error(t('factory.chat.off'))

@@ -5,6 +5,7 @@ import { t, tn } from '../../i18n/index.ts'
 import { Duration } from '../../lib/time.ts'
 import {
   actsOf,
+  atGate,
   baseOf,
   builderOf,
   FACTORY_DEFAULTS,
@@ -57,6 +58,7 @@ export interface PageAct {
 // Whom a press is for.
 export type PageOn = { k: string; p?: ScreenProject; i?: FactoryItem; other?: ScreenOther }
 export type PageNeed = PageOn & {
+  ask: string // this very question: what is typed for it never goes to the next one
   from: string // its key, its project where there are several
   title: string
   q: string
@@ -249,6 +251,7 @@ function formOf(i: FactoryItem, n: Need, now: number): Form {
         q: t(why?.code === 'protected' ? 'factory.page.q.ci' : 'factory.page.q.hold'),
         why: unmetOf(i) || sentence(whyLine(why)),
         answers: [],
+        detail: 'changes',
         acts: mainFirst(i)
           .filter((a) => a !== 'drop')
           .map((a, x) => ({
@@ -400,9 +403,10 @@ export function factoryPage(s: ReturnType<typeof factoryScreen>, now: number) {
     name = (p: ScreenProject) => many && projectName(s.projects, p)
   const needs: PageNeed[] = [
     ...s.yous.map(({ k, p, i }): PageNeed => {
-      const form = formOf(i, needOf(i)!, now)
+      const n = needOf(i)!,
+        form = formOf(i, n, now)
       return {
-        ...{ k, p, i, from: from(i.key, name(p)), title: titleOf(i), ...form },
+        ...{ k, p, i, ask: `${i.run}/${n.kind}/${n.id}`, from: from(i.key, name(p)), title: titleOf(i), ...form },
         menu: menuOf(
           { k, p, i },
           now,
@@ -414,7 +418,7 @@ export function factoryPage(s: ReturnType<typeof factoryScreen>, now: number) {
       const tag = p.releases?.next ?? '',
         n = candidateOf(p.items).length
       return {
-        ...{ k: `${p.host}/${p.id}/signoff`, p, from: from(tag, name(p)), title: t('factory.page.release') },
+        ...{ k: `${p.host}/${p.id}/signoff`, p, ask: tag, from: from(tag, name(p)), title: t('factory.page.release') },
         ...{ q: t('factory.feed.q.signoff', { tag }), why: tn('factory.page.why.release', n) },
         ...{ answers: [], menu: [], detail: 'release' as const },
         acts: [
@@ -429,7 +433,7 @@ export function factoryPage(s: ReturnType<typeof factoryScreen>, now: number) {
       }
     }),
     ...s.others.map((other): PageNeed => {
-      const at = { k: other.k, other, from: many ? other.name : '', answers: [], menu: [] }
+      const at = { k: other.k, ask: other.k, other, from: many ? other.name : '', answers: [], menu: [] }
       if (other.what === 'offer') {
         const x = offerText(other.offer)
         return {
@@ -531,6 +535,8 @@ const putOff = (why: FactoryWhy | null) =>
 // What an opened task shows: what was checked, what the foreman did by itself, its way and its cost.
 export function detailsOf({ p, i }: ScreenTok) {
   return {
+    // what no tracker shows: an agent's proposal, whose words nobody has read yet
+    brief: atGate(placeOf(i)) || !i.url ? i.prompt : '',
     checked: critsOf(i.prompt, i.verdict).map((c) => ({
       text: c.text,
       ok: c.mark === 'none' ? null : c.mark === 'pass',

@@ -4,7 +4,7 @@
 // here is what is open, and the presses. Its blocks are task.tsx, ask.tsx, said.tsx and details.tsx.
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
-import { type Field, giveTask } from '../../client/factory/field.ts'
+import { type Given, giveTask } from '../../client/factory/field.ts'
 import { gateAct } from '../../client/factory/gate.ts'
 import { keepers, useLineTalk } from '../../client/factory/line-talk.ts'
 import { calm, chatOn, factoryPage, type PageAct, type PageDo, type PageOn, press } from '../../client/factory/page.ts'
@@ -24,7 +24,7 @@ import { type Anchor, Menu, type MenuItems, Select } from '../ui/menu.tsx'
 import { ConfirmDialog, IconButton } from '../ui/ui.tsx'
 import { Ask } from './ask.tsx'
 import { Said } from './said.tsx'
-import { needCard, type TaskActs, taskRow } from './task.tsx'
+import { askOf, needCard, type TaskActs, taskRow } from './task.tsx'
 
 export interface Enqueue {
   host: string
@@ -57,10 +57,10 @@ export function Factory({
   const [proj, setProj] = useState(''), // the project picked (host/id), '' all
     [open, setOpen] = useState(item ?? ''), // whose details show
     [folds, setFolds] = useState({ off: false, done: false }),
-    [saying, setSaying] = useState<{ k: string; act: PageAct } | null>(null),
+    [saying, setSaying] = useState<{ k: string; ask: string; act: PageAct } | null>(null),
     [menu, setMenu] = useState<{ x: On; at: Anchor } | null>(null),
     [sure, setSure] = useState<{ x: On; act: PageAct } | null>(null),
-    [busy, setBusy] = useState(''), // whose press is under way; 'ask': the field's
+    [busy, setBusy] = useState<ReadonlySet<string>>(new Set()), // whose presses are under way; 'ask': the field's
     [told, setTold] = useState({ ok: '', err: '' }), // what the last press did
     drafts = useItemDrafts(),
     box = useRef<HTMLDivElement>(null)
@@ -84,7 +84,7 @@ export function Factory({
   const reread = (host?: string) =>
     up.forEach((h) => void ((!host || h === host) && readFactory(client.call, h).catch(() => {})))
   const run = async (k: string, f: () => Promise<unknown>, done = '', host?: string) => {
-    setBusy(k)
+    setBusy((b) => new Set(b).add(k))
     try {
       await f()
       setTold({ ok: done, err: '' })
@@ -92,7 +92,7 @@ export function Factory({
       setTold({ ok: '', err: msg(e) })
       throw e
     } finally {
-      setBusy('')
+      setBusy((b) => new Set([...b].filter((x) => x !== k)))
       reread(host)
     }
   }
@@ -127,13 +127,17 @@ export function Factory({
   // Carries a press out; true: it went through.
   const go = (x: On, act: PageAct, d: PageDo) => {
     if ('open' in d) return Promise.resolve(places[d.open](x))
+    if (busy.has(x.k)) return Promise.resolve()
     return run(x.k, () => press(client.call, x, d), act.done, hostOf(x)).then(() => setSaying(null))
   }
   // a write batch goes with the rows that the human left checked
   const doOf = (x: On, act: PageAct): PageDo =>
     act.id === 'go' && x.i?.writes ? { told: gateAct(x.i, 'go', picksOf(drafts[x.k], x.i.run), undefined) } : act.go('')
   const pressed = (x: On, act: PageAct) => {
-    if (act.words) setSaying((w) => (w?.k === x.k && w.act.id === act.id ? null : { k: x.k, act }))
+    if (act.words)
+      setSaying((w) =>
+        w?.k === x.k && w.ask === askOf(x) && w.act.id === act.id ? null : { k: x.k, ask: askOf(x), act },
+      )
     else if (act.sure) setSure({ x, act })
     else void go(x, act, doOf(x, act)).catch(() => {})
   }
@@ -179,7 +183,7 @@ export function Factory({
   const fields = pre?.project
     ? every.filter((p) => p.id === pre.project && (!pre.host || p.host === pre.host))
     : projects
-  const give = (f: Exclude<Field, { is: 'question' }>, p: ScreenProject) => {
+  const give = (f: Given, p: ScreenProject) => {
     let key = ''
     return run(
       'ask',
@@ -236,7 +240,7 @@ export function Factory({
             <IconButton
               icon={page.stopped ? 'play' : 'pause'}
               label={t(page.stopped ? 'factory.page.resumeAll' : 'factory.page.pause')}
-              disabled={busy === 'halt'}
+              disabled={busy.has('halt')}
               data-pause
               onClick={() => halt(!page.stopped)}
             />
@@ -259,7 +263,7 @@ export function Factory({
           <button
             type="button"
             className="btn sm solid"
-            disabled={busy === 'halt'}
+            disabled={busy.has('halt')}
             onClick={() => halt(false)}
           >
             {t('factory.page.resumeAll')}
@@ -289,7 +293,7 @@ export function Factory({
               <Ask
                 first={pre?.key}
                 projects={fields}
-                busy={busy === 'ask' || talk.busy}
+                busy={busy.has('ask') || talk.busy}
                 mute={mute}
                 give={give}
                 ask={(text) => {

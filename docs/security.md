@@ -579,8 +579,8 @@ A routine starts a chat or a command by itself. None starts until you turn it on
     make the foreman remember a rule. A button can also send a stopped task back, stop a task or defer a ticket. All
     need the approvals from the messenger. Without them the helper shows the step,
     and you take it in duckdock.
-  - With the switch "Write to me in …" in the foreman's About, the helper sends you what the factory line waits for, to its own channel with
-    you alone. It needs the approvals from the messenger. A button is for that one question as
+  - With the switch "Factory questions" on the messenger's card, the helper sends you what the factory line waits for, to its
+    own channel with you alone. It needs the approvals from the messenger. A button is for that one question as
     you saw it. The message shows the foreman's words that the button sends to an agent. The review's findings go with
     them. To accept work over its review, to
     skip a step, to merge, to release and to remove a task you go to duckdock.

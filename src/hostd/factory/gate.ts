@@ -102,11 +102,11 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     bindings.unbind(r)
     queueMicrotask(() => void sessions.archive({ session: was }).catch(() => {}))
   }
-  // The gate's go: queued, its ticket owed first if it is still FP-<n>.
+  // The gate's go: queued, its ticket owed first if it is still FP-<n>. What its builder never heard goes on with it.
   const go = (r: ItemRow, reason: FactoryWhy, f: ItemPatch = {}, w?: By) =>
     raw.transaction(
       () =>
-        transition(r, 'queued', reason, { ...f, file: FP.test(r.key) && !store.startedRun(r) ? 1 : 0 }, w)
+        transition(r, 'queued', reason, { due: r.due, ...f, file: FP.test(r.key) && !store.startedRun(r) ? 1 : 0 }, w)
         && (fixClass(r), afresh(r), setTimeout(mods().tick), true),
     )()
   // A ticket that does not start, and why: off to deferred, or to the human with a question (proposed).

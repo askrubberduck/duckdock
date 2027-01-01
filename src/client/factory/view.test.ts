@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { because, type FactoryItem, type NeedKind, type Result } from '../../protocol.ts'
 import { asProjectId } from '../../protocol/ids.ts'
 import { createMockClient } from '../mock.ts'
-import { fieldFor, fieldOf } from './field.ts'
+import { fieldFor, fieldOf, type Given, giveTask } from './field.ts'
 import { factoryItem, type LineItem, lineProject } from './lane-fixture.ts'
 import { needsYou, pipsOf, queueIn, shownNeed, standing } from './lane.ts'
 import { factoryPage } from './page.ts'
@@ -103,6 +103,10 @@ test('the field: a key or a link is a ticket, a question is the foreman’s, the
     ['  ', null],
     [' eng-12 ', { is: 'ticket', key: 'ENG-12' }],
     ['https://x.atlassian.net/browse/ENG-12?a=1', { is: 'ticket', key: 'ENG-12' }],
+    ['https://x.atlassian.net/jira/boards/1?selectedIssue=ENG-12', { is: 'ticket', key: 'ENG-12' }],
+    ['https://github.com/O/r/issues/12', { is: 'ticket', key: 'GH-12', repo: 'github.com/o/r' }],
+    ['https://gitlab.com/g/s/p/-/issues/7', { is: 'ticket', key: 'GL-7', repo: 'gitlab.com/g/s/p' }],
+    ['https://example.com/a', { is: 'link' }],
     ['Why is ENG-12 late?', { is: 'question' }],
     ['Fix ENG-12 again\nIt broke.', { is: 'task', title: 'Fix ENG-12 again', body: 'It broke.' }],
   ]
@@ -110,6 +114,23 @@ test('the field: a key or a link is a ticket, a question is the foreman’s, the
   const project = (id: string, keys: string[], config: object | null = {}) =>
     ({ id, config, items: keys.map((key) => ({ key, url: 'u' })) }) as never
   const ps = [project('a', ['ENG-1']), project('b', ['WEB-1']), project('c', ['WEB-9'], null)]
-  const ids = (text: string) => fieldFor(fieldOf(text)!, ps).map((p) => p.id as string)
+  const ids = (text: string) => fieldFor(fieldOf(text) as Given, ps).map((p) => p.id as string)
   expect([ids('ENG-7'), ids('WEB-1'), ids('OPS-1'), ids('a task')]).toEqual([['a'], ['b'], ['a', 'b'], ['a', 'b']])
+  const own = { ...(project('d', []) as object), origin: 'git@github.com:o/r.git' } as never
+  expect(fieldFor(fieldOf('https://github.com/o/r/issues/12') as Given, [...ps, own])).toEqual([own])
+})
+
+test('a task that the line refused is one ticket, however often the human presses', async () => {
+  const p = { host: 'h', id: p1, name: 'a', origin: 'git@github.com:o/r.git', items: [] } as never
+  let made = 0,
+    down = true
+  const call = (async () => {
+    if (down) throw new Error('no link')
+    return { items: [], skipped: [] }
+  }) as never
+  const give = () => giveTask(call, { is: 'task', title: 'Trim the log', body: '' }, p, async () => `ENG-${++made}`)
+  const said = await Promise.all([give(), give()].map((x) => x.catch((e: Error) => e.message)))
+  expect(said.every((x) => x.includes('ENG-1') && x.includes('no link'))).toBe(true)
+  down = false
+  expect([await give(), made]).toEqual(['ENG-1', 1])
 })
