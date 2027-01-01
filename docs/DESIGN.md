@@ -1021,6 +1021,8 @@ The factory is one page (`app/factory/factory.tsx`) and the TUI's `/factory`. Bo
 - A setting row: a label column of minmax(220px, 320px), then the control. The hint goes under the label.
 - An inherited value shows its source as text, with one act to set the host's own value. A host's own value has a
   2px `--accent` left rule (`.scope-own`).
+- In a project's settings a chip (`.src`) after the title names the layer that set the value: all hosts, host,
+  repository, project file, only on a host. The built-in default has no chip, and neither has a page's all-hosts part.
 - Git, Subchats, Permissions and Screen: a row for each host with its name, its status and what it has of its own. The row
   names up to two settings, then "and 2 more". With none it says "same as all hosts" in muted,
   on Screen "default". An offline host keeps its last known line, or says "no data".

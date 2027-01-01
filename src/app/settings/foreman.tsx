@@ -73,7 +73,7 @@ export function ForemanSec({
           {went?.text && <span className="went">{went.text}</span>}
         </>
       }
-      tag={chip(k.from)}
+      tag={chip(k.from, copy)}
     >
       {k.byFile ? (
         <b>{word(k.value)}</b>
@@ -243,7 +243,7 @@ export function ForemanSec({
               id={`fixed-${x.id}`}
               title={fixedName(x)}
               desc={fixedHint(x)}
-              tag={x.from && chip(x.from)}
+              tag={x.from && chip(x.from, copy)}
             >
               <b>{fixedWord(x)}</b>
             </Row>
@@ -253,7 +253,7 @@ export function ForemanSec({
             key={x.id}
             id={`fact-${x.id}`}
             title={factName(x.id)}
-            tag={chip(x.from)}
+            tag={chip(x.from, copy)}
           >
             <b>{x.value}</b>
           </Row>

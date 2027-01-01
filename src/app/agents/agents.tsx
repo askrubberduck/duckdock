@@ -190,7 +190,7 @@ function EveryHost({
     <Sec
       id="all-hosts"
       title={t('settings.allHosts')}
-      head={<span className="badge mono">{t('settings.newChatsScope')}</span>}
+      head={<span className="badge mono">{t('accounts.scope')}</span>}
     >
       <fieldset
         className="host-page"
@@ -364,7 +364,7 @@ export function AgentsPage({
       <Sec
         id="new-chats"
         title={t('settings.newChats')}
-        head={<span className="badge mono">{t('settings.newChatsScope')}</span>}
+        head={<span className="badge mono">{t('accounts.scope')}</span>}
       >
         <fieldset
           className="host-page"

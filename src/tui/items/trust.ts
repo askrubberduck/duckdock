@@ -1,4 +1,5 @@
 import { foremanTab } from '../../client/factory/foreman-settings.ts'
+import { layerWord } from '../../client/factory/keys.ts'
 import { projectInherit } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import { spawnUnder } from '../../client/spawn.ts'
@@ -77,7 +78,7 @@ export function trustItems(
       call(host, 'settings.trust', { project, hash: tr.hash! }),
     )
   }
-  const from = t(`factorySettings.from.${trustV?.from?.layout ?? 'default'}`)
+  const from = layerWord(trustV?.from?.layout ?? 'default', host)
   const write = (patch: Params<'settings.setLocal'>['patch']) =>
     call(host, 'settings.setLocal', { project, patch }).then(() => loadTrust(host, project))
   const local = (patch: Params<'settings.setLocal'>['patch']) => () => run(write(patch))
@@ -176,7 +177,12 @@ export function trustItems(
     [
       t('settings.repo.factory'),
       factory && trustV
-        ? foremanItems(foremanTab(trustV, { layer: 'local', own: trustV.local, trusted }), past, { write, run, setPop })
+        ? foremanItems(foremanTab(trustV, { layer: 'local', own: trustV.local, trusted }), past, {
+            copy: host,
+            write,
+            run,
+            setPop,
+          })
         : [],
     ],
     [t('settings.page.artifacts'), artRows],
