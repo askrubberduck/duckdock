@@ -157,11 +157,14 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
         && (r.hosts.includes(host) ? !r.missing.some((m) => m.host === host) : r.via.some((v) => v.host === host)),
     ),
   )
+  // each host on its own: one that refuses it (an older hostd) does not keep the others from it
   const turn = (r: (typeof own)[number], on: boolean) =>
     sOwn.go(async () => {
-      for (const host of r.hosts)
-        await client.call(host, 'settings.setHost', { patch: mcpOffPatch(offOn(host), r.name, on) })
+      const patch = mcpOffPatch(r.name, on)
+      const done = await Promise.allSettled(r.hosts.map((host) => client.call(host, 'settings.setHost', { patch })))
       await reload()
+      const bad = done.find((x) => x.status === 'rejected')
+      if (bad) throw bad.reason
     })
   const s = useSave()
   const sOwn = useSave()

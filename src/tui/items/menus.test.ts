@@ -427,7 +427,7 @@ test("the host popup's own MCP servers: a ⏎ turns one off by name, the other n
         host: 'a',
         own: { rea: all, some: { ...all, repos: ['github.com/a/b'] }, lost: all },
         missing: { lost: ['K'] },
-        off: ['gone'],
+        off: { gone: true },
       },
       found: { host: 'a', open: true, servers: found('rea', 'some', 'lost', 'gone') },
     },
@@ -445,7 +445,7 @@ test("the host popup's own MCP servers: a ⏎ turns one off by name, the other n
   ])
   await by(rows, '  some').run!()
   await by(rows, '  gone').run!()
-  expect(patches).toEqual([{ patch: { mcpOff: ['gone', 'some'] } }, { patch: { mcpOff: null } }])
+  expect(patches).toEqual([{ patch: { mcpOff: { some: true } } }, { patch: { mcpOff: { gone: null } } }])
 })
 
 // The help and host popups' duckdock row: a check now while none is known, else the newer one's brew update.

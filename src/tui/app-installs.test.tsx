@@ -19,8 +19,9 @@ test('host popup: install spins in its row; failed, its row opens the log, r ret
   const h = await appHarness()
   await h.until('the workspaces', (s) => s.includes('Request logging'))
   await h.keys('Tab', 'H')
-  await h.until('the install row', (s) => s.includes('graphify  — ↓')) // a missing tool, as the app's Version
+  await h.until('the host popup', (s) => s.includes('── Host ──'))
   await h.type('graphify')
+  await h.until('the install row', (s) => s.includes('graphify  — ↓')) // a missing tool, as the app's Version
   await h.keys('Enter')
   await h.until('its spinner', (s) => s.includes('installing graphify…'))
   end(1)

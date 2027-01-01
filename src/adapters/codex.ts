@@ -64,11 +64,13 @@ import { addTokens, zeroTokens } from './turn-usage.ts'
 import { limitReset } from './usage-limit.ts'
 
 // The MCP servers codex would start in cwd, by name, but duckdock's own; fails when it cannot tell, or a name would not
-// make a dotted key.
-async function userServers(call: (method: string, params: unknown) => Promise<unknown>, cwd: string) {
+// make a dotted key. only: these of them, and one that makes no key is left out (it starts).
+async function userServers(call: (method: string, params: unknown) => Promise<unknown>, cwd: string, only?: string[]) {
   const r = parse(CX.config, await call('config/read', { cwd }), 'codex config/read')
   const names = Object.keys(r.config.mcp_servers ?? {}).filter((n) => n !== 'duckdock')
-  const bad = names.find((n) => !/^[\w-]+$/.test(n))
+  const key = (n: string) => /^[\w-]+$/.test(n)
+  if (only) return names.filter((n) => key(n) && only.includes(n))
+  const bad = names.find((n) => !key(n))
   if (bad) throw new Error(`codex MCP server name ${JSON.stringify(bad)} cannot be turned off for a read-only chat`)
   return names
 }
@@ -791,14 +793,13 @@ export const codex: AdapterFactory = async (from) => {
     const command = opts.denied?.hook ?? opts.subagent?.hook,
       hook = command !== undefined && { command, all: !!opts.denied }
     const trust = hook && (await hookTrust(call, p.pid, hook, opts.cwd).catch(() => undefined))
-    // a relayed one of the name is in its place already; a name that makes no dotted key starts, as without the setting
-    const off = (ns: string[]) => ns.filter((n) => opts.mcpOff?.includes(n) && !Object.hasOwn(opts.servers ?? {}, n))
+    const off = opts.mcpOff?.filter((n) => !Object.hasOwn(opts.servers ?? {}, n)) // a relayed one is in its place already
     const config = codexConfig(
       opts,
       opts.readOnly || opts.noShell
         ? await userServers(call, opts.cwd)
-        : opts.mcpOff?.length
-          ? off(await userServers(call, opts.cwd).catch(() => []))
+        : off?.length
+          ? await userServers(call, opts.cwd, off).catch(() => [])
           : [],
     )
     const settings = {

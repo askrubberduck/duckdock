@@ -176,12 +176,17 @@ export function ownMcpItems(
   { call, run, reread, setFound }: { call: Client['call']; run: Run } & Pick<HostInfo, 'reread' | 'setFound'>,
 ): Item[] {
   if (mcp?.host !== host || !found?.servers.length) return []
-  const relay = { ...mcp.fromHub, ...mcp.app, ...mcp.own }
-  const rows = ownRows(
+  const relay = { ...mcp.fromHub, ...mcp.kits, ...mcp.app, ...mcp.own }
+  const all = ownRows(
     foundRows([[host, found.servers]]),
     () => mcp.off,
     (_, n) => !!relay[n]?.repos.includes('*') && !mcp.missing?.[n],
-  ).filter((r, i, all) => all.findIndex((x) => x.name === r.name) === i) // the switch goes by name
+  )
+  // the switch goes by name: one row for the name, with the agents of each server of it
+  const rows = [...Map.groupBy(all, (r) => r.name).values()].map((xs) => ({
+    ...xs[0]!,
+    agents: [...new Set(xs.flatMap((x) => x.agents))],
+  }))
   const mine = rows.filter((r) => !r.relayed),
     names = (on: boolean) =>
       mine
@@ -208,11 +213,7 @@ export function ownMcpItems(
               right: `⏎ ${t(r.on ? 'tui.mcp.ownOn' : 'tui.mcp.ownOff')}`,
               keep: true,
               run: () =>
-                run(
-                  call(host, 'settings.setHost', { patch: mcpOffPatch(mcp.off, r.name, !r.on) }).then(() =>
-                    reread(host),
-                  ),
-                ),
+                run(call(host, 'settings.setHost', { patch: mcpOffPatch(r.name, !r.on) }).then(() => reread(host))),
             }
           }),
           { left: `  ${t('tui.mcp.ownHint')}`, right: '', fg: C.dim, keep: true },

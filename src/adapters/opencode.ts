@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 import { words } from '../lib/shell-words.ts'
 import { newer } from '../lib/versions.ts'
-import { configHome, exitOf, quiet, runFile } from '../node/proc.ts'
+import { agentHome, exitOf, quiet, runFile } from '../node/proc.ts'
 import {
   isV1,
   BOX_TOOLS,
@@ -1029,16 +1029,18 @@ const importer: AgentImport = {
     ),
 }
 
-// Its MCP servers: opencode.json(c)'s mcp, the user's and each project's. Its command holds the arguments too.
+// Its MCP servers: opencode.json(c)'s, the user's and each project's (its .opencode too). One turned off there is none.
 const mcpServers: NonNullable<AgentModule['mcpServers']> = async (o) => {
-  const dirs = [join(configHome(o.env), 'opencode'), ...o.projects]
+  const dirs = [agentHome('opencode', o.env), ...o.projects.flatMap((p) => [p, join(p, '.opencode')])]
   const files = dirs.flatMap((d) => ['opencode.json', 'opencode.jsonc'].map((f) => join(d, f)))
   const each = await Promise.all(
     files.map(async (f) => {
-      const mcp = Object.entries((await readConfig(f, Bun.JSONC.parse, OC.mcpFile))?.mcp ?? {})
-      const on = mcp.flatMap(([n, x]) => {
-        const [command, ...args] = (x.enabled !== false && x.command) || []
-        return command ? [[n, { command, args, env: x.environment }] as const] : []
+      const mcp = (await readConfig(f, Bun.JSONC.parse, OC.mcpFile))?.mcp ?? {}
+      const on = Object.entries({ ...(mcp.servers as object | undefined), ...mcp }).flatMap(([n, x]) => {
+        const d = OC.mcpLocal.safeParse(x).data
+        if (!d || d.enabled === false || d.disabled) return []
+        const [command, ...args] = d.command
+        return [[n, { command, args, env: d.environment }] as const]
       })
       return stdioOf(f, Object.fromEntries(on))
     }),

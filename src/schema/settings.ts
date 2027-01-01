@@ -651,7 +651,8 @@ export const hostSettings = table({
   factory: hostFactory,
   mcp: z.record(mcpName, mcpServer, TABLE), // project MCP servers, by name
   // the agents' own MCP servers, by name, that start in no chat here (AdapterStart.mcpOff); their config files stay
-  mcpOff: z.array(upTo(100)),
+  // a table, so that hostd merges two switches turned at a time
+  mcpOff: z.record(upTo(100), z.literal(true), TABLE),
   // The forge of each repository host that knownForge (protocol/forge.ts) does not name, by its host in lowercase: a
   // GitLab or a GHES of one's own.
   forges: z.record(

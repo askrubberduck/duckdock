@@ -7,8 +7,8 @@ import { applyPatch, capDiff, hunk, lineOf, unified } from '../lib/diff.ts'
 import { type AdapterEvent, type AdapterStart, ASK_CAP, askNote, fitAsk, secretArgs } from '../protocol.ts'
 import { newAcpState } from './acp.ts'
 import { mapAgyUpdate } from './antigravity.ts'
+import { denyOwn } from './claude-deny.ts'
 import { mapClaudeMessage } from './claude-events.ts'
-import { twin } from './claude-twins.ts'
 import { bashPrefix, claudeCommands, claudeContent, claudeMcp, claudeOptions, module as claude } from './claude.ts'
 import { approvalOf, decisionReply } from './codex-approvals.ts'
 import { codexConfig } from './codex-config.ts'
@@ -373,8 +373,8 @@ test("each agent's own stdio MCP servers in its files: http, duckdock and unappr
   expect([web, gh.args].map(secretArgs)).toEqual([true, false])
   // claude ran its own of a relayed name beside hostd's copy. db stays: denied, unasked would go too, by the same command
   const off = { servers: { github: gh, db: gh }, mcpOff: ['figma'] }
-  const { twins } = await twin({ cwd: proj, trusted: true, env: { CLAUDE_CONFIG_DIR: home }, ...off })
-  expect(twins).toEqual([['npx', '-y', '@mcp/github'], ['figma-mcp']])
+  const { deniedMcp } = await denyOwn({ cwd: proj, trusted: true, env: { CLAUDE_CONFIG_DIR: home }, ...off })
+  expect(deniedMcp).toEqual([{ serverName: 'figma' }, { serverCommand: ['npx', '-y', '@mcp/github'] }])
 })
 
 test('approvals: adapters send their inputs whole; fitAsk fits them to ASK_CAP, paths and patterns whole, and says how much is cut', () => {

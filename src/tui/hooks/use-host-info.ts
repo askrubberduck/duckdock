@@ -118,6 +118,7 @@ export function useHostInfo(m: HostInfoModel) {
     app?: HostSettings['mcp']
     missing?: Record<string, string[]>
     off?: HostSettings['mcpOff']
+    kits?: HostSettings['mcp']
     fromHub?: HostSettings['mcp']
     members?: NonNullable<Info['hub']>
     since?: number // the hub's hubSince
@@ -130,6 +131,7 @@ export function useHostInfo(m: HostInfoModel) {
             app: sv.app?.mcp ?? {},
             missing: sv.mcpMissing ?? {},
             off: sv.host.mcpOff,
+            kits: sv.kitMcp,
           }),
           ...(hubSv && { fromHub: hubSv.host.mcp ?? {} }),
         }
