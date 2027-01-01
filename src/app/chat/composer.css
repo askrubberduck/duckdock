@@ -288,7 +288,10 @@ a.inline-att {
 .dock-foot .grp > :is(.model-chip, .box-chip, .trunc) {
   flex: 0 1 auto;
   min-width: 0;
-  overflow: hidden;
+}
+/* cut at the sides alone: the touch area (phone.css ::after) is taller than the chip */
+.dock-foot .grp > :is(.model-chip, .box-chip) {
+  overflow-x: clip;
 }
 /* its first word goes before the host's name does */
 .box-pre {

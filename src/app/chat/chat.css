@@ -259,6 +259,10 @@ summary.tool-line:hover {
 .tool-line > :first-child {
   margin-right: auto;
 }
+/* the preview gives way first, all of it: its factor leaves the name no share of the cut that could show an ellipsis */
+.step-name ~ .trunc {
+  flex-shrink: 99999;
+}
 .tool-line > .meta.trunc {
   max-width: 35%;
 }
