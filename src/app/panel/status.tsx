@@ -112,13 +112,13 @@ function Sync({
         >
           <button
             type="button"
-            className="link mono muted"
+            className="link mono muted sha"
             title={t('ports.copy')}
             onClick={() => copy(st.head!.sha)}
           >
             {st.head.sha.slice(0, 7)}
           </button>{' '}
-          {st.head.subject} <span className="muted">· {ago(Date.now() - st.head.at)}</span>
+          {st.head.subject} <span className="muted">·&nbsp;{ago(Date.now() - st.head.at)}</span>
         </Ctx>
       )}
       {st.origin && (

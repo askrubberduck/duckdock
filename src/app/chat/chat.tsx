@@ -164,6 +164,10 @@ function TurnStatus({
   )
   const todos = line.k === 'work' && line.todos
   const n = todos && todoCount(todos)
+  const files = line.k === 'work' && turnStat && turnStat.stat.length > 0
+  const bg =
+    line.k === 'bg'
+    && [line.n > 0 && tn('turn.bg', line.n), line.alarm && alarmText(line.alarm)].filter(Boolean).join('\u00a0· ')
   return (
     <>
       {todos && open && <TodoList items={todos} />}
@@ -179,12 +183,15 @@ function TurnStatus({
           <Spin />
         )}
         {line.k === 'work' || line.k === 'bg' ? (
-          <span className="turn-time">
-            <Elapsed
-              from={from}
-              whole
-            />
-            {line.k === 'work' && line.pool && ` · ${poolWaits(line.pool)}`}
+          <span className={`turn-part${bg ? ' bg' : ''}`}>
+            <span className="turn-time">
+              <Elapsed
+                from={from}
+                whole
+              />
+              {line.k === 'work' && line.pool && `\u00a0· ${poolWaits(line.pool)}`}
+            </span>
+            {bg ? '·\u00a0' : (n || files) && '·'}
           </span>
         ) : line.k === 'ask' ? (
           <>
@@ -213,8 +220,7 @@ function TurnStatus({
           </>
         )}
         {n && (
-          <>
-            {' · '}
+          <span className="turn-part">
             <button
               className="link"
               aria-expanded={open}
@@ -224,18 +230,15 @@ function TurnStatus({
               <span className="wide">{t('turn.todos', { done: n.done, total: n.total })}</span>
               <span className="narrow">{`${n.done}/${n.total}`}</span>
             </button>
-          </>
+            {files && '·'}
+          </span>
         )}
-        {line.k === 'bg' && line.n > 0 && ` · ${tn('turn.bg', line.n)}`}
-        {line.k === 'bg' && line.alarm && ` · ${alarmText(line.alarm)}`}
-        {line.k === 'work' && turnStat && turnStat.stat.length > 0 && (
-          <>
-            {' · '}
-            <TurnFiles
-              f={statFoot(turnStat.stat)}
-              open={() => changes(turnStat.turn)}
-            />
-          </>
+        {bg}
+        {files && (
+          <TurnFiles
+            f={statFoot(turnStat.stat)}
+            open={() => changes(turnStat.turn)}
+          />
         )}
       </div>
     </>

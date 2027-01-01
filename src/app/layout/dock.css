@@ -527,6 +527,28 @@ html:is(.phone, .tablet) .run-details {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+/* a flex box gives its text no …: a block does */
+.status-pane .ctx-row button.trunc {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+}
+/* the sha stands in wrapping text: its line keeps the text's height, and on touch its target is as tall as the row */
+.status-pane .sha {
+  border-block: 0;
+  line-height: inherit;
+}
+html:is(.phone, .tablet) .status-pane .ctx-row:has(.sha) {
+  position: relative;
+  min-height: var(--touch);
+}
+html:is(.phone, .tablet) .status-pane .sha::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: min(35%, 112px); /* the value's column */
+  width: max(7ch, var(--touch));
+}
 .status-pane .ctx-row.xs {
   grid-template-columns: minmax(0, 1fr) fit-content(55%);
   padding-inline: 0; /* the row is a button: the browser pads it and centres its text */
