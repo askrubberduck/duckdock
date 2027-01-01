@@ -5,10 +5,11 @@ import { dirname, join } from 'node:path'
 
 import { channel } from '../../adapters/claude-channel.ts'
 import { updateCmd } from '../../install-cmd.ts'
+import { reaches } from '../../lib/versions.ts'
 import { viaOf } from '../../node/versions.ts'
 import type { ToolStatus } from '../../protocol.ts'
 import { findAllAcp } from './host-status.ts'
-import { toolUpdates } from './updates.ts'
+import { createUpdates, toolUpdates } from './updates.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'dd-updates-'))
 const latest = async () => ({ channel: 'latest' as const })
@@ -78,8 +79,6 @@ test('tool.updates: one brew run per prefix, npm and GitHub fetched, only newer 
   const asked: string[] = []
   const get = (async (u: string) => {
     asked.push(u)
-    if (u.includes('/models.json'))
-      return Response.json({ models: [{ slug: 'gpt-7', minimal_client_version: '0.165.0' }, { slug: 'gpt-0' }] })
     if (u.includes('@openai/codex')) return Response.json({ latest: '0.165.0', alpha: '0.166.0-alpha.1' })
     if (u.includes('@anthropic-ai/claude-code')) throw new Error('offline')
     if (u.includes('github.com'))
@@ -111,16 +110,12 @@ test('tool.updates: one brew run per prefix, npm and GitHub fetched, only newer 
   expect(r).toEqual({
     latest: { gh: '2.103.3', claude: '2.1.311', codex: '0.165.0' },
     channels: { claude: { channel: 'latest' } },
-    needs: { codex: { 'gpt-7': '0.165.0' } },
   })
   expect(readFileSync(join(b, 'calls'), 'utf8').trim().split('\n')).toEqual([
     'update --quiet',
     'outdated --json=v2 --greedy-auto-updates',
   ])
-  expect(asked.sort()).toEqual([
-    'https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json',
-    'https://registry.npmjs.org/-/package/@openai/codex/dist-tags',
-  ]) // opencode, git: not checked
+  expect(asked).toEqual(['https://registry.npmjs.org/-/package/@openai/codex/dist-tags']) // opencode, git: not checked
 
   // Not by how they were installed either: opencode v2 on npm would be offered v1's latest, a downgrade.
   asked.length = 0
@@ -149,12 +144,10 @@ test('tool.updates: one brew run per prefix, npm and GitHub fetched, only newer 
   expect(v).toEqual({
     latest: { gh: '2.104.0' },
     channels: { claude: { channel: 'latest' } },
-    needs: { codex: { 'gpt-7': '0.165.0' } },
     error: 'claude: offline',
   })
   expect(asked.sort()).toEqual([
     'https://github.com/cli/cli/releases/latest',
-    'https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json',
     'https://registry.npmjs.org/-/package/@anthropic-ai/claude-code/dist-tags',
     'https://registry.npmjs.org/-/package/@openai/codex/dist-tags',
   ])
@@ -249,4 +242,34 @@ test("tool.updates: the installed version against the npm tag of the agent's cha
       offer('2.1.332 (Claude Code)', 'stable', npm),
     ]),
   ).toEqual([undefined, '2.1.332', '2.1.346', undefined, undefined])
+})
+
+// DD-257: a chat's refusal alone reads codex's model list, and its failure leaves the shared check and its cache.
+test("tool.updates: an agent's model needs only when asked, beside the check", async () => {
+  const asked: string[] = []
+  let down = true
+  const get = (async (u: string) => {
+    asked.push(u.includes('/models.json') ? 'models' : 'tags')
+    if (!u.includes('/models.json')) return Response.json({ latest: '0.165.0' })
+    if (down) return new Response('', { status: 503 })
+    return Response.json({ models: [{ slug: 'gpt-7', minimal_client_version: '0.165.0' }, { slug: 'gpt-0' }] })
+  }) as typeof fetch
+  const updates = createUpdates(async () => ({ codex: { path: '/x/codex', version: '0.1.0' } }), latest, undefined, get)
+  const plain = await updates({})
+  expect([asked, plain.latest.codex]).toEqual([['tags'], '0.165.0'])
+  expect(await updates({ needs: 'codex' })).toEqual(plain)
+  down = false
+  expect(await updates({ needs: 'codex' })).toEqual({ ...plain, needs: { codex: { 'gpt-7': '0.165.0' } } })
+  expect(asked).toEqual(['tags', 'models', 'models'])
+})
+
+test('a prerelease of the version a model needs is not enough', () => {
+  const need = (v: string) => reaches(v, '0.165.0')
+  expect(['0.164.9', '0.165.0-alpha.1', '0.165.0', 'codex-cli 0.165.0', '0.166.0-alpha.1'].map(need)).toEqual([
+    false,
+    false,
+    true,
+    true,
+    true,
+  ])
 })

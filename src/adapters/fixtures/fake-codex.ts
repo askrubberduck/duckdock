@@ -8,7 +8,7 @@
 // turn/interrupt ends the turn (turn/completed, interrupted). thread/backgroundTerminals/terminate kills a terminal the
 // turn started: its item/completed, failed with exit code 143. A turn/start whose text is "hang" starts a turn that only
 // turn/interrupt ends; "die" starts one, then exits with 3; "bad" writes a line that is not JSON before the replay;
-// "old" fails the turn: codex is too old for the model.
+// "old" fails the turn: codex is too old for the model, as its error notification alone says.
 // hooks/list lists the PreToolUse hook of a thread's thread/start config, trusted once its hooks.state names the hash.
 // FAKE_CODEX_NO_HOOKS: it lists none.
 // FAKE_CODEX_STEER_LATE=n: the first n turn/steer wait; the n-th ends the turn, then each of them is refused (no turn).
@@ -94,7 +94,8 @@ for await (const line of console) {
     if (said === "die") process.exit(3);
   } else if (said === "old") {
     const error = { message: "The 'gpt-9' model requires a newer version of Codex. Please upgrade to the latest app or CLI and try again." };
-    console.log(JSON.stringify({ method: "turn/completed", params: { threadId: m.params.threadId, turn: { id: "tu-1", items: [], status: "failed", error } } }));
+    console.log(JSON.stringify({ method: "error", params: { threadId: m.params.threadId, turnId: "tu-1", willRetry: false, error } }));
+    console.log(JSON.stringify({ method: "turn/completed", params: { threadId: m.params.threadId, turn: { id: "tu-1", items: [], status: "failed", error: null } } }));
   } else if (m.method === "turn/start" || m.method === "review/start") {
     if (said === "bad") console.log("this line is not JSON");
     // {"fakeSleep":ms}: a pause in the replay, as codex's own between messages

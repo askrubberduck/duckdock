@@ -6,8 +6,10 @@ import {
   type CodexNotification,
   type CodexRateLimits,
   type CodexUsage,
+  codexApiError,
   McpText,
 } from '../schema/external/codex.ts'
+import { parse } from '../schema/settings.ts'
 import { noteOf } from './codex-app-server.ts'
 import { todosOf } from './todos.ts'
 import { limitOrError } from './usage-limit.ts'
@@ -48,13 +50,20 @@ const USAGE_ERRORS: ReadonlySet<unknown> = new Set([
   'organizationSpendLimitExceeded',
 ])
 
-// The refusal of a model that needs a newer codex, from its start alone: another error can quote these words. The API's
-// JSON error body can come whole.
-const OUTDATED =
-  /^\s*(?:\{.*?"message"\s*:\s*")?(?:The )?(['"`])([\w.:/-]{1,128})\1 model requires a newer version of Codex\b/i
+// The refusal of a model that needs a newer codex, from its start alone: another error can quote these words.
+const OUTDATED = /^\s*(?:The )?(['"`])([\w.:/-]{1,128})\1 model requires a newer version of Codex\b/i
+// The API's JSON error body can come whole: its own message, else the text.
+const apiMessage = (text: string): string => {
+  if (!text.trimStart().startsWith('{')) return text
+  try {
+    return parse(codexApiError, JSON.parse(text), 'codex error').error.message
+  } catch {
+    return text
+  }
+}
 // A turn's failure: the agent too old for its model, a usage limit, or an error.
 export function codexFailure(message: string, o: Parameters<typeof limitOrError>[1]): AdapterEvent {
-  const model = OUTDATED.exec(message)?.[2]
+  const model = OUTDATED.exec(apiMessage(message))?.[2]
   return model
     ? { type: 'error', message: `codex: ${message}`, outdated: { agent: 'codex', model } }
     : limitOrError(`codex: ${message}`, o)

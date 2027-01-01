@@ -586,6 +586,8 @@ export const codex: AdapterFactory = async (from) => {
     }
   }
   let limitWindows: UsageWindow[] = []
+  // the turn's terminal error, a refusal (codexFailure): said at the turn's end, unless the end says it too
+  let refused: ReturnType<typeof codexFailure> | undefined
   // The MCP servers by name, as their starts and restarts said: each change goes out whole (AdapterEvent mcp).
   const mcps = new Map<string, McpServer>()
   const mcpSet = (x: McpServer) => {
@@ -726,7 +728,17 @@ export const codex: AdapterFactory = async (from) => {
       started.clear()
       for (const x of bgs.keys()) started.add(x) // its completion is its result alone
     }
-    for (const e of mapNote(n, started, method === 'turn/completed' ? limitReset(limitWindows) : undefined)) {
+    if (method === 'error' && !params.willRetry) {
+      const x = codexFailure(params.error.message, {})
+      if (x.type === 'error' && x.outdated) refused = x
+    }
+    let out = mapNote(n, started, method === 'turn/completed' ? limitReset(limitWindows) : undefined)
+    if (method === 'turn/completed' && refused) {
+      if (!params.turn.error?.message) out = out.filter((e) => e.type !== 'error') // the end names no cause
+      if (!out.some((e) => e.type === 'error' && e.outdated)) out.unshift(refused)
+      refused = undefined
+    }
+    for (const e of out) {
       if (e.type === 'error' && e.outdated) retire()
       opts.emit(
         e.type === 'turn_complete'

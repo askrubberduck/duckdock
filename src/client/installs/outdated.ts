@@ -3,11 +3,21 @@
 import { useEffect } from 'react'
 
 import { t } from '../../i18n/index.ts'
-import { newer } from '../../lib/versions.ts'
+import { reaches } from '../../lib/versions.ts'
 import { listedName } from '../agents/models.ts'
 import type { Ev } from '../chat/transcript.ts'
 import { AGENT_NAME, shortModel } from '../look.ts'
-import { loadUpdates, needStatus, peekModels, peekStatus, peekUpdates, useDomainValue, useUp } from '../scope.ts'
+import {
+  loadUpdates,
+  needSettings,
+  needStatus,
+  peekModels,
+  peekStatus,
+  peekUpdates,
+  scope,
+  useDomainValue,
+  useUp,
+} from '../scope.ts'
 import { sessionOf, state } from '../store.ts'
 import { key } from '../types.ts'
 import { install, installKey, installOf, opsClient } from './installs.ts'
@@ -39,12 +49,17 @@ export function outdatedLook(host: string, e: Refusal): Look {
     latest = up?.latest[a]
   if (!min || !x?.version) return { text }
   // its background tasks hold the chat's old process (hostd's retrust)
-  if (!newer(min, x.version))
+  if (reaches(x.version, min))
     return {
       text,
       note: t(sessionOf(key(host, e.session))?.bg ? 'outdated.newChat' : 'outdated.again', { agent, host }),
     }
-  if (!latest || newer(min, latest)) return { text }
+  if (!latest || !reaches(latest, min)) return { text }
+  // the install updates the copy on PATH, maybe not the one the human chose
+  const set = scope.read('hosts').by[host]?.reads.settings?.v?.host
+  if (!set) return { text }
+  const own = set.agents?.[a]?.binary
+  if (own) return { text, note: t('outdated.own', { agent, host, path: own }) }
   return {
     text,
     act: {
@@ -62,15 +77,21 @@ export function outdatedLook(host: string, e: Refusal): Look {
 // version that came out within the hour that hostd keeps a check.
 export function useOutdated(host: string, e: Refusal): Look {
   useDomainValue('installs', (s) => s)
-  useDomainValue('hosts', (s) => [s.by[host]?.reads.status?.v, s.by[host]?.updates, s.by[host]?.models])
+  useDomainValue('hosts', (s) => {
+    const x = s.by[host]
+    return [x?.reads.status?.v, x?.reads.settings?.v, x?.updates, x?.models]
+  })
   const on = useUp(host) && !past(host, e)
   useEffect(() => {
     const c = opsClient()
     if (!on || !c) return
     needStatus(c.call, host)
+    needSettings(c.call, host)
+    const { agent, model, min } = e.outdated,
+      lacks = () => (min || peekUpdates(host)?.needs?.[agent]?.[model] ? undefined : agent)
     void (async () => {
-      if (!peekUpdates(host)) await loadUpdates(c, host)
-      if ((peekUpdates(host)?.fetchedAt ?? 0) < e.ts) await loadUpdates(c, host, true)
+      if (!peekUpdates(host) || lacks()) await loadUpdates(c, host, false, lacks())
+      if ((peekUpdates(host)?.fetchedAt ?? 0) < e.ts) await loadUpdates(c, host, true, lacks())
     })()
   }, [host, e.seq, on])
   return outdatedLook(host, e)

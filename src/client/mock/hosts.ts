@@ -860,7 +860,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     },
     'agent.catalog': () => ({ agents: CATALOG, fetchedAt: Date.now() }),
     // channels: as hostd reads them back after it writes the human's (channelOf); an agent's own default is latest.
-    'tool.updates': (host): Result<'tool.updates'> => ({
+    'tool.updates': (host, p): Result<'tool.updates'> => ({
       latest: {
         claude: '2.1.5',
         ...(host === 'local' && { codex: '0.52.0' }),
@@ -870,7 +870,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
           ),
         ),
       },
-      needs: { codex: { 'gpt-6.3-astra': '0.52.0', 'gpt-7': '0.60.0' } },
+      ...(p.needs === 'codex' && { needs: { codex: { 'gpt-6.3-astra': '0.52.0', 'gpt-7': '0.60.0' } } }),
       channels: Object.fromEntries(
         AGENTS.filter((a) => AGENT_TRAITS[a].channel).map((a) => {
           const c = channelOf(appOf(host), hostSettings.get(host) ?? {}, a)

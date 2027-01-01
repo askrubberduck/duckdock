@@ -57,7 +57,7 @@ import { isObj } from '../schema/settings.ts'
 import { readConfig, stdioOf } from './agent-mcp.ts'
 import { savedCall, taskCalls, taskFile } from './claude-agents.ts'
 import { channel, configDir, MANAGED, setChannel, settingsOf } from './claude-channel.ts'
-import { mapClaudeMessage, windowOf } from './claude-events.ts'
+import { claudeOutdated, mapClaudeMessage, windowOf } from './claude-events.ts'
 import { mustExe } from './claude-exe.ts'
 import { importer } from './claude-import.ts'
 import { login } from './claude-login.ts'
@@ -903,6 +903,7 @@ export const claude: AdapterFactory = async (from) => {
           && m.subtype === 'error_during_execution'
           && cost.limitReset === undefined
           && !usageLimit(m.errors.join('; '))
+          && !m.errors.some(claudeOutdated)
         ) {
           exit(`claude: ${m.errors.join('; ') || 'error_during_execution'}`, true)
           break
@@ -1037,6 +1038,7 @@ export const claude: AdapterFactory = async (from) => {
     async configure(c) {
       remote.model(c.model)
       await q.setModel(c.model)
+      cost.asked = c.model // none: the default, which the next init names
       await q.applyFlagSettings({
         effortLevel: (c.effort as EffortLevel | undefined) ?? null,
         fastMode: c.fast ? true : null,

@@ -5,7 +5,7 @@ import { followOps, install, installing } from '../../client/installs/installs.t
 import { outdatedLook } from '../../client/installs/outdated.ts'
 import { createMockClient, mockInstall } from '../../client/mock.ts'
 import { noticeActs, live } from '../../client/notices.ts'
-import { loadStatus, loadUpdates } from '../../client/scope.ts'
+import { loadStatus, loadUpdates, readSettings } from '../../client/scope.ts'
 import { resetStore } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { until } from '../../test-hostd.ts'
@@ -54,15 +54,16 @@ test('a model that needs a newer agent: an update that is enough, then what to d
   const c = createMockClient(),
     off = followOps(c, { log() {}, term() {} })
   const look = (agent: 'claude' | 'codex', model: string, min?: string) =>
-    outdatedLook('local', {
-      type: 'error',
-      message: '',
-      outdated: { agent, model, min },
-      session: 's',
-      seq: 1,
-      ts: 1,
-    } as never)
-  await Promise.all([loadStatus(c.call, 'local'), loadUpdates(c, 'local')])
+    outdatedLook('local', { type: 'error', outdated: { agent, model, min }, session: 's', seq: 1 } as never)
+  await Promise.all([loadStatus(c.call, 'local'), loadUpdates(c, 'local', false, 'codex')])
+  // a binary the human chose: the install could update another copy
+  const binary = async (path: string | null) => {
+    await c.call('local', 'settings.setHost', { patch: { agents: { codex: { binary: path } } } } as never)
+    await readSettings(c.call, 'local')
+  }
+  await binary('/opt/codex')
+  expect(look('codex', 'gpt-6.3-astra').act).toBeUndefined()
+  await binary(null)
   expect(look('claude', 'claude-opus-9', '2.1.6').act).toBeUndefined()
   expect(look('codex', 'gpt-7').act).toBeUndefined() // the update there is older than it needs
   expect(look('codex', 'gpt-8').act).toBeUndefined() // no known need

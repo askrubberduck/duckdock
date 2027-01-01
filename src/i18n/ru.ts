@@ -634,6 +634,7 @@ export const ru: Record<keyof typeof en, string> = {
   'outdated.min': 'Для {model} нужен {agent} {version} или новее.',
   'outdated.newer': 'Для {model} нужна более новая версия {agent}.',
   'outdated.update': 'Обновить {agent}',
+  'outdated.own': '{agent} на {host} запускается из {path}: так указано в настройках. Обновите его там.',
   'outdated.running': '{agent} обновляется на {host}…',
   'outdated.again': 'Версия {agent} на {host} подходит для этой модели. Отправьте сообщение ещё раз.',
   'outdated.newChat':

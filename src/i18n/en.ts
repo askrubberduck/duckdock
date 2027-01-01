@@ -630,6 +630,7 @@ export const en = {
   'outdated.min': '{model} needs {agent} {version} or newer.',
   'outdated.newer': '{model} needs a newer {agent}.',
   'outdated.update': 'Update {agent}',
+  'outdated.own': '{agent} on {host} runs from {path}, as its settings say. Update it there.',
   'outdated.running': 'Updating {agent} on {host}…',
   'outdated.again': '{agent} on {host} is up to date for this model. Send the message again.',
   'outdated.newChat':

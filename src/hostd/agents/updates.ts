@@ -70,7 +70,6 @@ export async function toolUpdates(
 ): Promise<Omit<Result<'tool.updates'>, 'fetchedAt'>> {
   const latest: Partial<Record<Tool | AcpId, string>> = {},
     channels: Partial<Record<AgentKind, AgentChannel>> = {},
-    needs: NonNullable<Result<'tool.updates'>['needs']> = {},
     errs: string[] = []
   const ask = (t: Tool | AcpId, p: Promise<string>) =>
     p.then(
@@ -169,21 +168,10 @@ export async function toolUpdates(
           (e) => void errs.push(`${a}: ${why(e)}`),
         ),
       )
-  for (const a of AGENTS)
-    if (tools[a])
-      asks.push(
-        modules[a]()
-          .then((m) => m.needs?.(get))
-          .then(
-            (n) => void (n && (needs[a] = n)),
-            (e) => void errs.push(`${a}: ${why(e)}`),
-          ),
-      )
   await Promise.all(asks)
   return {
     latest,
     ...(Object.keys(channels).length > 0 && { channels }),
-    ...(Object.keys(needs).length > 0 && { needs }),
     ...(errs.length > 0 && { error: errs.join('; ') }),
   }
 }
@@ -195,13 +183,14 @@ export function createUpdates(
   find: () => Promise<Parameters<typeof toolUpdates>[0]>,
   tag: Parameters<typeof toolUpdates>[1],
   registry: Parameters<typeof toolUpdates>[3],
+  get: typeof fetch = fetch,
 ) {
   const cache = ttlCache<Promise<Result<'tool.updates'>>>(Duration.Hour, 1)
   const ask = (p: Params<'tool.updates'>) => {
     const prev = cache.peek('updates')
     const v = cache.once('updates', p.refresh, () =>
       find()
-        .then((tools) => toolUpdates(tools, tag, fetch, registry))
+        .then((tools) => toolUpdates(tools, tag, get, registry))
         .then((r) => ({ ...r, fetchedAt: Date.now() })),
     )
     void v.then(
@@ -214,5 +203,17 @@ export function createUpdates(
     )
     return v
   }
-  return Object.assign(ask, { forget: () => cache.delete('updates') })
+  // needs: one agent's model needs beside the check, for a chat that it refused; their failure leaves the check as it is.
+  const answer = async (p: Params<'tool.updates'>): Promise<Result<'tool.updates'>> => {
+    const a = p.needs
+    if (!a) return ask(p)
+    const [r, n] = await Promise.all([
+      ask(p),
+      modules[a]()
+        .then((m) => m.needs?.(get))
+        .catch(() => undefined),
+    ])
+    return { ...r, ...(n && { needs: { [a]: n } }) }
+  }
+  return Object.assign(answer, { forget: () => cache.delete('updates') })
 }

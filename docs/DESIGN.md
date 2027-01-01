@@ -707,6 +707,7 @@ ring, `.released` a dashed ring, `.pulse` pulses, `.running` lights (§4).
 
 **Banner** (`.banner`): a band with `--border` above and below, no fill. `.err` makes the text `--err`. Output
 inside is `--t-code`. A chat's error that a newer agent mends says which one, with Update and the raw text under Details.
+It has no Update where the host's settings name the agent's binary: it says to update that one.
 `.info-strip` is a framed `--surface-1` line in `--t-xs`.
 
 **Card** (`.card`): `--bg`, 1px `--border`, padding `--sp-3`, `--r-0`. Hover: `--border-strong`. `.on`: `--selected`

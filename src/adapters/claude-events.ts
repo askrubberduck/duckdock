@@ -110,6 +110,7 @@ function claudeDocOf(name: string, input: unknown, output: string): { url: strin
 // The refusal of a model that needs a newer CLI, from its start alone: another error can quote these words.
 const OUTDATED =
   /^\s*(?:API Error: 400 )?Claude Code \S+ does not support this model; version (\d+(?:\.\d+)+) or newer is required\b/
+export const claudeOutdated = (text: string) => OUTDATED.exec(text)?.[1] // the version it needs
 
 export function mapClaudeMessage(
   m: SDKMessage,
@@ -118,7 +119,7 @@ export function mapClaudeMessage(
     inTurn?: boolean
     limitMessage?: string
     outdated?: string // the CLI's own text of that refusal (OUTDATED)
-    asked?: string // the model the CLI runs, as its init says
+    asked?: string // the model the CLI runs: as configured, then as its init says
     limitReset?: number
     model?: string
     used?: number
@@ -227,7 +228,7 @@ export function mapClaudeMessage(
         cost.limitMessage = text || 'Usage limit reached'
         return out
       }
-      if (cost.asked && OUTDATED.test(text)) {
+      if (cost.asked && claudeOutdated(text)) {
         cost.outdated = text
         return out
       }
@@ -440,7 +441,10 @@ export function mapClaudeMessage(
           ? m.result || 'API error'
           : undefined)
     cost.said = undefined
-    const min = problem && OUTDATED.exec(problem)?.[1]
+    const min =
+      problem && !cost.limitMessage
+        ? [problem, ...(m.subtype === 'success' ? [] : m.errors)].map(claudeOutdated).find(Boolean)
+        : undefined
     if (min && cost.asked && !stop)
       out.push({
         type: 'error',
