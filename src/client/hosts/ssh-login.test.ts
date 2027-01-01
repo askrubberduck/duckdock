@@ -20,6 +20,7 @@ CMD ["/usr/sbin/sshd", "-D"]
 // prompts like claude's manual-code step and echoes the line it reads. "ro": its terminal can't be opened for writing
 // meanwhile, as the opener on an Ubuntu host found it (rc 2 on the shim's write by path).
 const CLI = `#!/bin/sh
+[ "$1" = deaf ] && { trap '' HUP TERM; echo waits; while :; do sleep 1; done; }
 t=$(tty); [ "$1" = ro ] && chmod u-w "$t"
 setsid "$BROWSER" "https://auth.example/oauth/authorize?x=1" < /dev/null > /dev/null 2>&1 &
 printf 'Paste code here if prompted > '
@@ -38,7 +39,7 @@ const was = process.env.DUCKDOCK_SSH
 
 beforeAll(() => {
   if (!ok) return
-  if (docker('image', 'reviewers', IMAGE).exitCode !== 0) {
+  if (docker('image', 'inspect', IMAGE).exitCode !== 0) {
     const b = Bun.spawnSync(['docker', 'build', '-q', '-t', IMAGE, '-'], {
       stdin: Buffer.from(DOCKERFILE),
       stdout: 'pipe',
@@ -47,18 +48,8 @@ beforeAll(() => {
     if (b.exitCode !== 0) throw new Error(`docker build: ${b.stderr}`)
   }
   name = `dd-sshlogin-${process.pid}`
-  const run = docker(
-    'run',
-    '-d',
-    '--rm',
-    '--name',
-    name,
-    '--tmpfs',
-    '/tmp:rw,noexec,nosuid,mode=1777',
-    '-p',
-    '127.0.0.1::22',
-    IMAGE,
-  )
+  const tmpfs = '/tmp:rw,noexec,nosuid,mode=1777'
+  const run = docker('run', '-d', '--rm', '--name', name, '--tmpfs', tmpfs, '-p', '127.0.0.1::22', IMAGE)
   if (run.exitCode !== 0) throw new Error(`docker run: ${run.stderr}`)
   Bun.spawnSync(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', join(dir, 'key')])
   writeFileSync(join(dir, 'cli'), CLI, { mode: 0o755 })
@@ -67,13 +58,8 @@ beforeAll(() => {
     ['cli', '/home/dev/cli'],
   ])
     docker('cp', join(dir, from!), `${name}:${to}`)
-  docker(
-    'exec',
-    name,
-    'sh',
-    '-c',
-    'chown dev:dev /home/dev/.ssh/authorized_keys /home/dev/cli && chmod 600 /home/dev/.ssh/authorized_keys',
-  )
+  const own = 'chown dev:dev .ssh/authorized_keys cli && chmod 600 .ssh/authorized_keys'
+  docker('exec', '-w', '/home/dev', name, 'sh', '-c', own)
   const port = docker('port', name, '22/tcp').stdout.toString().trim().split(':').at(-1)
   writeFileSync(
     join(dir, 'cfg'),
@@ -139,3 +125,25 @@ for (const mode of ['', 'ro'])
     },
     60_000,
   )
+
+// Sign-ins left so ran on a host for 12 days.
+test.skipIf(!ok)(
+  'real ssh cut in the middle of a login: a CLI that ignores the hangup ends, and the shims go',
+  async () => {
+    let out = ''
+    const r = hostLogin('box', ['/home/dev/cli', 'deaf'], (b) => void (out += Buffer.from(b).toString()), null)
+    const p = Bun.spawn(r.argv, { terminal: { cols: 200, rows: 24, data: (_, b) => r.data(b) } })
+    const left = () =>
+      docker('exec', name, 'sh', '-c', 'pgrep -f "[c]li deaf"; ls -d /home/dev/.duckdock/login.?*/').stdout.toString()
+    try {
+      await until(() => out.includes('waits'), 20_000, 'the CLI')
+      expect(left()).toMatch(/^\d+\n/)
+      p.kill('SIGKILL')
+      await until(() => left() === '', 20_000, 'the login ends')
+    } finally {
+      p.kill()
+      await r.close()
+    }
+  },
+  60_000,
+)

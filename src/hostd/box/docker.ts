@@ -44,6 +44,11 @@ export function boxDocker({ id, pulls }: { id: string; pulls: boolean }): BoxEng
     tag = (image: string) => `${repo}:${sha(image)}`
   const NET = tag(['net', NET_BASE, ...NET_ADD].join(' '))
   const mine = `duckdock.host=${id}`
+  // A test's: when it was made, so that scripts/test.sh finds what a killed run left.
+  const labels = () => [
+    ...['--label', mine],
+    ...(process.env.DUCKDOCK_TEST_BOXES ? ['--label', `duckdock.test=${Math.floor(Date.now() / 1000)}`] : []),
+  ]
   const { cli, must: docker, quietly, lines, net, over, exec, tty, out } = engineCli('docker')
   const USED = /no such|not found|conflict|is being used/i // a container took the image meanwhile
 
@@ -89,7 +94,7 @@ export function boxDocker({ id, pulls }: { id: string; pulls: boolean }): BoxEng
       const n = (first + i) % NETS,
         base = `198.${18 + (n >> 6)}.${(n & 63) * 4}`
       const r = await cli([
-        ...['network', 'create', '--internal', '--label', mine],
+        ...['network', 'create', '--internal', ...labels()],
         ...['--subnet', `${base}.0/22`, '--ip-range', `${base}.0/24`],
         ...['-o', 'com.docker.network.bridge.gateway_mode_ipv4=isolated', name],
       ])
@@ -102,7 +107,7 @@ export function boxDocker({ id, pulls }: { id: string; pulls: boolean }): BoxEng
   // give this host's to the commands too, and the source adds its own as it resolves.
   const netBox = (name: string, image: string, on: { network: string; base: string } | null) =>
     docker([
-      ...['run', '-d', '--name', name, '--label', mine, '--label', `duckdock.base=${on?.base ?? ''}`, '--init'],
+      ...['run', '-d', '--name', name, ...labels(), '--label', `duckdock.base=${on?.base ?? ''}`, '--init'],
       ...(on
         ? ['--network', on.network, '--ip', `${on.base}.2`]
         : ['--network', 'none', '--dns', '127.0.0.1', '--dns-search', '.']),
@@ -246,7 +251,7 @@ export function boxDocker({ id, pulls }: { id: string; pulls: boolean }): BoxEng
           await netBox(beside(name), NET, on)
           const from = (await has(tag(image))) ? tag(image) : image
           await docker([
-            ...['create', '--name', box(name), '--label', mine, '--label', `duckdock.image=${from}`],
+            ...['create', '--name', box(name), ...labels(), '--label', `duckdock.image=${from}`],
             ...(sandbox && !f.vm ? ['--runtime', SANDBOX_RUNTIME] : []),
             ...['--init', '--network', on ? on.network : `container:${beside(name)}`],
             // Every way in is shut: capabilities, new privileges, root.

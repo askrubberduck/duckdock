@@ -7,6 +7,8 @@ process.env.DUCKDOCK_BUILD ??= '1.test'
 // Every hostd process a test starts (a bridge's, detached) exits once this test process is gone (hostd/main.ts): a
 // killed run never reaches the tests' own cleanup. Its own pid, never a parent run's.
 process.env.DUCKDOCK_TEST_PID = String(process.pid)
+// The containers they make carry a label (hostd/box/docker.ts), by which the next scripts/test.sh removes a killed run's.
+process.env.DUCKDOCK_TEST_BOXES = '1'
 
 // A bridge's start and a refresh (node/proc.ts loginPath, reloadPath) read the login PATH through `$SHELL -lic`, and a
 // project's scripts run in `$SHELL -lc`: else the user's own zsh with its whole profile (nvm and the like) each time. A
