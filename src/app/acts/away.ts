@@ -15,7 +15,7 @@ import type { SetDialog } from '../overlay.ts'
 import type { Anchor, MenuItems } from '../ui/menu.tsx'
 import type { WorkspaceActs } from './workspace.ts'
 
-export type AwayDeps = {
+type AwayDeps = {
   call: WsClient['call']
   shown: Row | undefined // the chat on the screen; none while a page or the new-chat form is in its place
   pickChat: WorkspaceActs['pickChat']

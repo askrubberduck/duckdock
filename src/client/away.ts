@@ -14,7 +14,7 @@ import {
 import { soonText } from './time.ts'
 import type { Client, HostState } from './types.ts'
 
-export type AwayTerm = { label: string; hint?: string; until: Until; event?: true }
+type AwayTerm = { label: string; hint?: string; until: Until; event?: true }
 
 // The hour of a day, days from now: by the calendar, as a day is not always 24 hours.
 const hourOf = (now: number, days: number, hour: number) => {

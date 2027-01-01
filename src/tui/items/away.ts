@@ -19,7 +19,7 @@ export function putOf(at: Place | undefined, cur: Cur | undefined, onRow: boolea
   return ss.length ? { host: at.h.name, ss, name: wsLabel(at.w) } : undefined
 }
 
-export function snoozeItems(p: Put, { put, setPop }: { put: (until: Until) => unknown; setPop: SetPop }): Item[] {
+function snoozeItems(p: Put, { put, setPop }: { put: (until: Until) => unknown; setPop: SetPop }): Item[] {
   const w = p.ss[0]!.workspace
   return [
     ...awayTerms(p.ss, prOf(peekPrs(p.host, w.projectId)?.prs ?? [], w.branch, w.createdAt)).map((x) => ({

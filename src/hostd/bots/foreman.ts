@@ -52,9 +52,6 @@ export function createBotForeman(o: {
   approve: (kind: BotKind) => boolean // the human answers asks from the messenger too
 }) {
   const { db, mail, line, say } = o
-  // before 0.17.0: of the talks by project, with ids of their own. Their messages have the key `line:<id>:…`, so a press
-  // there finds no question.
-  db.run('DROP TABLE IF EXISTS bot_lines')
   table(
     db,
     `

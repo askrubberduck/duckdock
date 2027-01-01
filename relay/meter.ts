@@ -30,7 +30,7 @@ export function netOf(ip: string, groups: number) {
 
 // day: each room's bytes that day, the largest first; allDay: those of all rooms, also past the rows of day.
 export type Count = { at: number; month: number; allDay: number; day: Record<string, number> }
-export type Limits = { dayGb: number; allDayGb: number; monthGb: number }
+type Limits = { dayGb: number; allDayGb: number; monthGb: number }
 export function limitOf(c: Count | undefined, l: Limits, room: string, now = Date.now()): RelayLimit | undefined {
   if (!c || now - c.at > BLIND_MS) return { of: 'off' }
   if (monthOf(c.at) === monthOf(now) && c.month >= l.monthGb * GB) return { of: 'month', until: nextMonth(now) }

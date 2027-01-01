@@ -35,11 +35,9 @@ import {
   hasTracker,
   isTrackerSecret,
   loginsFor,
-  plainOf,
   signsIn,
   syncedOf,
   tokensOf,
-  trackerSecret,
   trackerSecrets,
 } from '../../trackers/config.ts'
 import { configured, createTickets, type Trackers } from '../../trackers/tickets.ts'
@@ -390,15 +388,7 @@ export function createClient(
           const want = sync ? tokensOf(c) : new Map<string, string>()
           for (const [name, value] of want) await rpc('secret.set', { name, value })
           for (const { name } of had) if (isTrackerSecret(name) && !want.has(name)) await rpc('secret.delete', { name })
-          const synced = sync && hasTracker(c) ? syncedOf(c, name) : null,
-            plain = synced && plainOf(synced)
-          await rpc('tracker.sync', { trackers: synced }).catch(async (e: unknown) => {
-            if (!plain) throw e
-            await rpc('tracker.sync', { trackers: plain })
-            // a token it has no use for does not stay there
-            for (const x of configured(c))
-              if (!(x in plain) && want.has(trackerSecret(x))) await rpc('secret.delete', { name: trackerSecret(x) })
-          })
+          await rpc('tracker.sync', { trackers: sync && hasTracker(c) ? syncedOf(c, name) : null })
         } catch (e) {
           warn(e)
         }

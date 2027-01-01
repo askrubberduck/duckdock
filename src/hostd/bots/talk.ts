@@ -265,7 +265,7 @@ export function createBotTalk(o: {
     const key = mail.sent(kind, to ?? place.thread)?.key,
       said = /^said:([^:]+):/.exec(key ?? '')?.[1],
       id =
-        among.find((x) => x.id === said)?.id // before 0.17.0: a number of 0.16 is no bot's
+        among.find((x) => x.id === said)?.id
         ?? (ASK.test(key ?? '') ? o.db.get(ASK.exec(key!)![1] as SessionId)?.helper : undefined)
         ?? db
           .query<{ helper: string }, Bind>('SELECT helper FROM bot_places WHERE kind = ? AND place = ?')

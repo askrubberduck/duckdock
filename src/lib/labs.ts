@@ -13,7 +13,6 @@ export const sharedLabs = (on: Lab[]) => ({
   board: on.includes('board'),
   artifacts: on.includes('artifacts'),
   browser: on.includes('browser'),
-  automations: true, // before 0.17.0: a host's switch, off till it is sent
   bots: on.includes('bots'),
 })
 // What the Labs list shows, in the app and the TUI. The hosts follow the bots too: a moved panel's copy can not turn them.

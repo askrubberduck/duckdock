@@ -137,21 +137,12 @@ test('sync on connect: tokens as secrets, which trackers synced, no offer', asyn
   cfg = { ...cfg, github: { ...gh, token: 'gh-tok' }, repos }
   await client.trackersChanged!()
   expect(synced).toEqual({ linear: {}, github: gh, repos })
-  // a second Linear: its key goes by its own name and leaves with it; a host before 0.17.0 refuses it and gets the rest
+  // a second Linear: its key goes by its own name and leaves with it
   const added = [{ tracker: 'linear' as const, team: 'ENG' }, { tracker: 'linear-c1' as const, team: 'CL' }] // prettier-ignore
   cfg = { ...cfg, 'linear-c1': { apiKey: 'cl-tok', name: 'Client' }, repos: { ...repos, 'github.com/a/d': added } }
   await client.trackersChanged!()
   expect(synced).toEqual({ linear: {}, 'linear-c1': {}, github: gh, repos: { ...repos, 'github.com/a/d': added } })
   expect(secrets.get('DUCKDOCK_TRACKER_LINEAR_C1')).toBe('cl-tok')
-  const sync = handlers['tracker.sync']!
-  handlers['tracker.sync'] = (p) => {
-    if ('linear-c1' in p.trackers) throw new Error('trackers.linear-c1: unknown setting')
-    return sync(p)
-  }
-  await client.trackersChanged!()
-  expect(synced).toEqual({ linear: {}, github: gh, repos: { ...repos, 'github.com/a/d': added[0]! } })
-  expect(secrets.has('DUCKDOCK_TRACKER_LINEAR_C1')).toBe(false)
-  handlers['tracker.sync'] = sync
   cfg = { agents: 'sync', linear: { apiKey: 'lin-tok2' } }
   await client.trackersChanged!()
   expect(Object.fromEntries(secrets)).toEqual({ DUCKDOCK_LINEAR_KEY: 'lin-tok2' })

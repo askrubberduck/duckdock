@@ -3230,7 +3230,6 @@ export const en = {
   'trackers.new': 'New tracker',
   'trackers.checking': 'checking',
   'trackers.refused': 'Sign-in failed',
-  'trackers.oldServe': 'Update duckdock on the computer that runs the panel: it knows only one tracker of each kind',
   'trackers.removeAsk': 'Remove {name}? These repositories lose this tracker: {repos}.',
   'trackers.unmapped': 'Not chosen',
   'trackers.choose': 'Choose a tracker',

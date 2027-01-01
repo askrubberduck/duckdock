@@ -61,7 +61,7 @@ type RowProps = {
   said?: ProgramStatus // its own word on its state (Workspace.scriptStatus)
 }
 // The disclosure and the script controls are sibling buttons with separate keyboard actions.
-export function ScriptRow({
+function ScriptRow({
   id,
   name,
   dot,
@@ -183,7 +183,7 @@ export function TermState({ host, row }: { host: string; row?: HostTerm }) {
 }
 
 // A run script's row: its title, status, and time (running: for how long; ended: how long ago, and how long it ran).
-export const runRow = (s: ScriptState, now: number, said?: ProgramStatus) => ({
+const runRow = (s: ScriptState, now: number, said?: ProgramStatus) => ({
   said,
   name: s.title ?? s.name,
   command: s.command,

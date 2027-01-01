@@ -186,7 +186,7 @@ export const gateFacts = (
 // A task's stops before, one line each: the advice, the human's words on it in their order, and the human's act. An act
 // that a rule took, or a stop that closed by itself, has no act of theirs: the line says nothing of it. skip: an answer
 // that failed, so its row holds the advice before it; the human's word on it counts.
-export interface SameRow {
+interface SameRow {
   run: number
   wait: string
   skip: boolean

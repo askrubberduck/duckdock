@@ -26,7 +26,7 @@ type Tag = {
 }
 export type Sock = { tag(): Tag; keep(t: Tag): void; send(s: string): void; close(code: number, why: string): void }
 export type Keys = Pick<Extract<ToPhone, { op: 'turn' }>, 'iceServers'> | { limit: RelayLimit }
-export type Port = {
+type Port = {
   sockets(): Sock[]
   keys(room: string, net: string): Promise<Keys> // net: the machine's
   limit(room: string, net: string): Promise<RelayLimit | undefined>

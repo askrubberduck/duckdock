@@ -1,5 +1,3 @@
-import type { SessionId } from '../../schema/params/params.ts'
-import type { BotKind } from '../bot.ts'
 import type { Place } from '../factory/steps.ts'
 import type { Helper, HelperDeed, HelperId, HelperOffer, HelperState, KitHelper } from '../helper.ts'
 import type { Session } from '../session.ts'
@@ -9,14 +7,12 @@ import type { Session } from '../session.ts'
 export interface HelperMethods {
   // by name; today: what its chats cost since midnight; kits: those that the kits here offer, enabled or not;
   // unpriced: the bots whose day has a turn without a price, counted at the top one; absent before 0.18.1.
-  // bots: before 0.17.0, the chats that were a talk in a messenger; now empty. state: absent from a host before 0.17.0
   'helper.list': {
     helpers: Helper[]
     today: Record<HelperId, number>
     unpriced?: HelperId[]
     kits: KitHelper[]
-    bots: Record<SessionId, BotKind>
-    state?: Record<HelperId, HelperState>
+    state: Record<HelperId, HelperState>
   }
   // A new one, or the one of its id changed whole; wakes: all of its times and events, unset leaves them. kind absent: a
   // project that this host does not have.

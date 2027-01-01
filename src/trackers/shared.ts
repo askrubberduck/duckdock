@@ -17,7 +17,7 @@ import {
 export const TRACKERS = ['linear', 'jira', 'github', 'gitlab'] as const
 export type TrackerKind = (typeof TRACKERS)[number]
 // A connected tracker by its id, which names its kind: several of one kind may be set up. jira-x7k2ab is one the human
-// added; the bare kind is the only one of it that a client before 0.17.0 could set. An id is never given twice: a
+// added; the first of a kind may have the bare kind. An id is never given twice: a
 // repo's map or a linked ticket of a removed one must not reach another account.
 export type Tracker = TrackerKind | `${TrackerKind}-${string}`
 const TRACKER_ID = new RegExp(`^(${TRACKERS.join('|')})(-[a-z0-9]{1,16})?$`)

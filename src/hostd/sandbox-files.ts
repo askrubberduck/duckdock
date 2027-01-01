@@ -48,7 +48,7 @@ function real(path: string, left = 40): string {
 }
 // What of the agent's own lies elsewhere. plans: of its plan mode; skills: its skills and plugins; output: where it keeps
 // what it cut from a tool's answer, the chats' together; session: its session's id, the name of a folder with its own.
-export interface AgentFolders {
+interface AgentFolders {
   plans?: string
   skills: string[]
   output?: string

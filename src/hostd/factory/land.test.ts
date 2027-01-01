@@ -172,7 +172,7 @@ describe('the merge facts', () => {
     await act(c, p.id, 'ENG-1', { do: 'sign' })
     await until(() => merges().at(-1)?.startsWith('pr merge') || null, 10_000, 'the merge')
     view({ state: 'MERGED', mergedAt: new Date().toISOString(), mergeCommit: { oid: 'f'.repeat(40) } })
-    const state = async () => (await c.call<Result<'helper.list'>>('helper.list')).state![bot.id]!
+    const state = async () => (await c.call<Result<'helper.list'>>('helper.list')).state[bot.id]!
     const ask = (await until(async () => (await state()).ask, 10_000, 'its card'))!
     expect(ask).toMatchObject({ merged: 8, rules: { may: ['merge-small'] } })
     // The human lowered its limit while the card waited: a yes to merges does not take that back.

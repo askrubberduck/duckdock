@@ -173,7 +173,6 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
 
   const handlers: HelperHandlers = {
     'helper.list': (host) => ({
-      bots: {},
       kits: seed.some((s) => s.host === host) ? KITS : [],
       unpriced: [],
       today: Object.fromEntries(seed.flatMap((s) => (s.host === host ? [[s.x.id, s.today]] : []))),

@@ -223,12 +223,12 @@ export function createBotChats(o: {
       const list = helpers.handlers['helper.list'](),
         talks = new Map(db.list().flatMap((s) => (s.talk && s.helper && !shelved(s) ? [[s.helper, s.id]] : [])))
       const state = Object.fromEntries(
-        Object.entries(list.state ?? {}).map(([id, x]) => {
+        Object.entries(list.state).map(([id, x]) => {
           const at = talks.get(id as HelperId)
           return [id, { ...x, ...(at && { talk: at }) }]
         }),
       )
-      return { ...list, state, bots: {} }
+      return { ...list, state }
     },
     'helper.put'(p: Params<'helper.put'>): Result<'helper.put'> {
       const { id } = p.helper,

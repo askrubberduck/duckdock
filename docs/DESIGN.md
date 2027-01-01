@@ -621,7 +621,7 @@ square caps and miter joins. Pass `size` only for an exception: 12px in rows and
 | Navigation | `chevronRight` (`Chev`), `chevronDown`, `arrowUp`, `arrowDown`, `arrowLeft`, `arrowUpRight`, `panelLeft`, `panelRight`, `columns2`, `rows2`, `widthNarrow`, `widthMedium`, `widthFull`, `menu` |
 | Objects | `server`, `folder`, `file`, `terminal`, `layers`, `archive`, `history`, `pin`, `key`, `lock`, `plug`, `puzzle`, `globe`, `brain`, `chart`, `gauge`, `activity`, `board`, `listChecks`, `paperclip`, `image`, `braces`, `binary`, `phone`, `keyboard`, `messageSquare`, `quote` |
 | Git | `github`, `gitlab`, `pullRequest`, `gitMerge`, `prClosed`, `gitBranch`, `gitFork`, `diff` |
-| Actions | `plus`, `minus`, `pencil`, `copy`, `refresh`, `undo`, `maximize`, `minimize`, `reply`, `forward`, `search`, `listFilter`, `settings`, `more`, `grip`, `play`, `stop`, `x`, `trash`, `zap`, `wrench`, `eye`, `squareEqual`, `volumeX`, `logIn` |
+| Actions | `plus`, `minus`, `pencil`, `copy`, `refresh`, `undo`, `maximize`, `reply`, `forward`, `search`, `listFilter`, `settings`, `more`, `grip`, `play`, `stop`, `x`, `trash`, `zap`, `wrench`, `eye`, `squareEqual`, `volumeX`, `logIn` |
 | Feedback | `check`, `info`, `alert`, `circleX`, `bell`, `circle`, `clock`, `shieldCheck`, `shieldAlert`, `shieldOff` |
 
 `Chev` points right. It turns 90° when its button has `aria-expanded="true"` or its `<details>` is open.
