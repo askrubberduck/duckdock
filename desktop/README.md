@@ -18,6 +18,7 @@ bun install --os='*' --cpu='*'
 export PATH=/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH
 bun run desktop:build   # all host builds + sidecar + app:build + tauri build (macOS arm64)
 open desktop/src-tauri/target/release/bundle/macos/duckdock.app
+bun run desktop:dmg     # the built app -> dist/duckdock-macos-arm64.dmg
 bun run desktop:dev     # sidecar with the web UI + tauri dev
 ```
 

@@ -21,7 +21,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 mkdir "$tmp/dl"
 # Only these go to the tap.
-files="duckdock-darwin-arm64 duckdock-linux-x64.gz duckdock-linux-arm64.gz duckdock-macos-arm64.app.zip THIRD_PARTY_NOTICES.md"
+files="duckdock-darwin-arm64 duckdock-linux-x64.gz duckdock-linux-arm64.gz duckdock-macos-arm64.app.zip duckdock-macos-arm64.dmg THIRD_PARTY_NOTICES.md"
 src_gh release download "$tag" -R "$src" -D "$tmp/dl" -p SHA256SUMS $(printf -- '-p %s ' $files)
 (cd "$tmp/dl" && shasum -a 256 -c --ignore-missing SHA256SUMS)
 # The notes are public (.agents/rules/release.md): the tap and duckdock.dev's changelog show them. The images and

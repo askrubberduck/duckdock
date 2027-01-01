@@ -82,6 +82,7 @@ run "export PATH=/opt/homebrew/opt/rustup/bin:\$HOME/.cargo/bin:\$PATH; bun run 
 run "codesign --verify --deep --strict $bundle/duckdock.app && codesign -dvv $bundle/duckdock.app 2>&1 | grep '^Authority='"
 run "cp dist/duckdock-darwin-arm64 dist/duckdock-linux-x64.gz dist/duckdock-linux-arm64.gz dist/THIRD_PARTY_NOTICES.md $R/"
 run "cd $bundle && ditto -c -k --keepParent duckdock.app $R/duckdock-macos-arm64.app.zip"
+run "sh scripts/mac-dmg.sh $bundle/duckdock.app $R/duckdock-macos-arm64.dmg"
 run "cd $R && shasum -a 256 duckdock-* THIRD_PARTY_NOTICES.md > SHA256SUMS"
 run "git tag -a v$ver -m v$ver"
 run "git push origin v$ver"
