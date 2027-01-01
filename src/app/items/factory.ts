@@ -1,17 +1,16 @@
 // The Factory page's menus and an item's acts.
-import { foremanOf } from '../../client/factory/foreman.ts'
+import { mainAct } from '../../client/factory/foreman.ts'
 import {
   actsFor,
   type CardAct,
-  CLASS_NAMES,
-  failedReview,
   haltText,
   outcomeText,
-  type PlainAct,
   PUSH,
   queueIn,
   rankBefore,
+  type ResolveAct,
   resolveActs,
+  resolveLabel,
   short,
 } from '../../client/factory/lane.ts'
 import { t } from '../../i18n/index.ts'
@@ -92,7 +91,7 @@ type ItemActsModel = {
 type ItemActsActions = {
   open: () => unknown // its card, for an act with a form there
   send: (a: FactoryAct) => unknown
-  resolve: (a: PlainAct) => unknown
+  resolve: (a: ResolveAct) => unknown
   verdict: (v: GateVerdict) => unknown
   signoff: () => InspectAct
   refine: () => unknown
@@ -109,11 +108,9 @@ export const itemActs = (
   { open, send, resolve, verdict, signoff, refine, stop, escape, openTicket, openChat, halt }: ItemActsActions,
 ): InspectAct[] => {
   const call = (a: FactoryAct) => () => send(a),
-    plain = (a: PlainAct) => () => resolve(a)
+    plain = (a: ResolveAct) => ({ label: resolveLabel(i, a), act: () => resolve(a), primary: mainAct(i) === a })
   const ACT: Record<CardAct, () => InspectAct[]> = {
     answer: () => (own ? [] : [{ label: t('factory.answer'), act: open }]),
-    keep: () => [{ label: t('factory.keep'), act: call({ do: 'keep' }) }],
-    dropCriterion: () => [{ label: t('factory.dropCriterion'), act: call({ do: 'dropCriterion' }) }],
     choose: () =>
       (waitOf(i, 'step')?.outcomes ?? []).map((outcome, n) => ({
         label: outcomeText(outcome),
@@ -126,8 +123,6 @@ export const itemActs = (
     ],
     kill: () => [{ label: t('factory.kill'), act: () => verdict('kill'), danger: true }],
     defer: () => [{ label: t('factory.defer'), act: () => verdict('defer') }],
-    research: () => [{ label: t('factory.research'), act: () => verdict('research') }],
-    clarify: () => (own ? [] : [{ label: t('factory.clarify'), act: open }]),
     sign: () => [
       {
         label: t('factory.accept.sha', { sha: short(i.sha!) }),
@@ -138,31 +133,18 @@ export const itemActs = (
     ],
     signoff: () => [signoff()],
     refine: () => [{ label: t('factory.refine'), title: t('factory.refineTip'), act: refine }],
-    rework: () => (own ? [] : [{ label: t('factory.rework'), act: open }]),
     return: () => [{ label: t('factory.return'), act: call({ do: 'return' }) }],
-    rerun: () => [{ label: t('factory.rerun'), act: plain('rerun'), primary: true }],
-    skip: () => [{ label: t('factory.skip'), act: plain('skip') }],
-    swap: () => [{ label: t('factory.swap'), act: plain('swap') }],
-    already: () => [{ label: t('factory.doneAlready'), act: plain('already') }],
-    reviewAgain: () => [{ label: t('factory.reviewAgain'), act: plain('reviewAgain') }],
-    amend: () => (own ? [] : [{ label: t('factory.amend'), title: t('factory.amendTip'), act: open }]),
-    requeue: () => [{ label: t('factory.requeue'), act: plain('requeue') }],
-    toPr: () => [{ label: t(failedReview(i) ? 'factory.toPrAnyway' : 'factory.toPr'), act: plain('toPr') }],
-    drop: () => [{ label: t('factory.drop'), act: plain('drop'), danger: true }],
+    requeue: () => [plain('requeue')],
+    accept: () => [plain('accept')],
+    drop: () => [{ ...plain('drop'), danger: true }],
     stop: () => [{ label: t('factory.stop'), act: () => stop(call({ do: 'stop' })), danger: true }],
     settle: () => [{ label: t('factory.settle'), title: t('factory.settleWhy'), act: call({ do: 'settle' }) }],
     escape: () => [{ label: t('factory.escape'), act: escape }],
-    class: () =>
-      CLASS_NAMES.filter((c) => c !== i.class).map((c) => ({
-        label: t('factory.classSet', { cls: c }),
-        act: call({ do: 'class', class: c }),
-        cls: c,
-      })),
   }
   return [
     ...actsFor(going ? { ...i, waits: [PUSH] } : i, { signoff: release }, Date.now())
-      // the foreman's card below has them
-      .filter((k) => !own || !foremanOf(i)?.act || !resolveActs(i).some((a) => a === k))
+      // the form below has them
+      .filter((k) => !own || waitOf(i, 'hold')?.by !== 'human' || !resolveActs(i).some((a) => a === k))
       .flatMap((k) => ACT[k]())
       // one primary: the first
       .map((y, n, all) => (y.primary && all.findIndex((z) => z.primary) !== n ? { ...y, primary: false } : y)),

@@ -1,4 +1,4 @@
-// The factory's gate (factory/gate.ts): a builder's proposal, the human's go, clarify, defer and kill,
+// The factory's gate (factory/gate.ts): a builder's proposal, the human's go, defer and kill,
 // and the intake of tickets. Scripted agents, a fake gh, the tracker as a relaying client.
 import { afterEach, describe, expect, test } from 'bun:test'
 

@@ -32,8 +32,8 @@ import {
 import type { Ctx, Deps } from '../factory.ts'
 import { lineFacts, overOf, retryLeft } from '../policy/line.ts'
 import { type FactoryConfig, FP } from '../policy/policy.ts'
-import { defectOf, failedSame, goneOf } from '../policy/verdict.ts'
-import { amendNote, createPrompt } from '../prompt.ts'
+import { defectOf, failedSame } from '../policy/verdict.ts'
+import { createPrompt } from '../prompt.ts'
 import { authorOf, judgeOf } from '../steps.ts'
 import { isDoc } from '../store/rows.ts'
 import {
@@ -220,7 +220,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       : r.sha && (url || (!isDoc(r) && !alreadyOf(r)))
         ? `duckdock factory: another agent did this task. Its work is on this branch${url ? `, and its PR is open: ${url}` : '.'}\nDo not start over. ${dueOf(r).length ? 'Read the branch, change nothing yet, then stop. The next message says what is left to do.' : 'Compare the branch with the task below and finish what is missing.'}\n\n---\n`
         : ''
-    return b.instruction + b.kind + b.why + before + r.prompt + amendNote(r) + goNote(r) + b.similar
+    return b.instruction + b.kind + b.why + before + r.prompt + goNote(r) + b.similar
   }
   // The line told the chat its task: its first message (the human may have spoken to it before).
   const briefed = (id: SessionId) => {
@@ -316,7 +316,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       // A rework of a parked item that changed nothing: no review judges the same commit by the same criteria again.
       const same =
         !isDoc(at) && st.ahead && !at.dispute && store.sentBack(at)
-          ? failedSame(store.verdictsAfter(at, at.round - 1), st.head?.sha ?? null, goneOf(at))
+          ? failedSame(store.verdictsAfter(at, at.round - 1), st.head?.sha ?? null)
           : null
       if (same)
         return void once(() => transition(r, 'hold', because('sameWork', { sha: st.head!.sha!, ids: same.join(', ') })))

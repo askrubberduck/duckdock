@@ -731,7 +731,7 @@ describe('the permission rules', () => {
     mkdirSync(join(dir, '.duckdock'))
     writeFileSync(
       join(dir, '.duckdock', 'settings.toml'),
-      '[permissions.rules.curl]\ndecision = "allow"\nprefix = [["curl"]]\n\n[permissions.rules.push]\ndecision = "ask"\nprefix = [["git"], ["push"]]\n\n[factory.foreman.levels]\nreview = "advise"\n',
+      '[permissions.rules.curl]\ndecision = "allow"\nprefix = [["curl"]]\n\n[permissions.rules.push]\ndecision = "ask"\nprefix = [["git"], ["push"]]\n\n[factory.foreman]\nmaxUsd = 5\n',
     )
     const push = { decision: 'deny', prefix: [['git'], ['push']], why: 'Пушит человек' },
       ls = { decision: 'allow', prefix: [['ls']] },

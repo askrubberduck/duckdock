@@ -25,18 +25,18 @@ import { HIDDEN } from '../../schema/settings.ts'
 import { termText } from '../board/board.ts'
 import { decisionLine } from './decisions.ts'
 import { offerText } from './offer.ts'
+import type { ResolveAct } from './words.ts'
 
 const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] line <project> [KEY-1]
        duckdock factory [--host H] enqueue [--agent A] [--model M] <project> <KEY-1>
        duckdock factory [--host H] halt <project> on|off
-       duckdock factory [--host H] resolve <project> <KEY-1> queued|dropped|pr|already|rerun|skip
+       duckdock factory [--host H] resolve <project> <KEY-1> requeue|accept|drop
        duckdock factory [--host H] escape <project> <KEY-1> <reason...>
        duckdock factory [--host H] settle <project> <KEY-1>
        duckdock factory [--host H] release-signoff <project> <sha>
        duckdock factory [--host H] gate <project> <KEY-1> ${GATE_VERDICTS.join('|')} [note...]
        duckdock factory [--host H] accept --wait ID <project> <KEY-1> accept|reject [note...]
-       duckdock factory [--host H] dispute <project> <KEY-1> keep|drop [note...]
        duckdock factory [--host H] answer <project> <KEY-1> <text...>
        duckdock factory [--host H] decisions [project] [search...]
        duckdock factory [--host H] resume <project>
@@ -46,18 +46,11 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] route [project]
        line shows the line, or the way of one ticket on it. With an error in the settings it exits with 1.
        --wait ID, before <project>, is the wait that list showed. accept needs it. OUTCOME is a word
-       that list shows for the step. resolve, gate, dispute and answer
-       take it too. Without it they answer the wait open now.`
+       that list shows for the step. resolve, gate and answer take it too. Without it they answer the wait open now.`
 const fail = (m = USAGE): never => (console.error(m), process.exit(2))
 const share = (x: { k: number; n: number }) => `${x.k}/${x.n}`
-const RESOLVE: Record<string, 'requeue' | 'drop' | 'toPr' | 'already' | 'rerun' | 'skip'> = {
-  queued: 'requeue',
-  dropped: 'drop',
-  pr: 'toPr',
-  already: 'already',
-  rerun: 'rerun',
-  skip: 'skip',
-}
+const RESOLVE = ['requeue', 'accept', 'drop'] as const satisfies readonly ResolveAct[]
+const resolveAct = (s?: string) => RESOLVE.find((a) => a === s)
 const gateVerdict = (s: string) => GATE_VERDICTS.find((v) => v === s)
 // The held rate with its interval: a small sample shows as wide as it is.
 const report = (name: string, m: FactoryMetrics) =>
@@ -169,7 +162,7 @@ export async function main(argv: string[]) {
     if (flag === '--agent') agent = AGENTS.includes(v as AgentKind) ? (v as AgentKind) : fail()
     else model = v
   }
-  const answers = ['resolve', 'gate', 'accept', 'dispute', 'answer'].includes(argv[0]!)
+  const answers = ['resolve', 'gate', 'accept', 'answer'].includes(argv[0]!)
   const wait = answers && argv[1] === '--wait' ? argv.splice(1, 2)[1] : undefined
   if (argv[0] === 'accept' && !wait) fail()
   const [cmd, project, ...rest] = argv
@@ -265,9 +258,7 @@ export async function main(argv: string[]) {
         ? { do: 'sign', ...noted }
         : { do: 'choose', outcome, ...noted },
     )
-  } else if (cmd === 'dispute' && rest.length >= 2 && (rest[1] === 'keep' || rest[1] === 'drop'))
-    await act(rest[0]!, { do: rest[1] === 'keep' ? 'keep' : 'dropCriterion', ...noted })
-  else if (cmd === 'answer' && rest.length >= 2) await act(rest[0]!, { do: 'answer', text: rest.slice(1).join(' ') })
+  } else if (cmd === 'answer' && rest.length >= 2) await act(rest[0]!, { do: 'answer', text: rest.slice(1).join(' ') })
   else if (cmd === 'report') {
     const args = [project, ...rest].filter((x) => x !== undefined),
       at = args.indexOf('--days')
@@ -299,8 +290,8 @@ export async function main(argv: string[]) {
       o = (await call('factory.list', { project: id })).offers.find((x) => `${x.id}` === rest[0])
     if (!o && rest[1] !== 'undo') throw new Error(`no proposal ${rest[0]} waits for you in this project`)
     await call('factory.offer', { project: id, id: Number(rest[0]), at: o?.updatedAt ?? 0, do: rest[1] })
-  } else if (cmd === 'resolve' && rest.length === 2 && RESOLVE[rest[1]!])
-    await act(rest[0]!, { do: RESOLVE[rest[1]!]! })
+  } else if (cmd === 'resolve' && rest.length === 2 && resolveAct(rest[1]))
+    await act(rest[0]!, { do: resolveAct(rest[1])! })
   else fail()
   process.exit(0)
 }

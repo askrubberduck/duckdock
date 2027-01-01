@@ -25,9 +25,6 @@ paths:
 - Review seats rise by one for each risk signal and never fall (the human, 2026-12-17). Risk seats stop at the free
   review entries outside the builder's family. A class with no reviewers
   stays unreviewed, whatever its risk. Its check still runs.
-- The human changes a criterion of a parked code item with the act `amend` (2026-12-22). The change holds for the run.
-  The ticket keeps its text. Only the task's own criteria change (`ownAsked`), never the two fixed ones or the kind's.
-  Read the criteria through `ownOf`, and those asked no more through `goneOf`.
 - One item, one build (the human, 2026-12-22): the line races no twin.
 
 ## Pull request and merge

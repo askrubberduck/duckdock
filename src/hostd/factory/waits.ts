@@ -18,11 +18,9 @@ import {
   type WaitOf,
   placeOf,
   isJudging,
-  isReviewFail,
   type Standing,
   hasPr,
   needOf,
-  foremanKind,
   type StepRow,
   stepChatOf,
   WAITS,
@@ -44,7 +42,6 @@ export interface WaitFacts extends Pick<
   keyof Standing | 'why' | 'sha' | 'signed' | 'blockedBy' | 'chats' | 'pick' | 'review' | 'writes'
 > {
   hold: number // 1: parked
-  own: { id: string; text: string }[] | null // a parked item's criteria that the human may change (ownAsked)
   led: boolean // the foreman works on its stop, or on its builder's question, now (factory/foreman.ts leading)
   advice: (Advice & { wait: string }) | null // the foreman's latest in the run, and the wait that it is on
   holdWhy: FactoryWhy | null // of a step past the PR (standsFast), whose why is its PR's
@@ -52,7 +49,7 @@ export interface WaitFacts extends Pick<
   ver: number
   busy: boolean // its To PR under way
   asking: (Asking & { answered?: boolean }) | null
-  dispute: (Dispute & { ruled?: boolean }) | null
+  dispute: Dispute | null
   ask: { id: string; questions: Question[]; ts: number } | null
   watch: string | null
   blocked: boolean
@@ -76,7 +73,7 @@ const mergeBy = (f: WaitFacts, w: FactoryWhy | null): WaitBy => {
 }
 
 // A park's id. Its sha too: a To PR that failed changed it with no move, and the next one signs the sha shown.
-export const holdId = (f: { ver: number; sha?: string | null }) => (f.sha ? `${f.ver}-${f.sha}` : String(f.ver))
+const holdId = (f: { ver: number; sha?: string | null }) => (f.sha ? `${f.ver}-${f.sha}` : String(f.ver))
 const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null | false } = {
   push: (f, id) => f.busy && { kind: 'push', by: 'line', id },
   question: ({ asking: a, led, hold }) =>
@@ -110,15 +107,7 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
   step: (f, id) => f.asks && { kind: 'step', by: 'human', id, ...f.asks },
   hold: (f) => {
     if (!f.hold) return null
-    const id = holdId(f),
-      why = f.holdWhy ?? f.why
-    return {
-      kind: 'hold',
-      by: f.led ? 'line' : 'human',
-      id,
-      why,
-      ...(isReviewFail(why) && f.own?.length && { criteria: f.own }),
-    }
+    return { kind: 'hold', by: f.led ? 'line' : 'human', id: holdId(f), why: f.holdWhy ?? f.why }
   },
   go: (f, ver) => {
     // a write batch grows with no move of its own: its go is on the rows shown
@@ -181,14 +170,12 @@ const waitsIn = (f: WaitFacts): Wait[] =>
     const w = BRANCH[k](f, String(f.ver))
     return w ? [w] : []
   })
-// A clarify is out: the ticket waits for its author's edit, and advice on the text as it is would say the same again.
-export const clarifying = (why: FactoryWhy | null) => why?.code === 'clarify'
 // The foreman's advice stands on the wait that it was asked on, while that is what the human is asked.
 export const waitsOf = (f: WaitFacts): Wait[] => {
   const waits = waitsIn(f),
     n = needOf({ waits }),
     { wait, ...advice } = f.advice ?? {}
-  return wait === undefined || n?.id !== wait || !foremanKind(n) || (n.kind === 'go' && clarifying(f.why))
+  return wait === undefined || n?.id !== wait || (n.kind !== 'question' && n.kind !== 'go')
     ? waits
     : waits.map((w) => (w === n ? ({ ...w, advice } as Wait) : w))
 }

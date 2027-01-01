@@ -16,9 +16,9 @@ export type Focus = 'ws' | 'changes' | 'scripts' | 'main' | 'composer'
 export type Tab = 'chats' | 'changes' | 'scripts' // the main view's tab
 // The popup esc goes back to: up, or the new-chat form a model menu fills.
 export const parentOf = (p: Pop) => p.up ?? (p.k === 'menu' ? p.back : undefined)
-// A choice that scrolls (↑↓, j/k and page keys): its doc, dispute, verdict, story, lane or talk in a scrollbox (docRef).
+// A choice that scrolls (↑↓, j/k and page keys): its doc, verdict, story, lane or talk in a scrollbox (docRef).
 export const scrolls = (p: Pop) =>
-  p.k === 'choose' && (p.doc !== undefined || !!p.dispute || !!p.verdict || !!p.story || !!p.lane || !!p.talk)
+  p.k === 'choose' && (p.doc !== undefined || !!p.verdict || !!p.story || !!p.lane || !!p.talk)
 
 // "p:host/projectId", "w:host/workspaceId" or "c:host/sessionId" (a workspaces panel row) -> what it points at; a
 // chat's row (the chats layout): its chat (s) and the workspace it runs in.

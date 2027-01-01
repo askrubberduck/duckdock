@@ -35,7 +35,6 @@ import {
   type GateVerdict,
 } from '../../protocol.ts'
 import { asProjectId } from '../../protocol/ids.ts'
-import { acceptanceOf } from '../../trackers/tickets.ts'
 import { openDb } from '../db.ts'
 import {
   putAt,
@@ -253,7 +252,7 @@ describe('a document kind', () => {
     expect(m!.kinds).toEqual([{ kind: 'research', accepted: 0, rejected: 2, escaped: 0, usdPerAccepted: null }])
   }, 30_000)
 
-  test("5: the gate's research verdict queues a research item from the proposal and defers it after that", async () => {
+  test("5: an agent's proposal is of a kind of the project, and the human's go may set another", async () => {
     const l = await line('hang')
     await l.enqueue('ENG-1', 'x', { title: 'fix it' })
     await l.reach('ENG-1', 'build')
@@ -269,23 +268,6 @@ describe('a document kind', () => {
     })
     const gate = async (key: string, verdict: GateVerdict, o: object = {}) =>
       worded(await act(l.c, l.p.id, key, { do: verdict, ...o }))
-    await expect(gate('FP-1', 'research', { kind: 'code' })).rejects.toThrow('unknown setting act.kind')
-    expect(await gate('FP-1', 'research')).toMatchObject({ state: 'deferred', reason: 'after FP-2', kind: 'plan' })
-    const r = await l.item('FP-2')
-    expect(r).toMatchObject({
-      state: 'queued',
-      kind: 'research',
-      class: 'standard',
-      spawnedFrom: 'FP-1',
-      source: 'human',
-    })
-    expect(r.prompt).toStartWith('Research: Split the store\n\n')
-    expect(r.prompt).toContain('> Split the store\n> \n> do it') // the task, quoted: context
-    // its own criteria, not the task's
-    const own = acceptanceOf(r.prompt)
-    expect([own.length > 0, own.some((x) => x.includes('the router no longer reads cookies'))]).toEqual([true, false])
-    const moves = (await l.list()).log.filter((x) => x.key === 'FP-2').map((x) => `${x.from} ${x.to} ${x.reason}`)
-    expect(moves).toEqual(['null queued research for FP-1'])
     expect(await gate('FP-1', 'go', { kind: 'code' })).toMatchObject({ state: 'queued', kind: 'code' }) // the human sets the kind
   }, 30_000)
 
@@ -673,11 +655,7 @@ describe('the route', () => {
 describe('the foreman and the past tasks', () => {
   type Line = Awaited<ReturnType<typeof line>>
   const GATE = { agent: 'claude', model: 'sonnet' } as const // the foreman's model
-  // it advises on nothing
-  const FOREMAN = {
-    model: GATE,
-    levels: { gate: 'human', question: 'human', dispute: 'human', review: 'human', hold: 'human' },
-  } as const
+  const FOREMAN = { model: GATE } as const
   const SECRET = 'tok-s3cr3t-9931'
   const PROMPT = 'ENG-1: fix the login redirect\n\n## Acceptance criteria\n- the login works\n- a test covers it'
 
@@ -895,7 +873,7 @@ describe('the foreman and the past tasks', () => {
       criteria: ['it exports'],
       ...(x.includes(`"${Q}" `) ? { do: 'start' } : { do: 'ask', question: Q, answers: ['CSV', 'PDF'] }),
     })
-    const l = await line('held', { foreman: { levels: { review: 'human' } }, intake: { status: 'Todo' }, wip: 3 })
+    const l = await line('held', { foreman: FOREMAN, intake: { status: 'Todo' }, wip: 3 })
     await l.c.call('secret.set', { name: 'API_TOKEN', value: SECRET })
     const call = ((_: string, m: Method, p: object) => l.c.call(m, p)) as Client['call'],
       notes = async () =>
@@ -931,23 +909,18 @@ describe('the foreman and the past tasks', () => {
     await l.reach('ENG-4', 'build') // settled before: no question
   }, 30_000)
 
-  test('clarify on a question: the note goes to the ticket; a comment leaves it there, an edit of its text sends it on', async () => {
+  test('a question of the foreman on a ticket: a comment leaves it, an edit of its text sends it on', async () => {
     reads = (x) => ({
       kind: 'code',
       criteria: ['it exports'],
       ...(x.includes('The settings screen') ? { do: 'start' } : { do: 'ask', question: 'Which screen?', answers: [] }),
     })
     const l = await line('held', { foreman: FOREMAN, intake: { status: 'Todo' } })
-    await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' }) // its status comments are writes
     l.tk.put('ENG-1', 'Unclear.')
     await l.reach('ENG-1', 'proposed')
-    await act(l.c, l.p.id, 'ENG-1', { do: 'clarify', note: 'name it' })
-    const told = () =>
-      l.tk.asks.some((x) => x.op === 'comment' && String(x.args.text).includes('not ready: clarify: name it'))
-    await until(() => told() || null, 10_000, 'the clarify on its status')
     l.tk.put('ENG-1', 'Unclear.') // updatedAt alone, as a comment moves it
     await polls(4)
-    expect((await l.item('ENG-1')).why).toEqual(because('clarify', { note: 'name it' }))
+    expect((await l.item('ENG-1')).why).toEqual(because('asks', { text: 'Which screen?' }))
     l.tk.put('ENG-1', 'The settings screen.')
     await l.reach('ENG-1', 'build')
   }, 30_000)
@@ -961,7 +934,7 @@ describe('the foreman and the past tasks', () => {
       ...seats(1),
       wip: 1,
       weekUsd: false,
-      foreman: { model: GATE, levels: { question: 'rule', fault: 'rule' } },
+      foreman: { model: GATE },
     })
     const did = async () => (await l.list()).did,
       undo = (id: number, text?: string) =>
@@ -993,7 +966,7 @@ describe('the foreman and the past tasks', () => {
     }
     await l.c.call('factory.ask', { token: await token(), question: 'Which format has the report?' })
     const answered = await until(async () => (await did())[0] ?? null, 10_000, 'the foreman’s answer')
-    expect(answered).toMatchObject({ kind: 'question', key: 'ENG-1', words: 'CSV only.', undo: 'answer', result: null })
+    expect(answered).toMatchObject({ kind: 'question', key: 'ENG-1', words: 'CSV only.', undo: 'answer' })
     l.a.emits[1]!({ type: 'turn_complete' })
     expect(await until(() => l.a.sends[2] ?? null, 10_000, 'its answer')).toContain('Exports are CSV only.')
     await undo(answered.id, 'This one is a PDF.')
@@ -1001,8 +974,6 @@ describe('the foreman and the past tasks', () => {
     expect(await until(() => l.a.sends[3] ?? null, 10_000, 'the right answer')).toContain('This one is a PDF.')
     const twice = await undo(answered.id, 'Again.').catch((e: Error) => e)
     expect(isKind(twice, 'stale')).toBe(true)
-    const past = await l.c.call<Result<'factory.foreman_past'>>('factory.foreman_past', { project: l.p.id })
-    expect(past.kinds.question).toEqual({ agreed: 0, of: 1, did: 1, helped: 0, undone: 1 })
   }, 60_000)
 
   // A model that may name facts that do not exist, and acts for no one.

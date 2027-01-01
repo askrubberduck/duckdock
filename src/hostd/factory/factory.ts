@@ -196,7 +196,7 @@ export type Ctx = Deps & {
   // factory/stage/review.ts: a claimed item's round, each seat's reviewer, the verdict settled, another builder.
   openRound(r: ItemRow, c: FactoryConfig): Promise<void>
   reviewStep(r: ItemRow, c: FactoryConfig): Promise<void>
-  unreviewed(r: ItemRow, c: FactoryConfig, check: boolean, refuse?: boolean): Promise<boolean>
+  unreviewed(r: ItemRow, c: FactoryConfig, check: boolean): Promise<boolean>
   reviewerOf(r: ItemRow): Session | null
   byReviewer(id: SessionId): ItemRow | null
   // factory/shown.ts: an item as shown (the wire's FactoryItem).
@@ -234,8 +234,10 @@ export type Ctx = Deps & {
   seat(r: ItemRow, c: FactoryConfig): Promise<(LineModel & { fallback: AgentKind | null }) | null>
   // factory/human.ts: the human's acts on a parked item, stop, rank and halt; the To PR calls under way.
   doneAlready(r: ItemRow, w?: By): void
-  reworkBy(r: ItemRow, note: string | undefined, by: string, may?: () => boolean): Promise<void>
-  swapBy(r: ItemRow, note: string | undefined, by: string, may?: () => boolean): Promise<void>
+  reworkBy(r: ItemRow, note: string | undefined, by: string, may: () => boolean): Promise<void>
+  swapBy(r: ItemRow, by: string, may: () => boolean): Promise<void>
+  stepAgain(r: ItemRow): void // factory/stage/run.ts
+  stepPast(r: ItemRow): Promise<void>
   requeueBy(r: ItemRow, by: string): void
   judgeAgainBy(r: ItemRow, by: string, may: () => boolean): Promise<void>
   answerBy(p: { project: ProjectId; key: string; text: string }, proof?: string): FactoryItem // factory/answers.ts
@@ -585,7 +587,7 @@ export function createFactory({
   const { api: engine, ...en } = createEngine(deps, mods)
   const { api: build, ...bu } = createBuild(deps, mods)
   const ck = createCheck(deps, mods)
-  const { acts: stepActs, ...sr } = createStepRun(deps, mods)
+  const sr = createStepRun(deps, mods)
   const { api: review, ...rv } = createReview(deps, mods)
   const shown = createShown(deps, mods)
   const { api: chats, ...ch } = createChats(deps, mods)
@@ -609,7 +611,6 @@ export function createFactory({
   const { api: did, ...dd } = createDid(deps, mods)
   const acts = createActs(deps, mods, {
     ...humanActs,
-    ...stepActs,
     ...answerActs,
     ...gateActs,
     ...releaseActs,

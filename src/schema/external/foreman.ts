@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { ADVISED, TALK_DOES } from '../../protocol.ts'
+import { TALK_DOES } from '../../protocol.ts'
 import { str as s } from '../settings.ts'
 import { n, obj } from './external.ts'
 
@@ -17,26 +17,22 @@ export const foremanSpec = obj({
 })
 // Whether the human's words at one task hold for the project's others: till when (a date), which earlier ones they replace.
 export const foremanKeeps = obj({ keep: z.boolean(), until: s.nullish(), replaces: n.nullish() })
-// The foreman model's answer (hostd/factory/foreman.ts): what it advises, why, the numbers of the facts it rests on; the
-// criterion to change (its id) and the new text; its answer to the
-// human, when they said something. question, label, other: the same as one plain question with two answers (Advice.say);
-// told: the human's last words say what to do, and do is that. proof: the number of the fact that settles do alone (Advice.proof).
+// The foreman model's answer on a builder's question (hostd/factory/foreman.ts): answer, its note goes to the builder, or
+// none, and it asks the human; why, and the numbers of the facts it rests on; its answer to the human, when they said
+// something. question, label, other: the same as one plain question with two answers (Advice.say). proof: the number of
+// the fact that settles the question alone (Advice.proof). settled: the human's words answered its own question.
 export const foremanAnswer = obj({
-  do: z.enum([...ADVISED, 'none']),
+  do: z.enum(['answer', 'none']),
   reason: s,
   facts: z.array(n),
   note: s.nullish(),
-  criterion: s.nullish(),
-  text: s.nullish(),
-  missing: s.nullish(),
   answer: s.nullish(),
   question: s.nullish(),
   label: s.nullish(),
-  other: obj({ do: z.string(), label: s, note: s.nullish() }).nullish().catch(null),
-  told: z.boolean().nullish(),
+  other: obj({ label: s, note: s }).nullish().catch(null),
   proof: n.nullish().catch(null),
   answers: z
-    .array(obj({ label: s, do: s.nullish() }))
+    .array(obj({ label: s }))
     .nullish()
     .catch(null),
   settled: z.boolean().nullish(),

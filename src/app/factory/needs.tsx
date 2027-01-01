@@ -13,7 +13,7 @@ import {
   PUSH,
   refinable,
   refine,
-  type PlainAct,
+  type ResolveAct,
   resolveActs,
   type Shown,
   titleOf,
@@ -33,9 +33,9 @@ import {
   type SessionId,
 } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
-import { Dispute, DocCard, LineQuestion } from '../chat/cards.tsx'
+import { DocCard, LineQuestion } from '../chat/cards.tsx'
 import { QuestionCard } from '../chat/chat-composer.tsx'
-import { disputeActs, holdActs, rework, reworkField, stepActs } from './answer.tsx'
+import { holdActs, stepActs } from './answer.tsx'
 import { ForemanCard } from './foreman.tsx'
 import { offerForm, type TakenRule } from './offer.tsx'
 import { ItemVerdict, type FactoryProject } from './parts.tsx'
@@ -62,7 +62,7 @@ type NeedsActions = {
   act: (host: string | null, p: Promise<unknown>) => Promise<void>
   send: (host: string, i: FactoryItem, a: FactoryAct) => Promise<void>
   sendNoted: (host: string, k: string, i: FactoryItem, a: FactoryAct) => Promise<void>
-  resolve: (host: string, k: string, i: FactoryItem, a: PlainAct) => unknown
+  resolve: (host: string, k: string, i: FactoryItem, a: ResolveAct) => unknown
   chatOf: (host: string, i: FactoryItem, id?: SessionId | null) => Session | undefined
   prim: (f: () => unknown) => () => unknown
   ask: (k: string, a: ReturnType<typeof dropAsk>) => void
@@ -104,7 +104,7 @@ export const inboxOf = (
           ...{ i, k, drafts, prim },
           confirm: (a: ReturnType<typeof dropAsk>) => ask(k, a),
           send: (a: FactoryAct, form?: string) =>
-            form ? sendNoted(p.host, form, i, a) : a.do === 'toPr' ? resolve(p.host, k, i, a.do) : send(p.host, i, a),
+            form ? sendNoted(p.host, form, i, a) : a.do === 'accept' ? resolve(p.host, k, i, a.do) : send(p.host, i, a),
         },
         advised = n === need ? foremanOf(i) : null // a To PR under way hides it
       return (
@@ -120,16 +120,6 @@ export const inboxOf = (
               head={n.question ?? titleOf(i)}
               doc={i.result}
               foot={stepActs(cx, n)}
-            />
-          )}
-          {n?.kind === 'dispute' && (
-            <Dispute
-              criterion={n.criterion}
-              text={n.text}
-              why={n.why}
-              evidence={n.evidence}
-              live
-              foot={disputeActs(cx, n)}
             />
           )}
           {n?.kind === 'question' && (
@@ -154,10 +144,6 @@ export const inboxOf = (
               key={advised.id}
               f={advised}
               i={i}
-              prim={prim}
-              note={reworkField(cx, true)}
-              amend={(a) => send(p.host, i, a)}
-              go={(a) => (a === 'rework' ? rework(cx) : resolve(p.host, k, i, a))}
               ask={(text) => {
                 // the field's the call itself (refused: its text stays), the error shown aside
                 const a = askForeman(client.call, p.host, i, text)
@@ -192,9 +178,8 @@ export const inboxOf = (
             {n?.kind === 'push' ? (
               <span className="muted">{t('page.need.push')}</span>
             ) : (
-              // a parked run's resolve, beside the form it owes first (a dispute, a chat's question)
-              !advised?.act
-              && parked.length > 0
+              // a parked run's resolve, beside the form it owes first (a chat's question)
+              parked.length > 0
               && holdActs(
                 cx,
                 refinable(i) && (

@@ -15,7 +15,6 @@ import type { Ctx, Deps } from './factory.ts'
 import { lineFacts, limitsOf } from './policy/line.ts'
 import { inRound, askShown } from './policy/policy.ts'
 import { windowEnd } from './policy/release.ts'
-import { amendsOf, ownAsked } from './policy/verdict.ts'
 import { authorOf } from './steps.ts'
 import { isDoc } from './store/rows.ts'
 import {
@@ -75,18 +74,13 @@ export function createShown(cx: Deps, mods: () => Ctx) {
       limited = busy && sessions.limitOf(busy),
       s = limited ? db.get(busy) : null,
       limit = s && limited ? { ...limited, session: s.id, agent: s.agent } : null
-    const gate = at === 'proposed' && !q && !d,
-      said = r.hold || q || d || gate ? store.adviceOn(r) : null,
-      advice = gate && said?.did ? null : said // clarified: it was on the text before
-    const amended = settings.redactStored(amendsOf(r))
+    const advice = q || at === 'proposed' ? store.adviceOn(r) : null
     return {
       ...i,
-      ...(amended.length && { amended }),
       waits: waitsOf({
         ...i,
         hold: r.hold,
         led: r.hold ? mods().climbing(r) : mods().leading(r),
-        own: r.hold ? settings.redactStored(ownAsked(r)) : null,
         advice: settings.redactStored(advice && adviceOf(advice)),
         holdWhy: whyOf(r.hold_why),
         asks: asksOf(r, cx.stepsIn(r)),
@@ -95,7 +89,6 @@ export function createShown(cx: Deps, mods: () => Ctx) {
         asking: q && { ...askShown(q, settings.redactStored), answered: closing(r, q) },
         dispute: d && {
           ...d,
-          ruled: closing(r, d),
           why: settings.redactStored(d.why),
           evidence: settings.redactStored(d.evidence),
         },

@@ -63,9 +63,8 @@ const ctxOf = (p: ScreenProject, now: number): FmtCtx => ({
   now,
 })
 
-// A YOU entry waits for you on a failure: a failed review, a dispute, a run back from its limits.
-export const failing = (i: FactoryItem) =>
-  (!!i.verdict && !i.verdict.pass) || ['dispute', 'hold'].includes(needOf(i)?.kind ?? '')
+// A YOU entry waits for you on a failure: a failed review, a run back from its limits.
+export const failing = (i: FactoryItem) => (!!i.verdict && !i.verdict.pass) || needOf(i)?.kind === 'hold'
 
 // The question a YOU entry asks, in a line: its need's.
 export function questionOf({ i }: Pick<ScreenTok, 'i'>) {
@@ -74,7 +73,6 @@ export function questionOf({ i }: Pick<ScreenTok, 'i'>) {
   return perKind(
     {
       question: (n) => n.text,
-      dispute: (n) => `${n.criterion}: ${n.text}`,
       approval: (n) => n.questions[0]?.text ?? needText(n),
       step: (n) => n.question ?? t('factory.q.accept', { title: titleOf(i) }),
       hold: needText,

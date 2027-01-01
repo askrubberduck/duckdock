@@ -18,7 +18,6 @@ export function feedQuestion(i: FactoryItem): string {
       ? perKind(
           {
             question: (n) => n.text,
-            dispute: (n) => t('factory.feed.q.dispute', { text: n.text }),
             approval: (n) => n.questions[0]?.text ?? t('factory.feed.q.approval'),
             step: (n) => n.question ?? t('factory.feed.q.step'),
             hold: ({ why }) =>

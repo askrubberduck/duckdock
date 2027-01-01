@@ -11,7 +11,6 @@ import {
 } from '../client/chat/tools.ts'
 import {
   CRITERION_LOOK,
-  DISPUTE_GLYPH,
   FINDING_GLYPH,
   findingNote,
   MARK_LOOK,
@@ -337,40 +336,6 @@ export function Verdict({
     </box>
   )
 }
-// A builder's dispute of a criterion, in its chat (its factory_dispute) and in /factory alike, as the app's card: which
-// (its text when known), the builder's why and the reviewer's evidence (agents' text, untrusted). live: it waits for the
-// human.
-export function Dispute({
-  criterion,
-  text,
-  why,
-  evidence,
-  live,
-}: {
-  criterion: string
-  text?: string
-  why: string
-  evidence?: string
-  live?: boolean
-}) {
-  return (
-    <AskBlock
-      live={live}
-      tone="warn"
-      head={`${DISPUTE_GLYPH} ${text === undefined ? t('factory.disputes', { id: criterion }) : t('factory.dispute', { id: criterion, text })}`}
-    >
-      <text fg={C.warn}>{t('factory.why')}</text>
-      <text fg={live ? C.text : C.dim}>{why}</text>
-      {evidence !== undefined && (
-        <>
-          <text fg={C.warn}>{t('factory.evidence')}</text>
-          <text fg={C.dim}>{evidence}</text>
-        </>
-      )}
-    </AskBlock>
-  )
-}
-
 // The chat's review: its latest round in full, the rounds before a line each (workspace.review_dismiss: the app's).
 export function ReviewCard({ v }: { v: Review }) {
   const last = v.rounds.at(-1)

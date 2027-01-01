@@ -124,7 +124,6 @@ function youOf(i: FactoryItem): string | null {
     ? perKind(
         {
           question: () => 'answer',
-          dispute: (n) => `keep ${n.criterion}?`,
           approval: () => 'answer',
           step: (n) => (n.question ? 'answer' : `accept ${i.kind}`),
           hold: (n) => (n.why?.code === 'protected' ? 'protected paths' : 'resolve'),
@@ -224,7 +223,7 @@ export function fmt(i: FactoryItem, x: FmtCtx = {}): Fmt {
   const detail = (() => {
     switch (phase) {
       case 'GATE':
-        return i.why?.code === 'after' ? `after ${i.why.args.key}` : placeOf(i)
+        return placeOf(i)
       case 'QUEUE': {
         const n = queueIn(x.items ?? [i], i.project).indexOf(i)
         return n < 0 ? 'queued' : `#${n + 1} in queue`

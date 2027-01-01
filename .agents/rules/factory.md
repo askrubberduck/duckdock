@@ -28,6 +28,8 @@ and merge), `factory-foreman.md` (the foreman) and `factory-screens.md` (what th
   one table per decision, not one test per threshold.
 - A new reason to wait is a kind in `WAITS` (`src/protocol/factory/waits.ts`) plus its entry in `BRANCH`
   (`src/hostd/factory/waits.ts`). It is never a new item field. `WAITS` is the one order of importance.
+- The human's acts on a stopped item are three: `accept`, `requeue` and `drop` (the human, 2027-01-01). Another
+  builder, one more review or a new class is the ladder's, never a button.
 - A new act of the human's on an item is a row in `ACTS` (`src/protocol/factory/acts.ts`), a member of the `act`
   schema, and an effect in hostd's and the mock's records. It is never a new method or a predicate in a client. A
   screen sends an act with `doAct` and the item that it drew.
@@ -42,8 +44,8 @@ and merge), `factory-foreman.md` (the foreman) and `factory-screens.md` (what th
 - Store a message to a builder with the move or the act that causes it, in one write (`ItemRow.due`, `sendBack`). Only
   `deliver` (`hostd/factory/stage/build.ts`) sends it. Never move an item and then send. One exception: the note on a write
   batch's result, which no move of the builder's item causes.
-- A park and the human's stop keep what is due. A later message goes after it, never over it. A requeue drops what is
-  due, unless the item's builder is gone: then the next builder gets it. An end and a leave of the build drop
+- A park and the human's stop keep what is due. A later message goes after it, never over it. A requeue keeps it
+  too: its builder, or the next one, gets it. An end and a leave of the build drop
   it. A swap tells it to the next builder instead.
 - Each turn end of a builder chat is judged once (the human, 2026-12-17). The binding's `judged` mark commits in the
   same transaction as the act (`judge`).
@@ -107,8 +109,8 @@ and merge), `factory-foreman.md` (the foreman) and `factory-screens.md` (what th
 - Only `lineOf` (`src/protocol/factory/steps.ts`) orders and refuses a project's `[factory.steps]`. An error there
   stops new starts only.
 - Read a project step's command from the trusted settings at each run, never from the item's line.
-- A project's step at or past its PR that waits for the human keeps its place (`standsFast`). Its acts are `rerun`
-  and `skip`.
+- A project's step at or past its PR that waits for the human keeps its place (`standsFast`). Its acts are `requeue`
+  (once more) and `accept` (on past it).
 - A client draws a project's step from its title and its outcomes, as plain text. It has no code for one step.
 
 ## The thread

@@ -6,7 +6,6 @@ import {
   ACTS,
   actsOf,
   adviceFor,
-  builderOf,
   type FactoryAct,
   type FactoryItem,
   type FactoryWhy,
@@ -14,20 +13,20 @@ import {
   needOf,
   type Params,
   placeOf,
+  standsFast,
   waitIdOf,
   waitOf,
   HUMAN_BY,
 } from '../../protocol.ts'
-import { dayText } from '../time.ts'
 
 // Its title: the prompt's first line (draftOf's "KEY: title"), its key off.
 export const titleOf = (i: FactoryItem) => {
   const l = i.prompt.split('\n', 1)[0]!.trim()
   return l.startsWith(`${i.key}: `) ? l.slice(i.key.length + 2) : l
 }
-// A held item its failed review parked: its Rework sends what failed, its To PR goes over the reviewer.
+// A held item that its failed review parked: its accept goes over the reviewer.
 export const failedReview = (i: FactoryItem) =>
-  placeOf(i) === 'hold' && isReviewFail(i.why) && !!builderOf(i)?.session && !!i.verdict && !i.verdict.pass
+  placeOf(i) === 'hold' && isReviewFail(i.why) && !!i.verdict && !i.verdict.pass
 // A why (FactoryItem.why, a wait's) as the screens say it: its code's phrase with its args, those hostd
 // words by a fixed set in the language too (by the human, how done or canceled).
 export const whyLine = (w: FactoryWhy | null | undefined) =>
@@ -36,19 +35,32 @@ export const whyLine = (w: FactoryWhy | null | undefined) =>
         ...w.args,
         ...(w.args.by === HUMAN_BY && { by: t('factory.why.who.human') }),
         ...(w.args.by === 'foreman' && { by: t('foreman.name') }),
-        ...(typeof w.args.till === 'number' && { till: dayText(w.args.till) }),
         ...((w.args.how === 'done' || w.args.how === 'canceled') && { how: t(`factory.why.how.${w.args.how}`) }),
       })
     : ''
 // A held item's answers.
-export type ResolveAct = Extract<
-  ActId,
-  'rerun' | 'skip' | 'rework' | 'swap' | 'already' | 'reviewAgain' | 'amend' | 'requeue' | 'toPr' | 'drop'
->
+export type ResolveAct = Extract<ActId, 'accept' | 'requeue' | 'drop'>
 const isResolve = (a: ActId): a is ResolveAct => ACTS[a].on === 'hold'
 export const resolveActs = (i: FactoryItem) => (waitOf(i, 'hold') ? actsOf(i, Date.now()).filter(isResolve) : [])
-export const resolveLabel = (i: FactoryItem, a: ResolveAct) =>
-  t(a === 'already' ? 'factory.doneAlready' : a === 'toPr' && failedReview(i) ? 'factory.toPrAnyway' : `factory.${a}`)
+// Whether the human's accept opens its PR: not past a project's step, nor for a task that was done already.
+export const opensPr = (i: FactoryItem) => !standsFast(placeOf(i)) && i.why?.code !== 'already'
+// A button's words, by what stopped the item: a project's step past its PR, a task that was done already, its work.
+export const resolveLabel = (i: FactoryItem, a: ResolveAct) => {
+  const step = standsFast(placeOf(i))
+  return t(
+    a !== 'accept'
+      ? a === 'requeue' && step
+        ? 'factory.rerun'
+        : `factory.${a}`
+      : step
+        ? 'factory.skip'
+        : !opensPr(i)
+          ? 'factory.doneAlready'
+          : failedReview(i)
+            ? 'factory.toPrAnyway'
+            : 'factory.toPr',
+  )
+}
 // A call's params on what the screen drew: its wait's id says what the human saw.
 export const actParams = (i: FactoryItem, act: FactoryAct): Params<'factory.act'> => {
   const wait = waitIdOf(i, act.do),

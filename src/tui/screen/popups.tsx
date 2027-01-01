@@ -14,7 +14,7 @@ import { GROUP } from '../../client/running.ts'
 import { labOn } from '../../client/scope.ts'
 import { clock } from '../../client/time.ts'
 import { t, type MsgKey } from '../../i18n/index.ts'
-import { LineQuestion, Dispute, Verdict, AskBlock } from '../cards.tsx'
+import { LineQuestion, Verdict, AskBlock } from '../cards.tsx'
 import { type Board } from '../hooks/use-board.ts'
 import { type Composer } from '../hooks/use-composer.ts'
 import { type ChatForm } from '../hooks/use-form.tsx'
@@ -544,7 +544,6 @@ export function popupView(m: PopupViewModel) {
     )
   } else if (pop?.k === 'choose' && scrolls(pop)) {
     const a = pop.ask,
-      d = pop.dispute,
       v = pop.verdict
     popup = (
       <Popup
@@ -598,15 +597,6 @@ export function popupView(m: PopupViewModel) {
                 <LineQuestion
                   question={a.text}
                   options={a.options}
-                  live
-                />
-              )}
-              {d && (
-                <Dispute
-                  criterion={d.criterion}
-                  text={d.text}
-                  why={d.why}
-                  evidence={d.evidence}
                   live
                 />
               )}

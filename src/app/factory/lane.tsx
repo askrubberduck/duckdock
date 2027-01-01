@@ -51,7 +51,7 @@ import {
 } from '../../protocol.ts'
 import { type Ticket } from '../../trackers/shared.ts'
 import type { WsClient } from '../app-types.ts'
-import { AskCard, Dispute, DocCard, LineQuestion, roleClass, Verdict } from '../chat/cards.tsx'
+import { AskCard, DocCard, LineQuestion, roleClass, Verdict } from '../chat/cards.tsx'
 import { Link } from '../chat/markdown.tsx'
 import { Markdown, TicketText } from '../chat/markdown.tsx'
 import { Row } from '../chat/rows.tsx'
@@ -451,7 +451,7 @@ export function EventCard({ c }: { c: Card }) {
 }
 
 // The needs-you card: the item's answer, as on the Factory screen's Needs you and with its cards (chat/cards.tsx): the
-// question's, the dispute's, else the asking card with the document or the park's why. compact (the Ticket tab): the
+// question's, else the asking card with the document or the park's why. compact (the Ticket tab): the
 // question's card too, else the asking card alone, its head and answer.
 export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
   const drafts = useItemDrafts(),
@@ -497,15 +497,6 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           options={n.options}
           live
           answer={(x) => lane.act({ do: 'answer', text: x })}
-        />
-      ) : !compact && n.kind === 'dispute' ? (
-        <Dispute
-          criterion={n.criterion}
-          text={n.text}
-          why={n.why}
-          evidence={n.evidence}
-          live
-          foot={foot}
         />
       ) : n.kind === 'step' ? (
         <DocCard

@@ -300,15 +300,6 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
         `)
         .run(project, key, prompt, url, run, source, spawned, now, ...Object.values(f))
     },
-    putResearch: (project: string, key: string, prompt: string, from: string, now: number) =>
-      raw
-        .query(`
-          INSERT INTO factory_items (
-            project, key, phase, prompt, run, spawned_from, kind, done, file, created_at, updated_at
-          )
-          VALUES (?, ?, 'queued', ?, 1, ?, 'research', 'document', 1, ?, ?)
-        `)
-        .run(project, key, prompt, from, now, now),
     putProposal: (
       project: string,
       key: string,
@@ -641,7 +632,7 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           SELECT l.project, l.ts,
             l.code IS 'mergedSmall' AND NOT EXISTS (
               SELECT 1 FROM factory_log e
-              WHERE ${sameRun('e')} AND e.by = '${HUMAN_BY}' AND e.from_state = 'hold' AND e.to_state = 'build'
+              WHERE ${sameRun('e')} AND e.by = '${HUMAN_BY}' AND e.from_state = 'hold' AND e.to_state = 'queued'
             ) AS taken,
             (SELECT max(ts) FROM factory_log e WHERE ${sameRun('e')} AND e.to_state = 'escaped') AS undone
           FROM factory_log l

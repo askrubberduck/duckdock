@@ -19,9 +19,7 @@ export function factoryTables(raw: Database) {
   // doc: a document kind's factory_results row handed in this working stint (none: not done yet). blocked_by: blockedBy,
   // a JSON list; blocked: blocked. asking: Asking, JSON; due: Due[], JSON, the
   // messages its builder is owed, in order, stored with the move or the act that causes them; dropped when the item leaves its build, not by a park; asks: questions asked in the attempt asks_attempt (attempts then).
-  // dispute: Dispute, JSON; disputes: the
-  // run's; dropped_criteria: the texts the human dropped for the run, JSON; amended: those they changed (JSON, in
-  // order, from: its words till then).
+  // dispute: Dispute, JSON; disputes: the run's.
   // accepted_by: FactoryItem's acceptedBy.
   // line: the steps of its line (StepRow[], JSON) as they were at its run's start (stepsIn).
   // step_at: when its time at its step began ([factory.steps] minutes). labels (JSON), priority: its ticket's, as it was
@@ -39,7 +37,7 @@ export function factoryTables(raw: Database) {
   // last reported it, else as asked (builder_asked: the chat's model, else none) or the form a run
   // asked so reported. check_out: the round's check ([factory] check) passed on sha, its output's tail; null: not run on it.
   // parent: FactoryItem's. seen_at: a proposed ticket's updatedAt as the gate last read it (a change: its facts again).
-  // signed: the sha the human accepted for its merge (the acts toPr and sign). unmet: what its PR was opened without
+  // signed: the sha the human accepted for its merge (the acts accept and sign). unmet: what its PR was opened without
   // (ladder.ts present): no rule merges it, the human accepts it; null once the line brings it to its PR whole. merge_why,
   // release_why: what its merge, its release waits for by [factory.merge], [factory.release] (mergeWait, cut), JSON.
   // writes: a line chat's batch of tracker writes (FactoryWrite[], JSON), its checked rows (rows, JSON) written on its go
@@ -104,8 +102,6 @@ export function factoryTables(raw: Database) {
       asks_attempt INTEGER NOT NULL DEFAULT 0,
       dispute TEXT,
       disputes INTEGER NOT NULL DEFAULT 0,
-      dropped_criteria TEXT,
-      amended TEXT,
       accepted_by TEXT,
       done TEXT NOT NULL DEFAULT 'commits',
       builder_agent TEXT,
@@ -406,9 +402,7 @@ export function factoryTables(raw: Database) {
       why TEXT,
       act TEXT,
       reason TEXT,
-      missing TEXT,
       note TEXT,
-      amend TEXT,
       ask TEXT,
       answer TEXT,
       answered INTEGER,
@@ -416,9 +410,7 @@ export function factoryTables(raw: Database) {
       quotes TEXT,
       usd REAL NOT NULL DEFAULT 0,
       did TEXT,
-      proof TEXT,
-      kind TEXT,
-      agreed INTEGER
+      proof TEXT
     )
   `,
   )

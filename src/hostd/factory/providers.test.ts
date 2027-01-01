@@ -183,7 +183,7 @@ describe("a chat's provider out", () => {
     expect([outUntil(w), w.reason?.startsWith('provider:')]).toEqual([undefined, false])
   }, 20_000)
 
-  test('a chat whose prompt never went (hostd stopped between its making and the send) is prompted once its provider is back, a stop and a rework between, not judged', async () => {
+  test('a chat whose prompt never went (hostd stopped between its making and the send) is prompted once its provider is back, a stop and a requeue between, not judged', async () => {
     const one = await line('hang', { retries: 0 })
     await one.c.call('factory.enqueue', { project: one.p.id, key: 'ENG-1' })
     const id = await until(async () => (await one.item('ENG-1'))?.session ?? null, 10_000, 'its chat')
@@ -197,7 +197,7 @@ describe("a chat's provider out", () => {
     await aTick()
     await act(c, one.p.id, 'ENG-1', { do: 'stop' })
     allBack(one.home)
-    await act(c, one.p.id, 'ENG-1', { do: 'rework' }) // its message goes after the prompt
+    await act(c, one.p.id, 'ENG-1', { do: 'requeue' }) // its message goes after the prompt
     await until(() => (a.sends.length ? true : null), 10_000, 'the prompt')
     expect(a.sends[0]).toEndWith(
       '---\nENG-1: do it\n\nhttps://tracker.test/ENG-1\n\nKind: code\n\nx\n\n## Acceptance criteria\n- ok',

@@ -13,7 +13,7 @@ import type { WaitOf } from './factory/waits.ts'
 import { agentSettingsOf } from './host.ts'
 import type { PoolWait } from './pool.ts'
 import type { Child } from './spawn.ts'
-import type { Disputed, TicketBefore } from './tracker.ts'
+import type { TicketBefore } from './tracker.ts'
 import { type SessionStatus, shelved } from './turn.ts'
 import type { ContextUsage, TurnUsage } from './usage.ts'
 import type { Workspace } from './workspace.ts'
@@ -397,7 +397,6 @@ export type UserOrigin =
       ticket?: string
       bad?: true
       reply?: true // the human's answer to the chat's question
-      dispute?: Disputed // the verdict on the chat's factory_dispute
       body: string
     }
   | { kind: 'review'; remind?: true; body: string }

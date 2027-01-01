@@ -1,4 +1,4 @@
-// What the human answers: the builder's questions and disputes, and whether a delivered document is accepted.
+// A builder's questions and disputes, the human's answers, and whether a delivered document is accepted.
 import { Duration } from '../../lib/time.ts'
 import {
   answerParts,
@@ -6,7 +6,6 @@ import {
   FOREMAN_BY,
   MAX_ASKS,
   type FactoryItem,
-  HostError,
   type Params,
   type Result,
   type AskOption,
@@ -20,16 +19,7 @@ import type { Effects } from './acts.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { gist } from './policy/policy.ts'
 import { fixedCriterion } from './policy/verdict.ts'
-import {
-  askingOf,
-  droppedOf,
-  closing,
-  dueAdd,
-  disputeOf,
-  type Due,
-  type ItemPatch,
-  type ItemRow,
-} from './store/store.ts'
+import { askingOf, closing, dueAdd, type Due, type ItemPatch, type ItemRow } from './store/store.ts'
 
 const HUMAN = { by: HUMAN_BY }
 const FACTORY = 'review'
@@ -131,7 +121,7 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
     bindings.shown(r) // its chat's row: the question is answered
     mods().soon(r, () => mods().judgeNow(r))
   }
-  // An answer to the builder's question; sent once its turn is over. proof: the foreman's rule answers, by these earlier
+  // An answer to the builder's question; sent once its turn is over. proof: the foreman answers, by these earlier
   // words of the human's.
   function answerIn(p: { project: ProjectId; key: string; text: string }, proof?: string): FactoryItem {
     const r = must(p.project, p.key.toUpperCase())
@@ -172,51 +162,6 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
         text: `duckdock factory: the foreman's answer to your question was wrong. Your question was:\n\n---\n${asked}\n---\n\nThe human's answer:\n\n---\n${text}\n---\n\nChange what you did by the wrong answer, then carry on with your task.`,
       })
     })()
-  }
-  // On the open dispute, by the human or a rule of the foreman's level (it only keeps, with no note); the builder is
-  // told once its turn is over. drop: the criterion out of this run's reviews from the next round on, by its text; a kind's
-  // two fixed criteria never (6b), whoever says so.
-  function disputeBy(
-    p: { project: ProjectId; key: string; verdict: 'keep' | 'drop'; note?: string },
-    by: string,
-  ): FactoryItem {
-    const r = must(p.project, p.key.toUpperCase())
-    const d = placeOf(r) === 'build' ? disputeOf(r) : null
-    if (!d || closing(r, d)) throw new HostError('stale', `${r.key} has no open dispute`)
-    if (p.verdict === 'drop' && fixedCriterion(r, d.text))
-      throw new Error(`${d.criterion} always holds for this kind of task: it is never dropped`)
-    const note = p.note?.trim() || undefined
-    raw.transaction(() => {
-      logHere(r, `dispute ${p.verdict === 'keep' ? 'kept' : 'dropped'} by ${by}${note ? `: ${note}` : ''}`, { by })
-      if (p.verdict === 'drop') logHere(r, `criterion dropped: ${d.text}`)
-      store.talk(r, 'ruling', { by, criterion: d.criterion, verdict: p.verdict, ...(note && { note: safe(r, note) }) })
-      const dropped: string[] = droppedOf(r.dropped_criteria).filter((x) => x !== d.text)
-      const said =
-        by !== HUMAN.by
-          ? `the factory keeps criterion ${d.criterion}: meet it. Carry on with your task.`
-          : p.verdict === 'drop'
-            ? `the human dropped criterion ${d.criterion} for this task: the next review leaves it out.${note ? ` The human's note: ${note}` : ''} Carry on with your task.`
-            : `the human keeps criterion ${d.criterion}: ${note ?? 'it stays'}. Carry on with your task: meet it.`
-      owe(
-        r,
-        {
-          note: 'answer',
-          closes: d.ts,
-          dispute: { criterion: d.criterion, verdict: p.verdict },
-          text: `duckdock factory: ${said}`,
-        },
-        p.verdict === 'drop' ? { dropped_criteria: JSON.stringify([...dropped, d.text]) } : {},
-      )
-    })()
-    return mods().view(r)
-  }
-  // The human's verdict on the open dispute (disputeBy), journaled.
-  function ruled(r: ItemRow, verdict: 'keep' | 'drop', note?: string) {
-    const i = disputeBy({ project: r.project, key: r.key, verdict, note }, HUMAN_BY),
-      d = waitOf(i, 'dispute')!,
-      now = must(r.project, r.key)
-    const matter = `${d.criterion}: ${d.text}`
-    store.journalHuman(now, 'dispute', matter, verdict, note?.trim() || null, null, d.criterion, Date.now())
   }
   return {
     api: {
@@ -270,8 +215,6 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
           throw new Error(
             `factory_dispute: ${String(p.criterion).slice(0, 20)} is no criterion the latest review failed`,
           )
-        if (droppedOf(r.dropped_criteria).includes(c.text))
-          throw new Error(`factory_dispute: ${c.id} is dropped already`)
         if (fixedCriterion(r, c.text))
           throw new Error(`factory_dispute: ${c.id} always holds for this kind of task: it cannot be disputed`)
         const why = settings.redact(p.why.trim(), sessions.secrets(id))
@@ -323,8 +266,6 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
           Date.now(),
         )
       },
-      keep: (r, { note }) => ruled(r, 'keep', note),
-      dropCriterion: (r, { note }) => ruled(r, 'drop', note),
     } satisfies Partial<Effects>,
     accepted: (r: ItemRow) => void acceptance(r, true, null, FACTORY),
     answerBy: answerIn,

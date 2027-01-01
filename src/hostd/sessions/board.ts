@@ -20,7 +20,6 @@ import {
   type ProjectId,
   type BoardChat,
   chatKind,
-  type Disputed,
   type Session,
   type SessionId,
   settled,
@@ -546,7 +545,6 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       note: FactoryNote
       ticket?: string
       reply?: string // the human's answer to the chat's question, its text alone
-      dispute?: Disputed
       still?: () => boolean
       taken?: () => void
     }) {
@@ -567,7 +565,6 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
               ...(p.ticket && { ticket: p.ticket }),
               ...((p.note === 'rework' || p.note === 'check') && { bad: true as const }), // a failure's report
               ...(p.reply && { reply: true as const }),
-              ...(p.dispute && { dispute: p.dispute }),
               body: p.reply ?? factoryBody(p.text),
             },
           },

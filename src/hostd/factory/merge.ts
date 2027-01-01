@@ -15,7 +15,6 @@ import {
   placeOf,
   hasPr,
   isOwn,
-  FOREMAN_PAST_DAYS,
   MERGED,
   sizeLines,
   sizeOf,
@@ -24,15 +23,7 @@ import {
 import type { Ticket } from '../../trackers/tickets.ts'
 import { namedRun, runCheck } from '../scripts.ts'
 import type { Ctx, Deps } from './factory.ts'
-import {
-  acceptWait,
-  aloneRests,
-  mergeBlockers,
-  mergeFirstWait,
-  mergeHead,
-  shownWait,
-  waitCode,
-} from './policy/merge.ts'
+import { acceptWait, mergeBlockers, mergeFirstWait, mergeHead, shownWait, waitCode } from './policy/merge.ts'
 import { specNow, FP } from './policy/policy.ts'
 import { lastSeat, reviewPassed } from './policy/verdict.ts'
 import type { Fetched } from './release.ts'
@@ -66,8 +57,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
       x = await mods().sizeFacts(r, `${settings.remote(r.project)}/${base}`, sha, Math.max(small, usual)),
       size = sizeOf(x.binary ? Infinity : (x.lines ?? Infinity), m)
     if (r.signed === sha) return { size, wait: null }
-    const by = r.bot && helpers.get(r.bot),
-      now = Date.now()
+    const by = r.bot && helpers.get(r.bot)
     const wait = acceptWait({
       ...{ ...x, sha, rule: m, deep: r.class === 'deep' },
       unmet: r.unmet,
@@ -75,10 +65,6 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
       reviewed: reviewPassed(sha, verdictOf(r, r.round, lastSeat(r, config(r.project)!))),
       // one that is paused, or gone, merges nothing
       bot: r.bot && { name: by?.name ?? 'its helper', up: by ? helpers.merges(by.id) : 'none' },
-      rests:
-        size === 'big'
-          ? undefined
-          : aloneRests(store.aloneSince(r.project, MERGED[size], now - FOREMAN_PAST_DAYS * Duration.Day), now),
     })
     return { size, wait }
   }

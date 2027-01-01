@@ -1,4 +1,4 @@
-// What the foreman did by its rules (ForemanDid) in the words that the app and the TUI show, and the human's way back.
+// What the foreman did by itself (ForemanDid) in the words that the app and the TUI show, and the human's way back.
 import { t } from '../../i18n/index.ts'
 import { answerParts, type ForemanDid, type Params, type ProjectId } from '../../protocol.ts'
 import { when } from '../time.ts'
@@ -11,16 +11,11 @@ const what = (d: ForemanDid) => {
       return t('foreman.did.answer', { words: d.words ?? '' })
     case 'fault':
       return t('foreman.did.fault', { why: whyLine(d.stop ?? null) })
-    case 'twin':
-      return t('foreman.did.twin', { of: d.of ?? d.proof?.id ?? '' })
-    case 'dispute':
-      return t('foreman.did.dispute')
     case 'review':
       return t(d.act === 'swap' ? 'foreman.did.swap' : 'foreman.did.rework')
   }
 }
-// quote: what it rests on, or what the builder was told; rule: the setting that let it, and how it went; undo: the button;
-// note: why there is none, or what the button does not take back.
+// quote: what it rests on, or what the builder was told; undo: the button; note: why there is none, or what the button does not take back.
 export function didText(d: ForemanDid) {
   const said = d.kind === 'question' && d.proof && answerParts(d.proof.text)
   const quote = said
@@ -43,12 +38,6 @@ export function didText(d: ForemanDid) {
   return {
     what: what(d),
     ...(quote && { quote }),
-    rule: [
-      t('foreman.did.by', { kind: t(`foreman.kind.${d.kind}`) }),
-      d.result && !d.undone && d.kind !== 'twin' && t(`foreman.did.${d.result}`),
-    ]
-      .filter(Boolean)
-      .join(' '),
     ...(d.undo && { undo: t(`foreman.did.undo.${d.undo}`) }),
     note,
     when: when(d.ts),

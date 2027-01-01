@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// A project's Factory tab: who takes each decision of its line, its limits, and what the other layers set.
+// A project's Factory tab: what merges without the human, what is always theirs, the limits, and what the other layers set.
 import type { ReactNode } from 'react'
 
 import {
@@ -13,17 +13,14 @@ import {
   globsWord,
   type Key,
   keySet,
-  levelHint,
-  levelWord,
   limitOf,
   limitWord,
   mergeNote,
   mergeWord,
-  pastWords,
   weekWords,
 } from '../../client/factory/foreman-settings.ts'
 import { t } from '../../i18n/index.ts'
-import { FACTORY_DEFAULTS, levelsOf, MERGES_ALONE, type Result } from '../../protocol.ts'
+import { FACTORY_DEFAULTS, MERGES_ALONE, type Result } from '../../protocol.ts'
 import { Icon } from '../ui/icons.tsx'
 import { Seg } from '../ui/menu.tsx'
 import { chip } from './host-factory.tsx'
@@ -53,7 +50,7 @@ export function ForemanSec({
     k: Key<T>,
     word: (x: T) => string,
     control: (x: T) => ReactNode,
-    went?: { text: string; rests?: string; over?: string },
+    went?: { text: string; over?: string },
   ) => (
     <Row
       key={id}
@@ -68,7 +65,7 @@ export function ForemanSec({
               <span className="warn">{t('settings.project.overLocal', { copy, value: word(k.over) })}</span>
             </>
           )}
-          {(went?.rests || went?.over) && <span className="went warn">{went.rests || went.over}</span>}
+          {went?.over && <span className="went warn">{went.over}</span>}
           {went?.text && <span className="went">{went.text}</span>}
         </>
       }
@@ -99,8 +96,9 @@ export function ForemanSec({
     <>
       {!tab.on && <div className="banner">{t('foreman.lineOff')}</div>}
       <Sec
-        id="deciders"
-        title={t('foreman.deciders')}
+        id="merge"
+        title={t('merge.title')}
+        note={t('merge.hint')}
         head={
           <>
             <span className="grow" />
@@ -109,31 +107,6 @@ export function ForemanSec({
         }
       >
         <Err e={s.err} />
-        {tab.levels.map((k) =>
-          row(
-            `level-${k.kind}`,
-            t(`foreman.kind.${k.kind}`),
-            levelHint(tab, k.kind, k.value),
-            k,
-            (x) => levelWord(tab, x),
-            (x) => (
-              <Seg
-                name={`level-${k.kind}`}
-                label={t(`foreman.kind.${k.kind}`)}
-                value={x}
-                options={levelsOf(k.kind).map((l) => ({ value: l, label: t(`foreman.level.${l}`) }))}
-                onChange={(l) => void s.go(() => write(keySet(k, l)))}
-              />
-            ),
-            pastWords(k.kind, k.value, past?.kinds[k.kind]),
-          ),
-        )}
-      </Sec>
-      <Sec
-        id="merge"
-        title={t('merge.title')}
-        note={t('merge.hint')}
-      >
         {mergeNote(tab) && <div className="banner">{mergeNote(tab)}</div>}
         {row('merge-alone', t('merge.alone'), t('merge.aloneHint'), tab.merge.alone, mergeWord, (x) => (
           <Seg

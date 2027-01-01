@@ -119,6 +119,6 @@ export const classLimits = (cls: string, c: Pick<FactorySettings, 'maxUsd' | 'ma
 export const seatsFor = (reviewers: number, doc: boolean) => Math.max(doc ? 1 : 0, reviewers)
 export const FACTORY_CLASS = 'standard',
   FACTORY_PROTECTED_CLASS = 'deep'
-export type FactoryClassBy = 'default' | 'protected' | 'human'
+export type FactoryClassBy = 'default' | 'protected'
 // The other agent family: a reviewer's (review or factory) by default, and the factory's fallback while one is out.
 export const otherAgent = (a: AgentId): AgentKind => (traitsOf(a).anthropic ? 'codex' : 'claude')

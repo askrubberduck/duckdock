@@ -6,8 +6,8 @@ import type { DomainType, Reduce } from '@askrubberduck/eddy'
 import type { FactoryKind } from '../../protocol.ts'
 
 export type AnswerDraft = { i: number; picked: number[][]; typed: string[] } // i: the question shown
-// What the human picks for a proposal at the gate: its kind and class, a write batch's rows flipped from their default.
-export type GatePicks = { kind?: FactoryKind; class?: string; off?: number[] }
+// What the human picks for a proposal at the gate: its kind, a write batch's rows flipped from their default.
+export type GatePicks = { kind?: FactoryKind; off?: number[] }
 // note: the words ('': the foreman's draft cleared); wait: the one they were begun for: once it has changed, the send is
 // refused one time and the words stay. picks: for that run of the key alone. They outlast its wait, whose id changes as
 // a write batch grows: a row that the human unchecked stays so.

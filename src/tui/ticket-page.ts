@@ -37,7 +37,6 @@ import { when } from '../client/time.ts'
 import type { Card } from '../client/work.ts'
 import { kindName, t } from '../i18n/index.ts'
 import {
-  actsOf,
   type AskOption,
   type FactoryAct,
   type FactoryItem,
@@ -124,15 +123,8 @@ const pips = (p: Pip[]): Line => p.map(PIP)
 
 // A waiting item's answers (resolveActs): their keys and words, the same in the needs-you bar, the ticket page and ^a.
 export const RESOLVE_KEYS: Record<ResolveAct, string> = {
-  rerun: 'r', // only where the rest but drop are not
-  skip: 's',
-  rework: 'r',
-  swap: 'b',
-  already: 'a',
-  reviewAgain: 'R',
-  amend: 'E',
   requeue: 'q',
-  toPr: 'p',
+  accept: 'a',
   drop: 'd',
 }
 export const resolveKeys = (i: FactoryItem, acts: ResolveAct[]) =>
@@ -155,15 +147,10 @@ export type NeedAct = [key: string, word: string, act: FactoryAct]
 export const needActs = (i: FactoryItem, n: WaitOf<Acted>): NeedAct[] =>
   perKind<Acted, NeedAct[]>(
     {
-      // the advised one first: the TUI has no main button
-      go: () => {
-        const pick = foremanOf(i)?.pick,
-          acts: NeedAct[] = [
-            ...(i.writes ? [] : [['g', t('factory.go'), { do: 'go' }] satisfies NeedAct]),
-            ...gateVerdicts(i).map((v): NeedAct => [GATE_KEY[v]!, t(`factory.${v}`), { do: v }]),
-          ]
-        return pick ? acts.toSorted((a, b) => Number(b[2].do === pick) - Number(a[2].do === pick)) : acts
-      },
+      go: () => [
+        ...(i.writes ? [] : [['g', t('factory.go'), { do: 'go' }] satisfies NeedAct]),
+        ...gateVerdicts(i).map((v): NeedAct => [GATE_KEY[v]!, t(`factory.${v}`), { do: v }]),
+      ],
       // no accept mends it: the work is the human's to finish or to give up
       merge: ({ id, sign }) => [
         sign
@@ -177,10 +164,6 @@ export const keyWords = (xs: readonly [string, string, ...unknown[]][]) => xs.ma
 // The needs-you bar's keys, by need (main.tsx binds them): the key, its word.
 const NEED_KEYS: Record<Exclude<Shown['kind'], Acted>, [string, string][]> = {
   question: [['a', 'factory.answer']],
-  dispute: [
-    ['k', 'factory.keep'],
-    ['d', 'factory.dropCriterion'],
-  ],
   approval: [['c', 'work.openChat']],
   step: [], // stepKeys
   hold: [], // resolveKeys
@@ -191,7 +174,7 @@ const NEED_KEYS: Record<Exclude<Shown['kind'], Acted>, [string, string][]> = {
 export function laneLines(d: LaneData, cols: number): Line[] {
   const { v, c, i, log } = d,
     x = v.ticket
-  const crits = critsOf(v.body || i?.prompt || '', i?.verdict, i?.amended),
+  const crits = critsOf(v.body || i?.prompt || '', i?.verdict),
     passed = crits.filter((y) => y.mark === 'pass').length
   const bl = blockersOf(v, i),
     rail = railOf(c, i, log, d.reviews),
@@ -226,30 +209,24 @@ export function laneLines(d: LaneData, cols: number): Line[] {
     const what =
       need.kind === 'question'
         ? need.text
-        : need.kind === 'dispute'
-          ? need.criterion
-          : need.kind === 'approval'
-            ? (need.questions[0]?.text ?? '')
-            : need.kind === 'watch'
-              ? need.note
-              : need.kind === 'hold' || need.kind === 'merge'
-                ? whyLine(need.why)
-                : need.kind === 'go'
-                  ? whyLine(i.why)
-                  : ''
+        : need.kind === 'approval'
+          ? (need.questions[0]?.text ?? '')
+          : need.kind === 'watch'
+            ? need.note
+            : need.kind === 'hold' || need.kind === 'merge'
+              ? whyLine(need.why)
+              : need.kind === 'go'
+                ? whyLine(i.why)
+                : ''
     const keys =
       need.kind === 'hold'
-        ? [resolveKeys(i, mainFirst(i)), foremanOf(i)?.asks && `w ${t('foreman.ask')}`].filter(Boolean).join(' · ')
+        ? resolveKeys(i, mainFirst(i))
         : need.kind === 'step'
           ? keyWords(stepKeys(need))
           : hasActs(need)
             ? [keyWords(needActs(i, need)), foremanOf(i)?.asks && `w ${t('foreman.ask')}`].filter(Boolean).join(' · ')
-            : [
-                ...NEED_KEYS[need.kind],
-                ...(need.kind === 'dispute' && actsOf(i, Date.now()).includes('stop') ? [['s', 'factory.stop']] : []),
-                ...(foremanOf(i)?.asks ? [['w', 'foreman.ask']] : []),
-              ]
-                .map(([k, w]) => `${k} ${t(w as 'factory.keep')}`)
+            : [...NEED_KEYS[need.kind], ...(foremanOf(i)?.asks ? [['w', 'foreman.ask']] : [])]
+                .map(([k, w]) => `${k} ${t(w as 'factory.answer')}`)
                 .join(' · ')
     head.push([
       [`▌${t('page.needsYou')}  `, 'warn'],
@@ -265,7 +242,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
     if (f)
       head.push(
         [[`  ${f.head}`, f.tone || 'warn']],
-        ...[f.reason, f.missing, f.does]
+        ...[f.reason, f.does]
           .filter((x) => !!x)
           .flatMap((x) => Bun.wrapAnsi(x!, Math.max(20, cols - 6), { hard: true }).split('\n'))
           .map((l): Line => [[`    ${l}`, 'muted']]),

@@ -308,7 +308,7 @@ test("a line chat's factory rows and the lane's cards in its transcript", () => 
     waits: [
       {
         kind: 'dispute',
-        by: 'human',
+        by: 'line',
         id: '1',
         since: 1,
         criterion: 'c2',

@@ -14,15 +14,13 @@ interface WaitData {
   // the builder's open factory_ask: it stays working, its turns not judged meanwhile. by line: its answer is in, on its
   // way to the builder; led: the foreman reads it, to answer by the human's earlier words.
   question: { since: number; text: string; options?: AskOption[]; advice?: Advice; led?: true }
-  // the builder's open factory_dispute of a criterion the latest verdict failed. by line: it is ruled, on its way to the builder
-  dispute: { since: number; criterion: string; text: string; why: string; evidence: string; advice?: Advice }
+  // the builder's open factory_dispute of a criterion the latest verdict failed: the next review weighs it
+  dispute: { since: number; criterion: string; text: string; why: string; evidence: string }
   approval: { since: number; ask: string; questions: Question[] } // the builder's question in its chat (session.answer takes ask)
   // A delivered document to accept: the human picks one of the outcomes, the first goes on. question: the project's words
   // for it (data).
   step: { outcomes: string[]; question?: string }
-  // parked at its step. by line: the foreman reads its failed review, or sends the work on. criteria: after a failed review, the task's own that the
-  // human may change (the act amend)
-  hold: { why: FactoryWhy | null; advice?: Advice; criteria?: { id: string; text: string }[] }
+  hold: { why: FactoryWhy | null } // parked at its step. by line: the ladder sends the work on
   go: { advice?: Advice } // the gate's go; by ticket: a fact of its ticket failed (the item's why: notReady), in any state
   watch: { note: string } // the watchdog's note on its running chat ("silent 15m", "turn 60m", "repeats Bash ×5")
   // until: not before it; agent null: none is bound yet. limit: that chat's usage limit. by ticket: the tracker's read.
@@ -50,9 +48,8 @@ export const WAITS = [
 ] as const
 export type WaitKind = (typeof WAITS)[number]
 // Never the human's. A release's sign-off is its project's (LineProject.signoff), not a ticket's.
-type Others = 'push' | 'outage' | 'blockers' | 'release'
-// id: the wait the human acts on: a question's and a dispute's time, an approval's ask, a
-// ruling's decision, a merge's sha, else the item's ver. since, until:
+type Others = 'push' | 'dispute' | 'outage' | 'blockers' | 'release'
+// id: the wait the human acts on: a question's time, an approval's ask, a merge's sha, else the item's ver. since, until:
 // absent when nothing says it.
 export type WaitOf<K extends WaitKind> = {
   kind: K

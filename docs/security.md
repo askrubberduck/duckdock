@@ -79,13 +79,12 @@ send, approve, deliver, trust, merge. hostd refuses them.
 - A document that passed its review goes to its ticket without your read. You can return it to its builder.
 - The foreman acts without you only on a builder's question. It answers a builder's question only with a decision or an order from its memory, and only you put those there.
   A text of a ticket or of a builder is not one. If your answer to a builder's question is kept, the question stays
-  beside it in quotes. The model is told that those are not your words, and the next builder sees the two apart. The foreman cannot merge, release, accept work, change a criterion or
+  beside it in quotes. The model is told that those are not your words, and the next builder sees the two apart. The foreman cannot merge, release, accept work or change
   its own rights. An agent cannot undo its acts for you.
 - On a builder's question, the foreman's model may read the files of that task's folder, with file reads and searches
   alone. duckdock refuses each read outside the folder. The model runs nothing and writes nothing. It reads no folder
   for a ticket before its start, and none in your talk with it. Its advice can quote a file. The advice shows on your
-  screens and in your messenger, and its note goes to the builder, who reads that folder already. A new text of a
-  criterion goes to the tracker and to the PR only by your act. duckdock hides only the secrets that it knows in the
+  screens and in your messenger, and its note goes to the builder, who reads that folder already. duckdock hides only the secrets that it knows in the
   advice.
 - A kit can offer a helper. It is off until you enable it, and then begins by itself. The kit gives its instruction alone:
   the rights, the model, the projects and the limit are yours to change. If the kit changes the instruction, the former one works until you take the new one.

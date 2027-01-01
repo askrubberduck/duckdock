@@ -1,10 +1,10 @@
 /** @jsxImportSource react */
-// Factory › a proposal at the gate (the ticket card's answer form): its untrusted text, kind and class, why it is here,
+// Factory › a proposal at the gate (the ticket card's answer form): its untrusted text, its kind, why it is here,
 // and the human's verdict on it.
 import type { GatePicks, ItemDraft } from '../../client/domains/answers.ts'
 import { foremanOf } from '../../client/factory/foreman.ts'
 import { checkedRows } from '../../client/factory/gate.ts'
-import { CLASS_NAMES, gateVerdicts, whyLine } from '../../client/factory/lane.ts'
+import { gateVerdicts, whyLine } from '../../client/factory/lane.ts'
 import { kindsFor } from '../../client/tickets/edit.ts'
 import { kindName, t } from '../../i18n/index.ts'
 import { waitIdOf, type FactoryItem, type GateVerdict } from '../../protocol.ts'
@@ -30,11 +30,8 @@ export const gateForm = (
   { pick, prim, where, verdict, ask }: GateActions,
 ) => {
   const f = g.i.writes ? null : foremanOf(g.i),
-    draft = f?.pick === 'clarify' ? f.note : undefined,
-    main = f?.pick ?? 'go',
     off = picks.off ?? [],
     kind = picks.kind ?? g.i.kind,
-    cls = picks.class ?? g.i.class,
     checked = checkedRows(g.i, off)
   return (
     <div
@@ -91,41 +88,15 @@ export const gateForm = (
           )}
         </div>
       )}
-      {!g.i.writes && (
-        <div className="vstack gap-1 items-start">
-          <span className="section-label">{t('factory.class')}</span>
-          <div
-            className="seg flex-wrap"
-            role="group"
-            data-choices
-          >
-            {CLASS_NAMES.map((x) => (
-              <button
-                key={x}
-                className={cls === x ? 'on' : undefined}
-                data-class={x}
-                aria-pressed={cls === x}
-                onClick={() => pick(g, { class: x })}
-              >
-                {x}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
       {f && (
         <ForemanCard
           key={f.id}
           f={f}
           i={g.i}
-          go={() => {}}
-          amend={() => {}}
-          prim={(x) => x}
-          note={null}
           ask={(text) => ask(g, text)}
         />
       )}
-      {noteField({ drafts }, { k: g.k, wait: waitIdOf(g.i, 'go'), label: t('factory.note'), draft })}
+      {noteField({ drafts }, { k: g.k, wait: waitIdOf(g.i, 'go'), label: t('factory.note') })}
       <div className="vstack">
         <div
           className="hrow flex-wrap gap-1"
@@ -134,11 +105,11 @@ export const gateForm = (
           {gateVerdicts(g.i).map((v) => (
             <button
               key={v}
-              className={v === 'kill' ? 'btn danger sm' : v === main ? 'btn sm solid' : 'btn sm'}
-              onClick={v === main ? prim(() => verdict(g, v)) : () => verdict(g, v)}
+              className={v === 'kill' ? 'btn danger sm' : 'btn sm'}
+              onClick={() => verdict(g, v)}
             >
               {t(`factory.${v}`)}
-              <kbd>{v === main ? kbd('↵') : v[0]!.toUpperCase()}</kbd>
+              <kbd>{v[0]!.toUpperCase()}</kbd>
             </button>
           ))}
           <span className="grow" />
@@ -146,15 +117,14 @@ export const gateForm = (
             <span className="muted">{t('factory.writes.checked', { n: checked.length, of: g.i.writes.length })}</span>
           )}
           <button
-            className={main === 'go' ? 'btn sm solid' : 'btn sm'}
+            className="btn sm solid"
             disabled={!!g.i.writes && !checked.length}
-            onClick={main === 'go' ? prim(() => verdict(g, 'go')) : () => verdict(g, 'go')}
+            onClick={prim(() => verdict(g, 'go'))}
           >
             {t(g.i.writes ? 'factory.writes.apply' : 'factory.enqueue')}
-            {main === 'go' && <kbd>{kbd('↵')}</kbd>}
+            <kbd>{kbd('↵')}</kbd>
           </button>
         </div>
-        {!g.i.writes && <div className="muted">{t('factory.researchHint', { key: g.i.key })}</div>}
       </div>
       <div className="vstack gap-3">
         <div className="vstack gap-1">

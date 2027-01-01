@@ -3,7 +3,6 @@ import { afterEach, expect, test } from 'bun:test'
 import { act, type ReactElement, type ReactNode } from 'react'
 
 import { bindHosts } from '../../client/domains/host.ts'
-import { foremanOf } from '../../client/factory/foreman.ts'
 import { factoryItem, lineProject, stand } from '../../client/factory/lane-fixture.ts'
 import { needsYou } from '../../client/factory/lane.ts'
 import { readFactory } from '../../client/factory/reads.ts'
@@ -11,22 +10,12 @@ import { createMockClient, mockTickets } from '../../client/mock.ts'
 import { scope, typeNote } from '../../client/scope.ts'
 import { connect, loadTickets, resetStore, state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import {
-  type Advice,
-  because,
-  type ActId,
-  type FactoryItem,
-  type Result,
-  needOf,
-  waitIdOf,
-  placeOf,
-} from '../../protocol.ts'
-import { asProjectId, asSessionId, asWorkspaceId } from '../../protocol/ids.ts'
+import { type Advice, because, type ActId, type Result, needOf, waitIdOf, placeOf } from '../../protocol.ts'
+import { asProjectId, asWorkspaceId } from '../../protocol/ids.ts'
 import { LineQuestion } from '../chat/cards.tsx'
 import { QuestionCard } from '../chat/chat-composer.tsx'
 import { EnqueueForm } from './enqueue.tsx'
 import { QuestionForm } from './feed.tsx'
-import { ForemanCard } from './foreman.tsx'
 import { all, html, key, label, mount } from './harness.tsx'
 
 // the project switch: All (''), or a project by its id
@@ -224,30 +213,12 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
       expect(await counts()).toBe(now.length)
       yous = now
     }
-    // a waiting item (a failed review): its Limits; the foreman's advice as the one main button, its draft sent
+    // a waiting item (a failed review): its Limits; the main button sends it on once more
     await step('a waiting item', async () => {
       await m.open('ENG-161')
       expect(card()).toContain('cost $3.1 of $10 · turns 12 of 30')
-      expect(card()).toContain('The foreman advises: Rework')
-      expect(card()).toContain('timed 1.8 s on the fixture')
-      expect(card()).not.toContain('Queue again') // under Other
-      // its word to the foreman: another act advised, and the draft gone with it
-      const foreman = () => m.find((e) => e.type === ForemanCard, m.drawer())!.props
-      await act(async () => foreman().ask('Why not accept it?'))
-      await m.settle()
-      expect(card()).toContain('The foreman is answering')
-      await Bun.sleep(700) // the mock's answer; its push, read here by hand
-      await act(async () => void (await readFactory(call as never, 'local')))
-      await m.settle()
-      expect(card()).toContain('does not touch the query')
-      expect(card()).toContain('The foreman advises: Rework')
-      await act(async () => foreman().go('rework')) // its main button's
-      await m.settle()
-      expect(sent('factory.act').at(-1)).toMatchObject({
-        advice: 2,
-        act: { do: 'rework', note: 'Read the rows in one query, then time the export on the 10k fixture.' },
-      })
-      expect(m.stateOf('ENG-161')).toBe('build')
+      await m.press('Queue again', m.drawer())
+      expect(sent('factory.act').at(-1)).toMatchObject({ key: 'ENG-161', act: { do: 'requeue' } })
       await gone('ENG-161')
     })
 
@@ -261,17 +232,9 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
       await act(async () => q.props.answer([['Yes']]))
       await m.settle()
       await gone('ENG-163')
-      // a running one's acts: on its card (its class a select) and in its menu; Open ticket the ticket page
+      // a running one's acts: on its card and in its menu; Open ticket the ticket page
       expect(await m.acts('ENG-169')).toEqual(['Stop', 'Open ticket', 'Halt'])
-      expect(await m.menu('ENG-169')).toEqual([
-        'Stop',
-        'Class: light',
-        'Class: standard',
-        'Class: deep',
-        'Open ticket',
-        'Halt',
-        'Open card',
-      ])
+      expect(await m.menu('ENG-169')).toEqual(['Stop', 'Open ticket', 'Halt', 'Open card'])
       await m.acts('ENG-169', 'Open ticket')
       expect(opened).toEqual(['ENG-169'])
       await m.menu('ENG-163', 'Stop')
@@ -283,12 +246,12 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
       expect(yous).toContain('ENG-163') // stopped: it waits for you again
     })
 
-    // the Gate: Clarify needs a note; Defer; the class picked goes with its go
+    // the Gate: Defer, then its go with the human's words
     await step('the Gate', async () => {
       await m.open('FP-1')
       const row = () => m.find((e) => e.props['data-gate'] === 'FP-1')
       const verdicts = () => all(m.find((e) => e.props['data-verdicts'], row())).filter((e) => e.type === 'button')
-      expect(verdicts().map(label)).toEqual(['Kill', 'Defer', 'Clarify', 'Research first', 'Put on the line'])
+      expect(verdicts().map(label)).toEqual(['Kill', 'Defer', 'Put on the line'])
       const gate = async (text: string) => (
         await act(async () =>
           verdicts()
@@ -298,34 +261,17 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
         await m.settle()
       )
       const write = async (value: string) => {
-        const field = all(row()).find((e) => e.type === 'textarea')! // the foreman's draft in it
+        const field = all(row()).find((e) => e.props['aria-label'] === 'Note')!
         await act(async () => field.props.onChange({ target: { value } }))
         await m.settle()
       }
-      await write('')
-      await gate('Clarify') // no note: refused, shown
-      expect(html(m.v.el)).toContain('clarify needs a note')
-      await write('which store?')
-      await gate('Clarify')
-      expect(html(m.v.el)).toContain('clarify: which store?') // why it is here
       await gate('Defer')
-      expect(verdicts().map(label)).toEqual(['Kill', 'Research first', 'Put on the line']) // deferred: go later, research first, or kill
-      const deep = () => all(row()).find((e) => e.props['data-class'] === 'deep')!
-      await act(async () => deep().props.onClick())
-      await m.settle()
-      expect(deep().props['aria-pressed']).toBe(true)
+      expect(verdicts().map(label)).toEqual(['Kill', 'Put on the line']) // deferred: go later, or kill
+      await write('its own module')
       await gate('Put on the line')
-      expect(did('go', 'defer', 'clarify')).toEqual([
-        { project: 'p1', key: 'FP-1', wait: expect.any(String), advice: 4, act: { do: 'clarify' } },
-        {
-          project: 'p1',
-          key: 'FP-1',
-          wait: expect.any(String),
-          advice: 4,
-          act: { do: 'clarify', note: 'which store?' },
-        },
+      expect(did('go', 'defer')).toMatchObject([
         { project: 'p1', key: 'FP-1', wait: expect.any(String), act: { do: 'defer' } },
-        { project: 'p1', key: 'FP-1', act: { do: 'go', class: 'deep' } },
+        { project: 'p1', key: 'FP-1', act: { do: 'go', note: 'its own module' } },
       ])
       expect(row()).toBeUndefined() // off the gate: queued
       await gone('FP-1')
@@ -668,16 +614,6 @@ test("a card's Log and Diff, only with its workspace listed (M17)", async () => 
   n.done()
 })
 
-test("a ticket's class: its menu sets another", async () => {
-  const mock = createMockClient()
-  state.hosts = mock.hosts()
-  const m = await mount({ tickets: mockTickets(), call: mock.call } as never)
-  expect(await m.menu('ENG-162')).toEqual(expect.arrayContaining(['Class: light', 'Class: deep']))
-  await m.menu('ENG-162', 'Class: deep')
-  expect(await m.menu('ENG-162')).not.toContain('Class: deep')
-  m.done()
-})
-
 test('⚙ the numbers: read only while open; its settings entry; Esc and M close', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
@@ -820,7 +756,7 @@ test('review fixes: a not-ready proposal offers no go; a To PR under way waits f
     .filter((e) => e.type === 'button')
     .map((e) => [e.props.children].flat().join(''))
   expect(labels).not.toEqual(expect.arrayContaining(['Queue again']))
-  expect(labels.some((l) => l === 'To PR' || l === 'Drop')).toBe(false)
+  expect(labels.some((l) => l === 'Accept' || l === 'Drop')).toBe(false)
   expect(html(m.drawer())).toContain(t('page.need.push'))
   m.done()
 })
@@ -961,13 +897,13 @@ test("the foreman's page: one question open with its form, kept as another comes
   await again()
   expect(forms()).toEqual(['DD-0?'])
   // the foreman's question: its answers alone, each with what it does; a press sends the act with the words shown
-  const park = {
-    why: because('reviewFailed', { ids: 'c1' }),
-    session: asSessionId('s1'),
-    workspace: asWorkspaceId('w1'),
-  }
   // the item with the foreman's advice on its one wait
-  const advised = (key: string, phase: 'hold' | 'proposed', o: Partial<FactoryItem>, a: Partial<Advice>) => {
+  const advised = (
+    key: string,
+    phase: 'build' | 'proposed',
+    o: Parameters<typeof factoryItem>[4],
+    a: Partial<Advice>,
+  ) => {
     const wait = needOf(factoryItem(p1, key, phase, 9, o))!.id
     return factoryItem(p1, key, phase, 9, {
       ...o,
@@ -977,27 +913,18 @@ test("the foreman's page: one question open with its form, kept as another comes
   const say = {
     question: 'May the login lose the page?',
     label: 'Yes, accept it',
-    other: { act: 'rework' as const, label: 'No, keep it', note: 'Keep the page.' },
+    other: { label: 'No, keep it', note: 'Keep the page.' },
   }
-  items = [advised('DD-4', 'hold', park, { act: 'toPr', say })]
+  const asks = { asking: { question: 'Lose the page?', ts: 9 } }
+  items = [advised('DD-4', 'build', asks, { act: 'answer', note: 'It may lose the page.', say })]
   await again()
   sent.length = 0
   expect(html(card('DD-4'))).toMatch(
-    /<b>May the login lose the page\?<.*Yes, accept it.*You accept the work over the review.*No, keep it.*Keep the page\./,
+    /<b>May the login lose the page\?<.*Yes, accept it.*It may lose the page\..*No, keep it.*Keep the page\./,
   )
   const { plain, send } = all(card('DD-4')).find((e) => e.type === QuestionForm)!.props
   await act(async () => send(plain.answers[1]))
-  expect(sent).toMatchObject([{ key: 'DD-4', act: { do: 'rework', note: 'Keep the page.' } }])
-  // protected files: hostd names them over the model's words, and a note of another builder's goes with its press
-  const paths = { ...park, why: because('protected', { paths: '.github/ci.yml' }) }
-  const faster = { note: 'Use one query.', say: { question: 'Is the faster build ready?', label: 'Yes' } }
-  expect(foremanOf(advised('DD-4', 'hold', paths, { act: 'toPr', ...faster }))).toMatchObject({
-    guard: expect.stringContaining('.github/ci.yml'),
-    plain: { answers: [{ does: expect.stringContaining('protected files'), send: { do: 'toPr' } }] },
-  })
-  expect(foremanOf(advised('DD-4', 'hold', park, { act: 'swap', ...faster }))!.plain!.answers).toMatchObject([
-    { words: 'Use one query.', send: { do: 'swap', note: 'Use one query.' } },
-  ])
+  expect(sent).toMatchObject([{ key: 'DD-4', act: { do: 'answer', text: 'Keep the page.' } }])
   // a verdict's key acts on the open card from the page, never from another control (the enqueue form)
   items = [factoryItem(p1, 'DD-5', 'proposed', 9)]
   await again()

@@ -1,6 +1,6 @@
 import type { ForemanFacts, ProjectId } from '../../schema/params/params.ts'
 import type { FactoryDecision } from '../factory/decisions.ts'
-import type { ForemanDid, ForemanKind, ForemanPast } from '../factory/foreman.ts'
+import type { ForemanDid } from '../factory/foreman.ts'
 import type { FactoryRoom } from '../factory/hub.ts'
 import type {
   FactoryCounted,
@@ -87,40 +87,32 @@ export interface FactoryMethods {
   'factory.talk': Talk[]
   // The human's act on an item (ACTS, factory/acts.ts), never an agent's. wait: the id of the wait it answers, as the
   // human saw it. A closed wait, or another one open in its place: kind stale, nothing done. The answer is the item.
-  //   answer: to the builder's question. keep, dropCriterion: on its dispute; keep tells the builder, with the note;
-  //   dropCriterion takes the criterion out of this run's reviews from the next round on.
+  //   answer: to the builder's question.
   //   choose: an outcome of a delivered document (the wait's outcomes). accept: to accepted (its ticket, with the tracker
   //   on, gets the document as a comment and goes to done). reject: back to its build in the same chat with the note, an
   //   attempt (past retries: a hold). Refused while the line is halted.
   //   At the gate: go queues it (an agent's FP-<n> gets a ticket in the repo's mapped tracker first, and its key; none
-  //   or a failure: it goes as FP-<n>); clarify leaves it proposed with the note; defer to deferred; kill to dropped.
-  //   research: a new research item FP-<n> (spawnedFrom: this one; its prompt asks to look into this one's text first)
-  //   queued at once, this one deferred (reason "after FP-<n>").
-  //   kind: an FP-<n>'s kind from now on. class: the human's class. blockedBy: an FP-<n>'s, each on the line or a ticket
+  //   or a failure: it goes as FP-<n>); defer to deferred; kill to dropped.
+  //   kind: an FP-<n>'s kind from now on. blockedBy: an FP-<n>'s, each on the line or a ticket
   //   of the mapped tracker, no cycle; a ticket's kind and blockers are its own: refused. rows: a write batch's checked
   //   rows (indexes of writes; default every one), written in order; a checked row whose ticket changed in the tracker
   //   since its proposal refuses the go (marked changed).
   //   sign: under [factory.merge], the human's accept on the pr item's sha (FactoryMerge M1, M5, M6); nothing moves.
-  //   A held item's: requeue judges it again, in the same chat, with fresh limits. rework: back to its builder
-  //   chat, with what failed and the note. swap: after a failed review, a new builder of another model on the same
-  //   branch, told what failed and the note. reviewAgain: a new round on its work as it stands. amend: the same,
-  //   by the human's new words for a criterion of the task's own, in this run alone. already: its builder's
-  //   claim taken. toPr: a code item only, its branch with commits ahead and a clean tree, the line not halted: its HEAD
-  //   pushed and a draft PR opened as the line does, over the reviewer's verdict; a repeat joins the one under way. drop:
-  //   to dropped, a pr item too.
-  //   A project's step past the PR that waits for the human: rerun runs it again, skip goes on as if it had passed.
+  //   A held item's: accept takes the work as it stands. A code item's branch, with commits ahead and a clean tree, the
+  //   line not halted: its HEAD pushed and a draft PR opened as the line does, whatever its review says; a repeat joins
+  //   the one under way. A claim of done already ends the item. requeue: once more from the queue, in its builder's chat
+  //   where it lives, with fresh limits. At a project's step past the PR, accept goes on as if it had passed, and requeue
+  //   runs it again. drop: to dropped, a pr item too.
   //   stop: a running item to a hold, its chats interrupted. escape: the key's newest run still in its held window
   //   to escaped (the human saw it reverted or broken; it may be one the key was enqueued again over).
-  //   settle: the key's newest escaped run settled (it no longer blocks a release). class: the human's class of an item
-  //   not done, its limits from the next check. rank: a queued item's order within its project's queue (rerank): before
+  //   settle: the key's newest escaped run settled (it no longer blocks a release). rank: a queued item's order within its project's queue (rerank): before
   //   another queued key, null: last.
   'factory.act': FactoryItem
   // The human's word to the foreman on the stop wait, as they saw it: a question, or what to do otherwise. Its answer
   // comes with a new advice on the item (Advice ask, answer) and in the thread. It moves nothing. Never an agent's.
   'factory.foreman_ask': FactoryItem
-  // How it went with each kind of the foreman's decisions in this project (ForemanPast); week: the dollars of the week's
-  // runs that it sent on without the human (weekUsd).
-  'factory.foreman_past': { kinds: Record<ForemanKind, ForemanPast>; alone: AlonePast; week: number }
+  // How the merges without the human went in this project; week: the dollars of the week's runs (weekUsd).
+  'factory.foreman_past': { alone: AlonePast; week: number }
   // The human takes back what the foreman did by a rule (ForemanDid.undo; closed since: kind stale). text: the right answer,
   // for a question's. Never an agent's.
   'factory.foreman_undo': {}

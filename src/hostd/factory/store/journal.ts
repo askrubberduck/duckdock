@@ -1,6 +1,6 @@
 // The store of the decisions: the journal, the foreman's advice and rules.
-import { type ForemanKind, RULE_REST, talkMove } from '../../../protocol.ts'
-import type { RuledKind, Talk, TalkBody, TalkSaid } from '../../../protocol.ts'
+import { talkMove } from '../../../protocol.ts'
+import type { Talk, TalkBody, TalkSaid } from '../../../protocol.ts'
 import { type Bind } from '../../schema.ts'
 import { TALK_KEEP } from '../policy/talk.ts'
 import {
@@ -218,8 +218,7 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
           'SELECT * FROM factory_advice WHERE project = ? AND key = ? AND run = ? ORDER BY id DESC LIMIT 1',
         )
         .get(r.project, r.key, r.run),
-    // The last one that stood on the wait before the row a, since the human last acted on one (a clarify: the text before
-    // it was another): what an answer that fails goes back to.
+    // The last one that stood on the wait before the row a: what an answer that fails goes back to.
     adviceBefore: before,
     putAdvice: (r: Run, wait: string, ask: string | null = null) =>
       raw
@@ -260,20 +259,8 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
           'INSERT OR REPLACE INTO factory_specs (project, key, desc, kind, criteria, wait, usd, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         )
         .run(x.project, x.key, x.desc, x.kind, x.criteria, x.wait, x.usd, x.ts),
-    // The last n that the human acted on, oldest first.
-    adviceTaken: (project: string, n: number) =>
-      raw
-        .query<{ act: string | null; did: string }, Bind>(`
-          SELECT act, did FROM factory_advice
-          WHERE project = ? AND state = 'ready' AND did IS NOT NULL
-          ORDER BY id DESC
-          LIMIT ?
-        `)
-        .all(project, n)
-        .reverse(),
-
     // Its last n answers on a's task before the talk that a is of, of any run, oldest first: what it said, and what the
-    // human said or did. On a's own wait only up to the human's last act there: a clarify keeps the wait.
+    // human said or did. On a's own wait only up to the human's last act there.
     adviceOfTask: (a: AdviceRow, n: number) =>
       raw
         .query<Pick<AdviceRow, 'run' | 'wait' | 'why' | 'act' | 'reason' | 'say' | 'ask' | 'did'>, Bind>(`
@@ -314,39 +301,7 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
           ORDER BY id DESC
         `)
         .all(project, since),
-    // The human's choices on its advice since, by kind; agreed: those that took it as it was.
-    advicePast: (project: string, since: number) =>
-      raw
-        .query<{ kind: ForemanKind; n: number; agreed: number }, Bind>(`
-          SELECT kind, count(*) AS n, sum(agreed) AS agreed FROM factory_advice
-          WHERE project = ? AND ts >= ? AND did IS NOT NULL AND kind IS NOT NULL AND act IS NOT NULL
-          GROUP BY kind
-        `)
-        .all(project, since),
-    ruledPast: (project: string, since: number) =>
-      raw
-        .query<{ kind: ForemanKind; n: number; good: number; undone: number }, Bind>(`
-          SELECT kind, count(*) AS n, sum(result IS 'good') AS good, sum(undone IS NOT NULL) AS undone
-          FROM factory_ruled
-          WHERE project = ? AND ts >= ? AND result IS NOT 'failed'
-          GROUP BY kind
-        `)
-        .all(project, since),
     ruledDone: (id: number, result: NonNullable<RuledRow['result']>) =>
       raw.query('UPDATE factory_ruled SET result = ?, done = ? WHERE id = ?').run(result, Date.now(), id),
-    // The last RULE_REST.bad runs with a judged act of a kind in the project, newest first: each by its last one.
-    ruledLast: (project: string, kind: RuledKind) =>
-      raw
-        .query<Pick<RuledRow, 'result' | 'done'>, Bind>(`
-          SELECT result, done FROM factory_ruled
-          WHERE id IN (
-            SELECT MAX(id) FROM factory_ruled
-            WHERE project = ? AND kind = ? AND result IN ('good', 'bad')
-            GROUP BY key, run
-          )
-          ORDER BY done DESC, id DESC
-          LIMIT ?
-        `)
-        .all(project, kind, RULE_REST.bad),
   }
 }

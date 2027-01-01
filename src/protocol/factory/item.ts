@@ -46,7 +46,7 @@ export interface FactoryItem extends Standing {
   pr?: { url: string; n?: number } // its PR, while its why is the PR; n: its number, absent when its URL has none
   waits: Wait[] // what it waits for and who holds it, the first the most important; none: it moves by itself
   // [factory.merge], [factory.release] (DD-38), absent when unset: sha, the commit its merge is on (its HEAD); signed, the
-  // one the human accepted (the acts sign and toPr);
+  // one the human accepted (the acts sign and accept);
   // unsettled: its key's newest escaped run blocks a release (R2) till settled (the act settle).
   sha?: string | null
   signed?: string | null
@@ -58,8 +58,7 @@ export interface FactoryItem extends Standing {
   // (tracker:<status>, [factory.intake]); all but the human's untrusted text, read, never run, till go. spawnedFrom: the proposing item's key, or "chat <its title>". acceptedBy: who
   // accepted its document ("human").
   // class: its class (FACTORY_CLASSES), set once: the default,
-  // and raised to FACTORY_PROTECTED_CLASS when its branch touches a protected path; classBy says which. The human's (the acts go and class)
-  // is never changed by the line. null: not set yet. limits: its class's.
+  // and raised to FACTORY_PROTECTED_CLASS when its branch touches a protected path; classBy says which. null: not set yet. limits: its class's.
   source: 'human' | 'agent' | 'chat' | 'bot' | `tracker:${string}`
   bot?: HelperId // the bot that put it on the line
   spawnedFrom: string | null
@@ -72,7 +71,6 @@ export interface FactoryItem extends Standing {
   // starts nor holds a wip place (checked with the PR poll).
   blockedBy: string[]
   acceptedBy: string | null
-  amended?: { id: string; from: string; to: string }[] // the ticket's criteria that the human changed for the run
   class: string | null
   classBy: FactoryClassBy | null
   rank: number // its place among its project's queued items: lower starts first, then createdAt (the act rank)

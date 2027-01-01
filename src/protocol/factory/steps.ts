@@ -203,7 +203,7 @@ const MOVES: Partial<Record<Place, readonly Place[]>> = {
   deferred: ['queued', 'dropped', 'proposed'], // proposed: its ticket changed, and now asks a question
   queued: ['build', 'hold', 'dropped', 'applied', 'proposed', 'deferred', 'window'], // dropped: its ticket closed outside before it starts; applied: a write batch; proposed, deferred: its ticket, edited meanwhile, asks a question or is put off
   accepted: ['build'], // the human returns the document (the act return)
-  hold: ['queued', 'deferred', 'dropped', 'pr', 'accept', 'already', 'build', 'window'], // deferred, pr, accept: the ladder's end (hostd's policy/ladder.ts); pr: also the human's, over the reviewer (the act toPr); already: the human's accept of a done-already claim; build: the human's rework, in the builder chat; also a judging step (canMove): the human's review again of its work (the act reviewAgain)
+  hold: ['queued', 'deferred', 'dropped', 'pr', 'accept', 'already', 'build', 'window'], // deferred, pr, accept: the ladder's end (hostd's policy/ladder.ts); pr, already: also the human's (the act accept); build: one more try, in the builder chat; also a judging step (canMove): the ladder's review again of its work
 }
 // hold: from each step before the PR, from accept and from a project's step. dropped: the human, or a split.
 // window: its work landed, also outside the line (prPoll's landed check), on a step after the merge first. A project's step: run again as it stands; after the merge a

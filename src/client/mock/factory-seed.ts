@@ -86,27 +86,7 @@ export function seedFactory(
       attempts: 2,
       why: because('reviewRepeat', { ids: 'c2', id: 'c2', n: 2 }),
       sha: '9e1c2b7a',
-      own: verdict(2, false)
-        .criteria.slice(0, 3)
-        .map(({ id, text }) => ({ id, text })), // the last two always hold
       session: asSessionId('b161'), // its builder's, not listed here
-      advice: {
-        id: 1,
-        wait: '1-9e1c2b7a',
-        state: 'ready',
-        act: 'rework',
-        reason: 'The export of a large list takes almost two seconds. The task asks for one.',
-        note: 'Read the rows in one query, then time the export on the 10k fixture.',
-        say: {
-          question: 'Is a slow export good enough for now?',
-          label: 'No, make it fast',
-          other: { act: 'toPr', label: 'Yes, ship it slow' },
-        },
-        quotes: [
-          { from: 'review', round: 2, id: 'c2', text: 'timed 1.8 s on the fixture' },
-          { from: 'builder', text: 'The header is fixed. I did not measure the time.' },
-        ],
-      },
       reviewer: asSessionId('b004'),
       reviewerAgent: 'codex',
       verdict: verdict(2, false),
@@ -156,10 +136,15 @@ export function seedFactory(
         id: 4,
         wait: '1',
         state: 'ready',
-        act: 'clarify',
+        act: null,
         reason: 'The ticket does not say where the store goes. An agent would have to guess.',
-        note: 'Which module owns the session store after the change?',
-        say: { question: 'Where does the session store go?', label: 'Ask the author' },
+        say: {
+          question: 'Where does the session store go?',
+          answers: [
+            { label: 'Into its own module', act: 'go' },
+            { label: 'Into the login module', act: 'go' },
+          ],
+        },
         quotes: [{ from: 'ticket', text: 'The /login fix needs the session store out of the router first.' }],
       },
       prompt:
@@ -317,22 +302,10 @@ export function seedFactory(
         verdict: 'kill',
         reason: "the same as ENG-164's recommendation, done there",
       }),
-      dec({
-        key: 'ENG-150',
-        subject: 'dispute',
-        matter: 'c3: the export streams rows',
-        verdict: 'keep',
-      }),
     ].map((d, n) => ({ ...d, id: n + 1, ts: at + n * Duration.Minute })),
   )
-  // what the foreman did by the levels that the human set: an answer by their own words, a twin put off, a step again
+  // what the foreman did: an answer by the human's own words, a step again
   const p1 = asProjectId('p1')
-  fItems.push(
-    item('ENG-170', 'deferred', {
-      prompt: 'Letters go out two times\n\nThe second run of the mail step sends the letter again.',
-      why: because('deferredNote', { by: 'foreman', note: 'the same as ENG-165' }),
-    }),
-  )
   fDid.push(
     {
       id: 3,
@@ -342,23 +315,9 @@ export function seedFactory(
       kind: 'question',
       act: 'answer',
       ts: at + 28 * Duration.Minute,
-      result: null,
       words: 'CSV only.',
       proof: { from: 'memory', note: 'decision', text: 'We export to CSV alone. Nobody asked for PDF.' },
       undo: 'answer',
-    },
-    {
-      id: 2,
-      project: p1,
-      key: 'ENG-170',
-      title: titleIn('ENG-170'),
-      kind: 'twin',
-      act: 'defer',
-      ts: at - 2 * Duration.Hour,
-      result: 'good',
-      proof: { from: 'line', id: 'ENG-165', text: `open task: ${titleIn('ENG-165')}` },
-      of: titleIn('ENG-165'),
-      undo: 'return',
     },
     {
       id: 1,
@@ -368,7 +327,6 @@ export function seedFactory(
       kind: 'fault',
       act: 'reviewAgain',
       ts: at - 5 * Duration.Hour,
-      result: 'good',
       stop: because('noVerdict', {}),
     },
   )

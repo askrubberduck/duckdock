@@ -3,7 +3,7 @@
 // while open, again when hostd says it changed) as one screen. On top the board's cells (factory/codes.ts board: LINE, WORK,
 // YOU, WAIT, FAIL, a provider out), the project switcher (All or one: it filters everything below), the views and ? (the vocabulary), ⋯ (halt, resume, the enqueue form, a project's models) and ⚙ (its numbers and
 // settings, factory/metrics.tsx; M too). Then
-// the YOU strip: one entry per thing the human owes (a gate proposal, an agent's question, a document, a dispute, a
+// the YOU strip: one entry per thing the human owes (a gate proposal, an agent's question, a document, a
 // merge's accept M5/M6, a project's release to sign off, a proposal), a line of its question and
 // one button (factory/you.tsx). A chip, a card or an entry opens the ticket card (factory/card.tsx) with its answer form on top: the
 // forms are factory/needs.tsx's and factory/gate.tsx's. Each item's words are factory/codes.ts's: board codes, not translated.
@@ -20,7 +20,8 @@ import { foremanOf } from '../../client/factory/foreman.ts'
 import { gateAct } from '../../client/factory/gate.ts'
 import {
   backlogOf,
-  type PlainAct,
+  opensPr,
+  type ResolveAct,
   dropAsk,
   GATE_KEYS,
   gateVerdicts,
@@ -191,9 +192,9 @@ export function Factory({
   // A waiting item's To PR (a push and gh pr create): its buttons give way to a progress line till the call is back.
   const [going, setGoing] = useState('')
   const send = (host: string, i: FactoryItem, a: FactoryAct) => act(host, doAct(client.call, host, i, a))
-  const resolve = (host: string, k: string, i: FactoryItem, a: PlainAct) => {
+  const resolve = (host: string, k: string, i: FactoryItem, a: ResolveAct) => {
     const go = () => {
-      if (a === 'toPr') setGoing(k)
+      if (a === 'accept' && opensPr(i)) setGoing(k)
       return send(host, i, { do: a }).finally(() => setGoing((g) => (g === k ? '' : g)))
     }
     return a === 'drop' ? ask(k, dropAsk(i.key, go)) : go()
@@ -348,11 +349,7 @@ export function Factory({
         plain={f.plain}
         i={x.i}
         prim={prim}
-        send={(a) =>
-          a.send.do === 'toPr' || a.send.do === 'drop'
-            ? resolve(x.p.host, k, x.i, a.send.do)
-            : act(x.p.host, sendTold(client.call, x.p.host, x.i, a.send))
-        }
+        send={(a) => act(x.p.host, sendTold(client.call, x.p.host, x.i, a.send))}
         ask={(text) => {
           // to the builder who asked, else to the foreman; the field's the call itself (refused: its text stays), the
           // error shown aside
@@ -732,7 +729,7 @@ export function Factory({
           notesAt={notesAt}
           err={err}
           setUp={(p) => setUp(p.host, p.id)}
-          levels={(p) => openProject(p.host, p.id, 'deciders')}
+          merges={(p) => openProject(p.host, p.id, 'merge')}
           changed={() => (touched(), reread())}
           openChat={openChat}
         />

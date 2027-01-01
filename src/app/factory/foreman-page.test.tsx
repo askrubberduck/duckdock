@@ -48,7 +48,7 @@ test('the foreman’s one talk: an answer’s step and an order act on the human
       notesAt={() => ''}
       err=""
       setUp={none}
-      levels={none}
+      merges={none}
       changed={none}
       openChat={none}
     />

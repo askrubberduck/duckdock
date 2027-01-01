@@ -26,7 +26,7 @@ type You = {
   q: string
   btn: { label: string; act: () => unknown }
   where?: string // project · host
-  fail?: boolean // it waits for you on a failure (a failed review, a dispute, a run back from its limits)
+  fail?: boolean // it waits for you on a failure (a failed review, a run back from its limits)
   ts?: number // since when
   open?: () => void // its key's click, else its card
 }
@@ -64,7 +64,6 @@ export function yousOf(
         && perKind(
           {
             question: card,
-            dispute: card,
             approval: card,
             step: card,
             hold: card,

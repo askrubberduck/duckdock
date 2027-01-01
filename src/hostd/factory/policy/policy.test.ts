@@ -46,7 +46,6 @@ import { ladderOf, type Stop } from './ladder.ts'
 import { limitsOf, overOf, seatOf, seatsOf, risksOf, overWeek } from './line.ts'
 import {
   acceptWait,
-  aloneRests,
   takenRow,
   blockerWhy,
   mergeFirstWait,
@@ -77,7 +76,6 @@ import {
 } from './policy.ts'
 import { heldOf, landedOutside, releaseHeldOf, releaseNext } from './release.ts'
 import { routeFrom } from './router.ts'
-import { signalFacts } from './signals.ts'
 import { leadOf, staysOf } from './time.ts'
 import { checkCriteria, defectOf, failedSame, repeatOf, failedFiles, sinceOwn, wentSo, settleOf } from './verdict.ts'
 
@@ -593,13 +591,9 @@ describe('claim and review', () => {
       criteria: ['a', 'b'].map((text) => ({ id: `c-${text}`, text, pass: !xs.includes(text) })),
     })
     for (const [rs, want] of runs) expect(repeatOf(rs.map((xs, i) => ({ round: i + 1, ...fail(xs) })))).toEqual(want)
-    // the same work again: the commit that failed, by a criterion still asked
-    expect(failedSame([fail([]), fail(['a'])], 's', [])).toEqual(['c-a'])
-    expect([
-      failedSame([fail(['a'])], 't', []),
-      failedSame([fail(['a'])], 's', ['a']),
-      failedSame([fail(['a'], null!)], null, []),
-    ]).toEqual([null, null, null])
+    // the same work again: the commit that failed
+    expect(failedSame([fail([]), fail(['a'])], 's')).toEqual(['c-a'])
+    expect([failedSame([fail(['a'])], 't'), failedSame([fail(['a'], null!)], null)]).toEqual([null, null])
   })
   // bun test of 21 files, two failing and one skip (a run of many files repeats them at its end), captured as it was
   const fine = (...ns: number[]) => ns.map((n) => `src/p${n}.test.ts:\n(pass) ok\n\n`).join('')
@@ -790,26 +784,12 @@ describe('merge facts', () => {
     ['M6bot', { ...usual, ...bot('small') }],
     [null, { ...usual, ...bot('usual') }],
     ['M6big', { ...usual, rule: { alone: 'small' }, ...bot('usual') }], // the project's rule goes over the bot's
-    ['M6rest', { ...small, rests: 9 }],
   ])("what waits for the human's accept: %s", (code, x) =>
     expect<string | null>(
-      acceptWait({ ...small, unmet: null, reviewed: true, binary: false, bot: null, rests: undefined, ...x })?.code
-        ?? null,
+      acceptWait({ ...small, unmet: null, reviewed: true, binary: false, bot: null, ...x })?.code ?? null,
     ).toBe(code),
   )
-  test('two merges of a size undone in a row rest it for a week; a row of taken ones ends at one sent back', () => {
-    const day = 86_400_000,
-      [bad, good, open] = [
-        [9, null],
-        [null, 8],
-        [null, null],
-      ].map(([undone, kept]) => ({ undone: undone!, kept: kept! }))
-    const rests = (...xs: { undone: number | null; kept: number | null }[]) => aloneRests(xs, 7 * day)
-    expect([rests(open!, bad!, bad!), rests(bad!, good!, bad!), rests(bad!)]).toEqual([
-      9 + 7 * day,
-      undefined,
-      undefined,
-    ])
+  test('a row of taken merges ends at one sent back', () => {
     const took = (ts: number, taken = 1, undone: number | null = null) => ({ ts, taken, undone })
     expect(takenRow([took(5), took(4), took(3, 0), took(2)])).toEqual([5, 4])
     expect(takenRow([took(5), took(4, 1, 6)])).toEqual([5])
@@ -944,21 +924,6 @@ test("landedOutside: another PR from the run's branch, into the base, merged sin
   expect(landedOutside([pr({ number: 7 }), pr({ number: 9 })], 7, 'main', start)?.n).toBe(9)
 })
 
-// A wrong count asks the human about a task that is under way, never asks again, or hides that a fix did not help.
-// The foreman tells the human what a dropped task holds: a task named in error is one that they drop in error.
-test('the line around a task: all that wait for it, through a cycle too, and none that left the line', () => {
-  const task = (key: string, place: Place, ...blockedBy: string[]) => ({ key, title: key, place, blockedBy })
-  const tasks = [
-    task('ME', 'hold'),
-    task('NEXT', 'queued', 'ME', 'LAST'),
-    task('LAST', 'queued', 'NEXT'),
-    task('LEFT', 'dropped', 'ME'),
-    task('CLEARED', 'build'),
-  ]
-  expect(signalFacts({ me: 'ME', tasks }).map((x) => x.text)).toEqual([
-    'These tasks on the line wait for this one: "NEXT", "LAST".',
-  ])
-})
 // Else the foreman's answer puts off work that an agent can do, or asks the human nothing that they can answer.
 test('a ticket as the foreman read it: start unless it gives a reason to wait', () => {
   const says = (o: object) =>
@@ -1252,11 +1217,11 @@ test("the human's words are never a draft of the foreman, and are kept whole or 
     note: 'Keep the\n  query.',
     say: {
       question: 'Is it so?',
-      other: { act: 'rework' as const, label: 'No', note: 'Use the old API.' },
-      answers: [{ label: 'Yes', act: 'rework' as const }],
+      other: { label: 'No', note: 'Use the old API.' },
+      answers: [{ label: 'Yes', act: 'go' as const }],
     },
   }
-  const said = (note: string) => wordsIn({ do: 'rework', note }, seen)
+  const said = (note: string) => wordsIn({ do: 'go', note }, seen)
   expect(['Keep the query.', 'Use the old API.', 'Is it so? Yes', ' Use CSV. '].map(said)).toEqual([
     '',
     '',
@@ -1272,8 +1237,8 @@ test("the human's words are never a draft of the foreman, and are kept whole or 
   expect(keptText('', 'x'.repeat(NOTE_CHARS + 1))).toBeNull()
 })
 
-// Else a builder's or a ticket's words settle what only the human may, or a likeness of two titles puts real work off.
-test("the foreman acts alone only on the human's own record, or on a task of the line", () => {
+// Else a builder's or a ticket's words settle what only the human may.
+test("the foreman acts alone only on the human's own record", () => {
   const facts: Quote[] = [
     { from: 'memory', note: 'decision', text: 'CSV only' },
     { from: 'memory', note: 'order', text: 'CSV only' },
@@ -1284,18 +1249,16 @@ test("the foreman acts alone only on the human's own record, or on a task of the
     { from: 'line', id: 'ENG-1', text: 'open task: CSV' },
     { from: 'line', text: 'hold: CSV' },
   ]
-  const proof = (act: 'answer' | 'defer') => (_: Quote, n: number) => {
+  const proof = (_: Quote, n: number) => {
     const x = foremanSays(
-      JSON.stringify({ do: act, reason: 'r', facts: [1], note: 'CSV', proof: n + 1 }),
+      JSON.stringify({ do: 'answer', reason: 'r', facts: [1], note: 'CSV', proof: n + 1 }),
       facts,
-      ['answer', 'defer'],
-      [],
       (v) => v,
       false,
     )
     return 'ok' in x && x.ok.proof ? [n + 1] : []
   }
-  expect([facts.flatMap(proof('answer')), facts.flatMap(proof('defer'))]).toEqual([[1, 2], [7]])
+  expect(facts.flatMap(proof)).toEqual([1, 2])
 })
 
 // Else a task that stopped asks the human what the line can do by itself, or goes round for ever.

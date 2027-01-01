@@ -6,7 +6,6 @@ import { act, type ReactNode } from 'react'
 import { kindLine, type KindLine } from '../../client/factory/kind-line.ts'
 import { kindChats, stand } from '../../client/factory/lane-fixture.ts'
 import { createMockClient, mockTickets } from '../../client/mock.ts'
-import { typeNote } from '../../client/scope.ts'
 import { state } from '../../client/store.ts'
 import { chatLane } from '../../client/tickets/lane.ts'
 import { because, needOf, type FactoryItem, type FactoryReview, type Session } from '../../protocol.ts'
@@ -156,7 +155,7 @@ test("a review round card is one line (its findings counted, a click away); its 
 
 // A failed review parked past retries: Rework is the card's primary, with a note, over the failed criteria and their
 // evidence; To PR turns To PR anyway.
-test("a parked review fail's card: Rework primary with the criteria, its click sends rework and the note", async () => {
+test("a parked review fail's card: Queue again primary with the criteria, its click sends requeue", async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const s = state.hosts.find((h) => h.name === 'local')!.sessions.find((x) => x.id === 'f00e')!
@@ -188,8 +187,7 @@ test("a parked review fail's card: Rework primary with the criteria, its click s
       need: { kind: 'hold', by: 'human', id: '1', why: because('other', { text: 'review failed: c2' }) },
     },
   }
-  expect(html(<NeedCard lane={lane} />)).toMatch(/under 1 s<pre>1.8 s<\/pre>[\s\S]*class="btn sm solid">Rework</)
-  await typeNote(lane.k, 'mind the edge', '1') // begun on another screen
+  expect(html(<NeedCard lane={lane} />)).toMatch(/under 1 s<pre>1.8 s<\/pre>[\s\S]*class="btn sm solid">Queue again</)
   let el: ReactNode
   function C() {
     el = NeedCard({ lane })
@@ -198,10 +196,10 @@ test("a parked review fail's card: Rework primary with the criteria, its click s
   const r = await testRender(<C />, { width: 20, height: 2 })
   await act(async () =>
     all(el)
-      .find((e) => e.type === 'button' && e.props.children === 'Rework')!
+      .find((e) => e.type === 'button' && e.props.children === 'Queue again')!
       .props.onClick(),
   )
-  expect(sent).toEqual([{ do: 'rework', note: 'mind the edge' }])
+  expect(sent).toEqual([{ do: 'requeue' }])
   r.renderer.destroy()
   m.done()
 })

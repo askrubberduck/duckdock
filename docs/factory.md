@@ -113,14 +113,12 @@ The factory goes on by itself. Each cause takes the same way:
 
 ## The foreman
 
-For each kind of stop you pick a level in the project's settings: **You decide** or **Advises**. Beside
-the level you see how often you agreed with its advice in 30 days. A builder's
-question can have **Acts alone**: the foreman answers it with your own recorded decision and quotes it. This is on from
-the start. Without such a decision, the question is yours.
+The foreman reads each ticket before its start and answers the questions of the builders. It answers a builder with your
+own recorded decision and quotes it. Without such a decision, the question is yours, and the foreman adds its advice.
 
-- A merge, a release, work accepted over a review, a changed criterion, a removed task and the foreman's rights stay
+- A merge, a release, work accepted over a review, a removed task and the foreman's rights stay
   yours. You can let the line [merge](#who-merges) and release by a rule of its own.
-- The foreman's page shows each act for a week: what the foreman did, by which rule, and how to take it back. An answer has no way back: you send the builder another one.
+- The foreman's page shows each act for a week: what the foreman did and how to take it back. For a wrong answer, you send the builder another one.
 
 If the foreman lacks a fact that only you know, it asks you one question. It remembers your answer for the project and
 does not ask again. After a day with no answer it reminds your phone once.

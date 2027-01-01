@@ -39,7 +39,7 @@ test('the Gate: a write batch, an edit as its diff and the rest quoted, each row
       all(m.find((e) => e.props['data-verdicts'], row()))
         .filter((e) => e.type === 'button')
         .map(label),
-    ).toEqual(['Kill', 'Defer', 'Clarify', 'Apply checked'])
+    ).toEqual(['Kill', 'Defer', 'Apply checked'])
     expect(html(row())).not.toContain('data-choices')
     const boxes = () =>
       all(WriteRows(all(row()).find((e) => e.type === WriteRows)!.props)).filter(

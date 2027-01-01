@@ -48,7 +48,6 @@ export const gatedText = (key: string, why: string) =>
   `Proposed in ${key} at the factory gate (${why}): it is written on the human's go; carry on with your task.`
 export const isGated = (text: string) => /^Proposed in \S+ at the factory gate /.test(text)
 // The verdict on a criterion a builder disputed (factory_dispute), as its chat is told it.
-export type Disputed = { criterion: string; verdict: 'keep' | 'drop' }
 export const createdKeys = (text: string) =>
   new Map([...text.matchAll(/^(.+?): ([A-Z][A-Z0-9]*-\d+) \S+$/gm)].map((m) => [m[1]!, m[2]!]))
 // The MCP server's tools that only read; the others write (comment, move, create, link, edit) and need the chat's approval.

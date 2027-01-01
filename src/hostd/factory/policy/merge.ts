@@ -12,14 +12,12 @@ import {
   whyText,
   mayAlone,
   type MergesAlone,
-  RULE_REST,
   sizeLines,
   sizeOf,
 } from '../../../protocol.ts'
 import { type Ticket, blockerCleared } from '../../../trackers/tickets.ts'
 import { isDoc } from '../store/rows.ts'
 import type { ItemRow } from '../store/store.ts'
-import { restsTill } from './foreman.ts'
 import { FP } from './policy.ts'
 
 // [factory.merge]'s first facts on a pr item (protocol.ts FactoryMerge), from its candidate sha and GitHub's PR head and
@@ -49,8 +47,7 @@ export const mergeFirstWait = (
 }
 // What of a change with every fact before it met waits for the human's accept (M1, M5, M6), else null. unmet: what the
 // line could not finish, whatever its review says; reviewed: its review passed. hit: seats.ts touched;
-// lines: null, git cannot tell; binary: they leave a file out. bot: the one that put it on the line, up to what size it may merge. rests: till when the
-// merges of its size rest.
+// lines: null, git cannot tell; binary: they leave a file out. bot: the one that put it on the line, up to what size it may merge.
 export const acceptWait = (x: {
   sha: string
   rule: FactoryMerge
@@ -62,7 +59,6 @@ export const acceptWait = (x: {
   near: boolean
   deep: boolean
   bot: { name: string; up: MergesAlone } | null | undefined
-  rests: number | undefined
 }): FactoryWhy | null => {
   const sha = x.sha.slice(0, 12),
     up = x.rule.alone ?? 'none'
@@ -77,17 +73,8 @@ export const acceptWait = (x: {
   const size = sizeOf(x.lines, x.rule)
   if (!mayAlone(size, up)) return because('M6big', { sha, lines: x.lines, most: sizeLines(x.rule)[up] })
   if (x.bot && !mayAlone(size, x.bot.up)) return because('M6bot', { sha, name: x.bot.name })
-  return x.rests ? because('M6rest', { sha, till: x.rests }) : null
+  return null
 }
-// The merges without the human of one size, the newest first (undone, kept: when their window ended so).
-export const aloneRests = (xs: readonly { undone: number | null; kept: number | null }[], now: number) =>
-  restsTill(
-    xs
-      .filter((x) => x.undone || x.kept)
-      .slice(0, RULE_REST.bad)
-      .map((x) => ({ result: x.undone ? 'bad' : 'good', done: x.undone ?? x.kept })),
-    now,
-  )
 // The small merges of a bot's tasks in a row that the human took as they were, by when (xs: the newest first): one that
 // they sent back or gave up, or that was undone, ends the row.
 export const takenRow = (xs: readonly { ts: number; taken: number; undone: number | null }[]) => {

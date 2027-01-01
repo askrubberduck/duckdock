@@ -2,9 +2,8 @@
 // The foreman's questions on its page (factory/foreman-page.tsx): the form of a task's, and of the tasks that one task holds up.
 
 import { type Foreman, type Plain, type PlainAnswer, starts } from '../../client/factory/foreman.ts'
-import { whyLine } from '../../client/factory/lane.ts'
 import { t } from '../../i18n/index.ts'
-import { isReviewFail, needOf, type FactoryItem } from '../../protocol.ts'
+import { needOf, type FactoryItem } from '../../protocol.ts'
 import { Chev } from '../ui/icons.tsx'
 import { AskForeman } from './foreman.tsx'
 import { Talk, answer } from './views.tsx'
@@ -49,26 +48,18 @@ export function QuestionForm({
 }) {
   const n = needOf(i),
     toBuilder = n?.kind === 'question',
-    builder = t('foreman.from.builder'),
     before = [
       ...(n?.kind === 'question'
         ? [
             {
-              by: builder,
+              by: t('foreman.from.builder'),
               text: [
                 n.text,
                 ...(n.options ?? []).map((o) => `– ${[o.label, o.description].filter(Boolean).join(': ')}`),
               ].join('\n'),
             },
           ]
-        : n?.kind === 'dispute'
-          ? [
-              { by: builder, text: `${n.text}\n${n.why}` },
-              ...(n.evidence ? [{ by: t('foreman.from.review'), text: n.evidence }] : []),
-            ]
-          : n?.kind === 'hold' && !f.guard && !isReviewFail(n.why)
-            ? [{ by: t('foreman.from.line'), text: whyLine(n.why) }]
-            : []),
+        : []),
       ...f.quotes,
     ]
   return (
@@ -76,25 +67,13 @@ export function QuestionForm({
       className="fac-q"
       data-question
     >
-      {f.guard && (
-        <p>
-          <b>{f.guard}</b>
-        </p>
-      )}
       {f.reason && <p>{[f.reason, f.keeps && t('foreman.keeps')].filter(Boolean).join(' ')}</p>}
       <Talk f={f} />
       {plain.answers.map((a, n) =>
         answer({
           ...{ k: n, label: a.label, does: a.does, best: a.best },
           go: a.best ? prim(() => send(a)) : () => send(a),
-          more: a.was ? (
-            <>
-              <s className="muted">{a.was}</s>
-              <span>{a.words}</span>
-            </>
-          ) : (
-            a.words && <span className="muted">«{a.words}»</span>
-          ),
+          more: a.words && <span className="muted">«{a.words}»</span>,
         }),
       )}
       {f.asks && (
@@ -105,7 +84,6 @@ export function QuestionForm({
           draft={toBuilder ? 'answer' : 'ask'}
         />
       )}
-      {f.missing && <p className="muted">{f.missing}</p>}
       {f.keeps?.reminds && <p className="muted">{t('foreman.reminds')}</p>}
       <Why
         quotes={before}

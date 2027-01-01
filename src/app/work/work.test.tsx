@@ -4,14 +4,12 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, useState, type ReactNode } from 'react'
 
 import { item, log, view } from '../../client/factory/lane-fixture.ts'
-import { readFactory } from '../../client/factory/reads.ts'
 import { createMockClient, mockTickets } from '../../client/mock.ts'
-import { scope, typeNote } from '../../client/scope.ts'
+import { scope } from '../../client/scope.ts'
 import { key, loadPrs, loadTickets, select, state } from '../../client/store.ts'
-import { type Need, needOf, waitIdOf } from '../../protocol.ts'
+import { needOf, waitIdOf } from '../../protocol.ts'
 import { asProjectId, asWorkspaceId } from '../../protocol/ids.ts'
-import { Dispute, LineQuestion } from '../chat/cards.tsx'
-import { Answer } from '../factory/answer.tsx'
+import { LineQuestion } from '../chat/cards.tsx'
 import { all } from '../factory/harness.tsx'
 import { setLinks } from '../shared-prefs.ts'
 import { Select } from '../ui/menu.tsx'
@@ -264,32 +262,6 @@ test('the ticket page: an answer goes to the wait it shows, and the need goes wi
   q.renderer.destroy()
   expect(by('data-need')).toEqual([])
 
-  // a dispute: the note begun on the Factory page stands here and goes with the answer
-  const dispute = {
-    kind: 'dispute',
-    by: 'human',
-    id: 'd1',
-    criterion: 'c1',
-    text: 'two runs green',
-    why: 'one will do',
-  }
-  it = { ...item({ asking: null }), waits: [dispute as Need] }
-  await typeNote('local/p1/DD-29/dispute', 'both runs count', 'd1')
-  await act(async () => void (await readFactory((async () => list()) as never, 'local')))
-  await frame()
-  let form: ReactNode
-  const d = await draw(
-    Answer,
-    all(all(el).find((e) => e.type === Dispute)!.props.foot).find((e) => e.type === Answer)!.props,
-    (x) => (form = x),
-  )
-  expect(all(form).find((e) => e.type === 'input')!.props.value).toBe('both runs count')
-  const keep = all(form).find((e) => e.type === 'button')!
-  await act(async () => keep.props.onClick())
-  await frame()
-  expect(answered.at(-1)).toMatchObject({ wait: 'd1', act: { do: 'keep', note: 'both runs count' } })
-  d.renderer.destroy()
-  expect(by('data-need')).toEqual([])
   await act(async () => by('data-blocker')[0]!.props.onClick())
   await frame()
   expect(opened).toEqual(['DD-27'])

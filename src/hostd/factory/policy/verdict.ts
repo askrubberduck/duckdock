@@ -12,7 +12,7 @@ import {
 } from '../../../protocol.ts'
 import { acceptanceOf } from '../../../trackers/tickets.ts'
 import { type VerdictRow, isDoc } from '../store/rows.ts'
-import { amendedOf, droppedOf, type ItemRow, whyOf, wentOf } from '../store/store.ts'
+import { type ItemRow, whyOf, wentOf } from '../store/store.ts'
 import { seatsOf } from './line.ts'
 import { type FactoryConfig } from './policy.ts'
 
@@ -83,16 +83,15 @@ export const repeatOf = (
   return top
 }
 
-// The criteria that a claim of the commit sha failed already (vs: its last round's verdicts) and that are still asked:
-// a review again would judge the same work by the same words. null: it is new work, or what failed is dropped.
+// The criteria that a claim of the commit sha failed already (vs: its last round's verdicts): a review again would
+// judge the same work by the same words. null: it is new work.
 export const failedSame = (
   vs: { sha: string | null; criteria: Pick<FactoryCriterion, 'id' | 'text' | 'pass'>[] }[],
   sha: string | null,
-  dropped: readonly string[],
 ): string[] | null => {
   const ids = vs
     .filter((v) => sha !== null && v.sha === sha)
-    .flatMap((v) => v.criteria.filter((x) => !x.pass && !dropped.includes(x.text)).map((x) => x.id))
+    .flatMap((v) => v.criteria.filter((x) => !x.pass).map((x) => x.id))
   return ids.length ? ids : null
 }
 
@@ -194,30 +193,10 @@ export const criteriaOf = (
           "it answers the task's question, and nothing outside the task",
         ]),
   ].map((text, i) => ({ id: `c${i + 1}`, text }))
-// The task's own criteria as its ticket has them (an FP-<n>'s: its own text's), and as the human changed them for the run.
-type Asked = Pick<ItemRow, 'acceptance' | 'prompt' | 'amended' | 'dropped_criteria'>
-const writtenOf = (r: Asked): string[] => (r.acceptance ? JSON.parse(r.acceptance) : acceptanceOf(r.prompt))
-const idOf = (n: number) => `c${n + 1}`
-export const ownOf = (r: Asked) => {
-  const xs = amendedOf(r.amended)
-  return writtenOf(r).map((text, n) => xs.findLast((x) => x.id === idOf(n))?.to ?? text)
-}
-// Those a review still asks, with their ids there (criteriaOf): what the human may change.
-export const ownAsked = (r: Asked) =>
-  ownOf(r)
-    .map((text, n) => ({ id: idOf(n), text }))
-    .filter((x) => !droppedOf(r.dropped_criteria).includes(x.text))
-// Where the two differ.
-export const amendsOf = (r: Asked) => {
-  const now = ownOf(r)
-  return writtenOf(r).flatMap((from, n) => (now[n] === from ? [] : [{ id: idOf(n), from, to: now[n]! }]))
-}
-// The texts that a review asked in the run and asks no more: dropped, or changed.
-export const goneOf = (r: Asked) => {
-  const now = ownAsked(r).map((x) => x.text)
-  return [...droppedOf(r.dropped_criteria), ...amendedOf(r.amended).map((x) => x.from)].filter((x) => !now.includes(x))
-}
-// One of the two criteria that always hold for the item's done: never disputed, never dropped (6b).
+// The task's own criteria as its ticket has them (an FP-<n>'s: its own text's).
+export const ownOf = (r: Pick<ItemRow, 'acceptance' | 'prompt'>): string[] =>
+  r.acceptance ? JSON.parse(r.acceptance) : acceptanceOf(r.prompt)
+// One of the two criteria that always hold for the item's done: never disputed (6b).
 export const fixedCriterion = (r: Pick<ItemRow, 'kind' | 'done'>, text: string) =>
   criteriaOf([], r.kind, [], isDoc(r))
     .slice(-2)

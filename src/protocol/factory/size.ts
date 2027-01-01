@@ -25,6 +25,5 @@ export const SIZE_CLASS = { small: 'light', usual: 'standard', big: 'deep' } as 
   ChangeSize,
   string
 >
-// How the merges without the human went in the last days, by size. rests: till when the human merges that size, after
-// RULE_REST.bad of them in a row were undone.
-export type AlonePast = Record<Exclude<ChangeSize, 'big'>, { n: number; undone: number; rests?: number }>
+// How the merges without the human went in the last days, by size.
+export type AlonePast = Record<Exclude<ChangeSize, 'big'>, { n: number; undone: number }>

@@ -40,7 +40,7 @@ import type { Ctx, Deps } from './factory.ts'
 import type { TicketWait } from './policy/foreman.ts'
 import { raisedTo } from './policy/line.ts'
 import { openBlockers } from './policy/merge.ts'
-import { classIn, cycleIn, kindIn, notReady, readOf, ticketCols, unready, unreadUntil, FP } from './policy/policy.ts'
+import { cycleIn, kindIn, notReady, readOf, ticketCols, unready, unreadUntil, FP } from './policy/policy.ts'
 import { keysOf, said, whyOf, type By, type ItemPatch, type ItemRow } from './store/store.ts'
 
 type Read = TicketView & { desc: string; wait?: TicketWait | null } // as specTicket reads it
@@ -81,9 +81,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     store,
     ticketOf,
   } = cx
-  // The one write of an item's class: the human's is never changed by the line.
+  // The one write of an item's class.
   const setClass = (r: ItemRow, cls: string, by: FactoryClassBy) => {
-    if (by !== 'human' && must(r.project, r.key).class_by === 'human') return
     patch(r, { class: cls, class_by: by })
     if (by !== 'default') logHere(r, `class ${cls} (${by})`) // the default's: no news
   }
@@ -91,7 +90,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   const fixClass = (r: ItemRow) => {
     if (must(r.project, r.key).class == null) setClass(r, FACTORY_CLASS, 'default')
   }
-  // A branch touching a protected path: at least FACTORY_PROTECTED_CLASS, the human's class kept.
+  // A branch touching a protected path: at least FACTORY_PROTECTED_CLASS.
   const raiseClass = (r: ItemRow) => {
     const up = raisedTo(must(r.project, r.key))
     if (up) setClass(r, up, 'protected')
@@ -312,7 +311,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       free(project, key)
       if (old?.step && isOwn(old.step) && baseOf(old.step) === 'window')
         throw new Error(
-          `${key} is still at its step ${nameOf(old.step)} after the merge: let it end, or run it again or skip it`,
+          `${key} is still at its step ${nameOf(old.step)} after the merge: let it end, or run it again or accept it`,
         )
       const run = (old?.run ?? 0) + 1 // the earlier runs' log rows stay, under their run
       if (old) store.keepRun(old)
@@ -579,8 +578,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       return { key, at: placeOf(must(p.project, key)) }
     })()
   }
-  // At the gate: go (the human's never capped), clarify (a note, it stays), defer, kill, research (a research item
-  // first, queued: the human's go; this one deferred after it). kind: set with the verdict.
+  // At the gate: go (the human's never capped), defer, kill. kind: set with the verdict.
   async function gate(p: GateCall): Promise<FactoryItem> {
     if ((p.kind !== undefined || p.blockedBy !== undefined) && !FP.test(p.key.toUpperCase()))
       throw new Error(`${p.key}'s kind and blockers are its ticket's (its text and blocked-by links): edit the ticket`)
@@ -588,10 +586,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     const at = must(p.project, p.key.toUpperCase()),
       blockers = await blockersOf(at.project, at.key, p.blockedBy),
       r = still(cx, at)
-    if (r.writes && (p.kind !== undefined || p.blockedBy !== undefined || p.verdict === 'research'))
-      throw new Error(
-        `${r.key} is a batch of tracker writes, applied on go and never run: no kind, blockers or research`,
-      )
+    if (r.writes && (p.kind !== undefined || p.blockedBy !== undefined))
+      throw new Error(`${r.key} is a batch of tracker writes, applied on go and never run: no kind or blockers`)
     if (p.rows !== undefined && (!r.writes || p.verdict !== 'go'))
       throw new Error('rows go with go on a batch of tracker writes')
     const note = p.note?.trim() || null,
@@ -599,11 +595,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     const byWhy = (code: 'deferred' | 'killed') => (note ? because('other', { text: note }) : because(code, w))
     if (!atGate(placeOf(r)))
       throw new Error(`${r.key} is at ${placeOf(r)}; only a proposed or deferred item is at the gate`)
-    if (p.class !== undefined && p.verdict !== 'go') throw new Error(`class goes with go, not ${p.verdict}`)
-    if (p.class !== undefined) classIn(p.class)
     const kind = p.kind === undefined ? null : kindIn(kindsOf(r.project), p.kind)
-    if (kind && (p.verdict === 'research' || p.verdict === 'kill'))
-      throw new Error(`kind goes with go, clarify or defer, not ${p.verdict}`)
+    if (kind && p.verdict === 'kill') throw new Error('kind goes with go or defer, not kill')
     if (p.verdict === 'go' && (notReady(whyOf(r.why)) || (store.startedRun(r) && !FP.test(r.key)))) {
       // a fact failed, or its run began: the ticket read again first, and a kind that the project lacks is no bar to the human's word
       const v = await mods().specTicket(r.project, r.key, 'force')
@@ -634,7 +627,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     // moved during the reads above (another verdict, a stop): this verdict is refused, not dropped in silence
     if (p.verdict === 'go' && r.writes) await mods().goRows(r, p.rows)
     else still(cx, r)
-    // as one: a go without its class or its place would start as another task
+    // as one: a go without its kind or its blockers would start as another task
     raw.transaction(() => {
       if (p.verdict === 'go') {
         cycleOf(r.project, r.key, blockers)
@@ -651,42 +644,9 @@ export function createGate(cx: Deps, mods: () => Ctx) {
           },
           w,
         )
-      } else if (p.verdict === 'research') {
-        // Its own criteria (criteriaOf reads the first list); the task, quoted, is context: its criteria are not this one's.
-        const prompt =
-          `Research: ${titleOf(r.prompt)}\n\nLook into the task quoted below before it is done: what doing it takes, not doing it.${note ? `\n\n${note}` : ''}\n\n`
-          + '## Acceptance criteria\n- the questions the task leaves open are named and each answered, or marked as unknown with what would answer it\n'
-          + '- the options for doing it are compared, each with its cost and its risk\n- one option is recommended, with why\n\n'
-          + `## The task\n\n${r.prompt
-            .split('\n')
-            .map((l: string) => `> ${l}`)
-            .join('\n')}`
-        const same = sameAs(r.project, prompt)
-        if (same) throw new Error(`the same task is ${same.key} (${placeOf(same)})`)
-        raw.transaction(() => {
-          const key = fpKey(r.project),
-            now = Date.now()
-          store.putResearch(r.project, key, prompt, r.key, now)
-          fixClass(must(r.project, key))
-          log({ project: r.project, key, run: 1 }, null, 'queued', `research for ${r.key}`, w)
-          const after = because('after', { key })
-          if (placeOf(r) === 'proposed') transition(r, 'deferred', after, {}, w)
-          else (logHere(r, after, w), patch(r, said(after)))
-        })()
-        setTimeout(mods().tick)
       } else if (p.verdict === 'defer') transition(r, 'deferred', byWhy('deferred'), {}, w)
-      else if (p.verdict === 'kill') transition(r, 'dropped', byWhy('killed'), {}, w)
-      else {
-        // clarify
-        if (placeOf(r) !== 'proposed') throw new Error(`${r.key} is deferred; go it first`)
-        if (!note) throw new Error('clarify needs a note: what to clarify')
-        const what = because('clarify', { note })
-        logHere(r, what, w)
-        patch(r, said(what))
-        mods().status(r.project, r.key)
-      }
+      else transition(r, 'dropped', byWhy('killed'), {}, w)
       if (kind) patch(r, kind) // queued or at the gate still: before any start (tick runs after this call)
-      if (p.class !== undefined) setClass(r, p.class, 'human')
     })()
     return mods().view(must(r.project, r.key))
   }
@@ -842,12 +802,9 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       },
     },
     acts: {
-      class: (r, a) => setClass(r, classIn(a.class), 'human'),
       go: human,
       kill: human,
       defer: human,
-      clarify: human,
-      research: human,
     } satisfies Partial<Effects>,
     readTicket,
     fresh,

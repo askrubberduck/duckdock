@@ -23,8 +23,6 @@ export {
   dueAdd,
   dueOf,
   diffOf,
-  amendedOf,
-  droppedOf,
   keysOf,
   logOf,
   said,

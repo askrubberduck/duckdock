@@ -35,7 +35,6 @@ import type { WsClient } from '../app-types.ts'
 import { links } from '../chat/markdown.tsx'
 import { loadDiff, useChanges } from '../files/changes.tsx'
 import { Icon } from '../ui/icons.tsx'
-import { Select } from '../ui/menu.tsx'
 import { IconButton, Tabs, Loading } from '../ui/ui.tsx'
 import { ann } from './floor.tsx'
 import { InspectBody, type InspectAct } from './inspect.tsx'
@@ -167,38 +166,17 @@ export function ticketCard({
           aria-label={t('factory.insp.acts')}
           data-acts
         >
-          {acts.map((x, n) =>
-            x.cls ? (
-              // the class acts as one select, where the first stood
-              acts.findIndex((y) => y.cls) === n && (
-                <span
-                  key="class"
-                  className="hstack gap-1"
-                >
-                  <span className="meta">{t('factory.class')}</span>
-                  <Select
-                    label={t('factory.class')}
-                    value={i.class ?? ''}
-                    options={[
-                      { value: i.class ?? '', label: i.class ?? t('factory.classNone') },
-                      ...acts.flatMap((y) => (y.cls ? [{ value: y.cls, label: y.cls }] : [])),
-                    ]}
-                    onChange={(c) => acts.find((y) => y.cls === c)?.act()}
-                  />
-                </span>
-              )
-            ) : (
-              <button
-                key={x.label}
-                className={`btn sm${x.primary ? ' solid' : ''}${x.danger ? ' danger' : ''}`}
-                title={x.title}
-                disabled={x.disabled}
-                onClick={() => x.act()}
-              >
-                {x.label}
-              </button>
-            ),
-          )}
+          {acts.map((x) => (
+            <button
+              key={x.label}
+              className={`btn sm${x.primary ? ' solid' : ''}${x.danger ? ' danger' : ''}`}
+              title={x.title}
+              disabled={x.disabled}
+              onClick={() => x.act()}
+            >
+              {x.label}
+            </button>
+          ))}
         </div>
       )}
       {!i.writes && (
