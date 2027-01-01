@@ -308,6 +308,23 @@ async function readyCommands(get: () => Promise<unknown>): Promise<SlashCommand[
   }
 }
 
+// A fresh serve lists no models at first, then the cloud's, then those of a local server (Ollama, LM Studio, vLLM), which
+// it looks for in the background and never says when it is done. So the list is read until it stays the same for
+// stillMs. None by readyMs is an answer: every provider may be off.
+// ponytail: opencode asks a local server twice (/api/tags, /api/show), so one that takes over half of stillMs an answer
+// can be missed; opencode itself waits 15 s for each.
+export const modelLimits = { readyMs: 5000, stillMs: 750, stepMs: 150 }
+async function settledModels(get: () => Promise<OcModelInfo[]>): Promise<OcModelInfo[]> {
+  const end = Date.now() + modelLimits.readyMs
+  for (let was = '', since = 0; ; await Bun.sleep(modelLimits.stepMs)) {
+    const data = await get(),
+      ids = data.map(ocModelId).sort().join('\n'),
+      now = Date.now()
+    if (ids !== was) ((was = ids), (since = now))
+    if (now >= end || (ids && now - since >= modelLimits.stillMs)) return data
+  }
+}
+
 // opencode has no account API. With an OpenRouter key in duckdock's env, the key's own credits are known;
 // a key stored by `opencode auth login` is never read.
 export function openrouterUsage(j: OpenrouterKey): Omit<AgentUsage, 'fetchedAt'> {
@@ -506,11 +523,14 @@ const listProviders: ListProviders = (o) =>
     ),
   )
 
+const modelsOf = async (s: Awaited<ReturnType<typeof serve>>) =>
+  parse(OC.models, await s.api('GET', `/api/model?${s.loc}`), 'opencode models').data
+
 export const listModels: ListModels = (o) =>
   retryLocked(() =>
     withServe(o, async (s) => {
-      const [models, def, providers, agents] = await Promise.all([
-        s.api('GET', `/api/model?${s.loc}`).then((j) => parse(OC.models, j, 'opencode models')),
+      const models = await settledModels(() => modelsOf(s))
+      const [def, providers, agents] = await Promise.all([
         s.api('GET', `/api/model/default?${s.loc}`).then((j) => parse(OC.default, j, 'opencode default model')),
         s.api('GET', `/api/provider?${s.loc}`).then((j) => parse(OC.providers, j, 'opencode providers')),
         s
@@ -519,7 +539,7 @@ export const listModels: ListModels = (o) =>
           .catch(() => ({ data: [] })), // an agent list missing lists the models still
       ])
       return {
-        models: opencodeModels(models.data, def.data, providers.data),
+        models: opencodeModels(models, def.data, providers.data),
         options: opencodeAgentOptions(agents.data ?? []),
       }
     }),
@@ -587,8 +607,33 @@ async function start(from: AdapterStart): Promise<Adapter> {
     api('GET', `/api/mcp?${srv.loc}`)
       .then((j) => !stopped && opts.emit({ type: 'mcp', servers: opencodeMcp(parse(OC.mcp, j, 'opencode mcp').data) }))
       .catch(() => {})
+  // The models' context sizes, in place (a sub-agent's state shares them): at the start, and as models come later
+  // (settledModels). Without them no context is reported.
+  const readModels = async () => {
+    const data = await modelsOf(srv)
+    Object.assign(st.limits, opencodeLimits(data))
+    return data
+  }
+  const limitsNow = () =>
+    readModels().then(
+      () => {},
+      () => {},
+    )
+  let ready: Promise<void> = Promise.resolve() // modelReady's: each prompt waits for it
+  // Until serve knows the chat's model: opencode fails a turn on one it does not know yet. Without a model, until the
+  // list settles: the default is a cloud model before a local one that the human's config names comes. Past readyMs the
+  // prompt goes, and opencode says what is wrong.
+  const modelReady = async () => {
+    if (!model) return void (await settledModels(readModels))
+    const id = ocModelId(model)
+    for (const end = Date.now() + modelLimits.readyMs; !(await readModels()).some((m) => ocModelId(m) === id);) {
+      if (Date.now() >= end) return
+      await Bun.sleep(modelLimits.stepMs)
+    }
+  }
   function onEvent(ev: OcEvent) {
     if (ev.type === 'mcp.status.changed') return void mcpNow()
+    if (ev.type === 'model.updated') return void limitsNow()
     // Asked in bypass too: no permission prompt. A field duckdock cannot show (external: a url to open) cancels it.
     if (ev.type === 'form.created') {
       const f = ev.data.form
@@ -767,12 +812,14 @@ async function start(from: AdapterStart): Promise<Adapter> {
         exit(await Promise.race([served, Bun.sleep(1000).then(() => 'opencode event stream ended')])),
       )
     void mcpNow() // the stream is open: a change after this read comes as its event
+    ready = modelReady().catch(() => {})
     if (opts.resume) {
       // Our rules replace the session's stored ones (and any grants opencode itself saved, e.g. from its own TUI).
       await api('PATCH', `/api/session/${opts.resume}`, { permissions: rules() }).catch((e: Error) =>
         Promise.reject(Object.assign(e, { resume: true })),
       )
       st.sid = opts.resume
+      if (!model) await ready // the default it reads is final only then
       await setModel()
       // the session keeps its last agent: set (or cleared) while the adapter was stopped, it is sent again
       await api('POST', `/api/session/${st.sid}/agent`, { agent: agent ?? (await defaultAgent()) }).catch(fail)
@@ -792,9 +839,6 @@ async function start(from: AdapterStart): Promise<Adapter> {
           resume: false,
         })
     }
-    st.limits = await api('GET', `/api/model?${srv.loc}`)
-      .then((j) => opencodeLimits(parse(OC.models, j, 'opencode models').data))
-      .catch(() => ({})) // without them no context is reported
   } catch (e) {
     stopped = true
     return srv.failed(e)
@@ -809,17 +853,22 @@ async function start(from: AdapterStart): Promise<Adapter> {
     ))
   // Sends in flight, their command-list wait included: interrupt and stop cancel them.
   let cancel = new AbortController()
-  // The list, or [] once signal aborts; the send listens only while it waits.
-  const unlessCancelled = async (list: Promise<SlashCommand[]>, signal: AbortSignal) => {
-    if (signal.aborted) return []
+  // What p gives, or none once signal aborts; the send listens only while it waits.
+  const unlessCancelled = async <T>(p: Promise<T>, none: T, signal: AbortSignal): Promise<T> => {
+    if (signal.aborted) return none
     let end!: () => void
-    const ended = new Promise<SlashCommand[]>((res) => (end = () => res([])))
+    const ended = new Promise<T>((res) => (end = () => res(none)))
     signal.addEventListener('abort', end)
     try {
-      return await Promise.race([list, ended])
+      return await Promise.race([p, ended])
     } finally {
       signal.removeEventListener('abort', end)
     }
+  }
+  // Nothing was sent: the turn it opened ends.
+  const cancelled = () => {
+    if (st.busy && !stopped) ((st.busy = false), opts.emit({ type: 'turn_complete' }))
+    return CANCELLED
   }
   // A "/name" message waits for the list (a first one would otherwise beat the location's loading) and only a name
   // listed goes to /command. No list (no endpoint, an error, still loading past the bound): a plain prompt, as
@@ -829,13 +878,12 @@ async function start(from: AdapterStart): Promise<Adapter> {
     const cs = c
       ? await unlessCancelled(
           (listed ?? commands()).catch((): SlashCommand[] => []),
+          [],
           signal,
         )
       : []
-    if (signal.aborted) {
-      if (st.busy && !stopped) ((st.busy = false), opts.emit({ type: 'turn_complete' }))
-      return CANCELLED
-    }
+    await unlessCancelled(ready, undefined, signal)
+    if (signal.aborted) return cancelled()
     if (c && cs.some((x) => x.name === c[1])) {
       return api('POST', `/api/session/${st.sid}/command`, { name: c[1], text: c[2], files: opencodeFiles(images) })
     }
@@ -920,7 +968,11 @@ async function start(from: AdapterStart): Promise<Adapter> {
     // A manual compaction runs as its own execution; its events end the turn.
     compact() {
       st.busy = true
-      chain = chain.then(() => api('POST', `/api/session/${st.sid}/compact`, {})).catch(closeOnError)
+      const { signal } = cancel
+      chain = chain
+        .then(() => unlessCancelled(ready, undefined, signal))
+        .then(() => (signal.aborted ? cancelled() : api('POST', `/api/session/${st.sid}/compact`, {})))
+        .catch(closeOnError)
     },
     commands,
     // The session's model and variant for the next turns.

@@ -29,6 +29,7 @@ let sse: ReadableStreamDefaultController | null = null;
 let mode: "bypass" | "ask" = "bypass";
 let replied: (reply: string) => void = () => {};
 let listedOnce = 0;
+let modelsAsked = 0;
 const answers = new Map<string, (reply: string) => void>(); // permission id -> its waiting ask
 const ask = ([id, call, action, resource, save]: readonly string[]) => {
   const { promise, resolve } = Promise.withResolvers<string>();
@@ -94,7 +95,12 @@ const server = Bun.serve({
     // before the location has loaded its commands.
     if (pathname === "/api/command" && process.env.FAKE_OPENCODE_NOCMD) return new Response("", { status: 404 });
     if (pathname === "/api/command") return listedOnce++ < Number(process.env.FAKE_OPENCODE_LATE ?? 0) ? Response.json({ data: [] }) : fixture("opencode-v2-commands.json");
-    if (pathname === "/api/model") return fixture("opencode-v2-models.json");
+    // As a real serve's: none at first, then all but the last, which a local server brings later; each change announced.
+    if (pathname === "/api/model") {
+      if (modelsAsked < 2) sse?.enqueue(enc.encode(`data: ${JSON.stringify({ id: "evt_models", type: "model.updated", data: {} })}\n\n`));
+      const { data } = await fixture("opencode-v2-models.json").json();
+      return Response.json({ data: [[], data.slice(0, -1)][modelsAsked++] ?? data });
+    }
     if (pathname === "/api/model/default") return fixture("opencode-v2-model-default.json");
     if (pathname === "/api/provider") return fixture("opencode-v2-providers.json");
     if (pathname === "/api/agent") return fixture("opencode-v2-agents.json");
@@ -106,6 +112,8 @@ const server = Bun.serve({
       setTimeout(() => replay(turns.command), 10);
       return new Response(null, { status: 200 });
     }
+    // A real one fails a turn on a model that it has not listed yet.
+    if (pathname === `/api/session/${SID}/prompt` && modelsAsked < 2) return new Response("Model unavailable", { status: 400 });
     if (pathname === `/api/session/${SID}/prompt`) {
       if (body.text.startsWith("/hello")) return new Response("sent as a prompt", { status: 400 });
       if (body.text === "seq" || body.text === "par" || body.text === "twice") setTimeout(() => asks(body.text), 10);

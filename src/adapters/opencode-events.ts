@@ -120,7 +120,7 @@ export function eventOf(ev: unknown, st: OpencodeState): OcEvent | null {
       ? own === st.sid
       : p?.type === 'shell.exited'
         ? typeof p.data?.id === 'string' && !!st.shells?.has(p.data.id)
-        : p?.type === 'mcp.status.changed' || (typeof own === 'string' && ours(st, own))
+        : p?.type === 'mcp.status.changed' || p?.type === 'model.updated' || (typeof own === 'string' && ours(st, own))
   return p && OC_EVENTS.has(p.type) && mine ? parse(ocEvent, ev, 'opencode event') : null
 }
 export const sessionOf = (p?: {
