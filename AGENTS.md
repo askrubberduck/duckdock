@@ -255,6 +255,8 @@ To add a project setting, follow the list in `.agents/rules/settings.md`.
   - A new area that the human did not have: a page, a mode, a workflow, an integration. A new button or option is
     not one.
   - A full rework of an important area (the factory line, the board, the chat layout). A polish of it is not one.
+- While the factory is in Labs, a change of it takes no `!` (the human, 2027-01-01). If the human must act, the body still
+  says `Breaking: <what to do>`. The change that takes the factory out of Labs takes the `!`.
 - A behaviour change outside these cases takes no `!`. Its body says `Behaviour change: <what>`, with the human's
   decision.
 - The PR title is the subject. The squash makes the PR body the commit body. The body tells what the diff cannot
