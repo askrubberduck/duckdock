@@ -124,11 +124,20 @@ export function boxDocker({ id, pulls }: { id: string; pulls: boolean }): BoxEng
   const netMaker = `${repo}-net-image`
   const inTurn = turns<string>() // a change of a container
   const stopBox = (name: string) => quietly(['stop', '-t', '2', name], GONE)
+  // A container that someone else removes at this moment is GONE for rm, but holds its network till its removal ends.
+  const removeNet = async (n: string) => {
+    for (const end = Date.now() + 5000; ; await Bun.sleep(100))
+      try {
+        return await quietly(['network', 'rm', n], GONE)
+      } catch (e) {
+        if (Date.now() > end || !/active endpoints/i.test(String(e))) throw e
+      }
+  }
   const removeNow = async (name: string) => {
     net.failed.delete(beside(name))
     net.cut(beside(name))
     await quietly(['rm', '-f', '-v', box(name), beside(name)], GONE)
-    await quietly(['network', 'rm', box(name)], GONE)
+    await removeNet(box(name))
   }
 
   const self: BoxEngine = {
@@ -323,8 +332,7 @@ export function boxDocker({ id, pulls }: { id: string; pulls: boolean }): BoxEng
       net.stop()
       const boxes = await lines(['ps', '-aq', '--filter', `label=${mine}`])
       if (boxes.length) await quietly(['rm', '-f', '-v', ...boxes], GONE)
-      for (const n of await lines(['network', 'ls', '-q', '--filter', `label=${mine}`]))
-        await quietly(['network', 'rm', n], GONE)
+      for (const n of await lines(['network', 'ls', '-q', '--filter', `label=${mine}`])) await removeNet(n)
       for (const i of await lines(['image', 'ls', '--format', '{{.Repository}}:{{.Tag}}', repo]))
         await quietly(['image', 'rm', '-f', i], USED)
       for (const i of await lines(['image', 'ls', '-q', '--filter', `label=${mine}`]))
