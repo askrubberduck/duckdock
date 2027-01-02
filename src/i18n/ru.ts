@@ -4187,6 +4187,7 @@ export const ru: Record<keyof typeof en, string> = {
   'lane.pinTip': 'Открыть тикет в правой панели',
   'lane.criteria': 'критерии {pass}/{n}',
   'lane.needs': 'ждёт вас: {what}',
+  'lane.stale': 'ждёт вас: вопрос появится после обновления hostd',
   'lane.answer': 'Ответить',
   'lane.need.paths': 'защищённый путь {paths}',
   'lane.need.question': 'вопрос вам',

@@ -44,7 +44,7 @@ export function KindRow({ line, open }: { line: KindLine; open: (id: SessionId) 
       </text>
     </Click>
   )
-  const need = needLine(line.need)
+  const need = line.stale ? t('lane.stale') : needLine(line.need)
   return (
     <box
       flexDirection="row"

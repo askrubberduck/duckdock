@@ -214,6 +214,7 @@ test("the kind line: a builder, a factory reviewer and a review's reviewer name 
         open={() => {}}
         mine
         ticket={() => {}}
+        restart={() => {}}
       />,
     )
   const line = (s: Session, ss = k.all) => {
@@ -231,6 +232,12 @@ test("the kind line: a builder, a factory reviewer and a review's reviewer name 
   }
   expect(pin(parked)).toContain('needs you: tests fail')
   expect(pin(parked)).toContain('>Answer</button>')
+  // an older hostd's factory is not read: the chat marked as waiting says so, and its own question's card says it itself
+  const old = (o: Partial<Session>) =>
+    pin(kindLine({ ...k.builder, status: 'idle', asking: undefined, owes: true, ...o }, [], null, 'hostd')!)
+  expect(old({})).toContain('>Restart hostd</button>')
+  for (const o of [{ owes: undefined }, { status: 'needs-approval' }, { asking: {} as never }] as Partial<Session>[])
+    expect(old(o)).not.toContain('Restart hostd')
   // an archived checker stays among them (its link opens it, as the sidebar's archive does)
   expect(line(k.builder, [k.builder, { ...k.reviewer, archivedAt: 1 }]).text).toContain('Checked by: reviewer 2 r2')
   // an earlier round's reviewer is not among them; a review's rounds count apart
