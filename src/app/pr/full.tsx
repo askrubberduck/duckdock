@@ -28,7 +28,7 @@ import { IconButton, Stat, Tab, Tabs } from '../ui/ui.tsx'
 import { Activity, type Do, type NoteEdit, Write } from './activity.tsx'
 import { Checks, ChecksMeta } from './checks.tsx'
 import { PrAction, PrBadge, prMain, prVerdict, Spin, type PrActs, usePrView } from './parts.tsx'
-import { RebaseBanner, StackChip } from './stack.tsx'
+import { RebaseBanner, rebaseOnto, StackChip } from './stack.tsx'
 
 type Sub = 'activity' | 'files' | 'checks'
 
@@ -116,8 +116,7 @@ export function PrFull({
       />
       {stack && st?.op === 'rebase' ? (
         <RebaseBanner
-          pr={pr}
-          stack={stack}
+          onto={rebaseOnto(stack, pr)}
           st={st}
           acts={acts}
         />

@@ -110,14 +110,7 @@ export function StackLayers(o: StackProps & { close: () => void }) {
     gitBusy = useGitBusy(host, o.ws.id),
     [role, words] = headWords(stack, pr)
   // closed first: a busy workspace asks in a dialog, and the popover would lie over it
-  const rebase = () => {
-    close()
-    void acts.stackGit('stackRebase', {
-      onto: lr.onto,
-      ...(lr.from && { from: lr.from }),
-      ...(lr.retarget && { retarget: pr.number }),
-    })
-  }
+  const rebase = () => (close(), void rebaseLayer(acts, stack, pr))
   const row = (p: PullRequest) => (
     <StackRow
       key={p.number}
@@ -296,16 +289,20 @@ function StackRow({ host, ws, pr, stack, others, acts, close, p }: StackProps & 
   )
 }
 
+// This workspace's own layer pr moved where it belongs (layerRebase).
+export function rebaseLayer(acts: PrActs, stack: PullRequest[], pr: PullRequest) {
+  const { onto, from, retarget } = layerRebase(stack, pr)
+  return acts.stackGit('stackRebase', { onto, ...(from && { from }), ...(retarget && { retarget: pr.number }) })
+}
+
+// Where pr's rebase goes, for its banner: its layer's place, else its base.
+export const rebaseOnto = (stack: PullRequest[] | null, pr: PullRequest) =>
+  stack ? layerRebase(stack, pr).onto : pr.base
+
 // This workspace's rebase under way, its own layer's or another: its conflicts, Continue, to the chat, Abort.
-export function RebaseBanner({
-  pr,
-  stack,
-  st,
-  acts,
-}: Pick<StackProps, 'pr' | 'stack' | 'acts'> & { st: WorkspaceStatus }) {
+export function RebaseBanner({ onto, st, acts }: { onto: string; st: WorkspaceStatus; acts: PrActs }) {
   const [busy, setBusy] = useState(false)
-  const files = st.conflicts ?? [],
-    { onto } = layerRebase(stack, pr)
+  const files = st.conflicts ?? []
   const git = (op: 'stackContinue' | 'abort') => (setBusy(true), acts.stackGit(op, {}).finally(() => setBusy(false)))
   return (
     <div className="banner warn vstack items-start stack-banner">

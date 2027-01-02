@@ -494,6 +494,62 @@ html:is(.phone, .tablet) .run-details {
 .right .pane-group > .bar > .tabs {
   gap: var(--sp-3);
 }
+/* the Checks tab: its rows reach both edges, as a list's */
+.checks-pane {
+  gap: var(--sp-4);
+}
+.checks-pane h4 {
+  margin: 0 0 var(--sp-1);
+}
+.checks-pane .row:not(.list-row) {
+  width: calc(100% + 2 * var(--sp-3));
+  margin-inline: calc(-1 * var(--sp-3));
+  padding-inline: var(--sp-3);
+}
+.pr-sum .cm-text {
+  padding: var(--sp-1) 0;
+  color: var(--fg-muted);
+}
+.pr-sum .cm-text.cut {
+  max-height: 68px;
+  overflow: hidden;
+  mask-image: linear-gradient(#000 60%, transparent);
+}
+/* not a control itself: no hand, no hover */
+.git-row,
+.git-row:hover {
+  background: none;
+  cursor: default;
+}
+.git-row {
+  gap: var(--sp-2);
+  min-height: 32px;
+  height: auto;
+}
+.git-row > .lead {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 14px;
+}
+.git-name {
+  flex: none;
+  min-width: 52px;
+}
+.pr-talk {
+  gap: var(--sp-2);
+  height: auto;
+}
+.pr-talk > .grow {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  padding: var(--sp-1) 0;
+  text-align: left;
+}
+.pr-talk .trunc {
+  display: block;
+}
 .status-pane {
   gap: 0;
   padding-inline: var(--sp-4);
@@ -597,7 +653,7 @@ html:is(.phone, .tablet) .status-pane .sha::after {
   border-bottom: 1px solid var(--border);
 }
 /* a check's log under its row (pr/checks.tsx): the panel's list runs to the pane's edges */
-.panel-pane > .check-list {
+.panel-pane .check-list {
   margin-inline: calc(-1 * var(--sp-3));
 }
 .check-list > .script-out {

@@ -937,6 +937,12 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
   or opens the workspace that has the layer.
 - A rebase that stopped has a banner under the head of the panel and of the PR page. It shows while the popover is
   closed.
+- Checks tab (`.checks-pane`), top down: the PR's title and description, Git, the checks, the open threads. The
+  description is cut at 68px until Expand.
+- A git row (`.git-row`, 32px): a status icon in its PR colour, a name, the state in `--fg-muted`, one button at most. The
+  rows are Files, Branch, Base and Merge. With no PR, the last row offers to create one. Commit and Create PR ask the
+  agent in the open chat.
+- From five checks that ended well, three show. One row holds the rest.
 - Screen (`.screen`): an address bar over the page. While an agent acts on it, a strip at the foot (`.screen-agent`,
   `--shadow-pop`) says so and has «Take control». A mark flashes where the agent clicks.
 - The page itself (`.screen-dom`) is drawn from its content, sharp at each scale. The canvas over it takes the input and

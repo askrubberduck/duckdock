@@ -88,12 +88,14 @@ export function Checks({
   n,
   checks,
   acts,
+  brief,
 }: {
   client: Client
   host: string
   project: ProjectId
   n: number
   checks: PrCheck[]
+  brief?: boolean // a part of the panel's tab: under its own heading, a long tail of passed checks folded
   acts: Pick<PrActs, 'refresh' | 'fix' | 'forge'>
 }) {
   const send = useSendChecks(client, host, project, n, acts.fix)
@@ -153,6 +155,10 @@ export function Checks({
   const keyOf = (c: PrCheck) => keys.get(c)!
   const at = (c: PrCheck) => `${c.url}#${c.startedAt ?? ''}#${c.state}` // a check that ends has a new log
   const sorted = checks.toSorted((a, b) => ORDER[a.state] - ORDER[b.state])
+  // brief: the first three that ended well show, the rest in one row while it folds two or more
+  const [all, setAll] = useState(false)
+  const well = checks.filter((c) => c.state === 'pass' || c.state === 'skipped').length,
+    folded = brief && !all && well > 4 ? well - 3 : 0
   const load = (c: PrCheck) => {
     const url = c.url
     if (!url || !c.actions || logs[at(c)] !== undefined) return
@@ -174,10 +180,18 @@ export function Checks({
   // its time; its menu opens its page. A click opens its log under it (an Actions check's tail; another's: its page).
   return (
     <>
-      {bulk}
-      {sorted.length === 0 && <Empty>{t('pr.noChecks')}</Empty>}
+      {brief ? (
+        <div className="spread">
+          <h4 className="section-label">{t('panel.tab.checks')}</h4>
+          {bulk}
+        </div>
+      ) : (
+        bulk
+      )}
+      {sorted.length === 0
+        && (brief ? <div className="muted xs">{t('pr.noChecks')}</div> : <Empty>{t('pr.noChecks')}</Empty>)}
       <div className="check-list">
-        {sorted.map((c) => {
+        {(folded ? sorted.slice(0, -folded) : sorted).map((c) => {
           const o = isOpen(c),
             timing = checkTiming(c),
             log = logs[at(c)],
@@ -280,6 +294,17 @@ export function Checks({
             </Fragment>
           )
         })}
+        {folded > 0 && (
+          <button
+            type="button"
+            className="row list-row"
+            aria-expanded={false}
+            onClick={() => setAll(true)}
+          >
+            <Chev />
+            <span className="muted">{t('pr.checksMore', { n: folded })}</span>
+          </button>
+        )}
       </div>
     </>
   )
