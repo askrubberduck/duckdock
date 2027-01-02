@@ -1062,6 +1062,8 @@ describe('a PR head moved', () => {
     await verdict(2)
     await reach('ENG-1', 'merge')
     expect((await git(src, ['ls-remote', 'origin', `refs/heads/${BRANCH}`])).split('\t')[0]).toBe(fix) // pushed
+    await polls(3) // the forge still says the head before the push: no new push to judge
+    expect([(await item('ENG-1')).sha, await head()]).toEqual([fix, fix])
     view(fix, true)
     await until(() => (merges().length ? true : null), 10_000, 'the merge')
     expect(creates()).toHaveLength(1)
