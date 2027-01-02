@@ -383,7 +383,7 @@ export function Settings({
     ...shown(['agents']).map(() => ({
       page: { k: 'agents' } as Page,
       host,
-      agent: 'all' as AgentTab,
+      sec: 'all-agents',
       path: `${pageTitle('agents')} › ${t('settings.allAgents')}`,
       terms: ALL_AGENTS_TERMS().join(' '),
     })),
@@ -931,7 +931,7 @@ export function Settings({
                           client={client}
                           h={h!}
                           install={(x, up) => guard(() => install(host, x, up))}
-                          toAgents={() => go({ k: 'agents' }, host, agent === 'all' ? 'claude' : agent)} // the tab with the sign-ins
+                          toAgents={() => go({ k: 'agents' })}
                           // the Archive page edits them, but not on a paired device or in a locked dock.json
                           toArchive={isRemote || locked ? undefined : () => go({ k: 'archive' })}
                           remove={() =>
