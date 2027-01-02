@@ -375,20 +375,30 @@ export async function diffCommit(dir: string, sha: string) {
   )
 }
 
-// Commits of HEAD, newest first: since base (exclusive), else the last n.
-export async function commitsOf(dir: string, base: string | null, n: number): Promise<DiffCommit[]> {
+// Commits of HEAD, newest first: since base (exclusive), else the last n. at: the commit time; wrote: the author's, which a
+// rebase keeps.
+export async function logOf(dir: string, base: string | null, n: number) {
   const out = await tryGit(dir, [
     'log',
     '-z',
-    '--format=%H%x1f%ct%x1f%s',
+    '--format=%H%x1f%ct%x1f%at%x1f%s',
     '-n',
     String(n),
     base ? `${base}..HEAD` : 'HEAD',
   ])
   return (out?.split('\0').filter(Boolean) ?? []).map((l) => {
-    const [sha, at, ...subject] = l.split('\x1f')
-    return { sha: sha!, at: Number(at) * 1000, subject: subject.join(' ') }
+    const [sha, at, wrote, ...subject] = l.split('\x1f')
+    return { sha: sha!, at: Number(at) * 1000, wrote: Number(wrote) * 1000, subject: subject.join(' ') }
   })
+}
+export const commitsOf = async (dir: string, base: string | null, n: number): Promise<DiffCommit[]> =>
+  (await logOf(dir, base, n)).map(({ wrote: _, ...c }) => c)
+
+// HEAD's commits on no branch of the remote; null: nothing was ever fetched from it.
+export async function unpushed(dir: string, remote: string) {
+  if (!(await tryGit(dir, ['for-each-ref', '--count=1', '--format=%(refname)', `refs/remotes/${remote}`]))) return null
+  const out = await tryGit(dir, ['rev-list', '-n', '50', 'HEAD', '--not', `--remotes=${remote}`])
+  return new Set(out?.split('\n').filter(Boolean))
 }
 
 // The commits made in this worktree since then (unix seconds), each with its time, newest first, as HEAD's reflog

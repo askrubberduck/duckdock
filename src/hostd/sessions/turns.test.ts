@@ -10,6 +10,7 @@ import type {
   AdapterEvent,
   AdapterFactory,
   AdapterStart,
+  Result,
   Session,
   SessionEvent,
   WarmStart,
@@ -614,6 +615,37 @@ test('a turn that commits on the base branch keeps its files, running and ended'
   await c.call('session.answer', { session: m.id, id: q.id, answers: [['yes']] })
   await waitStatus(c, m.id, 'idle')
   expect(await files()).toEqual(own)
+})
+
+// Catches: a commit that loses its turn after an amend or a rebase, the human's own commit put into a turn, or a turn
+// listed again for a fork.
+test('workspace.log: a commit keeps the turn it was written in, rewritten too; the rest have none', async () => {
+  const c = await client((await start(await temp())).path)
+  const s = await chat(c, await repo(), 'worktree')
+  const dir = s.workspace.dir
+  await git(dir, ['commit', '--allow-empty', '-m', 'mine', '--date', '2020-01-01T00:00:00Z'])
+  const last = () => c.notes.findLast((n) => n.method === 'session' && n.params.id === s.id)?.params as Session
+  await c.call('session.send', { session: s.id, text: '!edit live line' })
+  await until(() => last()?.turnStat?.stat.length === 1)
+  await git(dir, ['add', '.'])
+  await commit(dir, 'turn work')
+  const by = { session: s.id, turn: 1 }
+  const log = () => c.call<Result<'workspace.log'>>('workspace.log', { id: s.workspace.id })
+  expect((await log()).turns).toMatchObject([{ ...by, text: '!edit live line', added: 1, running: true }])
+  await c.call('session.answer', { session: s.id, id: last().question!.id, answers: [['yes']] })
+  await waitStatus(c, s.id, 'idle')
+  await git(dir, ['commit', '--amend', '-m', 'turn work, amended'])
+  const { commits, turns } = await log()
+  expect(commits.map((x) => [x.subject, x.turn])).toEqual([
+    ['turn work, amended', by],
+    ['mine', undefined],
+  ])
+  expect(turns).toMatchObject([{ ...by, added: 1 }])
+  expect(turns[0]!.running).toBeUndefined()
+  // a fork's copies of the source's turns are not turns of its own
+  const f = await c.call<Session>('session.fork', { session: s.id, seq: last().lastSeq })
+  expect(f.workspace.id).toBe(s.workspace.id)
+  expect((await log()).turns).toEqual(turns)
 })
 
 test('an agent stopped with background work says why in the chat', async () => {

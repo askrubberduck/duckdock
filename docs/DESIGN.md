@@ -947,6 +947,11 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
   rows are Files, Branch, Base and Merge. With no PR, the last row offers to create one. Commit and Create PR ask the
   agent in the open chat.
 - From five checks that ended well, three show. One row holds the rest.
+- History tab (`.history`), newest first: uncommitted files, turns with their commits, the stack's layer below. Branch and
+  Base are git rows at its top and its bottom. A turn's mark is a dash, a commit's is a dot. The dot is a
+  `--gh-attention` ring until the commit is pushed. Commits of no turn stand under "Outside turns".
+- A press on a history row shows its diff in the main area. The tab stays open. A turn of another chat opens that chat
+  too. In a task, a turn covers all its repositories, so the panel goes back to their list.
 - Screen (`.screen`): an address bar over the page. While an agent acts on it, a strip at the foot (`.screen-agent`,
   `--shadow-pop`) says so and has «Take control». A mark flashes where the agent clicks.
 - The page itself (`.screen-dom`) is drawn from its content, sharp at each scale. The canvas over it takes the input and

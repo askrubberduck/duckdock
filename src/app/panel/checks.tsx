@@ -4,7 +4,6 @@
 import { useState } from 'react'
 
 import { gitRefusal } from '../../client/look.ts'
-import { layerRebase } from '../../client/prs/prs.ts'
 import { threadsText } from '../../client/prs/threads.ts'
 import { useGitBusy } from '../../client/scope.ts'
 import { msg } from '../../client/store.ts'
@@ -16,10 +15,10 @@ import { Markdown } from '../chat/markdown.tsx'
 import type { Confirm } from '../files/changes.tsx'
 import { Checks } from '../pr/checks.tsx'
 import type { PrActs } from '../pr/parts.tsx'
-import { RebaseBanner, rebaseLayer } from '../pr/stack.tsx'
+import { RebaseBanner } from '../pr/stack.tsx'
 import { Err } from '../settings/kit.tsx'
 import { Loading } from '../ui/ui.tsx'
-import { AskButton, BranchRow, GitRow, gitRun, MergeRow, OpBanner } from './git.tsx'
+import { AskButton, BaseRow, BranchRow, GitRow, gitRun, MergeRow, OpBanner } from './git.tsx'
 
 type GitProps = {
   client: Client
@@ -38,8 +37,6 @@ type GitProps = {
 
 // Uncommitted files, the branch against its upstream, its base, then the PR's merge, or the PR to open.
 function Git({ client, host, ws, st, stale, pr, failed, stack, known, acts, refresh, confirm }: GitProps) {
-  const busy = useGitBusy(host, ws.id)
-  const open = pr?.state === 'open' ? pr : undefined
   const files = () => {
     const n = st.dirty
     if (n === null) return null
@@ -57,52 +54,6 @@ function Git({ client, host, ws, st, stale, pr, failed, stack, known, acts, refr
               label={t('git.commit')}
               text={t('git.commitMsg', { dir: ws.dir })}
             />
-          )
-        }
-      />
-    )
-  }
-  // A stack's layer moves as its popover moves it (layerRebase); any other branch goes onto its base's tip. Without an
-  // upstream a rebase would publish the branch, so it is not offered.
-  const base = () => {
-    if (pr && !open) return null
-    const lr = open && stack ? layerRebase(stack, open) : undefined,
-      onto = lr?.onto ?? open?.base ?? st.baseBranch
-    if (!onto || !st.branch || onto === st.branch) return null
-    // st counts against the workspace's base: another one is known only by what the forge says
-    const known = onto === st.baseBranch,
-      n = known ? (st.behind ?? 0) : 0,
-      due = n > 0 || !!lr?.due || !!open?.behind || open?.mergeable === 'conflict',
-      why = gitRefusal('stackRebase', st, busy, stale) ?? (st.sync?.behind ? t('git.syncFirst') : undefined)
-    return (
-      <GitRow
-        icon={due ? 'refresh' : known ? 'check' : 'gitBranch'}
-        role={due ? 'gh-attention' : known ? 'gh-success' : 'gh-neutral'}
-        name={t('git.base')}
-        words={
-          n
-            ? t('git.baseMoved', { base: onto, n })
-            : due
-              ? t('git.baseDue', { base: onto })
-              : known
-                ? t('git.baseOk', { base: onto })
-                : onto
-        }
-        act={
-          due
-          && !!st.upstream
-          && !open?.crossRepo && (
-            <button
-              type="button"
-              className="btn sm"
-              disabled={!!why}
-              title={why ?? t(lr ? 'pr.stackRebaseHint' : 'git.rebaseHint', { onto })}
-              onClick={() =>
-                open && stack ? void rebaseLayer(acts, stack, open) : void acts.stackGit('stackRebase', { onto })
-              }
-            >
-              {t('pr.stackRebaseBtn')}
-            </button>
           )
         }
       />
@@ -154,7 +105,15 @@ function Git({ client, host, ws, st, stale, pr, failed, stack, known, acts, refr
         fix={acts.fix}
         fork={pr?.crossRepo}
       />
-      {base()}
+      <BaseRow
+        host={host}
+        ws={ws}
+        st={st}
+        stale={stale}
+        pr={pr}
+        stack={stack}
+        acts={acts}
+      />
       {merge()}
     </div>
   )

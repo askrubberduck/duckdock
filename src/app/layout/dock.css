@@ -539,6 +539,85 @@ html:is(.phone, .tablet) .run-details {
 .merge-card .git-name {
   min-width: 64px;
 }
+/* the History tab: a line of marks. A turn's is a dash, a commit's a dot, hollow while it is not pushed */
+.history {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.history > .git-row {
+  flex: none;
+  min-height: var(--h-bar);
+  padding-inline: var(--sp-3);
+  border-bottom: 1px solid var(--border);
+}
+.hist-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--sp-1) 0;
+}
+.history > .hist-list + .git-row {
+  border-top: 1px solid var(--border);
+  border-bottom: 0;
+}
+.hist-row {
+  position: relative;
+  width: 100%;
+  min-height: 30px;
+  padding-inline: var(--sp-3);
+  text-align: left;
+}
+.hist-row.of-turn,
+.hist-row.on {
+  font-weight: 500;
+}
+.hist-mark {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 14px;
+  color: var(--fg-muted);
+}
+/* the line between two rows' marks */
+.hist-row + .hist-row::before {
+  content: "";
+  position: absolute;
+  top: -9px;
+  left: calc(var(--sp-3) + 6.5px);
+  width: 1px;
+  height: 16px;
+  background: var(--border-strong);
+}
+.hist-mark > i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fg-muted);
+}
+.hist-mark > i.m-open {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--gh-attention);
+}
+.hist-mark > i.m-dirty {
+  background: none;
+  border: 1.5px dashed var(--fg-muted);
+}
+.hist-mark > i.m-turn {
+  height: 2px;
+  border-radius: 0;
+}
+.hist-up {
+  display: inline-flex;
+  flex: none;
+  color: var(--gh-attention);
+}
+.hist-loose {
+  padding: var(--sp-2) var(--sp-3) 2px 34px;
+  color: var(--fg-muted);
+  font-size: var(--t-xs);
+}
 /* a commit, or a resolved thread, in the activity: one row */
 .commit-row {
   width: 100%;

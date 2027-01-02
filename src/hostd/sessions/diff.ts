@@ -1,4 +1,4 @@
-// Workspace.diff, workspace.diff and workspace.revert.
+// Workspace.diff, workspace.diff, workspace.log and workspace.revert.
 import { lstatSync, rmSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
@@ -19,9 +19,11 @@ import {
   statWorking,
   hasRef,
   head,
+  logOf,
   pastBase,
   symRef,
   tryGit,
+  unpushed,
 } from '../../node/git.ts'
 import {
   HostError,
@@ -30,6 +32,7 @@ import {
   type Workspace,
   type DiffAt,
   type DiffStat,
+  type LogTurn,
   type SessionId,
   type WorkspaceId,
 } from '../../protocol.ts'
@@ -345,6 +348,87 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
   const turnEnded = (id: SessionId) => void (live.delete(id), liveAsked.delete(id))
   const turnStatOf = (id: SessionId) => live.get(id)
 
+  // how many commits are listed: the branch's own, else the last of the base branch itself
+  const listed = (own: string | null) => (own ? 50 : 20)
+
+  // The turns of the chats that edit w, each with its span and the lines it changed there. Not a turn with no diff to
+  // open: one that a fork copied from its source, or one cut with no end (a restart of hostd). A reviewer's and an aside's only read.
+  function turnsOf(w: Workspace) {
+    const task = w.parent ? db.workspace(w.parent) : null,
+      at = task ? `${relative(task.dir, w.dir)}/` : ''
+    return mods()
+      .chatsIn(task?.id ?? w.id)
+      .filter((s) => !s.reviewOf && !s.readOnly)
+      .flatMap((s) => {
+        const starts = db.eventsOf(s.id, 'turn_start'),
+          ends = new Map(db.eventsOf(s.id, 'turn_end').map((e) => [e.turn, e])),
+          said = db.eventsOf(s.id, 'user'),
+          now = mods().runningTurn(s.id),
+          copied = db.lastEvent(s.id, 'forked')?.seq ?? 0
+        return starts.flatMap((e, i) => {
+          const end = ends.get(e.turn),
+            running = !end && now === e.turn
+          if (e.seq <= copied || (!end && !running)) return []
+          const files = (end?.diffstat ?? (running ? turnStatOf(s.id)?.stat : undefined) ?? []).filter((f) =>
+            f.path.startsWith(at),
+          )
+          // its message comes just before it; a turn the agent began itself has none
+          const text = said.findLast((u) => u.seq < e.seq && u.seq > (starts[i - 1]?.seq ?? 0))?.text ?? ''
+          return {
+            files: files.length,
+            until: end?.ts ?? Infinity,
+            row: {
+              session: s.id,
+              turn: e.turn,
+              at: e.ts,
+              text: text.trim().split('\n')[0]!.slice(0, 200),
+              added: files.reduce((n, f) => n + f.added, 0),
+              removed: files.reduce((n, f) => n + f.removed, 0),
+              ...(running && { running }),
+            } satisfies LogTurn,
+          }
+        })
+      })
+      .sort((a, b) => b.row.at - a.row.at)
+  }
+
+  // The turn that wrote a commit: the one at work then. Of several chats at work, the one that ran a git commit then.
+  function writerOf(turns: ReturnType<typeof turnsOf>, wrote: number) {
+    // git keeps whole seconds
+    const then = turns.filter((x) => wrote + 999 >= x.row.at && wrote <= x.until)
+    if (then.length < 2) return then[0]?.row
+    const ran = then.filter(({ row }) =>
+      db
+        .eventsOf(row.session, 'tool_call')
+        .some((e) => e.ts >= row.at && e.ts <= wrote + 999 && /\bgit\b.*\bcommit\b/s.test(JSON.stringify(e.input))),
+    )
+    return ran.length === 1 ? ran[0]!.row : undefined
+  }
+
+  async function workspaceLog(p: Params<'workspace.log'>): Promise<Result<'workspace.log'>> {
+    const w = mods().mustWs(p.id)
+    mods().holdsHome(w)
+    const dir = mods().dirOf(w),
+      own = await ownBase(w)
+    const [log, local] = await Promise.all([logOf(dir, own, listed(own)), unpushed(dir, settings.remote(w.projectId))])
+    const turns = turnsOf(w),
+      made = new Set<LogTurn>()
+    const commits = log.map(({ sha, subject, wrote }) => {
+      const by = writerOf(turns, wrote)
+      if (by) made.add(by)
+      return {
+        sha,
+        subject,
+        at: wrote,
+        ...(local?.has(sha) && { unpushed: true as const }),
+        ...(by && { turn: { session: by.session, turn: by.turn } }),
+      }
+    })
+    const shown = turns.filter((x) => x.files || made.has(x.row)).map((x) => x.row)
+    // a commit's turn is never cut
+    return { commits, turns: shown.filter((x, i) => i < 50 || made.has(x)) }
+  }
+
   async function workspaceDiff(p: Params<'workspace.diff'>): Promise<Result<'workspace.diff'>> {
     const w = mods().mustWs(p.id)
     mods().holdsHome(w)
@@ -356,7 +440,7 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
     if (w.mode === 'task' && p.turn !== undefined && p.sessionId)
       return { ...(await turnDiff(w, p.sessionId, p.turn)), commits: [] }
     const own = await ownBase(w)
-    const commitsP = commitsOf(dir, own, own ? 50 : 20) // never rejects (tryGit); runs alongside the diff
+    const commitsP = commitsOf(dir, own, listed(own)) // never rejects (tryGit); runs alongside the diff
     if (p.uncommitted !== undefined) {
       return { ...(await diffWorking(dir, await head(dir), join(home, 'tmp'))), commits: await commitsP }
     }
@@ -399,6 +483,7 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
 
   const api = {
     workspaceDiff,
+    workspaceLog,
     // Only through git restore from the base: it writes or (no-overlay) removes the path and never goes through a
     // symlinked parent. git rm does (2.56 unlinks through a parent swapped for a link), so it is not used. What it
     // may take: revertBlock. The repo's own git filter drivers run in the checkpoint and the restore whatever the

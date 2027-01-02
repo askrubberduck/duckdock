@@ -19,6 +19,7 @@ import { Ports, Scripts, TermState } from '../layout/dock-tabs.tsx'
 import { type Dock } from '../layout/dock.tsx'
 import { ChecksPane } from '../panel/checks.tsx'
 import { Artifacts, Files } from '../panel/files.tsx'
+import { History } from '../panel/history.tsx'
 import type { PanelProps } from '../panel/panel.tsx'
 import { Status } from '../panel/status.tsx'
 import { TaskRepos } from '../panel/task.tsx'
@@ -36,7 +37,7 @@ import { Empty, IconButton, Tabs } from '../ui/ui.tsx'
 import { fileTabs } from './bar.tsx'
 import type { ChangesAndTermsActions, ChangesAndTermsModel } from './chat.tsx'
 
-export type PanelTab = 'changes' | 'files' | 'artifacts' | 'status' | 'checks' | 'ticket'
+export type PanelTab = 'changes' | 'files' | 'artifacts' | 'status' | 'checks' | 'history' | 'ticket'
 export type DockKind = DockTabKind | 'terms' // terms: a phone's list of its terminals
 
 // listed: it has a tab; open: it shows when asked for without one (default: listed).
@@ -185,7 +186,7 @@ export const commandPane = (
   )
 
 // The right panel's tabs in their order; outside git only Artifacts, Files and Status.
-export const PANEL_ORDER: PanelTab[] = ['changes', 'checks', 'ticket', 'artifacts', 'files', 'status']
+export const PANEL_ORDER: PanelTab[] = ['changes', 'checks', 'history', 'ticket', 'artifacts', 'files', 'status']
 
 type View = ReturnType<typeof usePrView>
 type PanelCtx = Pick<
@@ -203,6 +204,8 @@ type PanelCtx = Pick<
   | 'branch'
   | 'thePr'
   | 'stack'
+  | 'chat'
+  | 'showPick'
   | 'changes'
   | 'open'
   | 'menu'
@@ -295,6 +298,29 @@ export function panelPanes(c: PanelCtx): Record<PanelTab, Pane> {
             />
           </div>
         ),
+    },
+    history: {
+      title: t('panel.tab.history'),
+      listed: git,
+      render: () => (
+        <History
+          key={`${host}/${ws.id}`}
+          client={client}
+          host={host}
+          ws={ws}
+          st={c.st}
+          err={c.stErr}
+          tick={tick}
+          chat={c.chat}
+          changes={c.changes}
+          show={c.showPick}
+          pr={thePr}
+          stack={c.stack}
+          acts={c.acts}
+          refresh={refresh}
+          confirm={c.confirm}
+        />
+      ),
     },
     // in git it opens without a ticket too: the work link or its note
     ticket: {
