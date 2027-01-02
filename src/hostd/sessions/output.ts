@@ -2,6 +2,7 @@
 import { closeSync, constants, fstatSync, openSync, readSync, realpathSync, statSync } from 'node:fs'
 
 import { capRedacted, redactStream, safeAt, settledText } from '../../lib/redact.ts'
+import { lastState } from '../../lib/redraw.ts'
 import {
   LIVE_CAP,
   OUTPUT_LINES,
@@ -27,7 +28,7 @@ function outputTail(text: string) {
     .replace(/\r*\n$/, '')
     .split('\n')
     .slice(-OUTPUT_LINES)
-    .map((l) => l.replace(/\r+$/, '').replace(/^.*\r/s, ''))
+    .map(lastState)
     .join('\n')
   const at = s.length - OUTPUT_TAIL
   return at > 0 ? s.slice(at + +/[\uDC00-\uDFFF]/.test(s[at]!)) : s

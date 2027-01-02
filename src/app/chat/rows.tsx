@@ -13,6 +13,7 @@ import { stepLook } from '../../client/look.ts'
 import { followCall } from '../../client/running.ts'
 import { liveBlocks, outputOf, type Key } from '../../client/store.ts'
 import { t, tn } from '../../i18n/index.ts'
+import { lastStates } from '../../lib/redraw.ts'
 import { type AgentId, type Session, type SessionEvent, type SessionStatus, SILENT } from '../../protocol.ts'
 import { Talk } from '../bots/talk.tsx'
 import type { FileAt } from '../files/viewer.tsx'
@@ -344,7 +345,7 @@ export function ShellRow({ i }: { i: Extract<Item, { k: 'shell' }> }) {
   const end = i.end,
     bad = !!end && end.exitCode !== 0
   const { out, first, more } = useMemo(() => {
-    const out = end?.output.trimEnd() ?? ''
+    const out = lastStates(end?.output ?? '').trimEnd()
     return { out, ...headOf(out) }
   }, [end])
   const live = liveOf(useContext(ChatKey), i.e.id, i.e.ts, !end)

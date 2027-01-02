@@ -47,6 +47,7 @@ import { answeredBy } from '../../client/settings/rules-edit.ts'
 import { isAgentTool, noticeLine, key, report, switchLine, sessionOf, type Key, taskRuns } from '../../client/store.ts'
 import { fmtTime, timer, fullTime } from '../../client/time.ts'
 import { t, tn, locale } from '../../i18n/index.ts'
+import { lastStates } from '../../lib/redraw.ts'
 import type { FactoryItem, SessionId } from '../../protocol.ts'
 import { BotAnswer, Talk, TaskRow } from '../bots/talk.tsx'
 import { ShutSites } from '../box-net.tsx'
@@ -597,8 +598,9 @@ function ItemBody({
         </div>
       )
     case 'done': {
-      const out = report(i.e.output).trim(),
-        s = i.call && !isAgentTool(i.call.name) && doneStep(i.call, i.e)
+      const s = i.call && !isAgentTool(i.call.name) && doneStep(i.call, i.e),
+        text = report(i.e.output),
+        out = (s ? lastStates(text) : text).trim()
       return (
         <Row
           at={openKey(i)}
@@ -882,12 +884,12 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
     [x.call, x.ask, x.result, compact, spin],
   )
   const bad = s.isError || denied(x.decision)
-  const out = x.result?.output ?? ''
-  // what the closed line says of the output, read once for each result (locale: read is text)
-  const { first, more, read, code } = useMemo(
-    () => ({ ...headOf(out), read: x.result ? readNote(s, out, bad) : '', code: exitCode(out) }),
-    [s, x.result, bad, locale()],
-  )
+  // the output as it shows, and what the closed line says of it, read once for each result (locale: read is text)
+  const { out, first, more, read, code } = useMemo(() => {
+    const raw = x.result?.output ?? '',
+      out = s.kind === 'shell' ? lastStates(raw) : raw
+    return { out, ...headOf(out), read: x.result ? readNote(s, raw, bad) : '', code: exitCode(raw) }
+  }, [s, x.result, bad, locale()])
   if (x.sub || isAgentTool(x.call?.name ?? ''))
     return (
       <AgentRow

@@ -16,6 +16,7 @@ import { isOutdated, useOutdated } from '../../client/installs/outdated.ts'
 import { msgHead, msgState, stepLook, agentName } from '../../client/look.ts'
 import { isAgentTool, noticeLine, report, switchLine } from '../../client/store.ts'
 import { t, tn } from '../../i18n/index.ts'
+import { lastStates } from '../../lib/redraw.ts'
 import { type SessionId } from '../../protocol.ts'
 import { QChip, ReviewCard } from '../cards.tsx'
 import { cut } from '../keys.ts'
@@ -103,9 +104,10 @@ export function eventEntry({
           />
         </Gutter>
       )
-    const out = report(e.output).trim()
+    const text = report(e.output)
     if (!isAgentTool(call.name)) {
-      const s = doneStep(call, e)
+      const s = doneStep(call, e),
+        out = lastStates(text).trim()
       return (
         <box
           flexDirection="column"
@@ -140,7 +142,8 @@ export function eventEntry({
         </box>
       )
     }
-    const title = doneTitle(call.name),
+    const out = text.trim(),
+      title = doneTitle(call.name),
       lead = withWho(agentWho(call.input), '')
     return (
       <box
@@ -348,7 +351,7 @@ export function eventEntry({
     case 'shell': {
       // ! command, then its output (dim, the first SHELL lines unless open) and a failed exit
       const end = i.k === 'shell' ? i.end : undefined,
-        lines = end?.output.trimEnd().split('\n') ?? [],
+        lines = end ? lastStates(end.output).trimEnd().split('\n') : [],
         shown = open ? lines : lines.slice(0, SHELL)
       const bad = !!end && end.exitCode !== 0
       return (

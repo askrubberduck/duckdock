@@ -322,17 +322,21 @@ test("a running ! shell shows its live lines, a closed call's row none; ended, n
     const done = html(
       evs(
         { type: 'shell', id: 'sh', command: 'make' },
-        { type: 'shell_end', id: 'sh', output: 'boom', exitCode: 2 },
+        { type: 'shell_end', id: 'sh', output: '10%\r50%\rboom\r\nlast', exitCode: 2 },
         { type: 'user', text: 'go' },
         { type: 'turn_start', turn: 1 },
         { type: 'tool_call', id: 't', name: 'Bash', input: { command: 'npm test' } },
-        { type: 'tool_result', id: 't', output: 'PASS', isError: false },
+        { type: 'tool_result', id: 't', output: '1/2\r2/2\r\nPASS', isError: false },
         { type: 'turn_end', turn: 1 },
       ),
       'idle',
     )
     expect(done).not.toContain('log live')
     expect(done).toContain('✕ exit 2')
+    // a progress line in its last state, closed and open (DD-266)
+    expect(done).toContain('boom\nlast</pre>')
+    expect(done).toContain('2/2')
+    expect(done).not.toMatch(/10%|50%|1\/2|\r/)
   } finally {
     state.outputs.clear()
   }

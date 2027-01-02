@@ -3,6 +3,7 @@
 // it changed and how long it took.
 import { t, tn, type MsgKey } from '../../i18n/index.ts'
 import { lineOf } from '../../lib/diff.ts'
+import { lastStates } from '../../lib/redraw.ts'
 import {
   kindOf,
   type ApprovalDecision,
@@ -95,8 +96,10 @@ const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : unde
 // One row's text: its first non-blank line (\r ends one too), control characters as spaces.
 const oneLine = (s: string) =>
   (s.split(/\r\n?|\n/).find((l) => l.trim()) ?? '').replace(/[\x00-\x1f\x7f-\x9f]/g, ' ').trim()
-// A failure's line: the one giving the exit code when there is one (opencode's comes last), else the first.
-const errorLine = (s: string) => oneLine(s.match(/^.*\bexit(?:ed)?(?: with)? code\b.*$/im)?.[0] ?? s)
+// A failure's line: the one giving the exit code when there is one (opencode's comes last), else the first (a command's
+// progress line in its last state).
+const errorLine = (s: string, shell: boolean) =>
+  oneLine(s.match(/^.*\bexit(?:ed)?(?: with)? code\b.*$/im)?.[0] ?? (shell ? lastStates(s) : s))
 
 // A running step's title by its kind ("Reading"), never the tool's raw name. An asking or cut step (no result, not
 // running) names its edit by the done row's noun, any other by its tool's label.
@@ -214,7 +217,7 @@ export function stepOf(
     ...(skillFile && { fromRead: true as const }),
     ...(instruction && { instruction: readPath }),
     ...(kind === 'read' && !instruction && { files: ls.length ? ls.map((l) => l.path) : [readPath ?? preview] }),
-    ...(r?.isError && { error: errorLine(r.output) }),
+    ...(r?.isError && { error: errorLine(r.output, kind === 'shell') }),
     ...(r?.ts !== undefined && at !== undefined && { ms: r.ts - at }),
   }
 }
@@ -304,7 +307,7 @@ export const doneStep = (call: CallLike, r: Pick<Result, 'output' | 'isError'>):
   isError: r.isError,
   change: null,
   done: true,
-  ...(r.isError && { error: errorLine(r.output) }),
+  ...(r.isError && { error: errorLine(r.output, !isAgentTool(call.name)) }),
 })
 const isEnd = (s: Pick<Step, 'glyph'>) => s.glyph === BG_DONE_GLYPH
 // An approval's decision that its step's row shows, in err; any other goes into the row's tooltip (the TUI drops it).
