@@ -1,11 +1,14 @@
 import { expect, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
-import { act, useState } from 'react'
+import { act, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 
 import { chatPane } from '../../client/layout.ts'
+import { createMockClient } from '../../client/mock.ts'
 import { scope } from '../../client/scope.ts'
+import { rows, state } from '../../client/store.ts'
 import { asWorkspaceId } from '../../protocol/ids.ts'
+import { tabRow } from '../panes/bar.tsx'
 import { tabsOf } from './panes-area.ts'
 import { useDockPanel } from './use-dock-panel.ts'
 import { usePanes, type Panes } from './use-panes.ts'
@@ -111,4 +114,40 @@ test('⌘⇧[ and ⌘⇧] step the tabs as the row shows them', async () => {
   }
   expect(seen).toEqual([a, 't1', b, 't1'])
   s.renderer.destroy()
+})
+
+// The chats layout once had no chat tab: a screen or a terminal opened over the chat left no way back to it.
+test('a tab over a chat of the chats layout keeps the chat one press away, and nothing there removes it', async () => {
+  state.hosts = createMockClient().hosts()
+  const host = state.hosts.find((h) => h.projects.some((p) => p.layout === 'chats'))!,
+    ids = new Set(host.projects.filter((p) => p.layout === 'chats').map((p) => p.id)),
+    cur = rows().find((r) => r.host === host && ids.has(r.session.workspace.projectId))!,
+    ws = host.workspaces.find((w) => w.id === cur.session.workspace.id)!,
+    screen = { id: 1, title: ['tab.screen'], screen: {} } as never
+  const did: string[] = []
+  const acts = new Proxy({} as never, {
+    get: (_, k: string) => (k === 'menuOn' ? () => ({}) : k === 'pinnedChat' ? () => false : () => void did.push(k)),
+  })
+  const row = tabRow(
+    {
+      view: 't1',
+      wsRow: { host, ws },
+      chats: [cur],
+      cur,
+      composing: false,
+      changes: { sum: () => 0 },
+      wsTabs: [screen],
+      activeTab: screen,
+      chatsView: true,
+    } as never,
+    acts,
+  )
+  const all = (n: ReactNode): ReactElement<any>[] =>
+    Array.isArray(n) ? n.flatMap(all) : isValidElement(n) ? [n, ...all((n as ReactElement<any>).props.children)] : []
+  const tab = all(row).find((e) => e.key === cur.key)!
+  did.length = 0 // what the render read
+  tab.props.onClick()
+  tab.props.onKeyDown({ key: 'Delete', preventDefault() {} })
+  expect(tab.props.close).toBeUndefined()
+  expect(did).toEqual(['pickChat'])
 })
