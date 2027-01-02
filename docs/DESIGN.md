@@ -694,7 +694,8 @@ text has a 0.2px stroke, an unread tab's 0.35px, so the width does not change. A
 `--accent-text`. The close `x` (`.tab-x`, `--h-sm`) shows on hover, focus or the current tab. When some tabs are hidden,
 the row's edge fades over 24px. The drop line of a dragged tab is 2px `--fg`. In the chats layout a group has one chat
 tab, its shown or selected chat, always first. It has no close and no rename: the sidebar's row has both. The new
-chat's form has a tab New chat until the human picks a chat.
+chat's form has a tab New chat until the human picks a chat. There, an area that is not split shows the row only from
+two tabs on: the crumb already names the chat.
 
 **Badge** (`.badge`): `--h-2xs`, mono 600 `--t-xs`, tabular. `.ok`, `.warn`, `.err` set the colour. `.badge-need`
 is a 16px accent count. `.pr-badge` is a solid GitHub label (§2.4) with an icon and `#N`.
