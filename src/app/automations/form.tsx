@@ -307,7 +307,7 @@ export function AutomationForm({
       onClose={close}
     >
       <div className="dialog-head">
-        <b className="grow">{t(was ? 'auto.f.edit' : 'auto.f.new')}</b>
+        <h2 className="title grow">{t(was ? 'auto.f.edit' : 'auto.f.new')}</h2>
         <DialogX />
       </div>
       <Part label={t('auto.f.when')}>

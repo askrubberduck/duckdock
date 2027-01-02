@@ -119,6 +119,10 @@
 .dialog-head b {
   text-wrap: balance;
 }
+/* a title that takes the free width (the routine and bot dialogs): a long name wraps, the close button stays inside */
+.dialog-head > .title.grow {
+  overflow-wrap: anywhere;
+}
 
 /* ---------- custom Select: the trigger; its list is a Menu (menu.tsx) ---------- */
 .dd-sel {
@@ -274,6 +278,10 @@
 }
 .toast > .icon {
   color: var(--fg-muted);
+}
+/* the icon alone is green: .ok (ui-components.css) colours the whole element */
+.toast.ok {
+  color: var(--fg);
 }
 .toast.ok > .icon {
   color: var(--ok);
