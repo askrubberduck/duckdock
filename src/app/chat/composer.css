@@ -488,6 +488,15 @@ a.inline-att {
 html.phone .qm-hint:not(.important) {
   display: none;
 }
+/* a long message: its buttons under it, so its link (Show all) stays whole */
+html.phone .queue-item:has(> .grow .link) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  row-gap: var(--sp-1);
+}
+html.phone .queue-item:has(> .grow .link) > .grow {
+  flex-basis: 100%;
+}
 .qm-list {
   display: flex;
   flex-direction: column;

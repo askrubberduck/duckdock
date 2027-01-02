@@ -261,7 +261,7 @@ function BotDialog({
       onClose={close}
     >
       <div className="dialog-head">
-        <b className="grow">{t(renew ? 'bots.act.refused' : 'bots.connect', { name })}</b>
+        <h2 className="title">{t(renew ? 'bots.act.refused' : 'bots.connect', { name })}</h2>
         <DialogX />
       </div>
       <ol className="bot-steps">

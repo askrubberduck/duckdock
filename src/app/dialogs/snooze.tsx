@@ -24,7 +24,7 @@ export function SnoozeDialog({ put, save, close }: { put: Put; save: (until: num
         <h2 className="title">{t('away.when')}</h2>
         <DialogX />
       </div>
-      <div className="pad vstack gap-3">
+      <div className="vstack gap-3">
         <span className="muted trunc">{put.name}</span>
         <input
           type="datetime-local"
