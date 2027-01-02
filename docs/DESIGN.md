@@ -692,7 +692,9 @@ the list. A phone hides that line.
 `--fg-muted` `--t-sm`. Hover and current are `--fg`. The current tab has a 2px `--fg` underline on the bar's edge. Its
 text has a 0.2px stroke, an unread tab's 0.35px, so the width does not change. A chat tab's underline is
 `--accent-text`. The close `x` (`.tab-x`, `--h-sm`) shows on hover, focus or the current tab. When some tabs are hidden,
-the row's edge fades over 24px. The drop line of a dragged tab is 2px `--fg`.
+the row's edge fades over 24px. The drop line of a dragged tab is 2px `--fg`. In the chats layout a group has one chat
+tab, its shown or selected chat, always first. It has no close and no rename: the sidebar's row has both. The new
+chat's form has a tab New chat until the human picks a chat.
 
 **Badge** (`.badge`): `--h-2xs`, mono 600 `--t-xs`, tabular. `.ok`, `.warn`, `.err` set the colour. `.badge-need`
 is a 16px accent count. `.pr-badge` is a solid GitHub label (§2.4) with an icon and `#N`.

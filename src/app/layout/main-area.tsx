@@ -89,6 +89,8 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
     term = new Map(dock.mine.map((x) => [termKey(x), x]))
   const into = composeIn(m, tree),
     isTop = (p: string) => m.tops.has(p)
+  // the new chat's form is where setView('chat') shows it again: under another tab, its selected chat's group
+  const form = into ?? (bar.composing && bar.cur ? groupOf(tree, chatPane(bar.cur.key)) : undefined)
   // a hidden column's too: its bodies stay mounted
   const shown = new Set([...gs.flatMap((g) => (g === into ? ['compose'] : [g.active])), ...ss.map((g) => g.active)]),
     chatOn = shown.has('compose') || (!!bar.cur && shown.has(chatPane(bar.cur.key))),
@@ -225,6 +227,7 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
               view: g.active,
               chats: bar.chats.filter((c) => g.panes.includes(chatPane(c.key))),
               composing: g === into,
+              form: g === form,
               wsTabs: g.panes.flatMap((p) => tab.get(p) ?? []),
               activeTab: tab.get(g.active),
               chatHere: g === into || g.panes.some(isTop),
@@ -253,6 +256,7 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
           {
             ...bar,
             composing: !!into,
+            form: !!form,
             // a tab moved to the column is in its row only, while the column shows (open, or its strip's labels); a
             // closed drawer (a tablet's) leaves it here
             wsTabs: bar.rightOpen || m.strip ? gs[0]!.panes.flatMap((p) => tab.get(p) ?? []) : bar.wsTabs,
