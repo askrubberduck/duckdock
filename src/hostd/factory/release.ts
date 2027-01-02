@@ -2,6 +2,7 @@
 // merge is factory/merge.ts's, the release cut factory/cut.ts's.
 import { existsSync } from 'node:fs'
 
+import { builtIn } from '../../agents.ts'
 import type { ForgeLanded, ForgePr } from '../../forges/forges.ts'
 import { ttlCache } from '../../lib/cache.ts'
 import { Duration } from '../../lib/time.ts'
@@ -17,6 +18,7 @@ import {
   type FactoryVerdict,
   type FactoryWhy,
   type Params,
+  type Result,
   type FactoryReview,
   type ProjectId,
   prNumber,
@@ -29,19 +31,31 @@ import {
   isOffLine,
   midTurn,
   type Session,
+  type SessionId,
   HUMAN_BY,
 } from '../../protocol.ts'
 import { KEY } from '../../schema/params/base.ts'
 import { issueTracker } from '../../trackers/shared.ts'
 import { blockerCleared, COMMENT_MAX, type Ticket } from '../../trackers/tickets.ts'
+import { human } from '../sessions/approval-review.ts'
 import type { Effects } from './acts.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { blockerWhy } from './policy/merge.ts'
-import { descOf, statusText, unready, FP } from './policy/policy.ts'
+import { descOf, statusText, unready, FP, type FactoryConfig } from './policy/policy.ts'
 import { heldOf, landedOutside, windowEnd } from './policy/release.ts'
 import { tableOf } from './policy/verdict.ts'
 import { isDoc } from './store/rows.ts'
-import { keysOf, said, wentAt, whyOf, type By, type ItemRow, type RunRow, type TicketRow } from './store/store.ts'
+import {
+  keysOf,
+  said,
+  wentAt,
+  whyOf,
+  type By,
+  type ItemPatch,
+  type ItemRow,
+  type RunRow,
+  type TicketRow,
+} from './store/store.ts'
 
 const REVIEWS_MS = Duration.Minute // factory.reviews asks GitHub at most once a minute per PR
 const VERSION = /^v?\d+(\.\d+)+([\w.+-]*)$/
@@ -65,6 +79,8 @@ async function patchOf(dir: string, base: string, sha: string, env: Record<strin
 export type Fetched = Map<string, Promise<{ code: number | null; stderr: string }>>
 export function createRelease(cx: Deps, mods: () => Ctx) {
   const {
+    bindings,
+    chat,
     current,
     config,
     db,
@@ -78,6 +94,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     transition,
     must,
     hold,
+    judge,
     raw,
     released,
     sessions,
@@ -300,20 +317,89 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     }
     const diff = await mods().diffAt(r, st, head)
     if (!diff) return no('its changed paths cannot be listed')
+    if (same) return st.head?.sha === head && !st.dirty && carry(r, head)
+    return rejudge(r, c, st, head, diff, because('headMoved', { sha: head }))
+  }
+  // An item with its PR to its line's first judging step, at head. once: wraps the move, in one transaction with it.
+  async function rejudge(
+    r: ItemRow,
+    c: FactoryConfig,
+    st: Result<'workspace.status'>,
+    head: string,
+    diff: ItemPatch,
+    why: FactoryWhy,
+    once: (now: ItemRow, move: () => boolean) => boolean = (_, move) => move(),
+  ) {
     const seats = mods().seatsNow({ ...r, ...diff }, c),
-      risk = same || !seats ? {} : await mods().riskOf(r, c, st, head)
+      risk = seats ? await mods().riskOf(r, c, st, head) : {}
     const now = current(r)
     if (!now || halted(r.project) || st.head?.sha !== head || st.dirty) return false
-    if (same && now.sha === r.sha) return carry(r, head)
-    patch(now, diff)
-    advance(now, 'moved', because('headMoved', { sha: head }), {
-      ...(seats ? mods().roundOf(now, c, st) : { sha: head, criteria: null, check_out: null }),
-      ...risk,
-      merge_why: null,
-      comment: null,
-    })
+    const move = () => {
+      patch(now, diff)
+      return advance(now, 'moved', why, {
+        ...(seats ? mods().roundOf(now, c, st) : { sha: head, criteria: null, check_out: null }),
+        ...risk,
+        merge_why: null,
+        comment: null,
+      })
+    }
+    if (!once(now, move)) return false
     mods().again(now)
     return true
+  }
+  // The human wrote to the builder of an open PR, and it committed on top of the item's commit: the line judges that
+  // commit as any new head, and its pass pushes it to the same PR. Only after the human's own words since its last judged turn: a
+  // builder that answers its reviewer by itself would go round for ever. Uncommitted work or another history stays, said once a head.
+  async function pickUp(r: ItemRow) {
+    const s = chat(r),
+      c = config(r.project),
+      w = db.workspace(r.workspace!)
+    if (!s || !c || !r.sha || isDoc(r) || s.status !== 'idle') return false
+    const seq = bindings.lastTurn(s.id)
+    if (!told(s.id, bindings.of(r, 'builder')?.judged ?? 0)) return false
+    if (!w || w.archivedAt || !existsSync(w.dir)) return false
+    const st = await sessions.workspaceStatus({ id: w.id }),
+      head = st.head?.sha
+    if (!head || head === r.sha) return false
+    const no = (why: string) => {
+      const k = `pickUp\n${runKey(r)}\n${head}\n${why}`
+      if (!noted.has(k)) logHere(r, `the builder's commit ${head.slice(0, 12)} not taken: ${why}`)
+      noted.add(k)
+      return false
+    }
+    if (st.dirty) return no('uncommitted changes in the worktree')
+    if ((await gitRun(w.dir, ['merge-base', '--is-ancestor', r.sha, head], gitEnv())).code !== 0)
+      return no(`it is not on top of ${r.sha.slice(0, 12)}`)
+    const diff = await mods().diffAt(r, st, head)
+    if (!diff) return no('its changed paths cannot be listed')
+    if (!isJudging(leads({ ...r, ...diff }, 'moved'))) return no('no step of the line judges it')
+    return rejudge(r, c, st, head, diff, because('candidate', { sha: head }), (now, move) => {
+      // its chat went on meanwhile: that turn's end is judged instead
+      if (chat(now)?.status !== 'idle' || bindings.lastTurn(s.id) !== seq) return false
+      return judge(now, seq, () => {
+        if (!move()) return false
+        const text = db.lastEvent(s.id, 'assistant_text')?.text ?? '',
+          model = db.lastEvent(s.id, 'turn_end')?.model ?? null
+        store.talk(now, 'done', { text, agent: builtIn(s.agent), model })
+        return true
+      })
+    })
+  }
+  // Its builder works on the human's message (a turn, its background tasks), or did in a turn after since: a merge now
+  // would leave out what they asked for.
+  const builderOn = (r: ItemRow, since = Infinity) => {
+    const s = chat(r)
+    return (
+      !!s
+      && (midTurn(s.status) || !!sessions.bgOf(s.id) || bindings.lastTurn(s.id) > since)
+      && told(s.id, bindings.of(r, 'builder')?.judged ?? 0)
+    )
+  }
+  // The human's own words in the chat after the event seq.
+  const told = (id: SessionId, seq: number) => {
+    let e = db.lastEvent(id, 'user')
+    while (e && e.seq > seq && !human(e)) e = db.lastEvent(id, 'user', e.seq)
+    return !!e && e.seq > seq
   }
   // The candidate SHA itself is pushed, never HEAD: a commit made since it was judged stays out of the PR. A halt or
   // park during the push stops it short of the PR; step tries again once the item is back.
@@ -811,7 +897,9 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         }
         if (moved && (await rereview(r, String(v.headSha), fetched, prBase).catch(failed))) return // moved: a sha
         if (v.state !== 'open') return
+        if (!moved && (await pickUp(r))) return // before a merge at the commit it replaces
         if (!mergeBy(r)) return
+        if (merges && builderOn(r)) return mods().setWait(r, because('builderWorks', {}), mergeAt)
         if (merges) return mods().mergeStep(r, m, v, dir, fetched, mergeAt).catch(failed)
         // No rule merges it here: what a merge waited for (an origin confirmed since) holds it no more.
         if (r.merge_why) (patch(r, { merge_why: null }), status(r.project, r.key))
@@ -846,5 +934,6 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     status,
     merged,
     prPoll,
+    builderOn,
   }
 }

@@ -70,7 +70,7 @@ const mergeBy = (f: WaitFacts, w: FactoryWhy | null): WaitBy => {
   if (SPENT.includes(w.code)) return 'human'
   if (m === 'M1' || m === 'M5' || m === 'M6') return f.merges && f.sha && f.signed !== f.sha ? 'human' : 'line' // no rule: no sign to give
   if (m === 'M7' || m === 'M8') return 'ticket'
-  return w.code === 'mergeQueue' ? 'line' : 'forge'
+  return w.code === 'mergeQueue' || w.code === 'builderWorks' ? 'line' : 'forge'
 }
 
 // A park's id. Its sha too: a To PR that failed changed it with no move, and the next one signs the sha shown.

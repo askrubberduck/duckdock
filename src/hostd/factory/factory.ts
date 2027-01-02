@@ -329,6 +329,7 @@ export type Ctx = Deps & {
   ): Promise<{ code: number | null; stderr: string }>
   merged(r: ItemRow, v: ForgePr): void // its PR read as merged: into its window, its workspace archived
   prPoll(): void
+  builderOn(r: ItemRow, since?: number): boolean // its builder works on the human's message, or did after the turn since
   // factory/cut.ts: [factory.release]'s cut and its sign-off.
   cut(project: ProjectId, rel: FactoryRelease, heads: Map<string, Promise<string>>, fetched: Fetched): Promise<unknown>
   signoffOf(project: ProjectId): string | false | undefined // the candidate that waits for the human's sign-off (R5)
