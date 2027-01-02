@@ -220,6 +220,20 @@ test('a step row: a refusal on its call, no allow; a failed command keeps its re
   const rows = f.split('\n')
   expect(rows).toContain(`  ⎿  ${t('decision.never')}`)
   expect(rows).toContainEqual(expect.stringMatching(/^✕ Run tests +3 tests failed · ✕ 1\.0s$/))
+  // finished output: a progress line in its last state, for the agent's command and the human's (DD-266)
+  const open = await frame(
+    [
+      { type: 'shell', id: 's', command: 'make' },
+      { type: 'shell_end', id: 's', output: '10%\r50%\rbuilt\r\nlinked\r\n', exitCode: 0 },
+      { type: 'turn_start', turn: 1 },
+      { type: 'tool_call', id: 'c', name: 'Bash', input: { command: 'npm i' } },
+      { type: 'tool_result', id: 'c', output: '10%\r50%\radded\r\naudited\r\n', isError: false },
+    ],
+    true,
+  )
+  open.s.renderer.destroy()
+  for (const l of ['built', 'linked', 'added', 'audited']) expect(open.f).toMatch(new RegExp(`^ +(⎿ +)?${l}$`, 'm'))
+  expect(open.f).not.toMatch(/10%|50%/)
 })
 
 test('workspaces panel: main first, enter folds a project, one folded archive row per host; a row picked elsewhere unfolds what hides it', async () => {

@@ -5,6 +5,7 @@
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
 import { t } from '../../i18n/index.ts'
 import { INSTALLABLE, type Updatable } from '../../install-cmd.ts'
+import { lastState } from '../../lib/redraw.ts'
 import { type AcpId, type HostOp, isAcpId, isV1, OP_DONE, type Tool, toolOn, type ToolStatus } from '../../protocol.ts'
 import { acpName, agentsOf } from '../agents/acp.ts'
 import type { OpAt } from '../domains/installs.ts'
@@ -95,7 +96,7 @@ export const installing = (key: string) =>
 export const logText = (s: string) =>
   s
     .split('\n')
-    .map((l) => (l.split('\r').findLast(Boolean) ?? '').replace(ANSI, ''))
+    .map((l) => lastState(l).replace(ANSI, ''))
     .join('\n')
     .trimEnd()
 

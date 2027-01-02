@@ -46,6 +46,7 @@ import { answeredBy } from '../../client/settings/rules-edit.ts'
 import { isAgentTool, key, report, sessionOf } from '../../client/store.ts'
 import { fmtTime } from '../../client/time.ts'
 import { locale, t, tn } from '../../i18n/index.ts'
+import { lastStates } from '../../lib/redraw.ts'
 import { type FactoryItem, type Session, type SessionEvent, type SessionId } from '../../protocol.ts'
 import { LineQuestion, Verdict, Diff, Approval } from '../cards.tsx'
 import { cut, width as cols } from '../keys.ts'
@@ -572,7 +573,8 @@ export const Entry = memo(
           </box>
         )
       }
-      const out = r ? report(r.output).trimEnd() : ''
+      const text = r ? report(r.output) : '',
+        out = (shell ? lastStates(text) : text).trimEnd()
       const last = kids.findLast((k) => k.k === 'text'),
         dup = agent && open && !r?.isError && saidBySub(last?.k === 'text' ? last.e.text : undefined, out)
       const st = agent ? undefined : stepOf(e, r, undefined, runs && !asking) // the closed row's title, open too
