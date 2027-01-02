@@ -16,7 +16,7 @@ import { type AgentKind, type HostSettings, usesSecret } from '../protocol.ts'
 import { mark } from './watchdog.ts'
 
 // pollMs: settle's first look at rc; it backs off to 8 × pollMs.
-export const procLimits = { pollMs: 1000, capMs: 10 * Duration.Minute, watchMs: 3000 }
+export const procLimits = { pollMs: 1000, capMs: 10 * Duration.Minute, watchMs: 3000, scopeMs: 3000 }
 // A command's exit code for "nothing now, ask again later" (sysexits.h EX_TEMPFAIL).
 export const EX_TEMPFAIL = 75
 // Completions noticed by the poll rather than the exit event: each is a lost (or late) event.
@@ -88,7 +88,7 @@ export function userScope(argv: string[]) {
   if (process.platform !== 'linux' || !Bun.which('systemd-run')) return argv
   manager ??= succeeds(['systemctl', '--user', 'show-environment'])
   if (!manager) return argv
-  oom ??= succeeds([...SCOPE, OOM, 'true'], 3000)
+  oom ??= succeeds([...SCOPE, OOM, 'true'], procLimits.scopeMs)
   return [...SCOPE, ...(oom ? [OOM] : []), ...argv]
 }
 
