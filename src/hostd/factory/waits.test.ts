@@ -48,6 +48,7 @@ const rows: Row[] = [
   ["the merge's review", 'pr', merge('M1'), `merge human ${SHA}`, 'merge'],
   ["the merge's CI", 'pr', merge('M3none'), `merge forge ${SHA}`, ''],
   ["the merge's accept", 'pr', merge('M6'), `merge human ${SHA}`, 'merge'],
+  ['a merge whose builder works', 'pr', { ...merge('M1'), working: true }, `merge line ${SHA}`, ''],
   ['the accept given', 'pr', { ...merge('M6'), signed: SHA }, `merge line ${SHA}`, ''],
   ['an accept, its merge rule gone', 'pr', { ...merge('M6'), merges: false }, `merge line ${SHA}`, ''],
   ['a wait of a merge done', 'window', merge('M6'), '', ''],

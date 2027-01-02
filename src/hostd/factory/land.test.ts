@@ -121,7 +121,7 @@ describe('the merge facts', () => {
   ])(
     '%s',
     async (_, merge, more, pr, fact, want) => {
-      const { c, p, view, waits, merges, reach, db, sha, fresh, item } = await atPr(merge, more)
+      const { a, c, p, view, waits, merges, reach, db, sha, fresh, item } = await atPr(merge, more)
       const at = sha.slice(0, 12)
       if ('protected' in more) {
         await act(c, p.id, 'ENG-1', { do: 'accept' })
@@ -146,6 +146,16 @@ describe('the merge facts', () => {
       expect(await item('ENG-1')).toMatchObject({ sha, signed: null, waits: [{ kind: 'merge', why: { code: fact } }] }) // the clients' Accept
       expect(merges()).toEqual([])
       await until(() => owes.at(-1) === true || null, 5000, 'its chat told that it waits for the human')
+      // the human has the builder go on: nothing to accept till that turn is over, in its chat and in the list
+      let told = 0
+      c.on((m) => void (m.method === 'factory' && told++))
+      a.does('held')
+      await c.call('session.send', { session: chat!, text: 'fix it' })
+      await until(() => owes.at(-1) === false || null, 5000, 'nothing asked while its builder works')
+      expect((await item('ENG-1')).waits).toMatchObject([{ kind: 'merge', by: 'line', sign: true }])
+      await until(() => told || null, 5000, 'the list said again')
+      a.emits.at(-1)!({ type: 'turn_complete', costUsd: 0 })
+      await until(() => owes.at(-1) === true || null, 5000, 'asked again once the turn is over')
       // the accept of another sha, one the human saw before a push: refused, nothing signed
       const old = { project: p.id, key: 'ENG-1', wait: 'f'.repeat(40), act: { do: 'sign' } }
       expect(isKind(await c.call('factory.act', old).catch((e: unknown) => e), 'stale')).toBe(true)

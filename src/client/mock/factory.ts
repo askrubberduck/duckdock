@@ -179,6 +179,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
   const shown = (i: LineItem) => {
     const { check, merge: merges } = rulesOf(i)
     return shownItem(i, {
+      working: cx.hosts.some((h) => h.sessions.some((s) => s.id === i.session && s.status === 'working')),
       merges,
       check,
       line: stepsIn(i),

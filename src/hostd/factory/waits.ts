@@ -48,6 +48,7 @@ export interface WaitFacts extends Pick<
   asks: Asks | null
   ver: number
   busy: boolean // its To PR under way
+  working: boolean // its builder's chat is in a turn
   asking: (Asking & { answered?: boolean }) | null
   dispute: Dispute | null
   ask: { id: string; questions: Question[]; ts: number } | null
@@ -155,9 +156,10 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
   merge: (f, id) => {
     const sign = f.merges && !!f.sha && f.signed !== f.sha && !SPENT.includes(f.mergeWhy?.code as FactoryWhyCode)
     if (!hasPr(placeOf(f)) || !(f.mergeWhy || sign)) return null
+    const by = mergeBy(f, f.mergeWhy)
     return {
       kind: 'merge',
-      by: mergeBy(f, f.mergeWhy),
+      by: by === 'human' && f.working ? 'line' : by, // its commit may change: asked once the turn is over
       id: f.sha ?? id,
       why: f.mergeWhy,
       ...(sign && { sign: true as const }),
