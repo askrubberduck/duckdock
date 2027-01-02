@@ -191,9 +191,9 @@ export async function runCheck(
       [settings.shell(project), '-lc', 'exec bun test "$@"', 'bun', ...files.map((f) => `./${f.file}`)],
       { cwd: resolve(dir, step.cwd ?? '.'), env, timeoutMs: Math.max(1, left()) },
     )
+  if (again.code) return o // it failed again, however late: no flake
   // the first run's failure, but nobody knows whether it is a flake: code null, as of any run out of time
   if (again.code === null || left() <= 0) return { ...o, failed: { ...o.failed!, code: null } }
-  if (again.code !== 0) return o
   const rest = await runNamed(settings, project, names.slice(at + 1), dir, left(), false, ms)
   if (rest.failed) return rest
   const rerun = settings.redact((again.stdout + again.stderr).trim(), secrets)
