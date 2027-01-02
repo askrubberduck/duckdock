@@ -4,7 +4,7 @@ import { recordedEdits } from '../../adapters/recorded-edits.ts'
 import { lastStates } from '../../lib/redraw.ts'
 import type { AdapterEvent, SessionEvent } from '../../protocol.ts'
 import { fromClaude, fromCodex, logged, recorded } from '../recorded-fixture.ts'
-import { type Step, stepOf, thinkStep } from './steps.ts'
+import { doneStep, type Step, stepOf, thinkStep } from './steps.ts'
 import { groupTurns, type Item } from './transcript.ts'
 
 // A log's steps as the app's rows make them: its turns' items (subagent steps after their Agent call), each tool
@@ -169,8 +169,11 @@ test('a redrawn line shows its last state; \\r\\n ends a line and loses none', (
     ['a\n\n  b\n', 'a\n\n  b\n'],
   ] as const)
     expect(lastStates(out)).toBe(shown)
-  const failed = (name: string) => stepOf({ name, input: {} }, { output: '10%\r50%\rno space', isError: true }).error
-  expect([failed('Bash'), failed('Read')]).toEqual(['no space', '10%'])
+  // a command's alone, its late result's too: another tool's output keeps its text
+  const r = { output: '10%\r50%\rno space', isError: true }
+  for (const name of ['Bash', 'Read'])
+    for (const s of [stepOf({ name, input: {} }, r), doneStep({ name, input: {} }, r)])
+      expect(s.error).toBe(name === 'Bash' ? 'no space' : '10%')
 })
 
 test('codex: an added or deleted file is its content whatever it holds (an @@ line too); empty, it has no lines', () => {

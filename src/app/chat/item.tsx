@@ -22,6 +22,7 @@ import {
   deniedBy,
   exitCode,
   failReason,
+  isShell,
   readNote,
   stepOf,
 } from '../../client/chat/steps.ts'
@@ -600,7 +601,7 @@ function ItemBody({
     case 'done': {
       const s = i.call && !isAgentTool(i.call.name) && doneStep(i.call, i.e),
         text = report(i.e.output),
-        out = (s ? lastStates(text) : text).trim()
+        out = (i.call && isShell(i.call) ? lastStates(text) : text).trim()
       return (
         <Row
           at={openKey(i)}

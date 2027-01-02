@@ -9,7 +9,16 @@ import { contextLine, forkLine } from '../../client/chat/context.ts'
 import { fromChat } from '../../client/chat/handoff.ts'
 import { heldNote, noteOfUser, sentNote } from '../../client/chat/note.ts'
 import { commentAt, msgSegs } from '../../client/chat/quotes.ts'
-import { agentWho, doneStep, doneTitle, thinkStep, TODO_GLYPH, todoCount, withWho } from '../../client/chat/steps.ts'
+import {
+  agentWho,
+  doneStep,
+  doneTitle,
+  isShell,
+  thinkStep,
+  TODO_GLYPH,
+  todoCount,
+  withWho,
+} from '../../client/chat/steps.ts'
 import { ctxKey, planKey, rowKey, type OpenKey } from '../../client/chat/transcript.ts'
 import { imgExt, kb, summary } from '../../client/format.ts'
 import { isOutdated, useOutdated } from '../../client/installs/outdated.ts'
@@ -104,10 +113,10 @@ export function eventEntry({
           />
         </Gutter>
       )
-    const text = report(e.output)
+    const text = report(e.output),
+      out = (isShell(call) ? lastStates(text) : text).trim()
     if (!isAgentTool(call.name)) {
-      const s = doneStep(call, e),
-        out = lastStates(text).trim()
+      const s = doneStep(call, e)
       return (
         <box
           flexDirection="column"
@@ -142,8 +151,7 @@ export function eventEntry({
         </box>
       )
     }
-    const out = text.trim(),
-      title = doneTitle(call.name),
+    const title = doneTitle(call.name),
       lead = withWho(agentWho(call.input), '')
     return (
       <box

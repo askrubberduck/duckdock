@@ -60,6 +60,7 @@ type Call = Extract<SessionEvent, { type: 'tool_call' }>
 // A call as stepOf takes it: an approval's tool and input before its call comes.
 type CallLike = Pick<Call, 'name' | 'input'> & Partial<Pick<Call, 'kind' | 'locations'>>
 const kindIn = (c: CallLike) => c.kind ?? kindOf(c.name)
+export const isShell = (c: CallLike) => kindIn(c) === 'shell'
 // ToolSearch (loading a deferred tool's schema) is no act of the agent: shown nowhere, counted nowhere.
 export const hiddenTool = (name: string) => /^toolsearch$/i.test(name)
 
@@ -307,7 +308,7 @@ export const doneStep = (call: CallLike, r: Pick<Result, 'output' | 'isError'>):
   isError: r.isError,
   change: null,
   done: true,
-  ...(r.isError && { error: errorLine(r.output, !isAgentTool(call.name)) }),
+  ...(r.isError && { error: errorLine(r.output, isShell(call)) }),
 })
 const isEnd = (s: Pick<Step, 'glyph'>) => s.glyph === BG_DONE_GLYPH
 // An approval's decision that its step's row shows, in err; any other goes into the row's tooltip (the TUI drops it).
