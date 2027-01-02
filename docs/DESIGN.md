@@ -927,6 +927,8 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
   folder and a mono `+n −n`. A long folder is cut at its start. A file's head in the diff is 36px.
 - PR head: tinted 12% by the PR's status colour (§8): green, amber, red or violet. A draft has no tint.
 - PR page (`.pr-page`): a body and a 240px side column; one column under 760px.
+- The page's first card (`.merge-card`) has four git rows: Branch, Review, Checks and Merge. It says what the merge needs.
+- In the activity, a commit is one row (`.commit-row`, 28px), and so is a resolved thread until it is opened.
 - PR stack: a chip (`.stack-chip`, `layers` and the place, "2/3") before the PR's number, in the panel's head and on the PR
   page. A sync under way spins in it. The chip opens the layers (`.stack-pop`, 400px).
 - The popover's head says what holds the merge, in its colour, with one button: Rebase, Sync or Stop.

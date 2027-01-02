@@ -1,12 +1,13 @@
 /** @jsxImportSource react */
 // A PR in full, in the main area's PR tab (pr/page.tsx), as GitHub's PR page: the head (title edited in place, state,
-// branches, ⋯), Activity (the verdict, the description, the activity with its commits and comment box; reviewers,
+// branches, ⋯), Activity (what the merge needs, the description, the activity with its commits and comment box; reviewers,
 // labels and the stack beside), Files, Checks (each one's log).
 import { useState } from 'react'
 
 import { prState } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import { prOf, forgeName, prPage } from '../../client/prs/prs.ts'
+import { threadsText } from '../../client/prs/threads.ts'
 import { ago } from '../../client/time.ts'
 import type { Client } from '../../client/types.ts'
 import { useWsStatus } from '../../client/use-ws-git.ts'
@@ -21,13 +22,14 @@ import {
 } from '../../protocol.ts'
 import { links, Markdown } from '../chat/markdown.tsx'
 import { prPageItems } from '../items/pr.ts'
+import { AskButton, BranchRow, GitRow, MergeRow } from '../panel/git.tsx'
 import { Err } from '../settings/kit.tsx'
-import { Icon } from '../ui/icons.tsx'
+import { Icon, type IconName } from '../ui/icons.tsx'
 import { MenuButton } from '../ui/menu.tsx'
 import { IconButton, Stat, Tab, Tabs } from '../ui/ui.tsx'
 import { Activity, type Do, type NoteEdit, Write } from './activity.tsx'
-import { Checks, ChecksMeta } from './checks.tsx'
-import { PrAction, PrBadge, prMain, prVerdict, Spin, type PrActs, usePrView } from './parts.tsx'
+import { canRerun, Checks, ChecksMeta, rerunChecks, useSendChecks } from './checks.tsx'
+import { PrAction, PrBadge, prMain, type PrActs, usePrView } from './parts.tsx'
 import { RebaseBanner, rebaseOnto, StackChip } from './stack.tsx'
 
 type Sub = 'activity' | 'files' | 'checks'
@@ -60,7 +62,7 @@ export function PrFull({
   // this workspace's PR: a file or a commit opens in All changes; another's on its forge
   const held = !!prOf([pr], ws.branch, ws.createdAt)
   // a Rebase from the stack's popover may stop on a conflict: the panel with its banner may be closed
-  const { st } = useWsStatus(client.call, host, ws.id, { on: held && !!stack, again: [tick] })
+  const { st, err: stErr } = useWsStatus(client.call, host, ws.id, { on: held, again: [tick] })
   const openCommit = (sha: string) => (held ? acts.diff({ pr, commit: sha }) : links.git(prPage(pr, sha), host))
   const act: Do = (m, p) =>
     client.call(host, m, { project: ws.projectId, number: pr.number, ...p } as Params<typeof m>).then(
@@ -73,8 +75,6 @@ export function PrFull({
     )
   const checks = v?.checks ?? []
   const ok = !!v && !v.error
-  const failed = checks.filter((c) => c.state === 'fail')
-  const approved = v?.reviewers.filter((r) => r.state === 'approved') ?? []
   // each tab's count (pr-panel.html): the activity's notes and threads, the files' lines, the checks done of all
   const meta = (s: Sub) =>
     !ok
@@ -133,28 +133,6 @@ export function PrFull({
         ))}
       </Tabs>
       <div className="pr-body">
-        <div className="hrow gap-3 flex-wrap xs muted">
-          <span className="mono trunc">
-            {pr.head} → {pr.base}
-          </span>
-          {approved.length > 0 && (
-            <>
-              <span>·</span>
-              <span>
-                {tn('pr.approvals', approved.length)} (
-                <span className="ok">{approved.map((r) => `@${r.login}`).join(', ')}</span>)
-              </span>
-            </>
-          )}
-          {failed.length > 0 && (
-            <>
-              <span>·</span>
-              <span className="err">
-                {tn('pr.verdict.failed', failed.length)} ({failed.map((c) => c.name).join(', ')})
-              </span>
-            </>
-          )}
-        </div>
         <Err
           e={err || v?.error || ''}
           retry={() => again()}
@@ -163,8 +141,14 @@ export function PrFull({
         {v && !v.error && sub === 'activity' && (
           <div className="pr-cols">
             <div className="vstack gap-4">
-              <MergeBox
+              <MergeCard
+                client={client}
+                host={host}
+                ws={ws}
+                st={st}
+                stale={!!stErr}
                 pr={pr}
+                stack={stack}
                 v={v}
                 acts={acts}
                 act={act}
@@ -374,32 +358,158 @@ function Head({
   )
 }
 
-// The verdict (Update branch when the base moved on), in one row; the main action is in the bar.
-function MergeBox({ pr, v, acts, act }: { pr: PullRequest; v: PrDetail; acts: PrActs; act: Do }) {
-  const [icon, role, words] = prVerdict(pr, v.checks.filter((c) => c.state === 'fail').length)
+// What the merge needs, a row each: the branch, the review, the checks, the merge itself. st: the workspace's status, for
+// its own PR: another's branch is not here, so its row only names it.
+function MergeCard({
+  client,
+  host,
+  ws,
+  st,
+  stale,
+  pr,
+  stack,
+  v,
+  acts,
+  act,
+}: {
+  client: Client
+  host: string
+  ws: Workspace
+  st: WorkspaceStatus | null
+  stale: boolean
+  pr: PullRequest
+  stack: PullRequest[] | null
+  v: PrDetail
+  acts: PrActs
+  act: Do
+}) {
+  const { fix, forge, refresh } = acts
+  const send = useSendChecks(client, host, ws.projectId, pr.number, fix)
+  const into = `${pr.head} → ${pr.base}`,
+    open = pr.state === 'open',
+    talks = v.threads.filter((x) => !x.resolved && x.comments.length),
+    approved = v.reviewers.filter((r) => r.state === 'approved'),
+    failed = v.checks.filter((c) => c.state === 'fail'),
+    pending = v.checks.some((c) => c.state === 'pending')
+  // each fact that holds the merge, then who approved
+  const said = [
+      pr.review === 'changes' && t('pr.verdict.changes'),
+      open && pr.review === 'required' && t('pr.verdict.review'),
+      talks.length > 0 && tn('pr.talksOpen', talks.length),
+      approved.length > 0 && `${tn('pr.approvals', approved.length)}: ${approved.map((r) => r.login).join(', ')}`,
+    ].filter(Boolean),
+    review: [IconName, string] =
+      pr.review === 'changes'
+        ? ['circleX', 'gh-danger']
+        : talks.length
+          ? ['messageSquare', 'gh-attention']
+          : open && pr.review === 'required'
+            ? ['minus', 'gh-attention']
+            : approved.length
+              ? ['check', 'gh-success']
+              : ['minus', 'gh-neutral']
+  // this workspace's commits to send or take come before the base: an update on the forge first would split the branch
+  const own = open && st?.branch && st.origin && !(pr.crossRepo && !st.upstream) ? st : undefined,
+    due = !!own && (!own.upstream || !!own.sync?.ahead || !!own.sync?.behind),
+    behind = open && !!pr.behind
   return (
-    <div className="info-strip">
-      <span className="hstack gap-2">
-        <span className={`hrow flex-none ${role}`}>
-          {icon === 'spin' ? (
-            <Spin />
-          ) : (
-            <Icon
-              name={icon}
-              size={16}
-            />
-          )}
-        </span>
-        <b>{words}</b>
-      </span>
-      {pr.behind && forgeCan(acts.forge, 'pr.updateBranch') && (
-        <button
-          className="btn sm"
-          onClick={() => void act('pr.updateBranch', {}).then((ok) => ok && notify(t('pr.updated'), 'ok'))}
-        >
-          {t('pr.updateBranch')}
-        </button>
+    <div className="cm-card merge-card">
+      {own && (due || !behind) ? (
+        <BranchRow
+          client={client}
+          host={host}
+          ws={ws}
+          st={own}
+          stale={stale}
+          refresh={refresh}
+          confirm={acts.confirm}
+          fix={fix}
+          into={into}
+        />
+      ) : (
+        <GitRow
+          icon={behind || st?.op ? 'refresh' : 'gitBranch'}
+          role={behind || st?.op ? 'gh-attention' : 'gh-neutral'}
+          name={t('git.branch')}
+          words={st?.op ? t('git.op', { op: st.op }) : behind ? t('git.baseNewer', { base: pr.base }) : into}
+          act={
+            behind
+            && !st?.op
+            && forgeCan(forge, 'pr.updateBranch') && (
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => void act('pr.updateBranch', {}).then((ok) => ok && notify(t('pr.updated'), 'ok'))}
+              >
+                {t('pr.updateBranch')}
+              </button>
+            )
+          }
+        />
       )}
+      <GitRow
+        icon={review[0]}
+        role={review[1]}
+        name={t('pr.review')}
+        words={said.join(' · ') || (open ? t('pr.noReviews') : '—')}
+        act={
+          open
+          && talks.length > 0 && (
+            <AskButton
+              fix={fix}
+              text={threadsText(pr.number, talks)}
+            />
+          )
+        }
+      />
+      <GitRow
+        icon={failed.length ? 'x' : pending ? 'spin' : v.checks.length ? 'check' : 'minus'}
+        role={failed.length ? 'gh-danger' : pending ? 'gh-attention' : v.checks.length ? 'gh-success' : 'gh-neutral'}
+        name={t('pr.sub.checks')}
+        words={
+          failed.length
+            ? `${tn('pr.verdict.failed', failed.length)}: ${failed.map((c) => c.name).join(', ')}`
+            : pending
+              ? t('pr.verdict.pending')
+              : v.checks.length
+                ? t('pr.checksPassed')
+                : t('pr.noChecks')
+        }
+        act={
+          open
+          && failed.length > 0 && (
+            <>
+              {failed.some((c) => canRerun(c, forge)) && (
+                <button
+                  type="button"
+                  className="btn sm"
+                  title={t('pr.rerunAll')}
+                  onClick={() => rerunChecks(client, host, ws.projectId, pr.number, refresh)}
+                >
+                  {t('pr.rerun')}
+                </button>
+              )}
+              {send && (
+                <button
+                  type="button"
+                  className="btn sm"
+                  title={t('pr.sendAll')}
+                  onClick={() => send(failed)}
+                >
+                  {t('pr.toChat')}
+                </button>
+              )}
+            </>
+          )
+        }
+      />
+      <MergeRow
+        pr={pr}
+        ws={ws}
+        stack={stack}
+        failed={failed.length}
+        acts={acts}
+      />
     </div>
   )
 }

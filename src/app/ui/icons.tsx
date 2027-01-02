@@ -438,6 +438,16 @@ const P = {
       <path d="M6 21V9a9 9 0 0 0 9 9" />
     </>
   ),
+  gitCommit: (
+    <>
+      <circle
+        cx="12"
+        cy="12"
+        r="3"
+      />
+      <path d="M3 12h6M15 12h6" />
+    </>
+  ),
   prClosed: (
     <>
       <circle
