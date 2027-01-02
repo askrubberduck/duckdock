@@ -1023,7 +1023,7 @@ describe('a PR head moved', () => {
   }
 
   test("a push on top of the reviewed commit, then the builder's own commit on the human's word: each reviewed again, a pass back to the same PR, merged at that head", async () => {
-    const { push, view, reviewingAt, status, verdict, reach, creates, merges, head, list, first, c, item, src } =
+    const { push, view, reviewingAt, status, verdict, reach, creates, merges, head, list, first, c, item, src, a, i } =
       await atPr()
     const next = await push(false)
     view(next)
@@ -1039,7 +1039,21 @@ describe('a PR head moved', () => {
     await verdict(1)
     await reach('ENG-1', 'merge')
     expect(creates()).toHaveLength(1) // the same PR, no second one
+    a.does('held')
     await c.call('session.send', { session: (await item('ENG-1')).session!, text: 'one more fix' })
+    view(next, true) // every fact met, but the builder works on the human's message: no merge without its commit
+    await until(
+      async () =>
+        (await item('ENG-1')).waits.some((w) => w.kind === 'merge' && w.why?.code === 'builderWorks') ? true : null,
+      10_000,
+      'the merge waits for the builder',
+    )
+    await polls(2)
+    expect(merges()).toEqual([])
+    writeFileSync(join(i.cwd, 'more.txt'), 'x\n')
+    await git(i.cwd, ['add', '.'])
+    await commit(i.cwd, 'one more fix')
+    a.emits.at(-1)!({ type: 'turn_complete', costUsd: 0 })
     const fix = (
       await until(async () => ((x) => (x.state === 'review' ? x : null))(await item('ENG-1')), 10_000, 'the fix')
     ).sha!

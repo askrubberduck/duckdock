@@ -4501,6 +4501,7 @@ export const en = {
   'factory.why.mergeQueue': 'after {key} in the merge queue',
   'factory.why.conflict': 'the PR conflicts with {base}',
   'factory.why.behind': 'the PR is behind {base}, and its forge cannot update it',
+  'factory.why.builderWorks': 'the builder works on your message',
   'factory.why.updating': 'updating the PR from {base}',
   'factory.why.carried': 'updated from the base, same patch: the review holds at {sha}',
   'factory.why.ghWait': 'PR: {text}',
