@@ -126,8 +126,10 @@ export function KindPin({
   open,
   mine,
   ticket,
+  restart,
 }: {
   line: KindLine
+  restart: () => void // hostd, asked first
   open: (id: SessionId) => void
   mine: boolean
   ticket: () => void
@@ -169,6 +171,17 @@ export function KindPin({
           mine={mine}
           open={ticket}
         />
+      )}
+      {line.stale && (
+        <>
+          <span className="need stale trunc">{t('lane.stale')}</span>
+          <button
+            className="btn sm solid"
+            onClick={restart}
+          >
+            {t('confirm.restartBtn')}
+          </button>
+        </>
       )}
       {!!line.by.length && (
         <span className="muted">

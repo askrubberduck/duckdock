@@ -4171,6 +4171,7 @@ export const en = {
   'lane.pinTip': 'Open the ticket in the right panel',
   'lane.criteria': 'criteria {pass}/{n}',
   'lane.needs': 'needs you: {what}',
+  'lane.stale': 'needs you: the question shows after hostd updates',
   'lane.answer': 'Answer',
   'lane.need.paths': 'protected path {paths}',
   'lane.need.question': 'a question to you',

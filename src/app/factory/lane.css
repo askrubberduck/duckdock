@@ -54,6 +54,9 @@ html.phone .lane-pin:has(> .need) > .grow {
 html.phone .lane-pin > .need {
   flex: 1;
 }
+html.phone .lane-pin > .need.stale {
+  white-space: normal;
+}
 /* the foreman's advice under the card: on its text's edge */
 .lane-need > .muted {
   padding: var(--sp-1) 0 0 calc(var(--sp-3) + 2px);

@@ -7,6 +7,7 @@ import { builderOf, type Session, type SessionId, placeOf } from '../../protocol
 import { checkOf, checkTitle, lastRound, withRound } from '../chat/children.ts'
 import { itemWord, placeLook, type Role } from '../look.ts'
 import type { LaneData } from '../tickets/lane.ts'
+import type { HostState } from '../types.ts'
 import { roundLine, type Shown } from './lane.ts'
 
 export type ChatRef = { id: SessionId; name: string; gone?: true } // gone: not among the host's chats, no link
@@ -19,12 +20,23 @@ export interface KindLine {
   of?: ChatRef // the chat it checks
   by: ChatRef[] // the chats that check it in their latest round, archived ones too, each with its verdict
   need?: Shown | null // a line chat's: its pin's needs-you (lane.pin.need)
+  // its item waits for the human, but its hostd is older than this client, which reads no factory there (hosts/conn.ts
+  // FACTORY_READS): what it waits for shows once hostd updates
+  stale?: true
 }
 
 // null: nothing to say (the human's chat no one checks). ss: the host's chats; lane: the chat's (tickets/lane.ts).
-export function kindLine(s: Session, ss: readonly Session[], lane?: LaneData | null): KindLine | null {
+export function kindLine(
+  s: Session,
+  ss: readonly Session[],
+  lane?: LaneData | null,
+  outdated?: HostState['outdated'],
+): KindLine | null {
   const line = lineOf(s, ss, lane?.item && builderOf(lane.item)?.session === s.id ? lane.item : undefined)
-  return line?.glyph && lane ? { ...line, need: lane.pin.need } : line
+  if (!line?.glyph) return line
+  // its own question and approval come with the chat: their cards show
+  const stale = outdated === 'hostd' && s.owes && !s.asking && s.status !== 'needs-approval'
+  return { ...line, ...(lane && { need: lane.pin.need }), ...(stale && { stale }) }
 }
 
 function lineOf(s: Session, ss: readonly Session[], own: LaneData['item']): KindLine | null {

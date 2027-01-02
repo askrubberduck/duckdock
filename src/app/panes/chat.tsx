@@ -51,6 +51,7 @@ import type { FileView, TabFile } from '../files/file-view.tsx'
 import { useRow, useTranscript } from '../hooks/use-slice.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import type { FileMenus } from '../items/files.tsx'
+import { hostActs, type HostActions } from '../items/host.tsx'
 import { kbd, MOD } from '../keys.ts'
 import type { AddProject, OpenBot, OpenSettings, Overlay, ShowChanges } from '../overlay.ts'
 import { isPhone } from '../phone/phone.tsx'
@@ -139,6 +140,7 @@ export type ChatBannersActions = {
   backChat: AwayActs['back']
   showPanel: (x: PanelTab) => void
   chatLink: ChatActs['chatLink']
+  setDialog: HostActions['setDialog']
 }
 export type ChatBodyModel = {
   client: WsClient
@@ -255,7 +257,7 @@ export const windowBanners = (
 // A chat's own: archived, its lost draft, its kind line and pins. Over the chat in its pane.
 export const chatBanners = (
   { client, view, wsRow, cur, composing, draftFor, lane }: Omit<ChatBannersModel, 'hostDown'>,
-  { restoreChat, backChat, showPanel, chatLink, openBot }: Omit<ChatBannersActions, 'restoreWs'>,
+  { restoreChat, backChat, showPanel, chatLink, openBot, setDialog }: Omit<ChatBannersActions, 'restoreWs'>,
 ) => (
   <>
     {cur?.session.archivedAt && !wsRow?.ws.archivedAt && (
@@ -323,10 +325,11 @@ export const chatBanners = (
       && !composing
       && cur
       && pins(
-        kindLine(cur.session, cur.host.sessions, lane),
+        kindLine(cur.session, cur.host.sessions, lane, cur.host.outdated),
         lane,
         chatLink,
         () => showPanel('ticket'),
+        () => hostActs(cur.host, { client, setDialog }).restart(),
         wsRow && wsLabel(wsRow.ws),
       )}
   </>
@@ -353,6 +356,7 @@ function pins(
   lane: Lane | null,
   chatLink: ChatActs['chatLink'],
   ticket: () => void,
+  restart: () => void,
   heading?: string,
 ) {
   return (
@@ -363,6 +367,7 @@ function pins(
           open={(id) => chatLink(id).open?.()}
           mine={!!lane?.mine}
           ticket={ticket}
+          restart={restart}
         />
       )}
       {lane && !line?.glyph && (
