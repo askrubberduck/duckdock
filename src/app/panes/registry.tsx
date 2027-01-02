@@ -17,12 +17,13 @@ import type { OpenTerm } from '../hooks/use-term-list.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { Ports, Scripts, TermState } from '../layout/dock-tabs.tsx'
 import { type Dock } from '../layout/dock.tsx'
+import { ChecksPane } from '../panel/checks.tsx'
 import { Artifacts, Files } from '../panel/files.tsx'
 import type { PanelProps } from '../panel/panel.tsx'
 import { Status } from '../panel/status.tsx'
 import { TaskRepos } from '../panel/task.tsx'
 import { TicketView } from '../panel/ticket.tsx'
-import { Checks, ChecksMeta } from '../pr/checks.tsx'
+import { ChecksMeta } from '../pr/checks.tsx'
 import { PrPage } from '../pr/page.tsx'
 import type { usePrView } from '../pr/parts.tsx'
 import { ScreenPane } from '../screen/screen.tsx'
@@ -31,7 +32,7 @@ import { lab } from '../shared-prefs.ts'
 import { Seen } from '../term/calls.tsx'
 import { Driver } from '../term/driver.tsx'
 import { Term } from '../term/term.tsx'
-import { Empty, IconButton, Tabs, Loading } from '../ui/ui.tsx'
+import { Empty, IconButton, Tabs } from '../ui/ui.tsx'
 import { fileTabs } from './bar.tsx'
 import type { ChangesAndTermsActions, ChangesAndTermsModel } from './chat.tsx'
 
@@ -201,6 +202,7 @@ type PanelCtx = Pick<
   | 'stErr'
   | 'branch'
   | 'thePr'
+  | 'stack'
   | 'changes'
   | 'open'
   | 'menu'
@@ -261,37 +263,35 @@ export function panelPanes(c: PanelCtx): Record<PanelTab, Pane> {
       render: () =>
         !branch ? (
           <Empty>{t('pr.noBranch')}</Empty>
-        ) : !list ? (
-          <Loading />
-        ) : list.error ? (
-          <div className="pad">
-            <Err
-              e={list.error}
-              retry={refresh}
-            />
-          </div>
-        ) : !thePr ? (
-          <Empty>{t('pr.none', { branch })}</Empty>
         ) : (
-          <div className="panel-pane">
+          <div className="panel-pane checks-pane">
+            {list?.error && (
+              <Err
+                e={list.error}
+                retry={refresh}
+              />
+            )}
             {(vErr || v?.error) && (
               <Err
                 e={vErr || v?.error || ''}
                 retry={again}
               />
             )}
-            {!v && !vErr && <Loading />}
-            {v && !v.error && (
-              <Checks
-                key={thePr.number}
-                client={client}
-                host={host}
-                project={ws.projectId}
-                n={thePr.number}
-                checks={v.checks}
-                acts={c.acts}
-              />
-            )}
+            <ChecksPane
+              key={`${host}/${ws.id}/${thePr?.number}`}
+              client={client}
+              host={host}
+              ws={ws}
+              st={c.st}
+              err={c.stErr}
+              pr={thePr}
+              stack={c.stack}
+              known={!!list && !list.error}
+              v={v}
+              acts={c.acts}
+              refresh={refresh}
+              confirm={c.confirm}
+            />
           </div>
         ),
     },

@@ -7,7 +7,7 @@ import { flushSync } from 'react-dom'
 import { REVIEW_ROLE } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import { forgeName } from '../../client/prs/prs.ts'
-import { prLineThread } from '../../client/prs/threads.ts'
+import { prLineThread, threadAt, threadsText } from '../../client/prs/threads.ts'
 import { ago } from '../../client/time.ts'
 import { t, tn } from '../../i18n/index.ts'
 import type { Params, PrCommit, PrDetail, PrNote, PrThread, PullRequest } from '../../protocol.ts'
@@ -373,7 +373,7 @@ function Thread({
   forge?: PrActs['forge']
   toAgent?: (s: string) => void
 }) {
-  const at = x.line ? `${x.path}:${x.line}` : x.path
+  const at = threadAt(x)
   const first = x.comments[0]
   return (
     <LineThreadCard
@@ -392,7 +392,7 @@ function Thread({
           {toAgent && first && !x.resolved && (
             <button
               className="btn sm"
-              onClick={() => toAgent(t('pr.threadMsg', { n: pr.number, at, who: first.author, body: first.body }))}
+              onClick={() => toAgent(threadsText(pr.number, [x]))}
             >
               {t('file.toChat')}
             </button>

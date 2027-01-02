@@ -7,7 +7,7 @@ import { t } from '../../i18n/index.ts'
 import type { PullRequest, Workspace, WorkspaceStatus } from '../../protocol.ts'
 import { links } from '../chat/markdown.tsx'
 import { PrAction, prMain, prVerdict, type PrActs } from '../pr/parts.tsx'
-import { holdRole, RebaseBanner, StackChip } from '../pr/stack.tsx'
+import { holdRole, RebaseBanner, rebaseOnto, StackChip } from '../pr/stack.tsx'
 import { copy } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton } from '../ui/menu.tsx'
@@ -33,7 +33,7 @@ export function PrHead({
   pr?: PullRequest
   failed: number
   stack: PullRequest[] | null
-  st?: WorkspaceStatus | null // the workspace's: a stack's rebase under way has its banner here
+  st?: WorkspaceStatus | null // the workspace's: a rebase under way has its banner here
   others: Workspace[]
   branch?: string | null
   acts: PrActs
@@ -112,10 +112,9 @@ export function PrHead({
           <Icon name="more" />
         </MenuButton>
       </div>
-      {stack && st?.op === 'rebase' ? (
+      {st?.op === 'rebase' ? (
         <RebaseBanner
-          pr={pr}
-          stack={stack}
+          onto={rebaseOnto(stack, pr)}
           st={st}
           acts={acts}
         />
