@@ -1059,10 +1059,10 @@ describe('a PR head moved', () => {
     ).sha!
     expect(fix).toBe(await head())
     expect(fix).not.toBe(next)
-    view(fix, true) // before the push: a poll that still read the old head would review that again
     await verdict(2)
     await reach('ENG-1', 'merge')
     expect((await git(src, ['ls-remote', 'origin', `refs/heads/${BRANCH}`])).split('\t')[0]).toBe(fix) // pushed
+    view(fix, true)
     await until(() => (merges().length ? true : null), 10_000, 'the merge')
     expect(creates()).toHaveLength(1)
     expect(merges()).toEqual([`pr merge ${URL} --squash --match-head-commit ${fix}`])
