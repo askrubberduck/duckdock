@@ -48,6 +48,33 @@ flowchart LR
 - An agent reaches duckdock through its MCP server. hostd gives it fewer methods than it gives you.
 - For Claude Code that server runs inside hostd. Each other agent starts it as a process, `duckdock mcp`.
 
+## Who trusts whom
+
+Each arrow crosses a boundary. Its text says what closes that boundary.
+
+```mermaid
+flowchart LR
+  you["Your client<br/>app, TUI or panel"]
+  phone["Phone<br/>paired device"]
+  relay["Relay service<br/>optional"]
+  settings["Settings file<br/>of a project"]
+  subgraph host["Each host, as your OS user"]
+    hostd["hostd<br/>chats and secrets"]
+    agent["Agent"]
+  end
+  sandbox["Sandbox"]
+  you -- "file rights of your OS user, or SSH" --> hostd
+  phone -- "a token for each device" --> you
+  relay -. "gets addresses and encrypted traffic only" .-> you
+  agent -- "the agent's methods only" --> hostd
+  settings -- "your approval, or a trusted project" --> hostd
+  sandbox -- "a container with no mount and no address of the host" --> hostd
+```
+
+- duckdock limits what an agent can tell hostd. It does not limit what the agent's process can do to your files. For
+  that, use a sandbox or a separate OS user.
+- [security.md](security.md) has every boundary and what stays open at each one.
+
 ## Links between hosts
 
 A **hub** is optional. It is a host that you choose to connect the others. Without a hub, your client connects to each
@@ -74,6 +101,36 @@ flowchart LR
 - The hub sends feed posts between the members of one project.
 - An agent on a host without the tracker's token asks through your client.
 - A host calls the messenger of its helpers itself. The messenger never opens a connection to the host.
+
+## A phone that connects
+
+Pairing gives a phone a token of its own. Later the phone proves that it has the token. With access from anywhere
+(beta) on, the relay service helps the two to find each other from different networks.
+
+```mermaid
+sequenceDiagram
+  participant phone as Phone
+  participant relay as Relay service
+  participant machine as Your machine
+  Note over phone,machine: Pairing, one time
+  phone->>machine: code from the QR
+  machine-->>phone: token for this device
+  Note over phone,machine: Each connection
+  phone->>machine: tries the machine's own addresses
+  opt no answer after a second
+    phone->>relay: asks for the machine, with a proof of the token
+    relay->>machine: the proof
+    machine-->>relay: yes
+    relay-->>phone: a way to the machine
+  end
+  phone->>machine: encrypted connection, token
+  machine-->>phone: the panel's data
+```
+
+- If no straight way opens between the two, the encrypted traffic goes through Cloudflare's TURN servers.
+- If the machine says no, the service gives the phone nothing. With access from anywhere off, the machine is not at the
+  service, so the service cannot help.
+- A phone can use your own HTTPS domain instead. See [remote.md](remote.md#how-a-device-reaches-the-panel).
 
 ## What is copied where
 
@@ -190,6 +247,8 @@ term and brings the chat back, so each client shows the same.
 
 ## The factory line
 
+The factory is in Labs. It is off until you turn it on.
+
 The factory takes a ticket from your tracker to a merged PR. A ticket from you, a chat or the tracker
 goes to work as soon as a place is free. Before that, the foreman reads it: it starts it, puts it off or asks you one
 question. A task that an agent on the line proposes waits for your go, and so does a big task of a helper. Each step ends with an outcome, and the outcome selects the next step. [factory.md](factory.md) tells what
@@ -266,6 +325,57 @@ sequenceDiagram
 
 - Each client of the host gets the changes of the chat's state.
 - A call that must not run twice has an id. If the client sends it again, hostd does not repeat the work.
+
+## A lost connection
+
+hostd does not need a client. If the connection breaks, the agent works on, and hostd stores its events.
+
+```mermaid
+sequenceDiagram
+  participant client as Client
+  participant hostd
+  participant agent as Agent CLI
+  agent-->>hostd: text and tool calls
+  hostd-->>client: numbered event
+  Note over client,hostd: The connection breaks
+  agent-->>hostd: text and tool calls
+  hostd->>hostd: stores the events
+  client->>hostd: connects again
+  client->>hostd: session.events, after the last number it has
+  hostd-->>client: the events that it missed
+  opt a call that must not run twice had no answer
+    client->>hostd: the same call with the same id
+    hostd-->>client: the answer of the first run
+  end
+```
+
+- The client tries again by itself, with a longer wait after each failure.
+- If hostd itself stopped in the middle of such a call, it does not run the call again. It answers that the result is
+  unknown.
+
+## A ticket tool with no token on the host
+
+In the Relay mode, your tracker's token stays with your client. An agent on a host still reads and writes tickets:
+
+```mermaid
+sequenceDiagram
+  participant agent as Agent CLI
+  participant hostd
+  participant client as Your client
+  participant tracker as Issue tracker
+  client->>hostd: tracker.offer: I have a tracker
+  agent->>hostd: ticket tool, tracker.call
+  hostd->>client: the operation, with no token
+  client->>tracker: request with your token
+  tracker-->>client: ticket
+  client->>hostd: tracker.answer
+  hostd-->>agent: ticket
+```
+
+- A write needs a trusted project. hostd checks that and tells the client. Without that word the client refuses it.
+- With a hub, the hub has the token too. hostd can ask it instead of the client, so tickets work with no client open.
+- A chat reaches the MCP servers of a hub in the same way: hostd asks the hub. See
+  [mcp.md](mcp.md#project-mcp-servers).
 
 ## A permission ask
 
