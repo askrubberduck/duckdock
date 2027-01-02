@@ -7,13 +7,10 @@ import { isRemote } from '../tauri.ts'
 import type { HostTab } from './host.tsx'
 import type { Sub } from './project.tsx'
 import type { PageK } from './settings.tsx'
-// Agents' tab of every agent; an agent's own are TERMS.agents.
+// Agents' section of every agent; an agent's own are TERMS.agents.
 export const ALL_AGENTS_TERMS = () => [
   t('settings.plan'),
   'plan mode',
-  t('settings.newChats'),
-  t('settings.inTurn'),
-  t('settings.onScreen'),
   t('settings.steer'),
   'steer queue',
   t('settings.style'),
