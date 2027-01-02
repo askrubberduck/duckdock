@@ -377,7 +377,8 @@ minutes = 45
   document yourself, give the step a question: `[factory.steps.accept]` `question`.
 - The settings come from the trusted file, never from the branch of the task.
 - `[factory]` holds names of scripts, never shell text.
-- A new commit goes back to the first step that judges it.
+- A new commit goes back to the first step that judges it. To get one at an open PR, write to the builder in its chat.
+  Its commit then goes through the check and the review, and the line pushes it to the same PR.
 - A failure that sends the work back to the build spends an attempt. If no attempt is left, the task goes [the way of a stop](#when-the-work-stops).
   If only the base branch moved, the way back is free.
 - Each step of the project has a time limit.
