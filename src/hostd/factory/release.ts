@@ -287,8 +287,14 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         noted.add(k)
         return false
       }
-    // The same patch on a new base (a base update merged clean): its review holds, reviewers or none.
     const rm = settings.remote(r.project)
+    // A head that the item's commit holds already, with the branch at that commit: the forge still says the head before
+    // the line's own push. The next poll reads it again. A branch really put back to an older commit is judged.
+    if (r.sha && w?.branch && (await gitRun(dir, ['merge-base', '--is-ancestor', head, r.sha], env)).code === 0) {
+      const tip = await tryGit(dir, ['ls-remote', rm, `refs/heads/${w.branch}`], env, gitLimits.callMs)
+      if (tip?.split('\t')[0] === r.sha) return false
+    }
+    // The same patch on a new base (a base update merged clean): its review holds, reviewers or none.
     const base = `${rm}/${prBase || r.base || w?.baseBranch}`,
       was = (await fetchOf(dir, rm, fetched, env)).code === 0 && r.sha && (await patchOf(dir, base, r.sha, env)),
       same = !!was && was === (await patchOf(dir, base, head, env))
