@@ -36,13 +36,14 @@
 .kind-pin {
   cursor: default;
 }
-/* on touch (phone/phone.tsx: html.phone, html.tablet) a control is 44px high: the pin grows to hold it */
-html:is(.phone, .tablet) .lane-pin {
+/* on touch (phone/phone.tsx: html.phone, html.tablet) a control is 44px high: the ticket's pin grows to hold it */
+html:is(.phone, .tablet) .lane-pin:not(.kind-pin) {
   height: auto;
   min-height: var(--h-lg);
 }
 /* what it waits for and its Answer: a row of their own on a phone, whole */
 html.phone .lane-pin:has(> .need) {
+  height: auto;
   flex-wrap: wrap;
   row-gap: 0;
   padding-block: var(--sp-1);

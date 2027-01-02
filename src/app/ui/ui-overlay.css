@@ -119,8 +119,8 @@
 .dialog-head b {
   text-wrap: balance;
 }
-/* a long name in it wraps, so the close button stays inside */
-.dialog-head > .title {
+/* a title that takes the free width (the routine and bot dialogs): a long name wraps, the close button stays inside */
+.dialog-head > .title.grow {
   overflow-wrap: anywhere;
 }
 

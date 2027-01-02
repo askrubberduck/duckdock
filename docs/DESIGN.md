@@ -975,8 +975,8 @@ The factory is one page (`app/factory/factory.tsx`) and the TUI's `/factory`. Bo
 
 ### 7.7 Ticket steps
 
-- Pin (`.lane-pin`): `--h-lg` (on touch, as high as its 44px buttons) on `--surface-1`, the ticket key and title. A need
-  shows in `--accent-text` 600.
+- Pin (`.lane-pin`): `--h-lg` (on touch, a ticket's is as high as its 44px buttons) on `--surface-1`, the ticket key and
+  title. A need shows in `--accent-text` 600.
 - Steps (`.lane`): a 12px node a station with a 2px connector. Done and current are `--ok`; current has a 4px halo at
   25%. Held is an `--ok` ring. Waiting is `--accent` with a `--fg` outline. Failed is `--err`. Ahead is a dashed ring
   with `--fg-muted` text. In the side column the nodes are 8px.

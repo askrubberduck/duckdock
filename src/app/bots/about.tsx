@@ -315,7 +315,7 @@ export function BotAbout({
           onClose={close}
         >
           <div className="dialog-head">
-            <h2 className="title">{t('helper.remembers')}</h2>
+            <h2 className="title grow">{t('helper.remembers')}</h2>
             <DialogX />
           </div>
           <NotesPanel
@@ -355,7 +355,7 @@ function Journal({
       onClose={close}
     >
       <div className="dialog-head">
-        <h2 className="title">{t('helper.journal')}</h2>
+        <h2 className="title grow">{t('helper.journal')}</h2>
         <DialogX />
       </div>
       {!deeds.length && <p className="muted">{t('helper.journalNone')}</p>}
@@ -410,7 +410,7 @@ function NewText({ was, now, close, take }: { was: string; now: string; close: (
       onClose={close}
     >
       <div className="dialog-head">
-        <h2 className="title">{t('helper.newText')}</h2>
+        <h2 className="title grow">{t('helper.newText')}</h2>
         <DialogX />
       </div>
       <Diff
@@ -481,7 +481,7 @@ export function BotForm({
       onClose={close}
     >
       <div className="dialog-head">
-        <h2 className="title">{title}</h2>
+        <h2 className="title grow">{title}</h2>
         <DialogX />
       </div>
       <Part label={t('helper.f.name')}>
