@@ -166,7 +166,7 @@ export async function stepsBy(
 // A factory check: runNamed; a step that exits non-zero, whose own output names failed test files beyond doubt
 // (failedFiles), has those files alone run once more by `bun test` in its cwd and env, then the names after it, all in
 // what is left of the one cap ms. That pass is a flake: flaky, the files and their first run's `(fail)` lines. Else, a
-// rerun that fails or no time left: the first run's failure. fresh: runNamed's.
+// rerun that fails or no time left: the first run's failure, with code null if the rerun ran out of time. fresh: runNamed's.
 export async function runCheck(
   settings: Settings,
   project: ProjectId,
@@ -191,7 +191,9 @@ export async function runCheck(
       [settings.shell(project), '-lc', 'exec bun test "$@"', 'bun', ...files.map((f) => `./${f.file}`)],
       { cwd: resolve(dir, step.cwd ?? '.'), env, timeoutMs: Math.max(1, left()) },
     )
-  if (again.code !== 0 || left() <= 0) return o
+  // the first run's failure, but nobody knows whether it is a flake: code null, as of any run out of time
+  if (again.code === null || left() <= 0) return { ...o, failed: { ...o.failed!, code: null } }
+  if (again.code !== 0) return o
   const rest = await runNamed(settings, project, names.slice(at + 1), dir, left(), false, ms)
   if (rest.failed) return rest
   const rerun = settings.redact((again.stdout + again.stderr).trim(), secrets)

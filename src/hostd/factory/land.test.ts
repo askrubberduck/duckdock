@@ -568,24 +568,39 @@ describe('the merge facts', () => {
   // Else a slow host sends finished work back to its builder, again and again (DD-267).
   test('a base test out of its minutes waits for the human, once a commit; run again, its exit code goes to the builder', async () => {
     const { c, p, view, merges, sha, item, list } = await atPr({ test: ['t'], minutes: 0.02 })
-    const ran = join(await temp(), 'ran'),
+    const dir = await temp(),
+      ran = join(dir, 'ran'),
       runs = () => (existsSync(ran) ? readFileSync(ran, 'utf8') : '')
     const set = (command: string, factory = {}) =>
       c.call('settings.setLocal', { project: p.id, patch: { factory, scripts: { run: { t: { command } } } } })
     await set(`printf x >> ${ran}; sleep 60`)
     view()
-    const late = { kind: 'merge', by: 'human', why: { code: 'M3timeout', args: { sha: sha.slice(0, 12), n: 0.02 } } }
-    const at = await until(
-      async () => ((i) => (waitOf(i, 'merge')?.why?.code === 'M3timeout' ? i : null))(await item('ENG-1')),
-      15_000,
-      'the test out of time',
+    const stays = async (n: number) => {
+      const i = await until(
+        async () => ((i) => (waitOf(i, 'merge')?.why?.args.n === n ? i : null))(await item('ENG-1')),
+        20_000,
+        `out of time after ${n}`,
+      )
+      const why = { code: 'M3timeout', args: { sha: sha.slice(0, 12), n } }
+      expect(i).toMatchObject({ state: 'merge', attempts: 0, waits: [{ kind: 'merge', by: 'human', why }] })
+    }
+    await stays(0.02)
+    // it fails at once, and the rerun of its failed file hangs; neither a poll nor a new limit starts it
+    writeFileSync(
+      join(dir, 'x.test.ts'),
+      `import { appendFileSync } from 'node:fs'\nappendFileSync(${JSON.stringify(ran)}, 'z')\nawait Bun.sleep(60_000)\n`,
     )
-    expect(at).toMatchObject({ state: 'merge', attempts: 0, waits: [late] })
-    // neither a poll nor a new limit starts it again
-    await set(`printf y >> ${ran}; exit 4`, { merge: { minutes: 1 } })
+    await set(
+      `printf y >> ${ran}; mkdir -p src && cp ${dir}/x.test.ts src/ && printf 'src/x.test.ts:\n(fail) x [1ms]\n\n 1 fail\n'; exit 1`,
+      { merge: { minutes: 0.08 } },
+    )
     await polls(4)
-    expect((await item('ENG-1')).waits).toMatchObject([late])
+    await stays(0.02)
     expect(runs()).not.toContain('y')
+    await act(c, p.id, 'ENG-1', { do: 'retest' })
+    await stays(0.08)
+    expect(runs()).toEndWith('yz')
+    await set('exit 4', { merge: { minutes: 1 } })
     await act(c, p.id, 'ENG-1', { do: 'retest' })
     const back = await until(
       async () => (await list()).log.find((l) => l.from === 'merge' && l.to === 'build') ?? null,
@@ -595,7 +610,7 @@ describe('the merge facts', () => {
     expect(back.reason).toBe(`M3: the test on the base failed at ${sha.slice(0, 12)}: t: exit 4`)
     expect((await item('ENG-1')).attempts).toBe(1)
     expect(merges()).toEqual([])
-  }, 40_000)
+  }, 60_000)
 
   test('a failed base test with no attempt and no other builder left stays in pr, and holds no PR behind it', async () => {
     const { c, p, view, merges, sha, db, item, fresh } = await atPr({ test: ['t'] }, { swaps: 0 }, false)
