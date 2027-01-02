@@ -7,6 +7,7 @@ import { limits } from '../../node/limits.ts'
 import {
   because,
   FACTORY_WATCH,
+  hasPr,
   isOwn,
   type Session,
   type SessionEvent,
@@ -154,7 +155,12 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     const r = at.r
     if (!r) return charge(at, chargeOf(e)) // an earlier run's chat (its key enqueued again over), or a seat's before
     if (at.b.role === 'reviewer') return onReviewTurn(r, at.b, e)
-    if (placeOf(r) !== 'build') return charge(at, chargeOf(e))
+    if (placeOf(r) !== 'build') {
+      charge(at, chargeOf(e))
+      // With its PR: the human may have had it commit more (release.ts pickUp), once hostd sets the chat idle.
+      if (hasPr(placeOf(r))) setTimeout(mods().prPoll)
+      return
+    }
     if (sessions.limitOf(e.session) && outage(r, e.session, chargeOf(e))) return
     // Asked: its turn's end waits for the answer, judged by none (as an outage's wait: no defect, stall or turn).
     if (r.asking) {
