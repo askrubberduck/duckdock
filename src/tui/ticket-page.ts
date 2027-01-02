@@ -152,11 +152,13 @@ export const needActs = (i: FactoryItem, n: WaitOf<Acted>): NeedAct[] =>
         ...gateVerdicts(i).map((v): NeedAct => [GATE_KEY[v]!, t(`factory.${v}`), { do: v }]),
       ],
       // no accept mends it: the work is the human's to finish or to give up
-      merge: ({ id, sign }) => [
+      merge: ({ id, sign, why }) =>
         sign
-          ? ['a', t('factory.accept.sha', { sha: short(id) }), { do: 'sign' }]
-          : ['d', t('factory.drop'), { do: 'drop' }],
-      ],
+          ? [['a', t('factory.accept.sha', { sha: short(id) }), { do: 'sign' }]]
+          : [
+              ...(why?.code === 'M3timeout' ? [['r', t('factory.retest'), { do: 'retest' }] satisfies NeedAct] : []),
+              ['d', t('factory.drop'), { do: 'drop' }],
+            ],
     },
     n,
   )

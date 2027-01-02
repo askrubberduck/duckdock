@@ -61,13 +61,14 @@ export interface WaitFacts extends Pick<
   releaseWhy: FactoryWhy | null
 }
 
-const SPENT: readonly FactoryWhyCode[] = ['M3red', 'M3test', 'conflict', 'behind']
+// The human's, and no accept mends them. All but M3timeout show only once no builder is left to send it back to (merge.ts
+// rework).
+const STUCK: readonly FactoryWhyCode[] = ['M3red', 'M3test', 'M3timeout', 'conflict', 'behind']
 // The merge facts that the human's accept on the sha clears, those the ticket does, those the line does.
 const mergeBy = (f: WaitFacts, w: FactoryWhy | null): WaitBy => {
   if (!w) return 'line'
   const m = factOf(w)
-  // these show only once no builder is left to send it back to (merge.ts rework): the human's, and no accept mends them
-  if (SPENT.includes(w.code)) return 'human'
+  if (STUCK.includes(w.code)) return 'human'
   if (m === 'M1' || m === 'M5' || m === 'M6') return f.merges && f.sha && f.signed !== f.sha ? 'human' : 'line' // no rule: no sign to give
   if (m === 'M7' || m === 'M8') return 'ticket'
   return w.code === 'mergeQueue' || w.code === 'builderWorks' ? 'line' : 'forge'
@@ -154,7 +155,7 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
           : [],
     },
   merge: (f, id) => {
-    const sign = f.merges && !!f.sha && f.signed !== f.sha && !SPENT.includes(f.mergeWhy?.code as FactoryWhyCode)
+    const sign = f.merges && !!f.sha && f.signed !== f.sha && !STUCK.includes(f.mergeWhy?.code as FactoryWhyCode)
     if (!hasPr(placeOf(f)) || !(f.mergeWhy || sign)) return null
     const by = mergeBy(f, f.mergeWhy)
     return {

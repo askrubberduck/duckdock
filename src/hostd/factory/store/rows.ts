@@ -71,6 +71,7 @@ export type ItemRow = {
   reason: string | null
   why: string | null
   merge_why: string | null
+  test_late: string | null
   release_why: string | null
   run: number
   created_at: number

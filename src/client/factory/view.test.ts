@@ -58,7 +58,7 @@ test('each kind of need: its question, its main press, and the same count everyw
     )
   const sha = 'a'.repeat(40),
     asking = { question: 'which?', ts: 0 },
-    merge = (code: 'M5' | 'M1unmet' | 'M4', args = {}) => ({
+    merge = (code: 'M5' | 'M1unmet' | 'M4' | 'M3timeout', args = {}) => ({
       sha,
       merges: true,
       mergeWhy: because(code, { sha, ...args } as never),
@@ -73,6 +73,7 @@ test('each kind of need: its question, its main press, and the same count everyw
     ['watch', 'build', { watch: 'silent 15m' }, 'The agent looks stuck', ['chat', 'requeue']],
     ['merge', 'merge', merge('M5', { paths: 'x' }), 'Accept this work?', ['sign', 'return']],
     ['merge', 'merge', merge('M1unmet', { what: 'docs' }), 'Accept the work without this?', ['sign', 'return']],
+    ['merge', 'merge', merge('M3timeout', { n: 20 }), 'Run the merge test again?', ['retest']],
   ]
   for (const [kind, at, o, q, presses] of rows) {
     const i = factoryItem(p1, 'DD-1', at, 0, o),

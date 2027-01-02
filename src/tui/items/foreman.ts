@@ -48,7 +48,7 @@ export function foremanItems(
             }),
         }),
   })
-  const { alone, sizes, protected: globs } = tab.merge,
+  const { alone, sizes, protected: globs, minutes } = tab.merge,
     nextAlone = MERGES_ALONE[alone.own === undefined ? 0 : MERGES_ALONE.indexOf(alone.own) + 1] ?? null
   return [
     ...(tab.on ? [] : [note(t('foreman.lineOff'))]),
@@ -74,6 +74,18 @@ export function foremanItems(
       globs.own?.join(', ') ?? '',
       globsOf,
     ),
+    ...(minutes
+      ? [
+          typed(
+            minutes,
+            t('merge.minutes'),
+            String(minutes.value),
+            t('merge.minutes'),
+            minutes.own === undefined ? '' : String(minutes.own),
+            limitOf,
+          ),
+        ]
+      : []),
     note(t('foreman.yours')),
     ...tab.fixed.filter((x) => !x.line).map((x) => still(fixedName(x), fixedWord(x))),
     ...tab.limits.map((k) =>

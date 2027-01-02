@@ -1059,6 +1059,7 @@ test('mergeHead: the first ready PR or conflict; none: one a poll of those that 
   const w: Record<string, FactoryWhy | null> = {
     hung: because('M3', { sha: 'x', failing: 0, pending: 1 }),
     human: because('M6', { sha: 'x' }),
+    late: because('M3timeout', { sha: 'x', n: 20 }),
     unread: null,
     test: because('M3test', { sha: 'x', how: 't: exit 1' }),
     refused: because('ghFailed', { text: 'e' }),
@@ -1068,7 +1069,8 @@ test('mergeHead: the first ready PR or conflict; none: one a poll of those that 
   const at = (keys: string[], n = 0) => mergeHead(keys, (k) => w[k]!, n)
   expect(at(['hung', 'human', 'unread', 'test', 'ready', 'conflict'])).toBe('ready')
   expect(at(['hung', 'refused', 'conflict', 'ready'])).toBe('conflict')
-  expect([0, 1, 2, 3].map((n) => at(['hung', 'test', 'human', 'refused', 'unread'], n))).toEqual([
+  expect(at(['late', 'ready'])).toBe('ready')
+  expect([0, 1, 2, 3].map((n) => at(['hung', 'late', 'test', 'human', 'refused', 'unread'], n))).toEqual([
     'test',
     'refused',
     'unread',

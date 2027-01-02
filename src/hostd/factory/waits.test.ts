@@ -10,10 +10,10 @@ const SHA = '7c41d0e2a9b8',
   dispute = { criterion: 'c2', text: 't', why: 'w', evidence: 'e', ts: 6 },
   ask = { id: 'q1', questions: [], ts: 7 },
   limit = { kind: 'session', resetAt: 50, resume: 'auto', session: asSessionId('s1'), agent: 'claude' } as never,
-  merge = (code: 'M1' | 'M3none' | 'M6', sha = SHA) => ({
+  merge = (code: 'M1' | 'M3none' | 'M3timeout' | 'M6', sha = SHA) => ({
     merges: true,
     sha: SHA,
-    mergeWhy: because(code, { sha }) as never,
+    mergeWhy: because(code, { sha } as never) as never,
   })
 
 // Each fact a wait comes of and who holds it. need: what every screen asks the human for (needOf), '' for nothing.
@@ -47,6 +47,7 @@ const rows: Row[] = [
   ['blockers', 'queued', { blocked: true, blockedBy: ['DD-2'] }, 'blockers items 3', ''],
   ["the merge's review", 'pr', merge('M1'), `merge human ${SHA}`, 'merge'],
   ["the merge's CI", 'pr', merge('M3none'), `merge forge ${SHA}`, ''],
+  ["the merge's test out of time", 'pr', merge('M3timeout'), `merge human ${SHA}`, 'merge'],
   ["the merge's accept", 'pr', merge('M6'), `merge human ${SHA}`, 'merge'],
   ['a merge whose builder works', 'pr', { ...merge('M1'), working: true }, `merge line ${SHA}`, ''],
   ['the accept given', 'pr', { ...merge('M6'), signed: SHA }, `merge line ${SHA}`, ''],

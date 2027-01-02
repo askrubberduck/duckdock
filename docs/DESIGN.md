@@ -1094,6 +1094,7 @@ The factory is one page (`app/factory/factory.tsx`) and the TUI's `/factory`. Bo
 - The project's tab Factory (`app/settings/foreman.tsx`) has the section Always yours: rows without a control.
 - The merge rule is a section of the same tab, Merge: a `Seg` with what merges without the human, the lines of a small and
   of a usual change with how their merges went (`.went`), the big change without a control, and the protected paths.
+  If the project has a merge test, its limit in minutes is the last row.
 - The foreman's proposal is a question on its page (`app/factory/offer.tsx`): the question, one line why, two options, own words,
   the folded quotes. After a yes to a rule, a card with the rule and Undo stays
   until the page closes.

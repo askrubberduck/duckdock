@@ -36,6 +36,8 @@ export const FACTORY_DEFAULTS = {
   heldDays: 7,
   weekUsd: 20 as number | false,
 }
+// [factory.merge] minutes, unset.
+export const MERGE_TEST_MINUTES = 20
 // FactorySettings.protected when unset: the CI and each file that hostd reads as a project's settings (settings/file.ts).
 // A folder's bare name is a link in its place: git lists the link, not what is behind it.
 export const FACTORY_PROTECTED = [

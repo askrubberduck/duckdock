@@ -4,6 +4,7 @@ import { t, type MsgKey } from '../../i18n/index.ts'
 import {
   FACTORY_DEFAULTS,
   FACTORY_PROTECTED,
+  MERGE_TEST_MINUTES,
   type AlonePast,
   type MergesAlone,
   SIZE_LINES,
@@ -49,6 +50,7 @@ interface MergeKeys {
   alone: Key<MergesAlone>
   sizes: (Key<number> & { id: keyof typeof SIZE_LINES })[]
   protected: Key<string[]>
+  minutes?: Key<number> // the merge test's limit; none: no test is set
   off: boolean
   when: boolean
 }
@@ -148,6 +150,9 @@ export function foremanTab(
         ...ofMerge(`merge.${id}`, (f) => f.merge?.[id], SIZE_LINES[id]),
       })),
       protected: key('protected', (f) => f.protected, [...FACTORY_PROTECTED]),
+      ...(last((f) => f.merge?.test)?.x.length && {
+        minutes: ofMerge('merge.minutes', (f) => f.merge?.minutes, MERGE_TEST_MINUTES),
+      }),
       off: !!last((f) => f.steps?.merge?.off)?.x,
       when: !!last((f) => f.steps?.merge?.when),
     },

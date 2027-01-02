@@ -53,6 +53,8 @@ export const ACTS: Record<ActId, ActRow> = {
     offer: (i) => i.phase !== 'deferred',
   },
   sign: { on: 'merge', when: (i) => !!waitOf(i, 'merge')?.sign },
+  // the merge test once more on the same commit, after it ran out of time
+  retest: { on: 'merge', when: (i) => waitOf(i, 'merge')?.why?.code === 'M3timeout' },
   // The work as it stands, over what stopped it: the PR of its branch, the end of a task that was done already, or on past
   // a project's step. Offered where a claim stands.
   accept: { on: 'hold', offer: (i) => standsFast(placeOf(i)) || isDone(i) || (!!i.workspace && !!i.sha && !i.doc) },

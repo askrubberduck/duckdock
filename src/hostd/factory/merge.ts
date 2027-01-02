@@ -16,6 +16,7 @@ import {
   hasPr,
   isOwn,
   FOREMAN_PAST_DAYS,
+  MERGE_TEST_MINUTES,
   MERGED,
   sizeLines,
   sizeOf,
@@ -23,6 +24,7 @@ import {
 } from '../../protocol.ts'
 import type { Ticket } from '../../trackers/tickets.ts'
 import { namedRun, runCheck } from '../scripts.ts'
+import type { Effects } from './acts.ts'
 import type { Ctx, Deps } from './factory.ts'
 import {
   acceptWait,
@@ -51,6 +53,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     helpers,
     leads,
     logHere,
+    patch,
     settings,
     store,
     kindsOf,
@@ -142,6 +145,9 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
       (w) => w && redacted(w),
       (e) => because('ghWait', { text: err(e) }),
     )
+    // Its test ran out of time at this commit: the human's. The base does not go in either, or the new commit runs it again.
+    const late = m.test?.length ? whyOf(current(r)?.test_late) : null
+    if (!wait && late?.args.sha === r.sha!.slice(0, 12)) wait = late
     // Only the PR whose turn it is moves its branch: a conflict goes to its builder, a clean one behind the base is updated (a
     // merge commit; its new head is rereview's, which keeps the review on the same patch).
     const base = v.base || r.base || db.workspace(r.workspace!)?.baseBranch || 'main',
@@ -165,11 +171,17 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
       )
     }
     if (mine && !wait && m.test?.length) {
-      const t = await baseTest(r, m.test, dir),
+      const minutes = m.minutes ?? MERGE_TEST_MINUTES,
+        t = await baseTest(r, m.test, minutes, dir),
         now = current(r)
+      // kept even when the line halted meanwhile. Nothing in it for the builder to fix: the human starts it again (retest)
+      if (t === 'late') {
+        wait = because('M3timeout', { sha: r.sha!.slice(0, 12), n: minutes })
+        if (now?.sha === r.sha) patch(now, { test_late: JSON.stringify(wait) })
+      }
       if (!now || now.sha !== r.sha || halted(r.project)) return // the test is long
       if (t === undefined) wait = because('M3untested', { sha: r.sha!.slice(0, 12) })
-      if (t)
+      if (t && t !== 'late')
         return rework(
           now,
           'fail',
@@ -203,11 +215,11 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
   }
   // [factory.merge] test on the head's sha, on the base's head now (behind said so first): once a sha, in a checkout of
   // its own after the setup, a flake rerun once (runCheck). null: passed; else the failed step and the output's tail;
-  // undefined: no checkout, so not tested: tried again at its next turn. Kept by the sha, the project and all the run executes (namedRun:
-  // shell, commands, cwds; each step's env as it resolves now, a failure to resolve as its text), hashed: the env holds
+  // late: not over in its minutes; undefined: no checkout, so not tested: tried again at its next turn.
+  // Neither of the two is kept. The rest is kept by the sha, the project and all the run executes (namedRun: shell, commands, cwds; each step's env as it resolves now, a failure to resolve as its text), hashed: the env holds
   // secrets. runNamed still resolves each step's env as it starts.
-  const tested = ttlCache<Promise<{ how: string; tail: string } | null | undefined>>(Duration.Day, 500)
-  const baseTest = async (r: ItemRow, names: string[], dir: string) => {
+  const tested = ttlCache<Promise<{ how: string; tail: string } | 'late' | null | undefined>>(Duration.Day, 500)
+  const baseTest = async (r: ItemRow, names: string[], minutes: number, dir: string) => {
     const sha = r.sha!,
       at = sha.slice(0, 12)
     const envOf = (secrets: boolean) => {
@@ -222,15 +234,16 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     const k = sha256(JSON.stringify([sha, r.project, run.shell, steps]))
     const w = await tested.once(k, undefined, async () => {
       const o = await detached(dir, sha, gitEnv(), (wt) =>
-        runCheck(settings, r.project, names, wt, limits.factoryCheckMs, true),
+        runCheck(settings, r.project, names, wt, minutes * Duration.Minute, true),
       )
       if (!o) return undefined
+      if (o.failed?.code === null) return 'late'
       for (const f of o.flaky ?? []) store.putFlake(r, f.file)
       const flaky = o.flaky ? ` on a rerun of ${o.flaky.map((f) => f.file).join(', ')}: a flake` : ''
       logHere(r, o.failed ? `test on the base failed at ${at}` : `test on the base passed at ${at}${flaky}`)
       return o.failed ? { how: `${o.failed.name}: ${o.failed.how}`, tail: o.tail } : null
     })
-    if (w === undefined) tested.delete(k)
+    if (w === undefined || w === 'late') tested.delete(k)
     return w
   }
   // sha lacks the remote's base head; a failed fetch or read: not behind (the merge's own check is GitHub's).
@@ -315,5 +328,17 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
       turns.delete(r.project)
     }
   }
-  return { mergeStep: inTurn, setWait, mergeQueue, mergeHeads }
+  return {
+    acts: {
+      // Its next turn runs the test on the same commit.
+      retest(r) {
+        patch(r, { test_late: null, merge_why: null })
+        logHere(r, 'the merge test once more, by the human', { by: HUMAN_BY })
+      },
+    } satisfies Partial<Effects>,
+    mergeStep: inTurn,
+    setWait,
+    mergeQueue,
+    mergeHeads,
+  }
 }

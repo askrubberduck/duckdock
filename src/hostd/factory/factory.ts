@@ -605,7 +605,7 @@ export function createFactory({
   const { api: journal, ...jn } = createJournal(deps)
   const { api: release, acts: releaseActs, ...rl } = createRelease(deps, mods)
   const { api: cut, acts: cutActs, ...ct } = createCut(deps, mods)
-  const mg = createMerge(deps, mods)
+  const { acts: mergeActs, ...mg } = createMerge(deps, mods)
   const ls = createSimilar(deps)
   const { api: offers, ...of } = createOffers(deps, mods)
   const { api: lineTalk, lineAsk } = createLineTalk(deps, mods)
@@ -619,6 +619,7 @@ export function createFactory({
     ...gateActs,
     ...releaseActs,
     ...cutActs,
+    ...mergeActs,
   })
   const helpers: Omit<Ctx, keyof Deps> = {
     ...en,
