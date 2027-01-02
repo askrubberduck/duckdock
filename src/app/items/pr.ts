@@ -1,6 +1,6 @@
-// A PR stack row's ⋯ menu (pr/parts.tsx StackMap): open it in a tab or on its forge, then a new workspace on it or this
+// A PR stack row's ⋯ menu (pr/stack.tsx): open it in a tab or on its forge, then a new workspace on it or this
 // workspace switched to it (switchPr asks first). held: a workspace has it. Held or merged: no new workspace and no
-// switch. The workspace that has it: the row's own button. merge: GitHub's stack merged up to it (asked first), when
+// switch. The workspace that has it: the row's ring. merge: GitHub's stack merged up to it (asked first), when
 // nothing holds that.
 import type { prState } from '../../client/look.ts'
 import { t } from '../../i18n/index.ts'

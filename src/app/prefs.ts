@@ -41,7 +41,6 @@ export interface Prefs {
   archOpen?: boolean // the sidebar's Archived section, unfolded
   diffStyle?: 'unified' | 'split' // All changes (files/diff.tsx); absent: unified
   prOldest?: boolean // the PR tab's activity, oldest first (pr/activity.tsx); absent: newest first
-  stackFolded?: boolean // the panel's stack block folded (pr/parts.tsx StackBlock)
   hostExpert?: boolean // the host form's Expert switch (hosts/hostform.tsx), Add host's and Settings › Connection's
   board?: Record<string, BoardMarks> // "host/projectId" -> what the human read of its board and the labels muted
 }
