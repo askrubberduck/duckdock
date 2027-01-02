@@ -128,8 +128,8 @@ export function GitRow({ icon, role, name, words, act }: Row) {
 }
 
 // The branch against its upstream. A diverged one goes to the chat: after an amend or a rebase a pull would bring the old
-// commits back. fork: its PR's branch is in a fork, so it is never published here. into: where its PR merges, in the
-// words' place while there is nothing to send or take.
+// commits back. fork: its PR's branch is in a fork, so it is never published here. into: where its PR merges; the
+// state then shows only while there is something to send or take.
 export function BranchRow({
   client,
   host,
@@ -166,7 +166,7 @@ export function BranchRow({
       icon={split ? 'refresh' : op === 'pull' ? 'arrowDown' : op ? 'arrowUp' : gone ? 'minus' : 'check'}
       role={op || split ? 'gh-attention' : gone ? 'gh-neutral' : 'gh-success'}
       name={t('git.branch')}
-      words={op || split || !into ? syncState(st) : into}
+      words={[(op || split || !into) && syncState(st), into].filter(Boolean).join(' · ')}
       act={
         split ? (
           <AskButton

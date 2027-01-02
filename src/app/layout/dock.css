@@ -506,6 +506,27 @@ html:is(.phone, .tablet) .run-details {
   margin-inline: calc(-1 * var(--sp-3));
   padding-inline: var(--sp-3);
 }
+/* the PR page's: the git rows in a card */
+.merge-card .git-row {
+  padding-inline: 10px;
+}
+.merge-card .git-row + .git-row {
+  border-top: 1px solid var(--border);
+}
+.merge-card .git-name {
+  min-width: 64px;
+}
+/* a commit, or a resolved thread, in the activity: one row */
+.commit-row {
+  width: 100%;
+  min-height: 28px;
+  padding-inline: 10px;
+  text-align: left;
+}
+.commit-row > .lead {
+  display: inline-flex;
+  flex: none;
+}
 .pr-sum .cm-text {
   padding: var(--sp-1) 0;
   color: var(--fg-muted);
