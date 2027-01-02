@@ -6,6 +6,7 @@ import { useArtifacts } from '../client/artifacts.ts'
 import { sentRefs } from '../client/chat/complete.ts'
 import { removeHost, unlistHost } from '../client/hub.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
+import { useLog } from '../client/log.ts'
 import { notify, run } from '../client/notices.ts'
 import { useScriptPorts } from '../client/ports/scripts.ts'
 import { readDock } from '../client/prefs.ts'
@@ -67,7 +68,7 @@ import { useTrust } from './hooks/use-trust.ts'
 import { useVault } from './hooks/use-vault.ts'
 import { useWsOps } from './hooks/use-ws-ops.ts'
 import { sideCols, footBorder } from './keys.ts'
-import { wsId } from './nav.ts'
+import { LOAD_DELAY, wsId } from './nav.ts'
 import { pasteActs } from './paste.ts'
 import { popKeys } from './pop-keys.ts'
 import { chatsHead, composerView, transcriptView } from './screen/chat.tsx'
@@ -307,6 +308,24 @@ export function App({ deps }: { deps: AppDeps }) {
   // the workspace view's, while the Labs' artifacts are on
   const arts =
     useArtifacts(client, view === 'ws' && loadout.artsLab ? at?.h.name : undefined, at?.w ?? undefined)?.v ?? undefined
+  // the workspace view's history, again when its head or its uncommitted files change; folder chats have no git
+  const log = useLog(
+    client,
+    at?.h.name ?? '',
+    at?.w?.id,
+    view === 'ws' && !!at?.h.connected && !!at.w?.branch,
+    [
+      changes.st?.head?.sha,
+      changes.st?.dirty,
+      changes.st?.sync?.ahead,
+      // a turn begins and ends
+      at?.h.sessions
+        .filter((s) => s.workspace.id === at.w?.id)
+        .map((s) => s.status)
+        .join(),
+    ],
+    LOAD_DELAY,
+  )?.log
   const artView = useArtView({
     at,
     arts,
@@ -836,6 +855,7 @@ export function App({ deps }: { deps: AppDeps }) {
             ? wsView({
                 at,
                 arts,
+                log,
                 art: artView.art,
                 threads: artView.threads,
                 syntax,

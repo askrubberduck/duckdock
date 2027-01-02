@@ -32,7 +32,14 @@ import { connectedHosts, key, marksOf, rows, waitingAfter, select, state, type K
 import { inTree, taskTrees, type TaskRepo } from '../client/task-folder.ts'
 import { ticketIdIn } from '../client/tickets/links.ts'
 import { t, tn } from '../i18n/index.ts'
-import { canPutAway, type PermissionMode, type Project, type ProjectId, type ProjectLayout } from '../protocol.ts'
+import {
+  canPutAway,
+  type PermissionMode,
+  type Project,
+  type ProjectId,
+  type ProjectLayout,
+  type SessionId,
+} from '../protocol.ts'
 import type { Ticket } from '../trackers/shared.ts'
 import { awayActs } from './acts/away.ts'
 import { linkActs } from './acts/links.ts'
@@ -360,6 +367,19 @@ function App({ client }: { client: WsClient }) {
     changes.choose(pick, wsRow!.ws.id)
     if (phone) drawers.close()
     openChanges(wsRow!.host.name, wsRow!.ws.id)
+  }
+  // From History, which stays shown; a turn of another chat of the workspace: that chat first. A task's turn is showTurn's.
+  const showPick = (pick: string, by?: SessionId) => {
+    if (!wsRow) return
+    const { host, ws } = wsRow
+    const other = by && by !== cur?.session.id ? host.sessions.find((s) => s.id === by) : undefined
+    if (other) pickChat(host.name, other)
+    if (task && by) setRepo(null)
+    changes.choose(pick, task && by ? ws.id : undefined, by)
+    if (phone) drawers.close()
+    const open = () => openChanges(host.name, ws.id)
+    if (other) setTimeout(open) // the chat picked takes the view first
+    else open()
   }
   const showChanges: ShowChanges = (path, pick, at) => {
     if (task && pick?.startsWith('t:')) return showTurn(pick)
@@ -1067,6 +1087,8 @@ function App({ client }: { client: WsClient }) {
           stack: thePrStack,
           changes,
           open: showRepo,
+          chat: cur?.session.id,
+          showPick,
           menu: { on: menuOn, dots, file: fileMenu },
           refresh: thePrActs.refresh,
           pr: { list: prList, others: gitRow.host.workspaces, acts: thePrActs },

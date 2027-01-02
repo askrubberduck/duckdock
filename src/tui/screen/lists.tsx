@@ -3,6 +3,7 @@ import { type ReactNode } from 'react'
 
 import { noteBy, waitsAgent } from '../../client/artifacts.ts'
 import { changeTree, fileNote, liveTurn } from '../../client/changes.ts'
+import type { WsLog } from '../../client/log.ts'
 import { PROGRAM_ROLE, programWord, scriptState } from '../../client/look.ts'
 import { setupText } from '../../client/store.ts'
 import { ago } from '../../client/time.ts'
@@ -28,13 +29,14 @@ type WsViewModel = Pick<Nav, 'mainRef' | 'wsCur'>
     at: Place
     port: string
     arts?: Artifact[]
+    log?: WsLog
     art: FileContent | null // an artifact opened from o (use-art-view.ts): in place of the info, esc back
     threads: ArtifactThread[] // its comment threads, under it
     syntax: SyntaxStyle
   }
 // The main view on a workspaces row (its info or its project's trust page), on the changes and on the scripts.
 export function wsView(m: WsViewModel) {
-  const { art, arts, at, mainRef, port, st, stErr, syntax, threads, trustV, wsCur } = m
+  const { art, arts, at, log, mainRef, port, st, stErr, syntax, threads, trustV, wsCur } = m
   const w = at.w
   let title: string, body: ReactNode
   if (w && art)
@@ -115,6 +117,7 @@ export function wsView(m: WsViewModel) {
         st={st}
         err={stErr}
         arts={arts}
+        log={log}
       />
     </scrollbox>
   ) : (

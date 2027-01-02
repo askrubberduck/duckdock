@@ -21,6 +21,7 @@ const POLLED: readonly Method[] = [
   'host.terms',
   'pr.list',
   'workspace.diff',
+  'workspace.log',
   'workspace.status',
 ]
 

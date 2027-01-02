@@ -154,8 +154,10 @@ async function mount(patch: () => string, stat: DiffStat[] = [], more: object = 
     },
     on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => fns.delete(fn)),
   } as never
-  let el: ReactNode, c!: Changes
+  let el: ReactNode, c!: Changes, give!: (o: object) => void
   function Host() {
+    const [now, setNow] = useState({})
+    give = setNow
     c = useChanges({
       client,
       at: { host: 'box', ws: asWorkspaceId('w1') },
@@ -166,6 +168,7 @@ async function mount(patch: () => string, stat: DiffStat[] = [], more: object = 
       confirm: () => {},
       canRevert: true,
       ...more,
+      ...now,
     })
     const menu = { on: () => ({}), dots: () => null, items: () => [] }
     el = (
@@ -191,6 +194,7 @@ async function mount(patch: () => string, stat: DiffStat[] = [], more: object = 
     frame,
     calls: () => calls,
     c: () => c,
+    give: (o: object) => act(async () => give(o)),
     asked,
     html: () => renderToStaticMarkup(el as ReactElement),
     els: () => all(el),
@@ -326,8 +330,8 @@ test('Changes: a commit picked, or uncommitted, is asked for', async () => {
   v.done()
 })
 
-// The running turn is a pick once hostd names its files (Session.turnStat); its end keeps the pick, the label plain.
-test('Changes: the chip offers the running turn and keeps it picked after the turn ends', async () => {
+// The History tab picks turns, so the chip offers the picked one alone; the turn's end keeps the pick, the label plain.
+test('Changes: a turn picked while it runs stays picked and in the chip after it ends', async () => {
   const s1 = { id: 's1', status: 'working', turnStat: { turn: 3, stat: [{ path: 'README.md', added: 1, removed: 0 }] } }
   state.hosts = [{ name: 'box', connected: true, projects: [], workspaces: [], sessions: [s1] } as never]
   state.events.set('box/s1', [{ type: 'turn_end', turn: 2, session: 's1', seq: 1, ts: 0 } as never])
@@ -337,14 +341,11 @@ test('Changes: the chip offers the running turn and keeps it picked after the tu
       .c()
       .options.filter((o) => o.value.startsWith('t:'))
       .map((o) => [o.value, o.label])
-  expect(turns()).toEqual([
-    ['t:1', 's1 · turn 1'],
-    ['t:2', 's1 · turn 2'],
-    ['t:3', 's1 · turn 3 (running)'],
-  ])
+  expect(turns()).toEqual([])
   await act(async () => v.c().choose('t:3'))
   await v.frame()
   expect(v.asked.at(-1)).toEqual({ id: 'w1', sessionId: 's1', turn: 3 })
+  expect(turns()).toEqual([['t:3', 's1 · turn 3 (running)']])
   // the turn ends: hostd drops turnStat and sends its turn_end
   state.hosts = [{ ...state.hosts[0]!, sessions: [{ ...s1, status: 'idle', turnStat: undefined }] } as never]
   state.events.set('box/s1', [
@@ -358,6 +359,16 @@ test('Changes: the chip offers the running turn and keeps it picked after the tu
   v.done()
   state.events.delete('box/s1')
   state.hosts = []
+})
+
+// Catches: a press on another chat's turn in History that shows the whole branch, for the chat switch drops turns.
+test('Changes: a turn picked of another chat shows once that chat does', async () => {
+  const v = await mount(() => PATCH(), [], { chat: { id: 's1', k: 'box/s1' } })
+  await act(async () => v.c().choose('t:2', undefined, asSessionId('s2')))
+  await v.give({ chat: { id: 's2', k: 'box/s2' } })
+  await v.frame()
+  expect(v.asked.at(-1)).toEqual({ id: 'w1', sessionId: 's2', turn: 2 })
+  v.done()
 })
 
 test("a file's menu: Revert only for a changed file, on where revertable; a deleted file opens in no editor", () => {

@@ -1,4 +1,5 @@
 import { artName } from '../../client/artifacts.ts'
+import { logRows, type WsLog } from '../../client/log.ts'
 import { gitOpWord, RELEASED_GLYPH, prWords, syncState, usd, agentName } from '../../client/look.ts'
 import { portWho } from '../../client/ports/ports.ts'
 import {
@@ -17,7 +18,7 @@ import { syncKey, syncPlace, useStackSync } from '../../client/prs/stack-sync.ts
 import { peekPrs, useDomainValue, useGitBusy, usePorts } from '../../client/scope.ts'
 import { askOf, chatMark, key, setupText } from '../../client/store.ts'
 import { checksSum, taskTrees } from '../../client/task-folder.ts'
-import { ago } from '../../client/time.ts'
+import { ago, fmtTime } from '../../client/time.ts'
 import type { HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { type Artifact, type PullRequest, type Workspace, type WorkspaceStatus } from '../../protocol.ts'
@@ -38,15 +39,18 @@ export function WsInfo({
   st,
   err,
   arts,
+  log,
 }: {
   h: HostState
   w: Workspace
   st: WorkspaceStatus | null
   err?: string
   arts?: Artifact[] // its artifacts (workspace.artifacts), newest first
+  log?: WsLog // its history (workspace.log)
 }) {
   const ss = h.sessions.filter((s) => s.workspace.id === w.id)
   const busy = useGitBusy(h.name, w.id)
+  const many = new Set(log?.turns.map((x) => x.session)).size > 1 // turns of several chats: each names its own
   const trees = taskTrees(h, w),
     sum = checksSum(trees)
   // its listening ports (hostd host.ports), read while this shows; none listening: its own port (DUCKDOCK_PORT)
@@ -295,6 +299,46 @@ export function WsInfo({
           <span fg={C.dim}>
             {a.path} · {ago(Date.now() - a.at)}
           </span>
+        </text>
+      ))}
+      {log && log.commits.length + log.turns.length ? (
+        <text
+          fg={C.dim}
+          marginTop={1}
+          flexShrink={0}
+        >
+          {t('panel.tab.history')}
+        </text>
+      ) : null}
+      {(log ? logRows(log) : []).map((r, i) => (
+        <text
+          key={i}
+          fg={r.k === 'loose' ? C.dim : C.text}
+          flexShrink={0}
+          wrapMode="none"
+        >
+          {r.k === 'loose' ? (
+            `  ${t('hist.loose')}`
+          ) : r.k === 'turn' ? (
+            <>
+              {'  '}
+              <span fg={C.dim}>
+                {many ? `${ss.find((s) => s.id === r.turn.session)?.title ?? r.turn.session} · ` : ''}
+                {t('hist.turn', { n: r.turn.turn })}
+              </span>{' '}
+              {r.turn.text.split('\n')[0] || t('hist.own')}{' '}
+              <span fg={C.dim}>
+                {r.turn.added + r.turn.removed ? `+${r.turn.added} −${r.turn.removed} · ` : ''}
+                {r.turn.running ? t('hist.running') : fmtTime(r.turn.at)}
+              </span>
+            </>
+          ) : (
+            <>
+              {'    '}
+              <span fg={r.c.unpushed ? C.warn : C.dim}>{r.c.unpushed ? '↑' : '●'}</span> {r.c.subject}{' '}
+              <span fg={C.dim}>{r.c.sha.slice(0, 7)}</span>
+            </>
+          )}
         </text>
       ))}
     </box>

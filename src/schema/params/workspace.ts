@@ -142,6 +142,7 @@ export const WORKSPACE_PARAMS = {
     uncommitted: rule<true>('true', (v) => v === true).optional(),
     pr: posInt.optional(),
   }),
+  'workspace.log': P(ws),
   'workspace.revert': P({ ...ws, path: str, from: str.optional(), base: str.optional(), at: diffAt }),
   'workspace.files': P(ws),
   'workspace.review': P({ ...rid, ...ws, session: sessionId.optional(), turn: int.optional() }),

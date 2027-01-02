@@ -99,9 +99,13 @@ export function useChanges({
   })
   const running = useSelect(`row:${chat?.k ?? ''}`, () => (on && chat ? liveTurn(sessionOf(chat.k)) : undefined))
   const was = useRef(ws)
-  const next = useRef<{ ws: string; pick: string }>(null) // a view asked for of a workspace not shown yet
+  const next = useRef<{ ws: string; pick: string; chat?: SessionId }>(null) // a view asked for of a workspace, or a turn of a chat, not shown yet
   // Before the workspace's own effect: a view asked for of a workspace that brings its chat along stays.
-  useEffect(() => setPick((p) => pickOnChatSwitch(p, def)), [chat?.k])
+  useEffect(() => {
+    const turn = next.current?.chat && next.current.chat === chat?.id ? next.current.pick : undefined
+    if (next.current?.chat) next.current = null
+    setPick((p) => turn ?? pickOnChatSwitch(p, def))
+  }, [chat?.k])
   useEffect(() => {
     setPick(next.current?.ws === ws ? next.current.pick : def)
     next.current = null
@@ -134,7 +138,7 @@ export function useChanges({
     running,
     pick,
     task,
-  })
+  }).filter((v) => task || v === pick || !/^[ct]:/.test(v)) // the History tab lists the commits and the turns
   // a pick's kind (the bases, uncommitted, the commits, the turns): the menu separates them
   const kind = (v: string) => /^(u$|c:|t:)/.exec(v)?.[0] ?? ''
   const options = picks.map((v, i): { value: string; label: string; hint?: string; sep?: boolean } => {
@@ -156,9 +160,11 @@ export function useChanges({
       }
     return branchOpts.find((o) => o.value === v)!
   })
-  // of: its workspace, when it is not the one shown
-  const choose = (v: string, of = ws) =>
-    of === ws ? (setSel(null), setPick(v)) : void (next.current = { ws: of, pick: v })
+  // of, by: its workspace, and a turn's chat, when it is not the one shown
+  const choose = (v: string, of = ws, by = chat?.id) =>
+    of === ws && by === chat?.id
+      ? (setSel(null), setPick(v))
+      : void (next.current = { ws: of, pick: v, ...(of === ws && { chat: by }) })
   // Only a branch view's rows, while they are the diff now picked (not a previous workspace's or base's).
   const revertable = (f: ChangedFile) => canRevert && branchView && res?.for === asked && !!res.at && !!f.revertable
   const revert = (f: ChangedFile) => {

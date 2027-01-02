@@ -161,6 +161,23 @@ export interface DiffCommit {
   at: number
 }
 
+// A commit in workspace.log. at: when it was written (the author's time, which a rebase keeps). unpushed: on no branch of
+// origin. turn: the chat's turn it was written in.
+export interface LogCommit extends DiffCommit {
+  unpushed?: true
+  turn?: { session: SessionId; turn: number }
+}
+// A turn in workspace.log. text: the start of its message. at: its start; running: it has not ended.
+export interface LogTurn {
+  session: SessionId
+  turn: number
+  at: number
+  text: string
+  added: number
+  removed: number
+  running?: true
+}
+
 // A unified-diff hunk: lines keep their " ", "-" or "+" prefix.
 export interface Hunk {
   oldStart: number

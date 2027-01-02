@@ -3,7 +3,7 @@ import type { BlobInfo, DiffAt, MovedTree, MoveMeta, TaskMeta } from '../../sche
 import type { Artifact, ArtifactThread, FileContent } from '../artifact.ts'
 import type { AgentKind } from '../base.ts'
 import type { PrDetail, PullRequest } from '../pr.ts'
-import type { ChatKind, DiffCommit, DiffSides, DiffStat, Review, Session } from '../session.ts'
+import type { ChatKind, DiffCommit, DiffSides, DiffStat, LogCommit, LogTurn, Review, Session } from '../session.ts'
 import type { Project, ScriptState, Workspace, WorkspaceStatus } from '../workspace.ts'
 
 // project.create's new repository, or why the forge refused it.
@@ -88,6 +88,10 @@ export interface WorkspaceMethods {
   // what it was taken against (at) and which files workspace.revert takes. commits: the branch's own since its base,
   // newest first, at most 50 (on the base branch itself: its last 20).
   'workspace.diff': { patch: string; stat: DiffStat[]; at?: DiffAt; sides?: DiffSides; commits: DiffCommit[] }
+  // How the branch came to be: its commits as workspace.diff lists them, newest first, and the turns of its chats
+  // that changed files or wrote one of these commits, newest first, at most 50. In a task's repository: the task's chats,
+  // by what they changed there.
+  'workspace.log': { commits: LogCommit[]; turns: LogTurn[] }
   // A file of a diff's side (DiffSides: a tree), whole: its text; null when binary or past workspace.read's 1 MB.
   'workspace.blob': { text: string | null }
   // One path of a branch diff back to how it is at the same base, through git restore: written, or removed when
