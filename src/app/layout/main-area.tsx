@@ -263,6 +263,7 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
             terms: termTabs(gs[0]!),
             order: gs[0]!.panes,
             over,
+            lone: true,
             drops,
           },
           barActs,
