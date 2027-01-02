@@ -501,6 +501,16 @@
   margin: 6px auto var(--sp-4);
   color: var(--fg-muted);
 }
+/* phone.css makes each button 44px on touch; :where lets the narrow page below set its own columns */
+:where(html.phone, html.tablet) .fp-ask {
+  height: 48px;
+}
+:where(html.phone, html.tablet) .fp-fold {
+  align-items: center;
+}
+:where(html.phone, html.tablet) .fp-line {
+  grid-template-columns: minmax(0, 1fr) auto var(--touch);
+}
 @container (max-width: 600px) {
   .fp-page {
     padding: var(--sp-4) var(--sp-4) 48px;
@@ -523,7 +533,7 @@
     min-height: 44px;
   }
   .fp-acts .btn.accent {
-    flex: 1;
+    flex: auto;
   }
   .fp-line {
     grid-template-columns: minmax(0, 1fr) auto 44px;
