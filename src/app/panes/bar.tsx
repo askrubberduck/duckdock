@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // The main area's bar: the crumb with the workspace's menu, the chat tab row and the panel toggles; in the chats layout
-// (chatsView) no chat tabs: the crumb names the project and the chat, its workspace's branch and git summary beside it.
+// (chatsView) one chat tab a group, the way back from its other tabs: the crumb names the project and the chat, its
+// workspace's branch and git summary beside it.
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 
 import { artName } from '../../client/artifacts.ts'
@@ -54,6 +55,7 @@ export type BarModel = {
   activeTab: TermTab | undefined
   chatsView: boolean // the project's chats layout (sidebar.ts groupLayout)
   thePr: PullRequest | undefined
+  form?: boolean // the new chat's form is here, shown (composing) or under another tab
   chatHere?: boolean // a group's row (layout/main-area.tsx): its chats and new chat only in the chat's group
   // the group's dock terminals, its panel and dock tabs (panel: no icon), a chat's children moved out (mark: ⑂ or ◇)
   terms?: {
@@ -358,6 +360,7 @@ export const tabRow = (
     activeTab,
     chatsView,
     chatHere = true,
+    form = composing,
     terms = [],
     add,
     order,
@@ -398,13 +401,16 @@ export const tabRow = (
   }
   let last = -1 // the sort key of the tab before (the order below)
   const d = lines(changes, wsRow)
+  // the chats layout: the group's shown chat, else the selected one; the sidebar lists the others
+  const own = order ? chats.filter((c) => order.includes(chatPane(c.key))) : chats,
+    one = own.find((c) => view === chatPane(c.key)) ?? own.find((c) => c === cur) ?? own[0]
   return (
     <Tabs
       className={className}
       {...drops}
     >
       {[
-        ...(chatsView || !chatHere ? [] : chats).map((c): [string, ReactNode] => {
+        ...(!chatHere ? [] : !chatsView ? chats : one ? [one] : []).map((c): [string, ReactNode] => {
           const m = chatMark(c.host.name, c.session)
           const tt = tabRole({
             away: !c.host.connected,
@@ -415,7 +421,8 @@ export const tabRow = (
           const title = c.session.title.replace(/\s+/g, ' ').trim() || c.session.id // one line, also for titles made before hostd kept only the first
           const of = checkOf(c.session),
             ofS = checked(c.session) // a checker: named less its chat's title, the tab before
-          if (renaming === `c${c.key}`)
+          if (renaming === `c${c.key}` && !chatsView)
+            // the chats layout's: in the sidebar's row
             return [
               chatPane(c.key),
               <Rename
@@ -429,6 +436,7 @@ export const tabRow = (
           // view: the bar's ("chat" for the selected one's) or its group's shown pane
           const on = !composing && (view === chatPane(c.key) || (view === 'chat' && c === cur)),
             pin = pinnedChat(c.key),
+            closes = c.host.connected && !pin && !chatsView, // the chats layout's one tab only leads back
             { className, ...drag } = more(chatPane(c.key))
           return [
             chatPane(c.key),
@@ -438,7 +446,7 @@ export const tabRow = (
             <Tab
               key={c.key}
               on={on}
-              close={c.host.connected && !pin ? () => remove(c) : undefined}
+              close={closes ? () => remove(c) : undefined}
               closeLabel={t('cmd.removeChat')}
               extra={
                 pin && (
@@ -450,17 +458,14 @@ export const tabRow = (
                   </span>
                 )
               }
-              onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
+              onDoubleClick={() => c.host.connected && !chatsView && setRenaming(`c${c.key}`)}
               className={`chat-tab st-${c.session.status}${c.host.connected ? '' : ' away'}${of ? ' check' : ''}${m ? ` mk-${m}` : ''}${isUnread(c.key) ? ' unread' : ''}${tt ? ` tt-${tt}` : ''}${className ? ` ${className}` : ''}`}
-              title={`${of ? t(c.session.reviewOf ? 'check.reviews' : 'check.inspects', { title: chatNamed(c.host, of)?.title ?? of }) : title}\n${agentName(c.session.agent)} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t('rename.tip')}`}
+              title={`${of ? t(c.session.reviewOf ? 'check.reviews' : 'check.inspects', { title: chatNamed(c.host, of)?.title ?? of }) : title}\n${agentName(c.session.agent)} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}${chatsView ? '' : `\n${t('rename.tip')}`}`}
               {...drag}
               onClick={() => pickChat(c.host.name, c.session)}
               {...menuOn(() => chatItems(c))}
               onKeyDown={(e) =>
-                c.host.connected
-                && !pin
-                && (e.key === 'Delete' || e.key === 'Backspace')
-                && (e.preventDefault(), remove(c))
+                closes && (e.key === 'Delete' || e.key === 'Backspace') && (e.preventDefault(), remove(c))
               }
             >
               {of && (
@@ -484,6 +489,22 @@ export const tabRow = (
             </Tab>,
           ]
         }),
+        // the chats layout's new chat form, until it is left for a chat, or while its workspace has no chat
+        ...(chatsView && chatHere && wsRow && (form || !one)
+          ? [
+              [
+                'compose',
+                <Tab
+                  key="compose"
+                  on={composing}
+                  className="chat-tab"
+                  onClick={() => setView('chat')}
+                >
+                  {t('cmd.newChat')}
+                </Tab>,
+              ] as [string, ReactNode],
+            ]
+          : []),
         // All changes (main.html): Diff and the workspace's +/− lines
         ...(all
           ? [
@@ -568,12 +589,13 @@ export const tabRow = (
           ),
         ]),
       ]
-        // one order, the group's, which a drag sets; pinned chats first. A tab out of that order (one moved to the
-        // column, while a closed drawer leaves it here) keeps its place after the tab before it (a stable sort).
+        // one order, the group's, which a drag sets; pinned chats and the chats layout's one first. A tab out of that
+        // order (one moved to the column, while a closed drawer leaves it here) keeps its place after the tab before it
+        // (a stable sort).
         .map(([p, el]) => {
           const i = order?.indexOf(p) ?? -1,
             k = chatOf(p)
-          if (i >= 0) last = k !== undefined && pinnedChat(k) ? i - 1e6 : i
+          if (i >= 0) last = k !== undefined && (pinnedChat(k) || chatsView) ? i - 1e6 : i
           return { el, n: last }
         })
         .sort((a, b) => a.n - b.n)
