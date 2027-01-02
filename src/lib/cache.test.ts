@@ -17,7 +17,7 @@ test('once drops a rejected promise, not the one that replaced it', async () => 
 })
 
 // A run longer than ms, or a refresh while it runs, starts no second run of the same key.
-test('once: a pending run is joined, past ms and by refresh too', async () => {
+test('once: a pending run is joined, past ms and by refresh too; a cleared key is not refilled by its late result', async () => {
   let t = 0,
     n = 0,
     end!: (v: number) => void
@@ -34,17 +34,11 @@ test('once: a pending run is joined, past ms and by refresh too', async () => {
   expect(c.get('k')).toBe(p)
   t = 600
   expect(c.get('k')).toBeUndefined()
-})
-
-// A clear while a run is under way: its late result does not fill the key again.
-test('once: a cleared key is not refilled by its late result', async () => {
-  let end!: (v: number) => void
-  const c = ttlCache<Promise<number>>(100, 10, () => 0)
-  const p = c.once('k', false, () => new Promise<number>((r) => (end = r)))
+  const late = c.once('k', false, () => new Promise<number>((r) => (end = r)))
   c.clear()
   end(1)
-  await p
-  expect(c.peek('k')).toBeUndefined()
+  await late
+  expect(c.peek('k')).toBeUndefined() // cleared while it ran: its late result does not fill the key again
 })
 
 // Neither max nor the sweep drops a pending run: a second once() of its key joins it, no second run starts.

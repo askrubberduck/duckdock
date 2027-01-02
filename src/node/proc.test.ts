@@ -110,3 +110,25 @@ test('exitOf: the exit code, or null once a poll finds the child (a zombie too, 
   expect(await exitOf({ pid: leader.pid, exited: lost }, true)).toBeNull()
   expect(Date.now() - t).toBeGreaterThanOrEqual(250) // waited for the group's sleep, not just sh
 })
+
+test.skipIf(process.platform !== 'linux')('DD-265: probe OOMPolicy once', async () => {
+  const [scope, oom] = ['--user --scope --quiet --collect', '--property=OOMPolicy=continue']
+  const script = `import {procLimits, userScope} from ${JSON.stringify(import.meta.dir + '/proc.ts')}
+    procLimits.scopeMs = 500
+    for (const cmd of ['hostd', 'tmux']) console.log(userScope([cmd]).join(' '))`
+  for (const [manager, probe, prefix] of [
+    ['exit 0', 'exit 0', `systemd-run ${scope} ${oom} `],
+    ['exit 0', 'exit 1', `systemd-run ${scope} `],
+    ['exit 0', 'exec sleep 30', `systemd-run ${scope} `],
+    ['exit 1', 'exit 0', ''],
+  ] as const) {
+    const dir = temp()
+    const stub = (name: string, body: string) => writeFileSync(join(dir, name), `#!/bin/sh\n${body}`, { mode: 0o755 })
+    stub('systemctl', manager)
+    stub('systemd-run', `echo "$*" >> calls\n${probe}`)
+    const env = { PATH: `${dir}:${process.env.PATH}` }
+    const r = await runFile([process.execPath, '-e', script], { cwd: dir, env })
+    expect(r.stdout).toBe(`${prefix}hostd\n${prefix}tmux\n`)
+    if (prefix) expect(readFileSync(join(dir, 'calls'), 'utf8')).toBe(`${scope} ${oom} true\n`)
+  }
+})

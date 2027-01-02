@@ -31,21 +31,11 @@ test('link refused', () => {
   Bun.spawnSync(['tar', '--format=ustar', '-cf', t, 'kit.toml', 'skills'], { cwd: d })
   expect(() => unpackTar(new Uint8Array(readFileSync(t)))).toThrow('regular files')
 })
-test('dotdot refused', () => {
-  const f = new Map([
-    ['kit.toml', { data: new TextEncoder().encode('name="a"'), x: false }],
-    ['skills/../x', { data: new Uint8Array(1), x: false }],
-  ])
-  expect(() => unpackTar(packTar(f))).toThrow('no place')
-})
-test('two paths one letter case apart are refused: APFS takes them as one file', () => {
-  const t = (s: string) => ({ data: new TextEncoder().encode(s), x: false })
-  const f = new Map([
-    ['kit.toml', t('name="a"')],
-    ['agents/r.md', t('1')],
-    ['agents/R.md', t('2')],
-  ])
-  expect(() => unpackTar(packTar(f))).toThrow('letter case')
+test('dotdot refused, and two paths one letter case apart: APFS takes them as one file', () => {
+  const t = { data: new TextEncoder().encode('name="a"'), x: false }
+  const unpack = (...paths: string[]) => unpackTar(packTar(new Map(['kit.toml', ...paths].map((p) => [p, t]))))
+  expect(() => unpack('skills/../x')).toThrow('no place')
+  expect(() => unpack('agents/r.md', 'agents/R.md')).toThrow('letter case')
 })
 
 test('a key scan finds the key shapes and a stored secret; a rename changes the top-level name alone', () => {
