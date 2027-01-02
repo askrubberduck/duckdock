@@ -73,7 +73,7 @@ export function stackOf(prs: PullRequest[], pr: PullRequest): PullRequest[] | nu
 
 // pr's place in its stack: GitHub's position and size (they count the merged layers that pr.list no longer has), else
 // its index in the guess.
-const stackPlace = (stack: PullRequest[], pr: PullRequest) =>
+export const stackPlace = (stack: PullRequest[], pr: PullRequest) =>
   pr.stack
     ? { i: pr.stack.position, n: pr.stack.size }
     : { i: stack.findIndex((p) => p.number === pr.number) + 1, n: stack.length }
@@ -152,7 +152,7 @@ export const holdWords = (h: StackHold, long?: boolean) =>
     : long
       ? `#${h.pr.number}: ${prWords(h.pr)}`
       : t('pr.stackWaits', { n: h.pr.number })
-// A folded stack in a few words (the app's folded block, the TUI's head): a rebase it needs, else its lowest open
+// A folded stack in a few words (the TUI's head): a rebase it needs, else its lowest open
 // layer that is not ready. Nothing holds it: undefined.
 export function stackSum(stack: PullRequest[]) {
   const open = stack.filter((p) => p.state === 'open')

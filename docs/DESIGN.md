@@ -460,7 +460,7 @@ Use system faces only. The app loads no font. On macOS the faces are SF Pro and 
 The phone sets its own sizes: `--t-xs` 12/18, `--t-sm` 16/22, `--t-md` 16/26, `--t-lg` 28/34. Inputs are 16px on a
 phone and a tablet.
 
-**Weights:** 400 body and buttons. 500 a needs-you title, a stack's head and current layer, the panel's section labels.
+**Weights:** 400 body and buttons. 500 a needs-you title, a stack popover's head and current layer, the panel's section labels.
 600 titles, the selected item, a solid or accent button, badges. 700 project titles in the rail and the section labels
 of the status and script panes.
 
@@ -927,12 +927,16 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
   folder and a mono `+n −n`. A long folder is cut at its start. A file's head in the diff is 36px.
 - PR head: tinted 12% by the PR's status colour (§8): green, amber, red or violet. A draft has no tint.
 - PR page (`.pr-page`): a body and a 240px side column; one column under 760px.
-- PR stack (`.stack-block`): under the PR head, up to 40% of the height. The layers stand on one line down to the
-  trunk, top first, each in its true place. A mark has the PR status colour. What holds a layer, and the workspace that
-  has it, stand under its title. The current layer has the selected fill at 500. Merged neighbours fold into one row.
-- A folded stack is a strip: a segment a layer, the current one outlined. Under it: what holds the stack, only if something
-  does. A stack merged whole is its title alone.
-- A layer's row is 28px, 32px on touch, 16px more with its second line. It is the exception to the 44px target.
+- PR stack: a chip (`.stack-chip`, `layers` and the place, "2/3") before the PR's number, in the panel's head and on the PR
+  page. A sync under way spins in it. The chip opens the layers (`.stack-pop`, 400px).
+- The popover's head says what holds the merge, in its colour, with one button: Rebase, Sync or Stop.
+- The layers stand on one line down to the trunk, top first. A mark has the PR status icon and colour. Under the title: the
+  number and the branch in mono, what holds the layer, the other workspace that has it. The PR shown has the selected fill
+  at 500. Merged neighbours fold into one row.
+- The ring at a layer's end (`.stack-ring`) is filled on the workspace's own layer. Another ring moves the workspace there
+  or opens the workspace that has the layer.
+- A rebase that stopped has a banner under the head of the panel and of the PR page. It shows while the popover is
+  closed.
 - Screen (`.screen`): an address bar over the page. While an agent acts on it, a strip at the foot (`.screen-agent`,
   `--shadow-pop`) says so and has «Take control». A mark flashes where the agent clicks.
 - The page itself (`.screen-dom`) is drawn from its content, sharp at each scale. The canvas over it takes the input and

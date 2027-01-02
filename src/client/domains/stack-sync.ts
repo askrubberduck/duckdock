@@ -1,5 +1,5 @@
 // The stack syncs domain (eddy): a stack's sync under way (stack-sync.ts), by "host/stack": the layer it moves now (i of
-// n, from 1) and a stop asked for. The app's stack block and the TUI's panel read it.
+// n, from 1) and a stop asked for. The app's stack chip and the TUI's panel read it.
 import { defineDomain, reduce } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
 

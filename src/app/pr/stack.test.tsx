@@ -9,6 +9,7 @@ import type { PullRequest, Workspace, WorkspaceStatus } from '../../protocol.ts'
 import { asProjectId, asWorkspaceId } from '../../protocol/ids.ts'
 import { PrHead } from '../panel/pr.tsx'
 import type { PrActs } from './parts.tsx'
+import { StackLayers } from './stack.tsx'
 
 const pr = (
   number: number,
@@ -57,6 +58,20 @@ const head = (stack: PullRequest[], at: number, st?: Partial<WorkspaceStatus>) =
       acts={{} as PrActs}
     />,
   )
+const layers = (stack: PullRequest[], at: number, st?: Partial<WorkspaceStatus>) =>
+  renderToStaticMarkup(
+    <StackLayers
+      host="local"
+      ws={ws}
+      pr={stack[at]!}
+      stack={stack}
+      st={st as WorkspaceStatus}
+      others={[ws]}
+      acts={{} as PrActs}
+      own
+      close={() => {}}
+    />,
+  )
 const text = (html: string, re: RegExp) => [...html.matchAll(re)].map((m) => m[1]!.replace(/<[^>]+>/g, ''))
 
 // Catches: a stack merge offered while a layer below fails.
@@ -74,26 +89,27 @@ test('the panel head of a stacked PR: Merge N held by a failing layer below', ()
 test("the panel's own stack layer: Rebase while behind, the stopped rebase's banner in its place", () => {
   const stack = [pr(1, 'a', 'main', 1), pr(2, 'b', 'a', 2, { behind: true })]
   const buttons = (html: string) => text(html, /<button[^>]*>((?:(?!<\/button>).)*)<\/button>/g).filter(Boolean)
-  expect(buttons(head(stack, 1))).toContain(t('pr.stackRebaseBtn'))
-  const html = head(stack, 1, { op: 'rebase', conflicts: ['x.ts'] })
-  expect(buttons(html)).not.toContain(t('pr.stackRebaseBtn'))
+  expect(buttons(layers(stack, 1))).toContain(t('pr.stackRebaseBtn'))
+  const st: Partial<WorkspaceStatus> = { op: 'rebase', conflicts: ['x.ts'] },
+    html = head(stack, 1, st)
+  expect(buttons(layers(stack, 1, st))).not.toContain(t('pr.stackRebaseBtn'))
   expect(buttons(html)).toEqual(expect.arrayContaining([t('pr.stackContinue'), t('git.abort')]))
   expect(html).toContain('x.ts')
 })
 
-// Catches: a stack sync under way that the block does not show, or Rebase offered beside it (two moves of one layer).
-test('the stack block during a sync: its place in the head, Stop in place of Rebase, until it ends', async () => {
+// Catches: a stack sync under way that the popover does not show, or Rebase offered beside it (two moves of one layer).
+test('the stack popover during a sync: its place in the head, Stop in place of Rebase, until it ends', async () => {
   const stack = [pr(1, 'a', 'main', 1), pr(2, 'b', 'a', 2, { behind: true })]
   const buttons = (html: string) => text(html, /<button[^>]*>((?:(?!<\/button>).)*)<\/button>/g).filter(Boolean)
   const k = syncKey('local', stack)
   await scope.emit('stackSyncs.at', { k, i: 1, n: 2 })
   try {
-    const html = head(stack, 1)
+    const html = layers(stack, 1)
     expect(html).toContain(t('pr.syncing', { i: 1, n: 2 }))
     expect(buttons(html)).toContain(t('pr.syncStop'))
     expect(buttons(html)).not.toContain(t('pr.stackRebaseBtn'))
   } finally {
     await scope.emit('stackSyncs.end', { k })
   }
-  expect(buttons(head(stack, 1))).toContain(t('pr.stackRebaseBtn'))
+  expect(buttons(layers(stack, 1))).toContain(t('pr.stackRebaseBtn'))
 })

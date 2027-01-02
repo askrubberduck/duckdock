@@ -9,8 +9,16 @@ import { notify } from '../../client/notices.ts'
 import { prOf, forgeName, prPage } from '../../client/prs/prs.ts'
 import { ago } from '../../client/time.ts'
 import type { Client } from '../../client/types.ts'
+import { useWsStatus } from '../../client/use-ws-git.ts'
 import { t, tn } from '../../i18n/index.ts'
-import { forgeCan, type Params, type PrDetail, type PullRequest, type Workspace } from '../../protocol.ts'
+import {
+  forgeCan,
+  type Params,
+  type PrDetail,
+  type PullRequest,
+  type Workspace,
+  type WorkspaceStatus,
+} from '../../protocol.ts'
 import { links, Markdown } from '../chat/markdown.tsx'
 import { prPageItems } from '../items/pr.ts'
 import { Err } from '../settings/kit.tsx'
@@ -19,7 +27,8 @@ import { MenuButton } from '../ui/menu.tsx'
 import { IconButton, Stat, Tab, Tabs } from '../ui/ui.tsx'
 import { Activity, type Do, type NoteEdit, Write } from './activity.tsx'
 import { Checks, ChecksMeta } from './checks.tsx'
-import { PrAction, PrBadge, prMain, prVerdict, Spin, StackMap, type PrActs, usePrView } from './parts.tsx'
+import { PrAction, PrBadge, prMain, prVerdict, Spin, type PrActs, usePrView } from './parts.tsx'
+import { RebaseBanner, StackChip } from './stack.tsx'
 
 type Sub = 'activity' | 'files' | 'checks'
 
@@ -50,6 +59,8 @@ export function PrFull({
   const [v, err, again] = usePrView(client, host, ws.projectId, pr, tick, acts)
   // this workspace's PR: a file or a commit opens in All changes; another's on its forge
   const held = !!prOf([pr], ws.branch, ws.createdAt)
+  // a Rebase from the stack's popover may stop on a conflict: the panel with its banner may be closed
+  const { st } = useWsStatus(client.call, host, ws.id, { on: held && !!stack, again: [tick] })
   const openCommit = (sha: string) => (held ? acts.diff({ pr, commit: sha }) : links.git(prPage(pr, sha), host))
   const act: Do = (m, p) =>
     client.call(host, m, { project: ws.projectId, number: pr.number, ...p } as Params<typeof m>).then(
@@ -86,6 +97,9 @@ export function PrFull({
         host={host}
         ws={ws}
         stack={stack}
+        others={others}
+        held={held}
+        st={st}
         acts={acts}
         act={act}
         refresh={() => (again(), acts.refresh())}
@@ -100,6 +114,14 @@ export function PrFull({
           )
         }
       />
+      {stack && st?.op === 'rebase' ? (
+        <RebaseBanner
+          pr={pr}
+          stack={stack}
+          st={st}
+          acts={acts}
+        />
+      ) : null}
       <Tabs className="px-4">
         {(['activity', 'files', 'checks'] as const).map((s) => (
           <Tab
@@ -168,15 +190,7 @@ export function PrFull({
                 setEditing={setNote}
               />
             </div>
-            <Side
-              v={v}
-              host={host}
-              ws={ws}
-              pr={pr}
-              stack={stack}
-              others={others}
-              acts={acts}
-            />
+            <Side v={v} />
           </div>
         )}
         {v && !v.error && sub === 'checks' && (
@@ -244,6 +258,9 @@ function Head({
   host,
   ws,
   stack,
+  others,
+  held,
+  st,
   acts,
   act,
   refresh,
@@ -255,6 +272,9 @@ function Head({
   host: string
   ws: Workspace
   stack: PullRequest[] | null
+  others: Workspace[]
+  held: boolean // this workspace's PR
+  st: WorkspaceStatus | null
   acts: PrActs
   act: Do
   refresh: () => void
@@ -270,6 +290,18 @@ function Head({
   return title === null ? (
     <div className="topbar chrome">
       <span className="hstack gap-2">
+        {stack && (
+          <StackChip
+            host={host}
+            ws={ws}
+            pr={pr}
+            stack={stack}
+            others={others}
+            acts={acts}
+            own={held}
+            st={st}
+          />
+        )}
         <button
           type="button"
           className="pr-top-badge"
@@ -418,24 +450,8 @@ function Body({
   )
 }
 
-// Reviewers, labels (their settings on GitHub) and the stack.
-function Side({
-  v,
-  host,
-  ws,
-  pr,
-  stack,
-  others,
-  acts,
-}: {
-  v: PrDetail
-  host: string
-  ws: Workspace
-  pr: PullRequest
-  stack: PullRequest[] | null
-  others: Workspace[]
-  acts: PrActs
-}) {
+// Reviewers and labels (their settings on GitHub).
+function Side({ v }: { v: PrDetail }) {
   const REV = {
     approved: ['check', 'ok'],
     changes: ['circleX', 'warn'],
@@ -481,16 +497,6 @@ function Side({
             ))}
           </div>
         </div>
-      )}
-      {stack && (
-        <StackMap
-          host={host}
-          ws={ws}
-          pr={pr}
-          stack={stack}
-          others={others}
-          acts={acts}
-        />
       )}
     </aside>
   )
