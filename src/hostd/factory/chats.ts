@@ -26,6 +26,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
   const { bindings, chat, config, db, gone, halted, helpers, logHere, hold, sessions, patch, store, verdictOf } = cx
   type At = NonNullable<ReturnType<typeof bindings.bindingOf>>
   const quiet = new Map<SessionId, number>() // since when a chat's background tasks are over; Infinity: they run
+  const working = new Set<SessionId>() // the line's chats in a turn
   // Past its PR the item's limit stops no work: the spend counts for the week alone.
   const overNow = (r: ItemRow) => (standsFast(placeOf(r)) ? null : overOf(r, config(r.project)))
   // The provider's error that ended this turn (cost: its charge) or the chat (error status, 0), if that is what
@@ -179,6 +180,8 @@ export function createChats(cx: Deps, mods: () => Ctx) {
   // at the provider (outage).
   function onSession(s: Session) {
     if (cx.down || !ours(s.id)) return
+    if (s.status === 'working') working.add(s.id)
+    else working.delete(s.id)
     if (s.bg) quiet.set(s.id, Infinity)
     else if (quiet.get(s.id) === Infinity) quiet.set(s.id, Date.now())
     const pending = sessions.asks(s.id),
@@ -216,6 +219,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     acts.delete(id)
     marks.delete(id) // its id may come back as another chat
     quiet.delete(id)
+    working.delete(id)
     const at = bindings.bindingOf(id, false)
     store.unbind(id)
     const r = at?.r
@@ -249,6 +253,8 @@ export function createChats(cx: Deps, mods: () => Ctx) {
       onEvent,
       onSession,
       onRemoved,
+      // The line's chats in a turn now, held in memory: who a merge waits for (waits.ts), for factorySeen's gate.
+      chatsWorking: () => [...working].join(' '),
       limitCanResume(s: Session) {
         if (!db.sessionOpts(s.id).factory) return true
         if (halted(s.workspace.projectId)) return false

@@ -140,7 +140,7 @@ export const shownItem = (
     check = true,
     line = LINE,
     ...o
-  }: Partial<Pick<WaitFacts, 'merges'> & { check: boolean; line: readonly StepRow[] }> = {},
+  }: Partial<Pick<WaitFacts, 'merges' | 'working'> & { check: boolean; line: readonly StepRow[] }> = {},
 ): FactoryItem => {
   const {
     hold: _o,
@@ -149,6 +149,7 @@ export const shownItem = (
     holdWhy: _y,
     ver: _v,
     busy: _b,
+    working: _t,
     asking: _a,
     dispute: _d,
     ask: _k,
@@ -233,6 +234,7 @@ export const lineItem = (
   run: 1,
   ver: 1,
   busy: false,
+  working: false,
   watch: null,
   ask: null,
   asking: null,

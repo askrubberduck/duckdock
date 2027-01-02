@@ -1,6 +1,8 @@
 // An item as shown: factory.list's and an act's answer.
 import {
   FACTORY_DEFAULTS as DEFAULTS,
+  builderOf,
+  hasPr,
   reviewerOf,
   type FactoryItem,
   type ItemChat,
@@ -74,6 +76,7 @@ export function createShown(cx: Deps, mods: () => Ctx) {
       limited = busy && sessions.limitOf(busy),
       s = limited ? db.get(busy) : null,
       limit = s && limited ? { ...limited, session: s.id, agent: s.agent } : null
+    const builder = hasPr(at) && builderOf(i)?.session // read for a merge alone
     const advice = q || at === 'proposed' ? store.adviceOn(r) : null
     return {
       ...i,
@@ -86,6 +89,7 @@ export function createShown(cx: Deps, mods: () => Ctx) {
         asks: asksOf(r, cx.stepsIn(r)),
         ver: r.ver,
         busy: !!mods().prGoing(r),
+        working: !!builder && db.get(builder)?.status === 'working',
         asking: q && { ...askShown(q, settings.redactStored), answered: closing(r, q) },
         dispute: d && {
           ...d,

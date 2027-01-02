@@ -33,6 +33,8 @@ paths:
   that wait, and no accept mends it.
 - The human's accept on a commit (`signed`) stands for its review at the merge (the human, 2026-12-22). It never
   stands for CI. A PR with no pass and no accept on its commit waits for the human.
+- While the builder's chat is in a turn, a merge does not wait for the human (the human, 2027-01-02): the commit can
+  change. The wait is theirs again once the turn is over.
 - A failed CI sends the PR back to its builder, also when it is not the PR's turn to merge. A cancelled check, or one
   that waits for an approval (`PrCheck.unrun`), goes to no builder.
 - Work sent back from its PR never waits for a workspace (the human, 2026-12-24). hostd restores an archived workspace
