@@ -110,3 +110,25 @@ test('exitOf: the exit code, or null once a poll finds the child (a zombie too, 
   expect(await exitOf({ pid: leader.pid, exited: lost }, true)).toBeNull()
   expect(Date.now() - t).toBeGreaterThanOrEqual(250) // waited for the group's sleep, not just sh
 })
+
+// DD-265: a refused property in the real command leaves the host without a hostd.
+test.skipIf(process.platform !== 'linux')(
+  'userScope: OOMPolicy=continue only where a probe accepts it',
+  async () => {
+    const [scope, oom] = ['--user --scope --quiet --collect', '--property=OOMPolicy=continue']
+    const script = `console.log((await import('${import.meta.dir}/proc.ts')).userScope(['hostd']).join(' '))`
+    for (const [manager, probe, want] of [
+      ['exit 0', `[ "$*" = "${scope} ${oom} true" ]`, `systemd-run ${scope} ${oom} hostd`],
+      ['exit 0', 'exit 1', `systemd-run ${scope} hostd`],
+      ['exit 0', 'exec sleep 30', `systemd-run ${scope} hostd`], // no answer in time
+      ['exit 1', 'exit 0', 'hostd'],
+    ] as const) {
+      const dir = temp()
+      writeFileSync(join(dir, 'systemctl'), `#!/bin/sh\n${manager}`, { mode: 0o755 })
+      writeFileSync(join(dir, 'systemd-run'), `#!/bin/sh\n${probe}`, { mode: 0o755 })
+      const r = await runFile([process.execPath, '-e', script], { env: { PATH: `${dir}:${process.env.PATH}` } })
+      expect(r.stdout).toBe(`${want}\n`)
+    }
+  },
+  15_000,
+)

@@ -71,16 +71,25 @@ export function killGroup(pid: number, sig: NodeJS.Signals = 'SIGTERM', orElse?:
 
 // Linux with a systemd user manager: argv in a scope of its own under that manager. The end of what started it (a
 // login session at logout under KillUserProcesses, a unit that stops) then leaves it running. Else argv as it is.
+// OOMPolicy=continue: the kernel's kill of one process for memory does not stop the rest of the scope. systemd before
+// 253 refuses it for a scope and runs nothing, so a scope of `true` asks first (distributions backport: no version check).
+const SCOPE = ['systemd-run', '--user', '--scope', '--quiet', '--collect']
+const OOM = '--property=OOMPolicy=continue'
+const succeeds = (argv: string[], timeout?: number) => {
+  try {
+    return Bun.spawnSync(argv, { stdout: 'ignore', stderr: 'ignore', timeout, killSignal: 'SIGKILL' }).exitCode === 0
+  } catch {
+    return false // no such command
+  }
+}
 let manager: boolean | undefined
+let oom: boolean | undefined
 export function userScope(argv: string[]) {
   if (process.platform !== 'linux' || !Bun.which('systemd-run')) return argv
-  try {
-    manager ??=
-      Bun.spawnSync(['systemctl', '--user', 'show-environment'], { stdout: 'ignore', stderr: 'ignore' }).exitCode === 0
-  } catch {
-    manager = false // no systemctl
-  }
-  return manager ? ['systemd-run', '--user', '--scope', '--quiet', '--collect', ...argv] : argv
+  manager ??= succeeds(['systemctl', '--user', 'show-environment'])
+  if (!manager) return argv
+  oom ??= succeeds([...SCOPE, OOM, 'true'], 3000)
+  return [...SCOPE, ...(oom ? [OOM] : []), ...argv]
 }
 
 // A free port of the OS's.
