@@ -354,7 +354,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const s = chat(r),
       c = config(r.project),
       w = db.workspace(r.workspace!)
-    if (!s || !c || !r.sha || isDoc(r) || s.status !== 'idle' || sessions.bgOf(s.id)) return false
+    if (!s || !c || !r.sha || isDoc(r) || s.status !== 'idle') return false
     const seq = bindings.lastTurn(s.id)
     if (!told(s.id, bindings.of(r, 'builder')?.judged ?? 0)) return false
     if (!w || w.archivedAt || !existsSync(w.dir)) return false
@@ -384,6 +384,16 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         return true
       })
     })
+  }
+  // Its builder works on the human's message (a turn, its background tasks), or did in a turn after since: a merge now
+  // would leave out what they asked for.
+  const builderOn = (r: ItemRow, since = Infinity) => {
+    const s = chat(r)
+    return (
+      !!s
+      && (midTurn(s.status) || !!sessions.bgOf(s.id) || bindings.lastTurn(s.id) > since)
+      && told(s.id, bindings.of(r, 'builder')?.judged ?? 0)
+    )
   }
   // The human's own words in the chat after the event seq.
   const told = (id: SessionId, seq: number) => {
@@ -889,6 +899,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         if (v.state !== 'open') return
         if (!moved && (await pickUp(r))) return // before a merge at the commit it replaces
         if (!mergeBy(r)) return
+        if (merges && builderOn(r)) return mods().setWait(r, because('builderWorks', {}), mergeAt)
         if (merges) return mods().mergeStep(r, m, v, dir, fetched, mergeAt).catch(failed)
         // No rule merges it here: what a merge waited for (an origin confirmed since) holds it no more.
         if (r.merge_why) (patch(r, { merge_why: null }), status(r.project, r.key))
@@ -923,5 +934,6 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     status,
     merged,
     prPoll,
+    builderOn,
   }
 }

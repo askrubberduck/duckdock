@@ -34,7 +34,8 @@ paths:
 - The human's accept on a commit (`signed`) stands for its review at the merge (the human, 2026-12-22). It never
   stands for CI. A PR with no pass and no accept on its commit waits for the human.
 - While the builder's chat is in a turn, a merge does not wait for the human (the human, 2027-01-02): the commit can
-  change. The wait is theirs again once the turn is over.
+  change. The wait is theirs again once the turn is over. If the human wrote to that builder, nothing merges till its
+  turn and its background tasks end (`builderOn`; the human, 2027-01-02).
 - A commit that the builder makes at its open PR, after the human's own message in its chat, goes to the first judging
   step by itself (`pickUp`; the human, 2027-01-02). Its pass pushes it to the same PR. A commit with no such message
   stays out of the PR: a builder that answers its reviewer would go round for ever.

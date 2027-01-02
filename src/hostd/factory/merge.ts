@@ -42,6 +42,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
   const {
     current,
     bindings,
+    chat,
     config,
     db,
     get,
@@ -127,6 +128,8 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
   async function mergeStep(r: ItemRow, m: FactoryMerge, v: ForgePr, dir: string, fetched: Fetched, head?: string) {
     const h = settings.hostEnv(),
       { f, cx } = mods().forge(r.project, dir, h.env),
+      s = chat(r),
+      turn = s ? bindings.lastTurn(s.id) : 0,
       err = (e: unknown) => settings.redact(String((e as Error)?.message ?? e), h.secrets).slice(0, 300)
     // its args redacted: an error's or the tracker's text may hold a secret
     const redacted = (w: FactoryWhy): FactoryWhy => ({
@@ -181,6 +184,8 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     const rule = config(r.project)?.merge,
       last = !wait && rule && (await sized(r, rule, v))
     if (last && last.wait) wait = redacted(last.wait)
+    // the human wrote to it during the test: its turn first
+    else if (last && mods().builderOn(r, turn)) wait = because('builderWorks', {})
     else if (last && current(r) && !halted(r.project)) {
       try {
         if (v.draft !== false) await f.ready(cx, r.reason!)

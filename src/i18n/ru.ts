@@ -4517,6 +4517,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.why.mergeQueue': 'после {key} в очереди мёржа',
   'factory.why.conflict': 'PR конфликтует с {base}',
   'factory.why.behind': 'PR отстаёт от {base}, а площадка не умеет его обновить',
+  'factory.why.builderWorks': 'сборщик работает по вашему сообщению',
   'factory.why.updating': 'PR обновляется из {base}',
   'factory.why.carried': 'обновлён из базы, патч тот же: ревью в силе на {sha}',
   'factory.why.ghWait': 'PR: {text}',
