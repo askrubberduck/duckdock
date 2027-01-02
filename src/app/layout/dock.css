@@ -494,6 +494,29 @@ html:is(.phone, .tablet) .run-details {
 .right .pane-group > .bar > .tabs {
   gap: var(--sp-3);
 }
+/* a stack's layers over the changes; a long stack scrolls */
+.diff-layers {
+  flex: none;
+  max-height: 156px;
+  overflow: auto;
+  padding: var(--sp-1) 0;
+  border-bottom: 1px solid var(--border);
+}
+.diff-layer {
+  width: 100%;
+  min-height: 28px;
+  padding-inline: var(--sp-3);
+  text-align: left;
+}
+.diff-layer.on {
+  font-weight: 500;
+}
+.diff-layer > .lead {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 16px;
+}
 /* the Checks tab: its rows reach both edges, as a list's */
 .checks-pane {
   gap: var(--sp-4);

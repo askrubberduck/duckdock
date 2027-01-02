@@ -247,6 +247,7 @@ export function panelPanes(c: PanelCtx): Record<PanelTab, Pane> {
           <ChangesList
             c={c.changes}
             open={c.open}
+            stack={{ pr: thePr, stack: c.stack, openPr: c.acts.openPr }}
             menu={{ on: c.menu.on, dots: c.menu.dots, items: (f) => c.menu.file(f.path, f) }}
           />
         ),

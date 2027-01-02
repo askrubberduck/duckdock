@@ -495,7 +495,7 @@ export function usageReportOf(
 export function seedHosts() {
   const demo = project('p1', '/Users/me/code/demo')
   const app = project('p2', '/srv/app')
-  const wa = workspace('a3f9', demo, 'dd/a3f9')
+  const wa = { ...workspace('a3f9', demo, 'dd/a3f9'), baseBranch: 'feat/logger' } // #42's, over #41
   const wb = workspace('b004', demo, null)
   const wc = workspace('7c21', app, 'dd/7c21')
   const we = workspace('e441', demo, 'dd/e441') // default-named, its chat untitled: the first send names both

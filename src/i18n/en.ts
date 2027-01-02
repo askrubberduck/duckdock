@@ -1328,6 +1328,10 @@ export const en = {
 
   'diff.wholeBranch': 'whole branch',
   'diff.turn': '{id} · turn {n}',
+  'diff.layers': 'Stack layers',
+  'diff.layerUp': 'Open #{n}: its code is not in this workspace',
+  'diff.layerOwn': 'The changes of this layer',
+  'diff.layerFrom': 'The changes of the layers from #{n} to #{to}',
   'diff.uncommitted': 'uncommitted',
   'diff.turnRunning': '{id} · turn {n} (running)',
   'diff.turnNote': "may include other chats' edits from the same time",

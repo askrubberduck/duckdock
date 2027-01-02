@@ -2,7 +2,17 @@ import { expect, test } from 'bun:test'
 
 import { HostError, type PullRequest, type Workspace } from '../../protocol.ts'
 import type { HostState } from '../types.ts'
-import { diffBases, layerRebase, prOf, stackGate, stackOf, switchPr, type PrSwitchDeps } from './prs.ts'
+import {
+  askedPick,
+  diffBases,
+  diffLayers,
+  layerRebase,
+  prOf,
+  stackGate,
+  stackOf,
+  switchPr,
+  type PrSwitchDeps,
+} from './prs.ts'
 
 const pr = (number: number, head: string, base: string, o: Partial<PullRequest> = {}): PullRequest => ({
   number,
@@ -91,6 +101,22 @@ test("stackOf: GitHub's stack, by position, merged layers too; the Changes tab s
     '#1',
     'main',
   ])
+})
+
+// Catches: a layer's press that compares with the layer itself, not with the one below it, so its own changes are missing.
+test('diffLayers: a layer below takes the changes from it up to the PR; one above has no pick', () => {
+  const all = [pr(1, 'a', 'main'), pr(2, 'b', 'a'), pr(3, 'c', 'b'), pr(4, 'd', 'c')]
+  const rows = (pick: string) => diffLayers(all[2], all, pick).map((r) => [r.pr.number, r.pick, r.on])
+  expect(rows('')).toEqual([
+    [4, undefined, false],
+    [3, '', true],
+    [2, 'b:a', false],
+    [1, 'b:main', false],
+  ])
+  expect(rows('b:a').map((r) => r[2])).toEqual([false, true, true, false])
+  expect(rows('u').some((r) => r[2])).toBe(false)
+  // at the bottom only the trunk is below
+  expect(diffLayers(all[0], all, '').at(-1)).toMatchObject({ pick: '', on: true })
 })
 
 // Catches: a merge of the stack offered while a layer below fails, or held by a merged layer or by one above.
@@ -207,4 +233,14 @@ test('switchPr: a tree that turned dirty after the confirm gets the dirty questi
   expect(r.asked).toHaveLength(2)
   await r.asked[1]!.act()
   expect(r.calls.at(-1)).toEqual({ op: 'workspace.switch', force: true })
+})
+
+// Catches: "the changes of this layer" over the whole stack's, in a workspace whose stack was built in place.
+test('askedPick: the default view names the layer below when the workspace has another base', () => {
+  const all = [pr(1, 'a', 'main'), pr(2, 'b', 'a')]
+  const ask = (pick: string, baseBranch: string, n = 1) => askedPick(pick, all[n], all, { baseBranch })
+  expect(ask('', 'main')).toBe('b:a')
+  expect(ask('', 'a')).toBe('')
+  expect(ask('u', 'main')).toBe('u')
+  expect(ask('', 'develop', 0)).toBe('') // the trunk is hostd's own to name
 })

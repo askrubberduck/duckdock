@@ -925,6 +925,8 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 - Lists in the dock (changes, checks, files, artifacts): the highlight reaches both edges. Text starts at 12px.
 - Changes: one row a file. A row has a state dot (`FILE_ROLE`: A `--ok`, M `--warn`, D `--err`, R `--fg`), the name, the
   folder and a mono `+n −n`. A long folder is cut at its start. A file's head in the diff is 36px.
+- A stack's layers stand over the files (`.diff-layers`, 28px rows, up to 156px, then they scroll). The layers in the view
+  have the selected fill. A layer above this workspace's own is dim, has an arrow and opens its PR.
 - PR head: tinted 12% by the PR's status colour (§8): green, amber, red or violet. A draft has no tint.
 - PR page (`.pr-page`): a body and a 240px side column; one column under 760px.
 - The page's first card (`.merge-card`) has four git rows: Branch, Review, Checks and Merge. It says what the merge needs.

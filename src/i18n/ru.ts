@@ -1333,6 +1333,10 @@ export const ru: Record<keyof typeof en, string> = {
 
   'diff.wholeBranch': 'вся ветка',
   'diff.turn': '{id} · ход {n}',
+  'diff.layers': 'Слои стека',
+  'diff.layerUp': 'Открыть #{n}: его кода в этом воркспейсе нет',
+  'diff.layerOwn': 'Изменения этого слоя',
+  'diff.layerFrom': 'Изменения слоёв от #{n} до #{to}',
   'diff.uncommitted': 'незакоммиченное',
   'diff.turnRunning': '{id} · ход {n} (идёт)',
   'diff.turnNote': 'может включать правки других чатов за то же время',
