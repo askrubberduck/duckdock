@@ -67,8 +67,7 @@ paths:
 - hostd moves on from some states by itself (a reason that a tick clears, an item that a sync drops). Read such a
   state from the journal (`factory.list`'s `log`), not from the item.
 - A test that fails under `bun run test:all` and passes alone two times is a load flake. Say so in the PR. Do not fix
-  it in an unrelated change. Known flakes: `tui-misc` (watchdog), `hosts-lock`, `serve.test` (a failed deploy, DD-231),
-  `src/hostd/hub/hub.test.ts` (two members of one origin: ENG-1 working times out; a dropped member gets no `hub.leave`).
+  it in an unrelated change. Known flake: `src/hostd/hub/hub.test.ts` (a dropped member gets no `hub.leave`).
 - If you think that your change causes a flake, run the file alone on your branch and `main` in turns. Do it five
   times each. Compare the failure rates.
 - **Caution:** stop only a test run that you started, by its PID. Never `pkill` or `killall` a shared pattern such

@@ -43,6 +43,8 @@ separate OS user or a sandbox limits that.
 - **A hub.** The hub has its own SSH key. On a member, that key has `restrict` and a forced command: the bridge. A
   member's block in the hub's SSH config may hold only the host, host name, user and port. Another option could run a
   command on the hub (`src/hostd/hub/hub.ts`).
+  The bridge gives the hub every method that your own client has. Whoever takes over the hub controls its members.
+  A shorter list of methods would not stop that: the hub's work is to install kits and to start MCP servers there.
 - **The desktop app and the web UI.** `duckdock serve` listens on `127.0.0.1`, on a random port. A random token
   admits a request. A browser page must also be a page of this machine (`src/serve/main.ts`).
 - **A paired device.** [remote.md](remote.md) describes the two ways in, pairing, what a device may do and the
