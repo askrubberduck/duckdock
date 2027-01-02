@@ -307,6 +307,7 @@ export const SUB_TERMS: Record<Sub, () => string[]> = {
     t('merge.alone'),
     t('merge.big'),
     t('merge.protected'),
+    t('merge.minutes'),
     'factory foreman decisions limits budget week',
   ],
   chats: () => [

@@ -290,6 +290,21 @@ function formOf(i: FactoryItem, n: Need, now: number): Form {
       }),
       merge: (n) => {
         const unmet = n.why?.code === 'M1unmet'
+        if (n.why?.code === 'M3timeout')
+          return {
+            q: t('factory.page.q.retest'),
+            why: t('factory.page.why.retest', n.why.args),
+            answers: [],
+            acts: [
+              {
+                id: 'retest',
+                label: t('factory.retest'),
+                main: true,
+                done: t('factory.page.did.retest'),
+                go: () => ({ told: { do: 'retest' } }),
+              },
+            ],
+          }
         if (!n.sign)
           return {
             q: t('factory.page.q.stuck'),

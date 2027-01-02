@@ -174,7 +174,11 @@ export async function runCheck(
   dir: string,
   ms: number,
   fresh = false,
-): Promise<{ tail: string; failed?: { name: string; how: string }; flaky?: { file: string; fails: string[] }[] }> {
+): Promise<{
+  tail: string
+  failed?: { name: string; how: string; code?: number | null }
+  flaky?: { file: string; fails: string[] }[]
+}> {
   const end = Date.now() + ms,
     o = await runNamed(settings, project, names, dir, ms, fresh),
     at = o.failed ? names.indexOf(o.failed.name) : -1,

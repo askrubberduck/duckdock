@@ -34,6 +34,7 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] resolve <project> <KEY-1> requeue|accept|drop
        duckdock factory [--host H] escape <project> <KEY-1> <reason...>
        duckdock factory [--host H] settle <project> <KEY-1>
+       duckdock factory [--host H] retest <project> <KEY-1>
        duckdock factory [--host H] release-signoff <project> <sha>
        duckdock factory [--host H] gate <project> <KEY-1> ${GATE_VERDICTS.join('|')} [note...]
        duckdock factory [--host H] accept --wait ID <project> <KEY-1> accept|reject [note...]
@@ -245,6 +246,7 @@ export async function main(argv: string[]) {
     await call('factory.halt', { project: pid(project), on: rest[0] === 'on' })
   else if (cmd === 'escape' && rest.length >= 2) await act(rest[0]!, { do: 'escape', reason: rest.slice(1).join(' ') })
   else if (cmd === 'settle' && rest.length === 1) await act(rest[0]!, { do: 'settle' })
+  else if (cmd === 'retest' && rest.length === 1) await act(rest[0]!, { do: 'retest' })
   else if (cmd === 'release-signoff' && rest.length === 1)
     await call('factory.release_signoff', { project: pid(project), sha: rest[0]! })
   else if (cmd === 'gate' && rest.length >= 2 && gateVerdict(rest[1]!)) {

@@ -87,6 +87,7 @@ export const FACTORY_WHY = {
   M3late: ['sha', 'n'], // CI is not over after n minutes
   M3red: ['sha', 'failing', 'names'], // CI is over and failing
   M3test: ['sha', 'how'],
+  M3timeout: ['sha', 'n'], // the base test was not over after n minutes: the human starts it again
   M3untested: ['sha'], // the base test did not run: no checkout
   M4: ['n'],
   M4changes: ['sha'],
@@ -239,6 +240,7 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
   M3late: (a) => waitsFor(`M3 (CI: not over on ${a.sha} after ${a.n} minutes)`),
   M3red: (a) => waitsFor(`M3 (CI: ${a.names} failed on ${a.sha})`),
   M3untested: (a) => waitsFor(`M3 (the test on the base did not run: git could not check out ${a.sha})`),
+  M3timeout: (a) => `M3: the test on the base did not finish at ${a.sha} in ${a.n} minutes`,
   M3test: (a) => `M3: the test on the base failed at ${a.sha}: ${a.how}`,
   M4: (a) => waitsFor(`M4 (${a.n} unresolved review thread${a.n === 1 ? '' : 's'})`),
   M4changes: (a) => waitsFor(`M4 (changes requested on ${a.sha})`),

@@ -19,7 +19,7 @@ import {
 } from '../../client/factory/lane.ts'
 import { noteOf, typeNote, useItemDrafts } from '../../client/scope.ts'
 import { t } from '../../i18n/index.ts'
-import type { FactoryAct, FactoryItem, WaitOf } from '../../protocol.ts'
+import { type FactoryAct, type FactoryItem, waitOf, type WaitOf } from '../../protocol.ts'
 
 type AnswerCx = {
   i: FactoryItem
@@ -107,7 +107,13 @@ function gateActs(cx: AnswerCx, n: WaitOf<'go' | 'merge'>) {
     // no accept mends it: the work is the human's to finish or to give up
     if (!('sign' in n)) {
       const d = dropAsk(i.key, () => send({ do: 'drop' }))
-      return button(cx, { id: 'drop', label: t('factory.drop'), danger: true, act: () => confirm(d) })
+      return (
+        <>
+          {waitOf(i, 'merge')?.why?.code === 'M3timeout'
+            && button(cx, { id: 'retest', label: t('factory.retest'), main: true, act: () => send({ do: 'retest' }) })}
+          {button(cx, { id: 'drop', label: t('factory.drop'), danger: true, act: () => confirm(d) })}
+        </>
+      )
     }
     return button(cx, {
       id: 'sign',

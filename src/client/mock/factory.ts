@@ -291,6 +291,10 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       said(i, `accepted by the human at ${i.sha!.slice(0, 12)}${noteText(note)}`)
       Object.assign(i, { signed: i.sha, mergeWhy: null })
     },
+    retest: (_, i) => {
+      said(i, 'the merge test once more, by the human')
+      i.mergeWhy = null
+    },
     return: (_, i, { note }) => {
       const text = note?.trim() ?? ''
       fMove(i, 'build', because(text ? 'rejectedNote' : 'rejected', { by: HUMAN_BY, note: text }), HUMAN_BY)
