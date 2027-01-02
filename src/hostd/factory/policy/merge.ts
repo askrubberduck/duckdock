@@ -140,7 +140,10 @@ export const mergeBlockers = (
   })
 // A merge wait's code: its fact (M1–M9), or a failure's kind (ghFailed, ghWait); else its text (the merge queue's).
 export const waitCode = (w: FactoryWhy | null) =>
-  w && (w.code === 'M3late' ? w.code : (factOf(w) ?? (w.code === 'mergeQueue' ? whyText(w) : w.code)))
+  w
+  && (w.code === 'M3late' || w.code === 'M3timeout'
+    ? w.code
+    : (factOf(w) ?? (w.code === 'mergeQueue' ? whyText(w) : w.code)))
 // Waits of a PR's own turn that only another turn can end: GitHub refused the merge, the base test had no
 // checkout, or no builder takes the rest.
 const OWN: readonly string[] = ['ghFailed', 'M3test', 'M3untested', 'conflict', 'behind']

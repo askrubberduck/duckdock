@@ -174,6 +174,8 @@ One rule of the project holds for the factory, the helpers and the foreman. Set 
 | `alone` | what merges without you: `none`, `small`, or `usual` for small and usual changes | `none` |
 | `small` | the most lines of a small change | 150 |
 | `usual` | the most lines of a usual change | 500 |
+| `test` | the scripts that must pass on the PR's commit before the merge | no test |
+| `minutes` | how long that test may run | 20 |
 
 duckdock counts the added and removed lines itself. A change over its size gets one more reviewer. A big change always
 waits for you. So does a change that:
@@ -185,6 +187,10 @@ waits for you. So does a change that:
 
 If two merges of one size in a row were undone, you merge that size for a week. The settings show how many merges went
 without you in 30 days, and how many were undone.
+
+If the test fails, the work goes back to its builder. If the test does not finish in its `minutes`, the PR stays and waits
+for you, and no attempt is spent. Press **Run the test again**, or run `duckdock factory retest <project> <key>`. The test
+does not start again on the same commit by itself. Other PRs merge meanwhile.
 
 A [helper](#a-task-from-a-helper) merges nothing that this rule does not let through.
 

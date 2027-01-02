@@ -45,7 +45,8 @@ export function ForemanSec({
   past?: Result<'factory.foreman_past'> | null // none: not read yet
   off?: boolean
 }) {
-  const s = useSave()
+  const s = useSave(),
+    { minutes } = tab.merge
   // A key's row: its control over the layer under it; the project file's value is read here and edited there.
   const row = <T,>(
     id: string,
@@ -161,6 +162,18 @@ export function ForemanSec({
             save={(v) => s.go(() => write(keySet(tab.merge.protected, globsOf(v))))}
           />
         ))}
+        {minutes
+          && row('merge-minutes', t('merge.minutes'), t('merge.minutesHint'), minutes, String, (x) => (
+            <AutoField
+              label=""
+              aria-label={t('merge.minutes')}
+              name="merge-minutes"
+              type="number"
+              min={1}
+              value={String(x)}
+              save={(v) => s.go(() => write(keySet(minutes, limitOf(v))))}
+            />
+          ))}
       </Sec>
       <Sec
         id="yours"

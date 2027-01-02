@@ -324,7 +324,8 @@ const factoryKindSettings = table({
 // is bigger, touches a protected path (M5) or lies next to one undone lately always waits.
 // The human's accept is on a sha: a resolve to pr records it on that one. Unset: nothing merges by itself. A started
 // item's open blockers hold its merge. serial: a code item starts only while its project has no PR open. test: run on
-// the head's PR head once it is on the base's head, after its setup, in a checkout of its own (M3).
+// the head's PR head once it is on the base's head, after its setup, in a checkout of its own (M3). minutes: how long
+// that test may run (MERGE_TEST_MINUTES); past them the PR waits for the human (the act retest).
 // release: hostd cuts a release of the project by itself once its facts hold (R1–R5, factory.ts cut), checked each PR poll,
 // on the candidate (origin's default branch head) in a worktree of its own: test there (its scripts after the setup, once a
 // candidate), then recipe
@@ -340,6 +341,7 @@ const factoryMerge = table({
   admin: bool,
   serial: bool,
   test: scriptNames,
+  minutes,
 })
 const factoryRelease = table({ test: scriptNames, recipe: str, signoff: bool })
 // [[factory.writes]]: the owner's rule for a line chat's write to pass without the gate. ops: which (move never: a

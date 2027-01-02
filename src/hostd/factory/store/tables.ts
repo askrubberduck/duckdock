@@ -40,6 +40,8 @@ export function factoryTables(raw: Database) {
   // signed: the sha the human accepted for its merge (the acts accept and sign). unmet: what its PR was opened without
   // (ladder.ts present): no rule merges it, the human accepts it; null once the line brings it to its PR whole. merge_why,
   // release_why: what its merge, its release waits for by [factory.merge], [factory.release] (mergeWait, cut), JSON.
+  // test_late: the merge test ran out of time (an M3timeout why, JSON, with its sha): not run again on that sha till the
+  // human's act retest.
   // writes: a line chat's batch of tracker writes (FactoryWrite[], JSON), its checked rows (rows, JSON) written on its go
   // (file), never run.
   // class, class_by: FactoryItem's class, classBy; kept when the key is enqueued again (one class an item).
@@ -125,6 +127,7 @@ export function factoryTables(raw: Database) {
       unmet TEXT,
       why TEXT,
       merge_why TEXT,
+      test_late TEXT,
       release_why TEXT,
       writes TEXT,
       rows TEXT,

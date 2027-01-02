@@ -5,6 +5,7 @@ import {
   ACTS,
   type ActId,
   type FactoryAct,
+  because,
   type FactoryItem,
   type Place,
   PLACES,
@@ -47,6 +48,11 @@ const rows: Row[] = [
   ['a dispute', on('build', { dispute }), WORK],
   ['a PR to sign', on('merge', { sha: 'abc', merges: true }), ['return', 'sign', 'drop']],
   ['one signed', on('merge', { sha: 'abc', signed: 'abc', merges: true }), ['drop']],
+  [
+    'a merge test out of time',
+    on('merge', { sha: 'abc', merges: true, mergeWhy: because('M3timeout', { sha: 'abc', n: 20 }) }),
+    ['retest', 'drop'],
+  ],
   ['a To PR under way', on('hold', { busy: true }), []],
   ['a blocked one', on('queued', { blocked: true, blockedBy: ['DD-2'] }), ['defer', 'drop']],
 ]

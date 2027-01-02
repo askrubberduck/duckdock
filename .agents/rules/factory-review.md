@@ -33,6 +33,8 @@ paths:
   that wait, and no accept mends it.
 - The human's accept on a commit (`signed`) stands for its review at the merge (the human, 2026-12-22). It never
   stands for CI. A PR with no pass and no accept on its commit waits for the human.
+- A merge test that runs out of its `minutes` goes to no builder and spends no attempt. The PR waits for the human
+  (`M3timeout`), and only their act `retest` runs the test again on that commit (`test_late`).
 - While the builder's chat is in a turn, a merge does not wait for the human (the human, 2027-01-02): the commit can
   change. The wait is theirs again once the turn is over. If the human wrote to that builder, nothing merges till its
   turn and its background tasks end (`builderOn`; the human, 2027-01-02).

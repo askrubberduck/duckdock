@@ -98,6 +98,7 @@ export interface FactoryMethods {
   //   rows (indexes of writes; default every one), written in order; a checked row whose ticket changed in the tracker
   //   since its proposal refuses the go (marked changed).
   //   sign: under [factory.merge], the human's accept on the pr item's sha (FactoryMerge M1, M5, M6); nothing moves.
+  //   retest: its merge test ran out of time (M3timeout): once more on the same sha, at its next turn; nothing moves.
   //   A held item's: accept takes the work as it stands. A code item's branch, with commits ahead and a clean tree, the
   //   line not halted: its HEAD pushed and a draft PR opened as the line does, whatever its review says; a repeat joins
   //   the one under way. A claim of done already ends the item. requeue: once more from the queue, in its builder's chat
