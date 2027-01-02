@@ -8,7 +8,7 @@ import { type ReactNode, useRef } from 'react'
 import { useArtifacts, useThreads } from '../../client/artifacts.ts'
 import type { Client } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
-import { type PullRequest, type Result, type Workspace, type WorkspaceStatus } from '../../protocol.ts'
+import { type PullRequest, type Result, type SessionId, type Workspace, type WorkspaceStatus } from '../../protocol.ts'
 import { LinkHost } from '../chat/markdown.tsx'
 import type { Changes, Confirm } from '../files/changes.tsx'
 import type { TabFile } from '../files/file-view.tsx'
@@ -48,6 +48,8 @@ export type PanelProps = {
   stack: PullRequest[] | null
   changes: Changes
   open: (path: string) => void
+  chat?: SessionId // the chat shown, when it is the workspace's own (not a task's)
+  showPick: (pick: string, by?: SessionId) => void // All changes on a pick, the panel's tab kept; by: a turn's chat
   menu: RowMenu
   openFile: (f: TabFile, pin?: boolean) => void // pin: a double click keeps its tab
 }

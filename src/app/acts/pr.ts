@@ -100,7 +100,6 @@ export function prActs(d: PrDeps): PrActs | undefined {
       )
     },
     archive: () => d.archiveWs(wsRow.host, wsRow.ws),
-    jump: (w) => d.pickWs(host, w.id),
     switchTo: (pr) => run(d.switchPr(wsRow.host, wsRow.ws, pr)),
     newWs: (pr) => run(d.createWs(host, project, { mode: 'worktree', pr: pr.number })),
     confirm: d.confirm,

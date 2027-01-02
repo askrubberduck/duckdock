@@ -7,16 +7,16 @@ import { flushSync } from 'react-dom'
 import { REVIEW_ROLE } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import { forgeName } from '../../client/prs/prs.ts'
-import { prLineThread } from '../../client/prs/threads.ts'
+import { prLineThread, threadAt, threadsText } from '../../client/prs/threads.ts'
 import { ago } from '../../client/time.ts'
-import { t, tn } from '../../i18n/index.ts'
+import { t } from '../../i18n/index.ts'
 import type { Params, PrCommit, PrDetail, PrNote, PrThread, PullRequest } from '../../protocol.ts'
 import { Markdown } from '../chat/markdown.tsx'
 import { LineThreadCard } from '../files/threads.tsx'
 import { activityItems, type ActivityFilter, prNoteItems } from '../items/pr.ts'
 import { imeKey, MOD, modEnter } from '../keys.ts'
 import { prefs, setPrefs } from '../prefs.ts'
-import { Icon } from '../ui/icons.tsx'
+import { Chev, Icon } from '../ui/icons.tsx'
 import { MenuButton, Seg } from '../ui/menu.tsx'
 import { unsent } from '../unsent.ts'
 import type { PrActs } from './parts.tsx'
@@ -155,21 +155,13 @@ export function Write({
 type Ev =
   | { k: 'note'; at: string; n: PrNote }
   | { k: 'thread'; at: string; x: PrThread }
-  | { k: 'commits'; at: string; cs: PrCommit[] }
-function events(v: PrDetail): Ev[] {
-  const xs: Ev[] = [
+  | { k: 'commit'; at: string; c: PrCommit }
+const events = (v: PrDetail): Ev[] =>
+  [
     ...v.notes.filter((n) => n.body || n.review !== 'commented').map((n): Ev => ({ k: 'note', at: n.at, n })),
     ...v.threads.map((x): Ev => ({ k: 'thread', at: x.comments[0]?.at ?? '', x })),
-    ...v.commits.map((c): Ev => ({ k: 'commits', at: c.at, cs: [c] })),
+    ...v.commits.map((c): Ev => ({ k: 'commit', at: c.at, c })),
   ].sort((a, b) => a.at.localeCompare(b.at))
-  // commits in a row: one entry, as GitHub shows a push
-  return xs.reduce<Ev[]>((out, e) => {
-    const last = out.at(-1)
-    if (e.k === 'commits' && last?.k === 'commits') last.cs.push(...e.cs)
-    else out.push(e.k === 'commits' ? { ...e, cs: [...e.cs] } : e)
-    return out
-  }, [])
-}
 export type NoteEdit = { id: string; text: string }
 export function Activity({
   pr,
@@ -242,43 +234,12 @@ export function Activity({
       {shown.length === 0 && <div className="muted">{t('pr.noActivity')}</div>}
       <div className="vstack gap-3">
         {shown.map((e) =>
-          e.k === 'commits' ? (
-            <div
-              key={`c${e.cs[0]!.sha}`}
-              className="cm-card"
-            >
-              <div className="cm-head">
-                <span>
-                  <b>{e.cs[0]!.author}</b> · {tn('pr.pushed', e.cs.length)} ·{' '}
-                  <span title={e.at}>{ago(Date.now() - Date.parse(e.at))}</span>
-                </span>
-              </div>
-              {e.cs.map((c) => {
-                const row = (
-                  <>
-                    <span className="grow trunc">{c.headline}</span>
-                    <span className="mono muted">{c.sha.slice(0, 7)}</span>
-                  </>
-                )
-                return openCommit ? (
-                  <button
-                    key={c.sha}
-                    className="row w-full"
-                    title={t('pr.openDiff')}
-                    onClick={() => openCommit(c.sha)}
-                  >
-                    {row}
-                  </button>
-                ) : (
-                  <div
-                    key={c.sha}
-                    className="row"
-                  >
-                    {row}
-                  </div>
-                )
-              })}
-            </div>
+          e.k === 'commit' ? (
+            <Commit
+              key={`c${e.c.sha}`}
+              c={e.c}
+              open={openCommit}
+            />
           ) : e.k === 'thread' ? (
             <Thread
               key={e.x.id}
@@ -356,9 +317,44 @@ export function Activity({
     </div>
   )
 }
+
+// A commit in one row; its author in the title.
+function Commit({ c, open }: { c: PrCommit; open?: (sha: string) => void }) {
+  const title = c.author,
+    row = (
+      <>
+        <span className="lead muted">
+          <Icon
+            name="gitCommit"
+            size={13}
+          />
+        </span>
+        <span className="grow trunc">{c.headline}</span>
+        <span className="mono xs muted">{c.sha.slice(0, 7)}</span>
+        <span className="flex-none xs muted">{ago(Date.now() - Date.parse(c.at))}</span>
+      </>
+    )
+  return open ? (
+    <button
+      type="button"
+      className="row commit-row"
+      title={`${title} · ${t('pr.openDiff')}`}
+      onClick={() => open(c.sha)}
+    >
+      {row}
+    </button>
+  ) : (
+    <div
+      className="row commit-row"
+      title={title}
+    >
+      {row}
+    </div>
+  )
+}
 const NOTE_ROLE = { ...REVIEW_ROLE, commented: 'muted' } as const
 
-// A review thread as a line thread's card (files/threads.tsx): path:line, outdated, its state; a button sends an open one
+// A review thread, a resolved one folded to a row, as a line thread's card (files/threads.tsx): path:line, outdated, its state; a button sends an open one
 // to the agent. Reply and Resolve go to the forge, when it has them.
 function Thread({
   x,
@@ -373,15 +369,40 @@ function Thread({
   forge?: PrActs['forge']
   toAgent?: (s: string) => void
 }) {
-  const at = x.line ? `${x.path}:${x.line}` : x.path
+  const at = threadAt(x)
   const first = x.comments[0]
-  return (
+  // one open as the page shows it stays open when another resolves it: a reply may be half typed
+  const [shown, setShown] = useState(!x.resolved)
+  const fold = x.resolved && (
+    <button
+      type="button"
+      className="row commit-row"
+      aria-expanded={shown}
+      onClick={() => setShown(!shown)}
+    >
+      <span className="lead">
+        <Chev />
+      </span>
+      <b className="flex-none">{first?.author}</b>
+      <span
+        className="mono xs trunc grow"
+        title={at}
+      >
+        {at}
+      </span>
+      <span className="flex-none xs muted">{t('thread.resolved')}</span>
+      {first && <span className="flex-none xs muted">{ago(Date.now() - Date.parse(first.at))}</span>}
+    </button>
+  )
+  if (fold && !shown) return fold
+  const card = (
     <LineThreadCard
       th={prLineThread(
         x,
         {
           reply: (thread, body) => act('pr.reply', { thread, body }),
-          resolve: (thread, resolved) => act('pr.resolve', { thread, resolved }),
+          resolve: (thread, resolved) =>
+            act('pr.resolve', { thread, resolved }).then((ok) => (ok && setShown(!resolved), ok)),
         },
         forge,
       )}
@@ -392,7 +413,7 @@ function Thread({
           {toAgent && first && !x.resolved && (
             <button
               className="btn sm"
-              onClick={() => toAgent(t('pr.threadMsg', { n: pr.number, at, who: first.author, body: first.body }))}
+              onClick={() => toAgent(threadsText(pr.number, [x]))}
             >
               {t('file.toChat')}
             </button>
@@ -402,5 +423,13 @@ function Thread({
       }
       quote={at}
     />
+  )
+  return fold ? (
+    <div>
+      {fold}
+      {card}
+    </div>
+  ) : (
+    card
   )
 }

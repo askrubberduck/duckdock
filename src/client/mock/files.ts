@@ -23,6 +23,10 @@ export function createFiles(cx: Deps, mods: () => Ctx, { chatsIn }: Rows) {
   const { H, ws } = cx
   const threads = new Map<string, ArtifactThread>() // artifact.comment's, by id, as hostd keeps them
   const gitName = (path: string) => (isPage(path) ? pageOf(path) : path.replace(/^(\.\/)+/, '')) // as hostd names a file (./a.md is a.md) or a page
+  const commitsNow = () => [
+    { sha: 'c2'.padEnd(40, '0'), subject: 'wire the panel', at: Date.now() - Duration.Minute },
+    { sha: 'c1'.padEnd(40, '0'), subject: 'start', at: Date.now() - Duration.Hour },
+  ]
   const api = {
     'workspace.diff': (host, p) => {
       const { branch } = ws(host, p.id)
@@ -45,10 +49,7 @@ export function createFiles(cx: Deps, mods: () => Ctx, { chatsIn }: Rows) {
         + (p.turn === undefined && p.commit === undefined && !p.uncommitted && (!p.base || p.base === 'main')
           ? PATCH_BRANCH
           : PATCH_TURN)
-      const commits = [
-        { sha: 'c2'.padEnd(40, '0'), subject: 'wire the panel', at: Date.now() - Duration.Minute },
-        { sha: 'c1'.padEnd(40, '0'), subject: 'start', at: Date.now() - Duration.Hour },
-      ]
+      const commits = commitsNow()
       if (p.turn !== undefined || p.commit !== undefined || p.uncommitted || p.pr !== undefined)
         return { patch, stat: stat(patch), commits }
       return {
@@ -56,6 +57,39 @@ export function createFiles(cx: Deps, mods: () => Ctx, { chatsIn }: Rows) {
         stat: stat(patch).map((x) => ({ ...x, revertable: true })),
         at: { base: '0000000', head: '1111111', branch },
         commits,
+      }
+    },
+    // The chats' turns with files, as hostd's; the newest commit is the newest ended turn's, the other one is no turn's.
+    'workspace.log': (host, p) => {
+      const w = ws(host, p.id)
+      const turns = chatsIn(host, w.parent ?? w.id)
+        .flatMap((s) => {
+          const evs = mods().events(s.id)
+          return evs.flatMap((e, i) => {
+            if (e.type !== 'turn_end' || !e.diffstat?.length) return []
+            const sum = (k: 'added' | 'removed') => e.diffstat!.reduce((n, f) => n + f[k], 0)
+            const u = evs.slice(0, i).findLast((x) => x.type === 'user')
+            return [
+              {
+                session: s.id,
+                turn: e.turn,
+                at: u?.ts ?? e.ts,
+                text: u?.type === 'user' ? u.text.trim().split('\n')[0]!.slice(0, 200) : '',
+                added: sum('added'),
+                removed: sum('removed'),
+              },
+            ]
+          })
+        })
+        .sort((a, b) => b.at - a.at)
+      const [last, first] = commitsNow(),
+        by = turns[0]
+      return {
+        commits: [
+          { ...last!, unpushed: true as const, ...(by && { turn: { session: by.session, turn: by.turn } }) },
+          first!,
+        ],
+        turns,
       }
     },
     // The mock's diffs name no trees (no git here, as hostd outside one), so no tree has the file.

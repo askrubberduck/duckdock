@@ -285,6 +285,7 @@ const panelData = {
   branch: null,
   stack: null,
   open: () => {},
+  showPick: () => {},
   menu: { on: () => ({}), dots: () => null, file: () => [] },
   changes: { count: null, res: null, files: [], order: [] } as never,
   openFile: () => {},

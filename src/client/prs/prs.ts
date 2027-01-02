@@ -7,6 +7,7 @@ import {
   type ProjectId,
   type PullRequest,
   type Workspace,
+  type WorkspaceStatus,
   type WorkspaceId,
 } from '../../protocol.ts'
 import type { ElapsedTime } from '../clock.ts'
@@ -73,7 +74,7 @@ export function stackOf(prs: PullRequest[], pr: PullRequest): PullRequest[] | nu
 
 // pr's place in its stack: GitHub's position and size (they count the merged layers that pr.list no longer has), else
 // its index in the guess.
-const stackPlace = (stack: PullRequest[], pr: PullRequest) =>
+export const stackPlace = (stack: PullRequest[], pr: PullRequest) =>
   pr.stack
     ? { i: pr.stack.position, n: pr.stack.size }
     : { i: stack.findIndex((p) => p.number === pr.number) + 1, n: stack.length }
@@ -152,7 +153,7 @@ export const holdWords = (h: StackHold, long?: boolean) =>
     : long
       ? `#${h.pr.number}: ${prWords(h.pr)}`
       : t('pr.stackWaits', { n: h.pr.number })
-// A folded stack in a few words (the app's folded block, the TUI's head): a rebase it needs, else its lowest open
+// A folded stack in a few words (the TUI's head): a rebase it needs, else its lowest open
 // layer that is not ready. Nothing holds it: undefined.
 export function stackSum(stack: PullRequest[]) {
   const open = stack.filter((p) => p.state === 'open')
@@ -225,22 +226,23 @@ export function checkTiming(c: PrCheck): ElapsedTime | undefined {
   return { from: Date.parse(c.startedAt), to: c.completedAt ? Date.parse(c.completedAt) : undefined }
 }
 
+// The layers below pr, nearest first. A merged one is in the trunk already, but for pr's base, till GitHub retargets pr.
+export const layersBelow = (pr: PullRequest, stack: PullRequest[] | null) =>
+  (stack ?? [])
+    .slice(
+      0,
+      stack?.findIndex((p) => p.number === pr.number),
+    )
+    .filter((p) => p.state === 'open' || p.head === pr.base)
+    .toReversed()
+
 // What the Changes tab can diff against, for an open PR: this PR's own branch (only what is not pushed to it), each
 // PR below it in the stack, nearest first, then the trunk. value undefined: the workspace's own base, the nearest
 // one below (the default).
 export type DiffBase = { value?: string; label: string; hint: string }
 export function diffBases(pr: PullRequest | undefined, stack: PullRequest[] | null): DiffBase[] {
   if (!pr || pr.state !== 'open') return []
-  // a merged layer is in the trunk already, but for pr's base, till GitHub retargets pr
-  const below = stack
-    ? stack
-        .slice(
-          0,
-          stack.findIndex((p) => p.number === pr.number),
-        )
-        .filter((p) => p.state === 'open' || p.head === pr.base)
-        .toReversed()
-    : []
+  const below = layersBelow(pr, stack)
   const trunk = pr.stack?.base ?? (stack?.[0] ?? pr).base
   return [
     ...(pr.crossRepo ? [] : [{ value: pr.head, label: `#${pr.number}`, hint: t('diff.hintOwn') }]),
@@ -251,6 +253,45 @@ export function diffBases(pr: PullRequest | undefined, stack: PullRequest[] | nu
     ),
     below.length ? { value: trunk, label: trunk, hint: t('diff.hintBelow') } : { label: trunk, hint: t('diff.hintPr') },
   ]
+}
+
+// The pick to ask the changes with: the default one ('') is against the layer below pr. hostd's own base is another one in
+// a workspace whose stack was built in place (git checkout -b): then that layer is named.
+export const askedPick = (
+  pick: string,
+  pr: PullRequest | undefined,
+  stack: PullRequest[] | null,
+  st: Pick<WorkspaceStatus, 'baseBranch'> | null,
+) =>
+  pick === ''
+  && st
+  && pr?.state === 'open'
+  && st.baseBranch !== pr.base
+  && stack?.some((p) => p.state === 'open' && p.head === pr.base)
+    ? `b:${pr.base}`
+    : pick
+
+// The stack's layers over the changes, top first: pr's own and the open ones below it, each with the pick that shows the
+// changes from it up to pr (diffBases' base below it), and whether the view takes it now; a layer above pr has no pick:
+// its code is not in this workspace. Fewer than two layers: none.
+type DiffLayer = { pr: PullRequest; pick?: string; on: boolean }
+export function diffLayers(pr: PullRequest | undefined, stack: PullRequest[] | null, pick: string): DiffLayer[] {
+  if (!pr || !stack) return []
+  const at = stack.findIndex((p) => p.number === pr.number)
+  const picks = diffBases(pr, stack)
+    .slice(pr.crossRepo ? 0 : 1)
+    .map((b) => (b.value === undefined ? '' : `b:${b.value}`))
+  if (!picks.length) return []
+  const taken = picks.indexOf(pick) // the layers from pr down to this one are in the view
+  const own = [pr, ...layersBelow(pr, stack)]
+  const rows: DiffLayer[] = [
+    ...stack
+      .slice(at + 1)
+      .toReversed()
+      .map((p) => ({ pr: p, on: false })),
+    ...own.map((p, i) => ({ pr: p, pick: picks[i]!, on: i <= taken })),
+  ].filter((r) => r.pr.state === 'open')
+  return rows.length > 1 ? rows : []
 }
 
 // The changes view's default pick (client/changes.ts diffParams): a merged PR's own changes, else the whole branch

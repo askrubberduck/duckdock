@@ -62,6 +62,7 @@ export function workspaceHandlers({
     'workspace.exportTask': sessions.workspaceExportTask,
     'workspace.importTask': sessions.workspaceImportTask,
     'workspace.diff': sessions.workspaceDiff,
+    'workspace.log': sessions.workspaceLog,
     'workspace.revert': sessions.workspaceRevert,
     'workspace.files': sessions.workspaceFiles,
     'workspace.read': sessions.workspaceRead,

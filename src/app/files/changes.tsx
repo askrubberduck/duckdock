@@ -14,14 +14,15 @@ import {
   type ChangedFile,
 } from '../../client/changes.ts'
 import type { LineRange } from '../../client/line-threads.ts'
-import { FILE_ROLE } from '../../client/look.ts'
-import { defaultPick, type DiffBase } from '../../client/prs/prs.ts'
+import { FILE_ROLE, prStatus, prWords } from '../../client/look.ts'
+import { defaultPick, diffLayers, layerLook, type DiffBase } from '../../client/prs/prs.ts'
 import { sessionOf, state, type Key } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { useDiff } from '../../client/use-ws-git.ts'
 import { t, tn } from '../../i18n/index.ts'
 import type { PullRequest, SessionId, WorkspaceId } from '../../protocol.ts'
 import { useSelect } from '../hooks/use-slice.ts'
+import { STATUS_ICON, StatusIcon } from '../pr/parts.tsx'
 import { copy, isRemote } from '../tauri.ts'
 import { FindBar } from '../ui/find-bar.tsx'
 import { Icon } from '../ui/icons.tsx'
@@ -53,6 +54,7 @@ export function useChanges({
   canRevert,
   task,
   pr,
+  asked: askPick = (p) => p,
 }: {
   client: Client
   at?: { host: string; ws: WorkspaceId; chats?: WorkspaceId } // chats: the workspace whose chats edit it (a task), else its own
@@ -65,6 +67,7 @@ export function useChanges({
   canRevert: boolean
   task?: boolean // at is a task: only its chat's turns
   pr?: PullRequest
+  asked?: (pick: string) => string // client/prs/prs.ts askedPick
 }) {
   const host = at?.host ?? '',
     ws = at?.ws ?? '',
@@ -78,7 +81,7 @@ export function useChanges({
     ws,
     branch,
     chat?.id,
-    pick,
+    askPick(pick),
     `${tick}\0${again}`,
     pick === def ? setCount : undefined,
     on && !!at,
@@ -96,9 +99,13 @@ export function useChanges({
   })
   const running = useSelect(`row:${chat?.k ?? ''}`, () => (on && chat ? liveTurn(sessionOf(chat.k)) : undefined))
   const was = useRef(ws)
-  const next = useRef<{ ws: string; pick: string }>(null) // a view asked for of a workspace not shown yet
+  const next = useRef<{ ws: string; pick: string; chat?: SessionId }>(null) // a view asked for of a workspace, or a turn of a chat, not shown yet
   // Before the workspace's own effect: a view asked for of a workspace that brings its chat along stays.
-  useEffect(() => setPick((p) => pickOnChatSwitch(p, def)), [chat?.k])
+  useEffect(() => {
+    const turn = next.current?.chat && next.current.chat === chat?.id ? next.current.pick : undefined
+    if (next.current?.chat) next.current = null
+    setPick((p) => turn ?? pickOnChatSwitch(p, def))
+  }, [chat?.k])
   useEffect(() => {
     setPick(next.current?.ws === ws ? next.current.pick : def)
     next.current = null
@@ -131,7 +138,7 @@ export function useChanges({
     running,
     pick,
     task,
-  })
+  }).filter((v) => task || v === pick || !/^[ct]:/.test(v)) // the History tab lists the commits and the turns
   // a pick's kind (the bases, uncommitted, the commits, the turns): the menu separates them
   const kind = (v: string) => /^(u$|c:|t:)/.exec(v)?.[0] ?? ''
   const options = picks.map((v, i): { value: string; label: string; hint?: string; sep?: boolean } => {
@@ -153,9 +160,11 @@ export function useChanges({
       }
     return branchOpts.find((o) => o.value === v)!
   })
-  // of: its workspace, when it is not the one shown
-  const choose = (v: string, of = ws) =>
-    of === ws ? (setSel(null), setPick(v)) : void (next.current = { ws: of, pick: v })
+  // of, by: its workspace, and a turn's chat, when it is not the one shown
+  const choose = (v: string, of = ws, by = chat?.id) =>
+    of === ws && by === chat?.id
+      ? (setSel(null), setPick(v))
+      : void (next.current = { ws: of, pick: v, ...(of === ws && { chat: by }) })
   // Only a branch view's rows, while they are the diff now picked (not a previous workspace's or base's).
   const revertable = (f: ChangedFile) => canRevert && branchView && res?.for === asked && !!res.at && !!f.revertable
   const revert = (f: ChangedFile) => {
@@ -215,15 +224,70 @@ export const BaseChip = ({ c }: { c: Changes }) => (
   </>
 )
 
+// The stack's layers over the files (client/prs/prs.ts diffLayers): a press on this workspace's own or one below takes the
+// changes from it up; on one above, opens its PR.
+function Layers({ c, stack: { pr, stack, openPr } }: { c: Changes; stack: LayersOf }) {
+  const rows = diffLayers(pr, stack, c.pick)
+  const list = useRef<HTMLDivElement>(null)
+  // a tall stack scrolls: its own layer in sight as it opens
+  useLayoutEffect(
+    () => void list.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest' }),
+    [pr?.number, rows.length],
+  )
+  if (!rows.length) return null
+  return (
+    <div
+      ref={list}
+      className="diff-layers"
+      role="group"
+      aria-label={t('diff.layers')}
+    >
+      {rows.map(({ pr: p, pick, on }) => {
+        const n = p.number,
+          up = pick === undefined
+        return (
+          <button
+            key={n}
+            type="button"
+            className={`row diff-layer${on ? ' on' : ''}${up ? ' muted' : ''}`}
+            aria-pressed={up ? undefined : on}
+            title={`${p.title}\n${up ? t('diff.layerUp', { n }) : n === pr?.number ? t('diff.layerOwn') : t('diff.layerFrom', { n, to: pr!.number })}`}
+            onClick={() => (up ? openPr(n) : c.choose(pick))}
+          >
+            <span
+              className={`lead ${layerLook(p).role}`}
+              role="img"
+              aria-label={prWords(p)}
+            >
+              <StatusIcon name={STATUS_ICON[prStatus(p)]} />
+            </span>
+            <span className="mono xs muted">#{n}</span>
+            <span className="grow trunc">{p.title}</span>
+            {up && (
+              <Icon
+                name="arrowUpRight"
+                size={12}
+              />
+            )}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+type LayersOf = { pr?: PullRequest; stack: PullRequest[] | null; openPr: (n: number) => void }
+
 // The panel's Changes: the files (flat or a folder tree), each a status dot, dim dir, name, +N −M; a click (Enter) opens
 // it in the main view. menu: right-click and the hover ⋯ (main.tsx menuOn, dots).
 export function ChangesList({
   c,
   open,
   menu,
+  stack,
 }: {
   c: Changes
   open: (path: string) => void
+  stack?: LayersOf
   menu: {
     on: (items: () => MenuItems) => object
     dots: (items: () => MenuItems) => React.ReactNode
@@ -293,6 +357,12 @@ export function ChangesList({
       tabIndex={0}
       onKeyDown={onKey}
     >
+      {stack && (
+        <Layers
+          c={c}
+          stack={stack}
+        />
+      )}
       <div className="changes-tools">
         <BaseChip c={c} />
         <div className="diff-sum">

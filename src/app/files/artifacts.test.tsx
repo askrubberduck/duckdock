@@ -52,6 +52,7 @@ test("the panel's Artifacts tab lists the published document; its card has the o
         stErr=""
         branch={ws.branch}
         stack={null}
+        showPick={() => {}}
         open={() => {}}
         menu={{ on: () => ({}), dots: () => null, file: () => [] }}
         changes={{ count: null, res: null, files: [], order: [] } as never}

@@ -494,6 +494,185 @@ html:is(.phone, .tablet) .run-details {
 .right .pane-group > .bar > .tabs {
   gap: var(--sp-3);
 }
+/* a stack's layers over the changes; a long stack scrolls */
+.diff-layers {
+  flex: none;
+  max-height: 156px;
+  overflow: auto;
+  padding: var(--sp-1) 0;
+  border-bottom: 1px solid var(--border);
+}
+.diff-layer {
+  width: 100%;
+  min-height: 28px;
+  padding-inline: var(--sp-3);
+  text-align: left;
+}
+.diff-layer.on {
+  font-weight: 500;
+}
+.diff-layer > .lead {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 16px;
+}
+/* the Checks tab: its rows reach both edges, as a list's */
+.checks-pane {
+  gap: var(--sp-4);
+}
+.checks-pane h4 {
+  margin: 0 0 var(--sp-1);
+}
+.checks-pane .row:not(.list-row) {
+  width: calc(100% + 2 * var(--sp-3));
+  margin-inline: calc(-1 * var(--sp-3));
+  padding-inline: var(--sp-3);
+}
+/* the PR page's: the git rows in a card */
+.merge-card .git-row {
+  padding-inline: 10px;
+}
+.merge-card .git-row + .git-row {
+  border-top: 1px solid var(--border);
+}
+.merge-card .git-name {
+  min-width: 64px;
+}
+/* the History tab: a line of marks. A turn's is a dash, a commit's a dot, hollow while it is not pushed */
+.history {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.history > .git-row {
+  flex: none;
+  min-height: var(--h-bar);
+  padding-inline: var(--sp-3);
+  border-bottom: 1px solid var(--border);
+}
+.hist-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--sp-1) 0;
+}
+.history > .hist-list + .git-row {
+  border-top: 1px solid var(--border);
+  border-bottom: 0;
+}
+.hist-row {
+  position: relative;
+  width: 100%;
+  min-height: 30px;
+  padding-inline: var(--sp-3);
+  text-align: left;
+}
+.hist-row.of-turn,
+.hist-row.on {
+  font-weight: 500;
+}
+.hist-mark {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 14px;
+  color: var(--fg-muted);
+}
+/* the line between two rows' marks */
+.hist-row + .hist-row::before {
+  content: "";
+  position: absolute;
+  top: -9px;
+  left: calc(var(--sp-3) + 6.5px);
+  width: 1px;
+  height: 16px;
+  background: var(--border-strong);
+}
+.hist-mark > i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fg-muted);
+}
+.hist-mark > i.m-open {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--gh-attention);
+}
+.hist-mark > i.m-dirty {
+  background: none;
+  border: 1.5px dashed var(--fg-muted);
+}
+.hist-mark > i.m-turn {
+  height: 2px;
+  border-radius: 0;
+}
+.hist-up {
+  display: inline-flex;
+  flex: none;
+  color: var(--gh-attention);
+}
+.hist-loose {
+  padding: var(--sp-2) var(--sp-3) 2px 34px;
+  color: var(--fg-muted);
+  font-size: var(--t-xs);
+}
+/* a commit, or a resolved thread, in the activity: one row */
+.commit-row {
+  width: 100%;
+  min-height: 28px;
+  padding-inline: 10px;
+  text-align: left;
+}
+.commit-row > .lead {
+  display: inline-flex;
+  flex: none;
+}
+.pr-sum .cm-text {
+  padding: var(--sp-1) 0;
+  color: var(--fg-muted);
+}
+.pr-sum .cm-text.cut {
+  max-height: 68px;
+  overflow: hidden;
+  mask-image: linear-gradient(#000 60%, transparent);
+}
+/* not a control itself: no hand, no hover */
+.git-row,
+.git-row:hover {
+  background: none;
+  cursor: default;
+}
+.git-row {
+  gap: var(--sp-2);
+  min-height: 32px;
+  height: auto;
+}
+.git-row > .lead {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 14px;
+}
+.git-name {
+  flex: none;
+  min-width: 52px;
+}
+.pr-talk {
+  gap: var(--sp-2);
+  height: auto;
+}
+.pr-talk > .grow {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  padding: var(--sp-1) 0;
+  text-align: left;
+}
+.pr-talk .trunc {
+  display: block;
+}
 .status-pane {
   gap: 0;
   padding-inline: var(--sp-4);
@@ -597,7 +776,7 @@ html:is(.phone, .tablet) .status-pane .sha::after {
   border-bottom: 1px solid var(--border);
 }
 /* a check's log under its row (pr/checks.tsx): the panel's list runs to the pane's edges */
-.panel-pane > .check-list {
+.panel-pane .check-list {
   margin-inline: calc(-1 * var(--sp-3));
 }
 .check-list > .script-out {
@@ -722,17 +901,19 @@ html:is(.phone, .tablet) .status-pane .sha::after {
   padding: var(--sp-3) 0;
 }
 
-/* The panel's stack block under the PR head (pr/parts.tsx StackBlock): capped, so a tall stack leaves room for the tabs
-   under it. Its head stays while the layers scroll. */
-.stack-block {
-  --ground: var(--surface-1);
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-  max-height: 40%;
+/* A PR's stack (pr/stack.tsx): its place as a chip beside the PR's number, as tall as it */
+.stack-chip {
+  flex: none;
+  gap: 5px;
+  height: var(--h-xs);
+  padding: 0 7px;
+  font: 600 var(--t-xs) / 1 var(--font-mono);
+}
+/* its layers: the verdict stays while they scroll */
+.stack-pop {
+  width: 400px;
+  max-width: calc(100vw - 2 * var(--sp-2));
   overflow: auto;
-  padding: 0 var(--sp-3);
-  border-bottom: 1px solid var(--border);
 }
 .stack-head {
   position: sticky;
@@ -741,76 +922,30 @@ html:is(.phone, .tablet) .status-pane .sha::after {
   display: flex;
   flex: none;
   align-items: center;
+  justify-content: space-between;
   gap: var(--sp-2);
-  min-height: 36px;
-  background: var(--ground);
-}
-.stack-head > .fold-row {
-  min-width: 0;
-  min-height: 24px;
-  padding: 0;
-  font: 500 var(--t-xs) / 18px var(--font-mono);
-  text-align: left;
-}
-/* folded: a segment a layer; the button is taller than what it paints */
-.stack-strip {
-  display: flex;
-  gap: 2px;
-  min-width: 0;
-}
-.stack-seg {
-  flex: 1 1 0;
-  min-width: 4px;
-  height: 24px;
-  padding: 0;
-}
-.stack-seg::before {
-  content: "";
-  display: block;
-  height: 8px;
-  background: var(--gh-fg);
-}
-.stack-seg.draft::before {
-  background: none;
-  box-shadow: inset 0 0 0 1px var(--gh-fg);
-}
-.stack-seg:is(:hover, [aria-current])::before {
-  height: 14px;
-}
-.stack-seg[aria-current] {
-  margin-inline: 2px;
-}
-.stack-seg[aria-current]::before {
-  outline: 1px solid var(--fg);
-  outline-offset: 1px;
-}
-.stack-says {
-  flex: none;
-  margin-top: calc(-1 * var(--sp-1));
-  padding: 0 0 var(--sp-2) 20px;
-  color: var(--fg-muted);
-  font-size: var(--t-xs);
+  min-height: 40px;
+  padding: 0 var(--sp-3);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  font-weight: 500;
 }
 /* The layers on one line down to the trunk: a mark is as tall as its row and draws its part of the line */
 .stack-list {
-  --pad: 4px;
+  --pad: 6px;
   flex: none;
-  padding-bottom: var(--sp-2);
+  padding-block: var(--sp-1);
 }
 .stack-row {
-  position: relative;
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: 10px;
   width: 100%;
+  height: auto;
   min-height: 0;
-  padding: var(--pad) var(--sp-1) var(--pad) var(--sp-2);
+  padding: var(--pad) var(--sp-3);
   font: 400 var(--t-sm) / 20px var(--font-sans);
   text-align: left;
-}
-.stack-block .stack-row {
-  width: calc(100% + 2 * var(--sp-2));
-  margin-inline: calc(-1 * var(--sp-2));
 }
 .stack-row.on {
   font-weight: 500;
@@ -849,52 +984,69 @@ html:is(.phone, .tablet) .status-pane .sha::after {
 .stack-row[aria-expanded="true"] .chev {
   transform: rotate(90deg);
 }
-.stack-n {
-  flex: none;
-  color: var(--fg-muted);
-  font: 400 var(--t-xs) / 20px var(--font-mono);
-}
 .stack-row > .grow,
 .stack-row .trunc {
   min-width: 0;
 }
+.stack-title {
+  display: block;
+}
 .stack-sub {
-  display: flex;
-  gap: var(--sp-2);
-  font: 400 var(--t-xs) / 16px var(--font-sans);
-}
-.stack-ws {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  padding: 0;
+  display: block;
   color: var(--fg-muted);
+  font-size: var(--t-xs);
+  font-weight: 400;
+  line-height: 17px;
 }
-.stack-ws:hover {
-  color: var(--fg);
-  text-decoration: underline;
+.stack-sub[class*="gh-"] {
+  color: var(--gh-fg);
 }
-/* ⋯ lies over the title's end, so the title has the whole row; on touch it has its own place */
-.stack-more > .icon-btn {
+.stack-acts {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-1);
+  height: 20px;
+}
+.stack-more {
   height: 20px;
 }
 @media (hover: hover) {
-  .stack-more {
-    position: absolute;
-    top: var(--pad);
-    right: var(--sp-1);
-    display: flex;
-    background: linear-gradient(var(--hover), var(--hover)) var(--ground, var(--bg));
+  .stack-row:not(:hover, :focus-within) .stack-more:not([aria-expanded="true"]) {
     opacity: 0;
   }
-  .stack-row.on > .stack-more {
-    background: linear-gradient(var(--selected), var(--selected)) var(--ground, var(--bg));
-  }
-  .stack-row:is(:hover, :focus-visible) > .stack-more,
-  .stack-more:is(:focus-within, :has([aria-expanded="true"])) {
-    opacity: 1;
-  }
+}
+/* the layer the workspace is on: the ring is drawn inside its button, which grows on touch */
+.stack-ring {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.stack-ring::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 50%;
+}
+.stack-ring:is(:hover, [aria-pressed="true"])::before {
+  border-color: var(--fg);
+}
+.stack-ring[aria-pressed="true"] {
+  cursor: default;
+}
+.stack-ring[aria-pressed="true"]::before {
+  background: radial-gradient(var(--fg) 0 3.5px, transparent 4px);
+}
+/* a stopped rebase under the panel's head: a file's name does not stretch the column */
+.stack-banner {
+  flex: none;
+  max-height: 40%;
+  overflow: auto;
+  padding-inline: var(--sp-3);
+  border-top: 0;
 }
 
 .cm-card {

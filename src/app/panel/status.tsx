@@ -5,17 +5,18 @@ import { type ReactNode, useEffect, useState } from 'react'
 import type { GitOp } from '../../client/domains/git-ops.ts'
 import { gitRefusal, syncState, usd, agentName } from '../../client/look.ts'
 import { notify, clear } from '../../client/notices.ts'
-import { runGit, useGitBusy } from '../../client/scope.ts'
+import { useGitBusy } from '../../client/scope.ts'
 import { key, select, state, msg } from '../../client/store.ts'
 import { ago } from '../../client/time.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { isKind, type Workspace, type WorkspaceStatus } from '../../protocol.ts'
+import { type Workspace, type WorkspaceStatus } from '../../protocol.ts'
 import { type Confirm } from '../files/changes.tsx'
 import { prefs } from '../prefs.ts'
 import { copy } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { Stat, Loading } from '../ui/ui.tsx'
+import { gitRun, OpBanner } from './git.tsx'
 
 // A label and its value in one row (pr-panel.html Status); a long value is cut, its title keeps it all.
 const Ctx = ({ label, title, children }: { label: string; title?: string; children: ReactNode }) => (
@@ -51,43 +52,20 @@ function Sync({
   confirm: Confirm
 }) {
   const busy = useGitBusy(host, ws.id)
-  // A busy workspace refuses pull and abort without force: a confirm says why, then retries with it.
-  const go = (op: GitOp, force = false): Promise<void> =>
-    runGit(client.call, host, ws.id, op, force).then(done, (e: Error) =>
-      isKind(e, 'busy') && !force
-        ? confirm(t('git.busyAsk', { why: e.message, op }), t('git.anyway'), () => go(op, true))
-        : void notify(e),
-    )
+  const go = gitRun(client, host, ws.id, done, confirm)
   const s = st.sync,
     up = st.upstream
   const state = syncState(st)
   const no = (op: GitOp) => gitRefusal(op, st, busy, stale)
-  const conflicts = st.conflicts ?? []
   return (
     <>
       {st.op && (
-        <div className="banner warn vstack items-start">
-          <div>{t(conflicts.length ? 'git.opConflicts' : 'git.op', { op: st.op, n: conflicts.length })}</div>
-          {conflicts.map((f) => (
-            <button
-              key={f}
-              type="button"
-              className="link mono trunc"
-              title={t('ports.copy')}
-              onClick={() => copy(f)}
-            >
-              {f}
-            </button>
-          ))}
-          <button
-            className="btn sm"
-            disabled={!!no('abort')}
-            title={no('abort')}
-            onClick={() => confirm(t('git.abortAsk', { op: st.op! }), t('git.abort'), () => go('abort'))}
-          >
-            {t('git.abort')}
-          </button>
-        </div>
+        <OpBanner
+          st={st}
+          why={no('abort')}
+          abort={() => go('abort')}
+          confirm={confirm}
+        />
       )}
       <Ctx label={t('common.branch')}>
         {st.branch ? (

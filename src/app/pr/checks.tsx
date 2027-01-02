@@ -11,7 +11,7 @@ import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { ttlCache } from '../../lib/cache.ts'
 import { Duration } from '../../lib/time.ts'
-import { forgeCan, type PrCheck, type ProjectId } from '../../protocol.ts'
+import { forgeCan, type ForgeInfo, type PrCheck, type ProjectId } from '../../protocol.ts'
 import { Link, links } from '../chat/markdown.tsx'
 import { pressKeys } from '../sidebar/row.tsx'
 import { copy } from '../tauri.ts'
@@ -31,7 +31,7 @@ const checksMsg = (n: number, xs: { name: string; tail: string }[]) =>
 
 // The chat icon: each failed check's log tail (none: why), all in one message to the open chat; none while one is sent,
 // or with no chat (fix).
-function useSendChecks(
+export function useSendChecks(
   client: Client,
   host: string,
   project: ProjectId,
@@ -61,6 +61,23 @@ function useSendChecks(
   }
 }
 
+// ↻ one check, else each failed one: hostd reports it running until GitHub starts it; the panel's refresh reads it in the
+// panel and the tab.
+export const rerunChecks = (
+  client: Client,
+  host: string,
+  project: ProjectId,
+  n: number,
+  refresh: () => void,
+  url?: string,
+) =>
+  void client
+    .call(host, 'pr.rerun', { project, number: n, ...(url && { url }) })
+    .then(() => notify(t('pr.reran'), 'ok'))
+    .catch((e) => notify(e))
+    .finally(refresh) // a rerun of several runs may fail after an earlier one started
+export const canRerun = (c: PrCheck, forge?: ForgeInfo) => !!c.actions && !!c.url && forgeCan(forge, 'pr.rerun')
+
 // A Checks tab's count (pr-panel.html): the finished checks of all, in red when one failed.
 export const ChecksMeta = ({ checks }: { checks: PrCheck[] }) => (
   <span
@@ -88,24 +105,20 @@ export function Checks({
   n,
   checks,
   acts,
+  brief,
 }: {
   client: Client
   host: string
   project: ProjectId
   n: number
   checks: PrCheck[]
+  brief?: boolean // a part of the panel's tab: under its own heading, a long tail of passed checks folded
   acts: Pick<PrActs, 'refresh' | 'fix' | 'forge'>
 }) {
   const send = useSendChecks(client, host, project, n, acts.fix)
-  // ↻: hostd reports it running until GitHub starts it; the panel's refresh reads it in the panel and the tab.
-  const rerun = (url?: string) =>
-    void client
-      .call(host, 'pr.rerun', { project, number: n, ...(url && { url }) })
-      .then(() => notify(t('pr.reran'), 'ok'))
-      .catch((e) => notify(e))
-      .finally(() => acts.refresh()) // a rerun of several runs may fail after an earlier one started
+  const rerun = (url?: string) => rerunChecks(client, host, project, n, acts.refresh, url)
   const fail = checks.filter((c) => c.state === 'fail')
-  const reruns = (c: PrCheck) => !!c.actions && !!c.url && forgeCan(acts.forge, 'pr.rerun')
+  const reruns = (c: PrCheck) => canRerun(c, acts.forge)
   // two or more failed: each act for all, above the list
   const bulk = (fail.filter(reruns).length > 1 || (send && fail.length > 1)) && (
     <div className="hrow justify-end gap-1">
@@ -153,6 +166,10 @@ export function Checks({
   const keyOf = (c: PrCheck) => keys.get(c)!
   const at = (c: PrCheck) => `${c.url}#${c.startedAt ?? ''}#${c.state}` // a check that ends has a new log
   const sorted = checks.toSorted((a, b) => ORDER[a.state] - ORDER[b.state])
+  // brief: the first three that ended well show, the rest in one row while it folds two or more
+  const [all, setAll] = useState(false)
+  const well = checks.filter((c) => c.state === 'pass' || c.state === 'skipped').length,
+    folded = brief && !all && well > 4 ? well - 3 : 0
   const load = (c: PrCheck) => {
     const url = c.url
     if (!url || !c.actions || logs[at(c)] !== undefined) return
@@ -174,10 +191,18 @@ export function Checks({
   // its time; its menu opens its page. A click opens its log under it (an Actions check's tail; another's: its page).
   return (
     <>
-      {bulk}
-      {sorted.length === 0 && <Empty>{t('pr.noChecks')}</Empty>}
+      {brief ? (
+        <div className="spread">
+          <h4 className="section-label">{t('panel.tab.checks')}</h4>
+          {bulk}
+        </div>
+      ) : (
+        bulk
+      )}
+      {sorted.length === 0
+        && (brief ? <div className="muted xs">{t('pr.noChecks')}</div> : <Empty>{t('pr.noChecks')}</Empty>)}
       <div className="check-list">
-        {sorted.map((c) => {
+        {(folded ? sorted.slice(0, -folded) : sorted).map((c) => {
           const o = isOpen(c),
             timing = checkTiming(c),
             log = logs[at(c)],
@@ -280,6 +305,17 @@ export function Checks({
             </Fragment>
           )
         })}
+        {folded > 0 && (
+          <button
+            type="button"
+            className="row list-row"
+            aria-expanded={false}
+            onClick={() => setAll(true)}
+          >
+            <Chev />
+            <span className="muted">{t('pr.checksMore', { n: folded })}</span>
+          </button>
+        )}
       </div>
     </>
   )

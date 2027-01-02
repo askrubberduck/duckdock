@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.ts'
 // A PR's review thread as a line thread (line-threads.ts): a card in the PR tab's activity and on its line in All
 // changes. An outdated thread has no line: the activity shows it, the diff does not (prLineThreads). A comment on a
 // removed line: its hunk (GitHub's, up to that line) ends with a "-" line, and line is the old file's.
@@ -29,3 +30,13 @@ export const prLineThread = (x: PrThread, acts: PrThreadActs, forge?: ForgeInfo)
 // The threads on lines of the PR's diff.
 export const prLineThreads = (v: Pick<PrDetail, 'threads'>, acts: PrThreadActs, forge?: ForgeInfo): LineThread[] =>
   v.threads.filter((x) => x.line !== undefined).map((x) => prLineThread(x, acts, forge))
+
+// Review threads as one message to the agent: each one's place, author and first comment.
+export const threadsText = (n: number, xs: PrThread[]) =>
+  xs
+    .flatMap((x) => {
+      const c = x.comments[0]
+      return c ? [t('pr.threadMsg', { n, at: threadAt(x), who: c.author, body: c.body })] : []
+    })
+    .join('\n\n')
+export const threadAt = (x: PrThread) => (x.line ? `${x.path}:${x.line}` : x.path)

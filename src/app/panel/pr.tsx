@@ -1,22 +1,22 @@
 /** @jsxImportSource react */
 // The panel's head: the workspace's PR in one row, over every tab. The main area's PR tab is pr/full.tsx, their shared
 // parts pr/parts.tsx.
-import { prRole } from '../../client/look.ts'
 import { forgeName, holdWords } from '../../client/prs/prs.ts'
 import { syncDue, syncKey, syncOn } from '../../client/prs/stack-sync.ts'
 import { t } from '../../i18n/index.ts'
 import type { PullRequest, Workspace, WorkspaceStatus } from '../../protocol.ts'
 import { links } from '../chat/markdown.tsx'
-import { PrAction, prMain, prVerdict, StackBlock, type PrActs } from '../pr/parts.tsx'
+import { PrAction, prMain, prVerdict, type PrActs } from '../pr/parts.tsx'
+import { holdRole, RebaseBanner, rebaseOnto, StackChip } from '../pr/stack.tsx'
 import { copy } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton } from '../ui/menu.tsx'
 import { SplitAction } from '../ui/ui.tsx'
 
 // The PR in one row (pr-panel.html): its number (opens its tab; the arrow: the forge) and the verdict in words at the
-// left, the main action and ⋯ at the right. ⋯: the forge, refresh, a stack's sync. Under it, the stack's block (pr-stack.html); a
-// layer below that holds the stack's merge gives the words. failed: how many checks failed. No PR: the branch, so
-// the tabs under it never move.
+// left, the main action and ⋯ at the right. ⋯: the forge, refresh, a stack's sync. A stack: its chip before the number
+// (pr/stack.tsx), and a layer below that holds its merge gives the words. failed: how many checks failed. No PR: the
+// branch, so the tabs under it never move.
 export function PrHead({
   host,
   ws,
@@ -33,7 +33,7 @@ export function PrHead({
   pr?: PullRequest
   failed: number
   stack: PullRequest[] | null
-  st?: WorkspaceStatus | null // the workspace's: a rebase under way shows in the stack block
+  st?: WorkspaceStatus | null // the workspace's: a rebase under way has its banner here
   others: Workspace[]
   branch?: string | null
   acts: PrActs
@@ -55,7 +55,7 @@ export function PrHead({
     )
   const m = prMain(pr, ws, stack),
     [, own, ownWords] = prVerdict(pr, failed),
-    role = m.hold ? (m.hold.why === 'behind' ? 'gh-attention' : prRole(m.hold.pr)) : own,
+    role = m.hold ? holdRole(m.hold) : own,
     words = m.hold ? holdWords(m.hold) : ownWords,
     openGh = (p: PullRequest) => links.git(p.url, host)
   return (
@@ -65,6 +65,19 @@ export function PrHead({
         data-tone={role}
       >
         <span className="hstack gap-2 grow">
+          {stack ? (
+            <StackChip
+              key={pr.stack?.number ?? stack[0]!.number} // another stack: its popover closes
+              host={host}
+              ws={ws}
+              pr={pr}
+              stack={stack}
+              st={st}
+              others={others}
+              acts={acts}
+              own
+            />
+          ) : null}
           <SplitAction
             title={`${pr.title} · ${t('pr.openPr')}`}
             onClick={() => acts.openPr(pr.number)}
@@ -74,7 +87,7 @@ export function PrHead({
             <span className={`dot ${role}`} />#{pr.number}
           </SplitAction>
           <span
-            className="xs muted trunc"
+            className="xs trunc"
             title={words}
           >
             {words}
@@ -99,15 +112,10 @@ export function PrHead({
           <Icon name="more" />
         </MenuButton>
       </div>
-      {stack ? (
-        <StackBlock
-          key={pr.stack?.number ?? stack[0]!.number} // another stack: its merged layers fold again
-          host={host}
-          ws={ws}
-          pr={pr}
-          stack={stack}
+      {st?.op === 'rebase' ? (
+        <RebaseBanner
+          onto={rebaseOnto(stack, pr)}
           st={st}
-          others={others}
           acts={acts}
         />
       ) : null}
