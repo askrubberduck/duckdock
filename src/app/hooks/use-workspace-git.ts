@@ -2,7 +2,7 @@
 // ticket lane, and the changes.
 import { useEffect, type Dispatch, type SetStateAction } from 'react'
 
-import { diffBases, prOf, stackOf } from '../../client/prs/prs.ts'
+import { askedPick, diffBases, prOf, stackOf } from '../../client/prs/prs.ts'
 import { peekPrs, peekTickets } from '../../client/scope.ts'
 import { useGitPoll, useWsStatus } from '../../client/use-ws-git.ts'
 import type { Project, ProjectId, Workspace } from '../../protocol.ts'
@@ -85,6 +85,7 @@ export function useWorkspaceGit({
     canRevert: wsRow?.ws.mode === 'worktree',
     task: wsRow?.ws.mode === 'task',
     pr: thePr,
+    asked: (pick) => askedPick(pick, thePr, thePrStack, wst),
   })
   useEffect(() => void (shownWs && loadDiff()), [shownWs])
   return {

@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useMemo } from 'react'
 
 import { changedFiles, watchEdits, fileOrder, diffPicks, liveTurn, pickOnChatSwitch } from '../../client/changes.ts'
 import { notify } from '../../client/notices.ts'
-import { diffBases, defaultPick } from '../../client/prs/prs.ts'
+import { askedPick, diffBases, defaultPick } from '../../client/prs/prs.ts'
 import { state, loadPrs } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { useDiff, useGitPoll, useWsStatus } from '../../client/use-ws-git.ts'
@@ -36,12 +36,14 @@ export function useChanges(m: ChangesModel) {
   // Changes: the workspace's branch diff against a base (b steps through the app's diffBases, as a b: pick; one no
   // longer offered falls back to the default pick), or what is not committed, one commit, or the selected chat's turn
   // N ([ ]).
-  const bases = w ? (({ pr, stack }) => diffBases(pr, stack))(wsStack(at.h, w, st)) : []
+  const around = w ? wsStack(at.h, w, st) : undefined
+  const bases = diffBases(around?.pr, around?.stack ?? null)
+  const askPick = askedPick(diffPick, around?.pr, around?.stack ?? null, st)
   const task = w?.mode === 'task',
     end = cur && state.events.get(cur.key)?.findLast((e) => e.type === 'turn_end'),
     ended = end?.type === 'turn_end' ? end.turn : 0
   // a merged PR's own changes, else the branch; a task's: its chat's last turn
-  const defPick = task ? (ended ? `t:${ended}` : '') : w ? defaultPick(wsStack(at.h, w, st).pr) : ''
+  const defPick = task ? (ended ? `t:${ended}` : '') : w ? defaultPick(around?.pr) : ''
   const pickOf = (b: (typeof bases)[number]) => (b.value === undefined ? '' : `b:${b.value}`)
   const vs = diffPick.startsWith('b:')
     ? ` · ${t('diff.vs')}${bases.find((b) => pickOf(b) === diffPick)?.label ?? diffPick.slice(2)}`
@@ -60,7 +62,7 @@ export function useChanges(m: ChangesModel) {
     w?.id ?? '',
     st?.branch ?? w?.branch ?? null,
     cur?.session.id,
-    diffPick,
+    askPick,
     String(diffTick),
     undefined,
     !!diffKey && view === 'changes',

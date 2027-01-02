@@ -206,7 +206,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
       const w = ws(host, p.id)
       return {
         branch: w.branch,
-        baseBranch: w.branch && 'main',
+        baseBranch: w.branch && (w.baseBranch ?? 'main'),
         baseSha: w.mode === 'worktree' ? 'abc1234' : null,
         ahead: w.mode === 'worktree' ? 1 : null,
         behind: w.mode === 'worktree' ? 0 : null,

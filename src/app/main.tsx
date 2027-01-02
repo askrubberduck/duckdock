@@ -983,7 +983,10 @@ function App({ client }: { client: WsClient }) {
       switchPr,
       createWs,
       archiveWs,
-      openPr,
+      openPr: (...a) => {
+        if (phone) drawers.close() // the panel covers the PR's tab
+        openPr(...a)
+      },
       showChanges: x ? (path, pick) => showIn(x, path, pick) : showRepo,
     })
   const thePrActs = prActsOf(gitRow, gitProject)
