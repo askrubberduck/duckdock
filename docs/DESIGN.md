@@ -959,7 +959,7 @@ The factory is one page (`app/factory/factory.tsx`) and the TUI's `/factory`. Bo
   under it (`.fp-stop`) with Resume.
 - **Column** (`.fp-page`): max 800px, centred, no boxes. A section (`.fp-sec`) has a 600 heading with its count on a
   hairline.
-- **Field** (`.fp-ask`): 44px, 48px on a phone. It takes a ticket key, a task in words or a question to the foreman. Its button
+- **Field** (`.fp-ask`): 44px, 48px on a phone and a tablet. It takes a ticket key, a task in words or a question to the foreman. Its button
   says which one: Solve or Ask. The line under it says what occurs next. The foreman's answer stays there for an hour
   (`.fp-said`).
 - **Needs you** (`.fp-need`): a 2px `--accent` left rule. The task in muted 12px, the question in 600, one reason, then
